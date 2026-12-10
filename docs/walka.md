@@ -544,10 +544,10 @@ Tekst w interpreterze ma przed sobą dword licznika (niski short); `~bCString` z
   istnieje w porcie).
 - `gEAttackReason`: 0 None, 1 LeaveZone, 2 Livestock, 3 StopThief, 4 Theft, 5 UseInteractObject, 6 ReactToWeapon,
   7 Angry, 8 StopFight, 9 ReactToDamage, 10 GateGuard, 11 Intruder, 12 Enemy, 13 Murder, 14 Prey, 15 DriveAway,
-  16 PlayerCommand, 17 Duel, 18 Arena, 19 Revolution, 20 Kill. `gEAIMode`: 0 Routine, 1 Reaction, 2 Combat, 3 Flee,
-  4 Arena, 5 Talk, 6 Down, 7 Dead, 8 Abandoned, 9 PlayerParty (kolejność nazw w `Game.dll`).
-- **Nieprzeniesione:** `AssessPlayerSneaking` (0x1002f5b0: bohater w `AniState` 3 Sneak, postać nie w reakcji /
-  walce, nie przyjaciel, do 700 cm `DAT_101074c4`, widzi → `ZS_ReactToSneak`) – port nie ma skradania.
+  16 PlayerCommand, 17 Duel, 18 Arena, 19 Revolution, 20 Kill. `gEAIMode` (wartości z rejestracji
+  w `Game.dll`, Fix 629; wcześniej tu błędnie kolejność 0..9): 0 Routine, 1 Reaction, 3 Combat, 4 Flee, 5 Arena,
+  6 Talk, 8 Down, 9 Dead, 10 Abandoned, 11 PlayerParty.
+- `AssessPlayerSneaking` (0x1002f5b0) przeniesione w Fix 630–632 – opis w sekcji „Percepcja NPC” na końcu.
   `GetProtection` (0x1002de50): bez zrównoważenia alternatywnego to wzór z `rules::heroProtection` (szata ×2 z
   `Perk_LightArmor`, inaczej +¼ z `Perk_HeavyArmor`, najwyżej 90); z alternatywnym czyta `gCItem_PS` zbroi wprost z
   obiektu silnika (wirtualna `+0xec`, pola `+0xcc…`), czego interpreter nie odda. Reszta `AssessHit` zatrzymuje się w
@@ -2072,3 +2072,159 @@ inaczej `PrintGameMessage(GO_PartyDismiss / GO_MobDismiss, typ 7)`, przywódca N
   It_Gold 300`, `GiveXP 50`. Port robi to od Fix 618/620 – do sprawdzenia w grze.
 - **Sektory Ardei**: w rozmowie z Javierem (`Javier_HisDuties`) `SetSectorStatus G3_Myrtana_01_Ardea_NPC_02 true` i
   `…_NPC_01 false`.
+
+## Percepcja NPC, skradanie i reakcje (Fix 629–634)
+
+Odczytane ze `Script_Game.dll` (dekompilacja Ghidry), wartości wyliczeń z rejestracji w `Game.dll`.
+
+### Wyliczenia (rejestracja w `Game.dll`)
+
+- `gEAIMode`: 0 Routine, 1 Reaction, 3 Combat, 4 Flee, 5 Arena, 6 Talk, 8 Down, 9 Dead, 10 Abandoned,
+  11 PlayerParty.
+- `gEAniState`: 2 Stand, 3 Sneak, 4 Parade, 5 Kneel, 6 SitGround … 10 SleepBed, 27 Wade, 28 Swim, 29 Dive.
+- `gEAction`: 77 Sneak, 121 Warn, 122 Ambient, 127 WatchFight, 128 Cheer, 129 SuperCheer.
+- `gELastFightAgainstPlayer`: 0 None, 1 Lost, 2 Won, 3 Cancel, 4 Running, 5 Friendly.
+
+### Tabela percepcji (`FUN_100092f0`)
+
+Dla każdej postaci gra liczy 10 slotów (po 0xac bajtów od `DAT_10118d70`, odległości w `DAT_10118e18`). W każdym
+slocie jest najbliższa postrzegana postać danego rodzaju:
+
+| slot | kto | zasięg (`FUN_10009180`) |
+|---|---|---|
+| 0 | gracz | 2000 (`DAT_101074c0`) |
+| 1 | ten, kto ze mną walczy (`AIMode` 3, `CombatState` 1, cel = ja) albo `AIMode` 5 | 4000 (`DAT_101074c8`) |
+| 2, 3 | nastawienie 1 Friendly, 2 Neutral | 700 (`DAT_101074c4`) |
+| 4 | nastawienie 3 Angry | 1000 (`DAT_100fcf48`) |
+| 5, 6, 7 | nastawienie 4 Hostile, 5 Prey, 6 Panic | 2000 |
+| 8 | nieodkryte ciało (`AIMode` 8/9, nie `Discovered`) | 1000 |
+| 9 | ciało przy nastawieniu 5 (do zjedzenia) | 1000 |
+
+### Zmysły (`FUN_10008bd0`: A postrzega B)
+
+- Nie postrzega, gdy: gracz ma cheat niewidzialności (`IsCheatInvisibleEnabled`); B ma efekt statusu 0x80/0x40;
+  A ma efekt 0x40; B pływa albo nurkuje; A jest w `AIMode` 11, a B nie jest graczem; |y| wektora `GetDirectionTo`
+  przekracza 1000.
+- Stworzenie (A nieczłekokształtny) nie postrzega gracza dalej niż na 1000 cm (`DAT_10107588`), gdy ten jest w
+  `AniState` 4, w `AniState` 3 (skradanie, `FUN_10001f10`) albo ma `Perk_Sneak_2` i jest w stanie z „PS_Ranged”
+  w nazwie. Poza tym stworzenie postrzega zawsze (`FUN_100090a0`).
+- Człowiek lub ork:
+  - wzrok (`FUN_10008f70`): `IsInFOV`, a do tego ta sama strefa typu 1 (wnętrze) albo `IsFreeLOS`;
+  - słuch (`FUN_10009100`): do 1000 cm, gdy B nie jest w `AniState` 3 ani 4 i nie stoi (`IsStanding`).
+
+### `AssessActivePerception` (0x100295f0)
+
+Kolejność gałęzi:
+
+1. ważna rozmowa do 2000 cm (`DAT_10107480`);
+2. slot 7 → `ZS_Flee`;
+3. `IsUpset(gracz)` → `AssessTarget` (0x10031470) z `LastPlayerAR`;
+4. slot 9 → `ZS_EatBody` (stworzenia);
+5. slot 6 → `AssessTarget`, powód 14 Prey;
+6. drużyna i slot 5 → powód 12 Enemy;
+7. `AssessPlayerZone` (0x1002fca0);
+8. slot 4 → `ZS_Threaten` (tylko człekokształtni);
+9. `AssessPlayerWeapon` (0x1002f780);
+10. strażnik bramy: `LastDistToGuardPoint − 80` (`DAT_10107778`) → powód 10 GateGuard;
+11. gracz bliżej niż 500 cm (`DAT_10107420`): `HasCrimeRefuse`, `HasImportantInfo` …;
+12. `AssessPlayerSneaking` (0x1002f5b0);
+13. gracz bliżej niż 700 cm: `HasCommentInfo` → `StartComment`.
+
+### Skradanie
+
+- **`AssessPlayerSneaking`** (0x1002f5b0): wszystkie warunki naraz:
+  - bohater jest w `AniState` 3 albo 4;
+  - postać nie jest w `AIMode` 1 ani 2;
+  - `GetAttitude` ≠ 1;
+  - odległość ≤ 700;
+  - postać go widzi (`FUN_10008f70`).
+
+  Wtedy `FullStop`, cel = gracz, `ZS_ReactToSneak`.
+- **`ZS_ReactToSneak`**:
+  - `AIMode` 1;
+  - SVM „WhatsThisSupposedToBe”, a po nim `SendPerceptionWarn` (0x10032bd0);
+  - `_AI_StandUp`, `SetAlignmentTarget`;
+  - po 200 ms `ZS_ObserveSuspect`.
+- `Perk_Sneak_2` działa tylko w gałęzi stworzeń (stan „PS_Ranged”). Port nie ma tego stanu bohatera, więc tej gałęzi nie
+  odtwarza.
+
+### `ZS_Threaten` (0x100260f0, pętla 0x10026440)
+
+- Na początku: `AIMode` 1, `_AI_HoldInventoryItems(-1,-1)`, `_AI_StandUp`, `SetAlignmentTarget`.
+- W pętli, po kolei:
+  1. bliżej niż 700 cm → `AssessTarget(7 Angry)`;
+  2. dalej niż 1000 cm → `ContinueRoutine`;
+  3. `TaskTime` > 5 (`DAT_101073f4`) → `AssessTarget(7)`;
+  4. inaczej gest `gEAction` 121 Warn.
+
+### `ZS_ReactToWeapon`
+
+1. SVM `WeaponDown`.
+2. Po 4 s, jeśli broń schowana → `WiseMove`.
+3. Jeśli nie, `ISaidWeaponDown` i `SendPerceptionWarn`.
+4. Po kolejnych 4 s → `AssessTarget(6 ReactToWeapon)`.
+
+### Nastawienie
+
+- **`GetAttitudeToPlayer`** (0x1000ef00):
+  - przyjaciel typu 3 albo ta sama drużyna → 1;
+  - członek typu 4 z innym przywódcą → 2;
+  - typ 5 → 4;
+  - przemieniony → 0;
+  - pirat (stronnictwo 9) bierze stronnictwo enklawy;
+  - `PoliticalPlayerCrime` → 4;
+  - boss: `GetPoliticalFame` < 75 → 2, inaczej 1;
+  - nie strażnik, enklawa z `KnownPlayerCrime` 4 i ta sama strona → 3;
+  - `LastPlayerCrime` 3 albo `LastFight` 1/3 → 3;
+  - strażnik lub enklawa: `KnownPlayerCrime` 3 → 3; `PlayerFame` < 75 → 2, inaczej 1.
+- **`GetOutlawAttitude`** (0x1000e900): stronnictwo 7 wobec człekokształtnego spoza 7 i 9 → 4, w obie strony.
+- **`GetFocusNameAttitude`** (0x1000f340) = `GetAttitude(self, gracz)`.
+- **`IsUpset`** (0x100115d0): wymaga, żeby:
+  - postać była graczem;
+  - `LastFightTimestamp` > 0;
+  - `LastFightAgainstPlayer` = 3 Cancel;
+  - bohater nie był przemieniony.
+
+  Okno zależy od `LastPlayerAR`:
+  - 2–6, 8–10: w ciągu 0.24 (`DAT_10107490`);
+  - 12, 13: w ciągu 1.2 (`DAT_10107498`);
+  - 20: zawsze.
+
+  Jednostka `GetPlayingTime` nieodczytana.
+- **`IsTemporaryFriendlyToPlayer`** (0x100114c0): `LastFight` 5 Friendly w ciągu 1.2 (`DAT_101074a0`).
+
+### `CallHelp` (0x100332e0, woła silnik po ataku)
+
+- Gdy `AttackReason` wołającego to 3..5 → nic.
+- Inaczej dla każdej postaci z `GetNPCs`, jeśli spełnia wszystko naraz:
+  - `CanReceivePerceptionFrom`;
+  - `IsGuard` (0x10010ce0);
+  - nastawienie 1 do ofiary i nie 1 do napastnika;
+  - odległość ≤ 1000.
+
+  Wtedy `AssessTarget(npc, napastnik, 3 StopThief)`.
+- **`CanReceivePerceptionFrom`** (0x10031c80) wyklucza:
+  - gracza i samego siebie;
+  - `AIMode` 9, 8, 7 (przy param 0), 6 i 10;
+  - efekty statusu;
+  - `ZS_FetchWeapon` i `ZS_Unconscious`.
+
+### W porcie
+
+- Interpreter x86 (`src/gamedll.cpp`), Fix 629:
+  - import `g_fPosInfinity` = +∞ (bez tego tabela percepcji była pusta);
+  - `rand` z CRT zastąpiony LCG 214013/2531011, jak w MSVC;
+  - `FUN_10001280` (nazwa klasy przez `type_info`, zatrzymanie w CRT) zwraca „gCScriptAdmin”;
+  - `GetNPCs` zawiera gracza;
+  - nowe funkcje silnika: `IsSwimming`, `IsDiving`, `IsStanding`, `GetCurrentState`, `IsCheatInvisibleEnabled`,
+    `PropertyAIMode` (z `World::npcAiMode`).
+- `Viewer::zonesUpdate` (Fix 632) woła `AssessActivePerception` co 0.5 s:
+  - dla spokojnych ludzi i orków do 2000 cm od bohatera;
+  - strażników bram pomija (zostają w `guardsUpdate`).
+- `ZS_Threaten`, `ZS_ReactToSneak` i `ZS_ReactToWeapon` wykonuje świat (`npcZoneReact` 3/4/5).
+- `SendPerceptionWarn` i `CallHelp` idą z DLL (Fix 631, 633).
+- Nieprzeniesione:
+  - `ZS_WatchFight`, `ZS_RansackBody`;
+  - `AssessFightSound` / `CheerFight` (`SendPerceptionFightSound` 0x100322f0);
+  - `ZS_ObserveZonePlayer`, `ZS_ReactToFootsteps`, `AssessDefeat`;
+  - `HasImportantInfo` / `HasCommentInfo` zwracają 0.

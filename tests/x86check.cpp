@@ -5,6 +5,7 @@
 #include "gamedll.h"
 
 #include <cstdio>
+#include <cstdlib>
 #include <string>
 
 int main(int argc, char** argv) {
@@ -26,6 +27,10 @@ int main(int argc, char** argv) {
   h.heroHasItems  = [](const std::string& n, int) { return n=="Perk_1H_2" || n=="Perk_1H_3"; };
   h.npcPos        = [](size_t n) { return ScriptDll::V3{float(n)*500.f,0,0}; };
   h.heroPos       = []() { return ScriptDll::V3{0,0,300.f}; };
+  // (the perception, Fix 629: the people 0 and 1 near the hero; X86_ANISTATE: the hero's gEAniState, 3 Sneak)
+  h.npcsNear      = []() { return std::vector<size_t>{0,1}; };
+  h.aniState      = [](uint32_t who) { const char* e = std::getenv("X86_ANISTATE"); return who==ScriptDll::kHero && e ? std::atoi(e) : 2; };
+  h.standing      = [](uint32_t) { return std::getenv("X86_MOVING")==nullptr; };
   if(!d.load(argv[1],h))
     return 1;
   // x86check <dll> --trace NAME[:SELF[:OTHER[:PARAM]]] ... (NAME or 0xADDRESS): each script once, dry; self a person, other the hero unless

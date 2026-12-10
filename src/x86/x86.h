@@ -84,6 +84,9 @@ class Machine {
     // a host function for an import (by its decorated name); argBytes: overrides what the name says
     bool     bind(const std::string& name, HostFn fn, int argBytes = -1);
     const std::vector<Import>& importList() const { return imports; }
+    // a host function in place of a function inside the DLL (the C runtime linked into it: rand ...): its first
+    // bytes become a jump to a thunk of its own, run as an import (cdecl: the caller cleans). false: addr outside
+    bool     hookCode(uint32_t addr, const std::string& name, HostFn fn);
 
     // calls a function of the guest: args pushed right to left, ecx = thisPtr; runs until it returns (or maxSteps
     // instructions: a Fault). Returns eax

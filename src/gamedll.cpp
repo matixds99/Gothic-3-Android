@@ -34,6 +34,53 @@ bool ScriptDll::load(const std::string& path, Host h) {
     }
   m.log = [this](const std::string& s) { if(host.log) host.log("scriptdll: "+s); };
   spu = m.alloc(0x400,16);
+  // g_fPosInfinity (Engine.dll, a float variable): +infinity. The table of what a person perceives (FUN_10008ad0,
+  // FUN_100092f0 of AssessActivePerception) starts each slot at it and keeps the nearest below it; zeroed as the
+  // other variables, nothing was ever perceived (Fix 629)
+  for(auto& i:m.importList())
+    if(i.data && i.name=="g_fPosInfinity") m.mem.w32(i.thunk,0x7f800000u);
+  // rand of the C runtime linked into the DLL (0x100bdf7d, found by its code: the LCG 214013 / 2531011 of the
+  // per-thread data, which needs the thread storage of Windows): our own with the same formula and range 0..32767
+  // (Fix 629; ZS_ObserveSuspect, the comments and the pauses of SVM call it on the way of AssessActivePerception)
+  {
+    const auto& sec = m.sectionList();
+    uint32_t text = 0, textSize = 0;
+    for(auto& x:sec) if(x.name==".text") { text = x.addr; textSize = x.size; }
+    // call _getptd; mov ecx,[eax+0x14]; imul ecx,ecx,0x343fd; add ecx,0x269ec3 ... shr 16, and 0x7fff
+    static const uint8_t pat[] = {0x69,0xc9,0xfd,0x43,0x03,0x00,0x81,0xc1,0xc3,0x9e,0x26,0x00};
+    uint32_t at = 0;
+    for(uint32_t a=text; a+sizeof(pat)<text+textSize && at==0; ++a) {
+      bool eq = true;
+      for(size_t k=0; k<sizeof(pat) && eq; ++k) eq = m.mem.r8(a+uint32_t(k))==pat[k];
+      if(eq) at = a;
+      }
+    // the start of rand: back to the call of _getptd (e8 ..) at most 16 bytes before
+    uint32_t start = 0;
+    for(uint32_t b=at; at!=0 && b+16>at && b>text; --b)
+      if(m.mem.r8(b)==0xE8) { start = b; break; }
+    if(start) {
+      m.hookCode(start,"_rand",[this](x86::Machine& c) {
+        randState = randState*214013u+2531011u;
+        c.ret((randState>>16)&0x7fff);
+        });
+      if(host.log) { char b[96]; std::snprintf(b,sizeof(b),"scriptdll: rand of the C runtime at 0x%08x replaced (Fix 629)",unsigned(start)); host.log(b); }
+      }
+    else if(host.log) host.log("scriptdll: rand of the C runtime not found (its pattern): scripts calling it stop");
+  }
+  // FUN_10001280: the name of the class gCScriptAdmin for eCModuleAdmin::FindModule, made once by type_info::name
+  // and bCClassNameBase::UnMangle of the C runtime (undecorating, atexit: the thread storage of Windows again). Every
+  // first CallScriptFromScript of a call (FUN_1000cdf0, the inline copy in FUN_100092f0) goes through it; here a
+  // bCString "gCScriptAdmin" of our own (the module is not found either way: CallScriptFromScript is ours). Only when
+  // its first bytes are those of this version of the DLL (mov eax,[0x101188c8]) - Fix 629
+  {
+    const uint32_t f = 0x10001280;
+    if(m.inImage(f) && m.mem.r8(f)==0xA1 && m.mem.r32(f+1)==0x101188c8u) {
+      const uint32_t name = m.alloc(16,16);
+      m.mem.w32(name,newText("gCScriptAdmin"));
+      m.hookCode(f,"FUN_10001280 (class name of gCScriptAdmin)",[name](x86::Machine& c) { c.ret(name); });
+      }
+    else if(host.log) host.log("scriptdll: FUN_10001280 not as expected: scripts calling other scripts may stop");
+  }
   bindEngine();
   scanScripts();
   size_t bound = 0, data = 0;
@@ -603,7 +650,12 @@ void ScriptDll::bindEngine() {
     });
 
   // --- PSRoutine, PSDialog, PSPlayerMemory: what only the engine's own AI keeps (nothing of ours yet) ---
-  M.bind("??BPropertyAIMode@PSRoutine@@QBE?AW4gEAIMode@@XZ", [](Machine& c) { c.ret(0); });
+  // gEAIMode (Game.dll, the values its enumeration registers: 0 Routine, 1 Reaction, 3 Combat, 4 Flee, 5 Arena,
+  // 6 Talk, 8 Down, 9 Dead, 10 Abandoned, 11 PlayerParty) as the port's world has it (Fix 629; 0 before)
+  M.bind("??BPropertyAIMode@PSRoutine@@QBE?AW4gEAIMode@@XZ", [this](Machine& c) {
+    const uint32_t h = entityOf(c.self());
+    c.ret(host.aiMode ? uint32_t(std::max(host.aiMode(h),0)) : 0u);
+    });
   M.bind("?FullStop@PSRoutine@@QAEXXZ", [](Machine&) {});
   M.bind("??4PropertyMobEnabled@PSDialog@@QAEAAV01@AB_N@Z", [](Machine& c) { c.ret(c.self()); });
   M.bind("?EnableTutorial@PSPlayerMemory@@QAEXW4gETutorialFlag@@_N@Z", [](Machine&) {});
@@ -690,6 +742,14 @@ void ScriptDll::bindEngine() {
 
   // --- the application: the game runs (the scripts check it before they touch the GUI and the world) ---
   M.bind("?IsInitialised@eCApplication@@SG_NXZ", [](Machine& c) { c.ret(1); });
+  // the modules of the engine (FUN_1000cdf0 looks the script admin up by its class name, Fix 629): none found - the
+  // scripts then call CallScriptFromScript on a null admin, which is ours anyway
+  M.bind("?GetInstance@eCModuleAdmin@@SGAAV1@XZ", [this](Machine& c) {
+    static uint32_t admin = 0;
+    if(admin==0) admin = m.alloc(0x40,16);
+    c.ret(admin);
+    });
+  M.bind("?FindModule@eCModuleAdmin@@QBEPAVeCEngineComponentBase@@ABVbCString@@@Z", [](Machine& c) { c.ret(0); });
   // the application object: the scripts call its virtual functions (ContinueRoutine: entry 155, 0x26c, which in the
   // vtable of eCApplication in Engine.dll is a stub giving false). Here every entry points at "xor eax,eax; ret":
   // false / 0 / null for all of them (right for the ones without arguments; a guess for the others)
@@ -738,6 +798,7 @@ void ScriptDll::bindEngine() {
     });
   M.bind("?SetCurrentTarget@PSNpc@@QAEXABVEntity@@@Z", [this,self](Machine& c) {
     change("SetCurrentTarget " + who(self(c)) + " " + who(entityOf(c.arg(0))));
+    targetsSet[self(c)] = entityOf(c.arg(0));
     });
   // (the hero: his level from the host, stat 6)
   M.bind("??BPropertyLevel@PSNpc@@QBEKXZ", [this,npcOf](Machine& c) {
@@ -786,6 +847,10 @@ void ScriptDll::bindEngine() {
   M.bind("?GetNPCs@Entity@@SG?AV?$bTObjArray@VEntity@@@@XZ", [this,entityArray](Machine& c) {
     std::vector<uint32_t> hs;
     if(host.npcsNear) for(size_t n:host.npcsNear()) hs.push_back(npcHandle(n));
+    // the player is one of them (Script.dll UpdateEntityLists: the entities of the interactions in the region of
+    // interest with a gCNPC_PS - the player has one); CanReceivePerceptionFrom (0x10031c80) leaves him out as a
+    // receiver, the table of AssessActivePerception (FUN_100092f0) puts him into the slot of its attitude (Fix 629)
+    hs.push_back(kHero);
     entityArray(c.arg(0),hs);
     c.ret(c.arg(0));
     });
@@ -823,10 +888,15 @@ void ScriptDll::bindEngine() {
 
   // --- PSRoutine, PSNavigation: the state and the task of the day (recorded; our day runs them itself) ---
   // SetState / SetTask (bCString by value: its text pointer on the stack, destroyed by the callee)
+  // (AssessPlayerSneaking 0x1002f5b0 sets the state ZS_ReactToSneak itself, not the task: the world is told the
+  // same way - Fix 632)
   M.bind("?SetState@PSRoutine@@QAEXVbCString@@@Z", [this,self](Machine& c) {
     const uint32_t p = c.arg(0);
-    change("SetState " + who(self(c)) + " " + (p ? m.mem.cstr(p,256) : std::string()));
+    const std::string state = p ? m.mem.cstr(p,256) : std::string();
+    change("SetState " + who(self(c)) + " " + state);
     freeText(p);
+    size_t n;
+    if(!dry && host.setTask && state=="ZS_ReactToSneak" && isNpc(self(c),n)) host.setTask(n,state);
     });
   M.bind("?SetTask@PSRoutine@@QAEXVbCString@@@Z", [this,self](Machine& c) {
     const uint32_t p = c.arg(0);
@@ -1158,6 +1228,29 @@ void ScriptDll::bindEngine() {
     c.ret(self(c)==kHero && host.heroHasItems && host.heroHasItems(str(c.arg(0)),1));
     });
 
+  // ==== Fix 629: the perception of AssessActivePerception (FUN_10008bd0: who perceives whom) ====
+  // the cheat of invisibility: off
+  M.bind("?IsCheatInvisibleEnabled@Entity@@SG_NXZ", [](Machine& c) { c.ret(0); });
+  // in water: swimming (gECharMovementMode 7) and diving (the port has no diving)
+  M.bind("?IsSwimming@Entity@@QBE_NXZ", [this,self](Machine& c) { c.ret(host.swimming && host.swimming(self(c))==1); });
+  M.bind("?IsDiving@Entity@@QBE_NXZ",   [this,self](Machine& c) { c.ret(host.swimming && host.swimming(self(c))==2); });
+  // standing still (FUN_10009100, the hearing: one not standing is heard within 1000 cm unless it sneaks)
+  M.bind("?IsStanding@Entity@@QBE_NXZ", [this,self](Machine& c) { c.ret(!host.standing || host.standing(self(c))); });
+  // the state of its routine (PS_Ranged of the hero with Perk_Sneak_2: unheard by creatures; the people: their task)
+  M.bind("?GetCurrentState@PSRoutine@@QBE?AVbCString@@XZ", [=,this](Machine& c) {
+    const uint32_t h = entityOf(c.self());
+    m.mem.w32(c.arg(0),0);
+    newStr(c.arg(0),host.currentState ? host.currentState(h) : std::string());
+    c.ret(c.arg(0));
+    });
+  // the talks: the port starts the important ones and the comments itself (Viewer::guardsUpdate, its talks) - no
+  // important info and no comment here, StartComment only written down
+  M.bind("?HasImportantInfo@Entity@@QBE_NABV1@@Z", [](Machine& c) { c.ret(0); });
+  M.bind("?HasCommentInfo@Entity@@QBE_NABV1@@Z",   [](Machine& c) { c.ret(0); });
+  M.bind("?StartComment@Entity@@QAEXABV1@@Z", [this,self](Machine& c) {
+    change("StartComment " + who(self(c)) + " " + who(entityOf(c.arg(0))));
+    });
+
   // --- seeing (eCEntity::IsInFOV, IsFreeLOS of Engine.dll) ---
   // IsInFOV: GetAziElev towards the middle of the other's box, both the azimuth and the elevation within 90 degrees
   // (DAT_10488874 = 90.0): the half of the world in front of it
@@ -1269,6 +1362,7 @@ bool ScriptDll::callFunction(const std::string& name, uint32_t self, uint32_t ot
 bool ScriptDll::callAddress(uint32_t addr, const std::string& name, uint32_t self, uint32_t other, int param, int& result) {
   result = 0;
   did.clear();
+  targetsSet.clear();
   if(!ok || addr==0) return false;
   selfNow  = self;
   otherNow = other;

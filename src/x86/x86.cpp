@@ -458,6 +458,24 @@ bool Machine::bind(const std::string& name, HostFn fn, int argBytes) {
   return true;
   }
 
+bool Machine::hookCode(uint32_t addr, const std::string& name, HostFn fn) {
+  if(!inImage(addr) || addr+5>imageEnd)
+    return false;
+  Import im;
+  im.dll   = "(code)";
+  im.name  = name;
+  im.thunk = kThunks+uint32_t(imports.size())*16;
+  im.fn    = std::move(fn);
+  im.argBytes = 0;
+  im.calleeCleans = false;
+  // jmp rel32 to the thunk: the call that came here returns from the host function to its caller
+  mem.w8(addr,0xE9);
+  mem.w32(addr+1,im.thunk-(addr+5));
+  importByName[name] = imports.size();
+  imports.push_back(std::move(im));
+  return true;
+  }
+
 // ---------------------------------------------------------------------------------------------------------------
 // running
 

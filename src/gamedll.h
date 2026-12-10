@@ -55,6 +55,9 @@ class ScriptDll {
     uint32_t heroTarget = 0;
     // the weapon in the hand of each striker (the fight sets it before IsDeadlyDamage; host.weapon for the others)
     std::map<uint32_t,WeaponInfo> weapons;
+    // PSNpc::SetCurrentTarget of the calls (self -> its new target); the caller clears it (Fix 632: a reaction of
+    // AssessActivePerception is carried out only towards the hero)
+    std::map<uint32_t,uint32_t> targetsSet;
     // who struck whom last (PSNpc::GetCurrentAttacker): set before SendPerceptionMurder (the victim: its killer)
     std::map<uint32_t,uint32_t> attackers;
     // the things the hero has on (gESlot: 1 RightHand, 2 LeftHand, 17 Body ...): handles of PSInventory::GetItemFromSlot
@@ -149,6 +152,13 @@ class ScriptDll {
       std::function<void(size_t, int)>        setAttackReason; // PSNpc AttackReason
       std::function<void(const std::string&, int)> setEnclaveKnownCrime;
       std::function<void(const std::string&, int, int)> setEnclaveCrimeCount;
+      // Fix 629, the perception (AssessActivePerception): gEAIMode of the hero or a person (0 Routine, 1 Reaction,
+      // 3 Combat, 4 Flee, 6 Talk, 8 Down, 9 Dead, 11 PlayerParty), standing still, in water (0 no, 1 swimming,
+      // 2 diving), the state of its routine (PSRoutine::GetCurrentState: PS_Normal, PS_Ranged ... of the hero)
+      std::function<int(uint32_t)>            aiMode;
+      std::function<bool(uint32_t)>           standing;
+      std::function<int(uint32_t)>            swimming;
+      std::function<std::string(uint32_t)>    currentState;
       // Entity::StartSaySVM / StartSay: the speaker says a key of the SVM (the voice of the speaker), to a listener
       std::function<void(uint32_t, uint32_t, const std::string&)> say;
       };
@@ -214,6 +224,7 @@ class ScriptDll {
     uint32_t spu = 0;                                      // the gCScriptProcessingUnit the scripts get (zeroed)
     uint32_t selfNow = 0, otherNow = 0;
     int      nested = 0;
+    uint32_t randState = 1;                                // rand of the C runtime (Fix 629)
     std::unordered_map<uint32_t,float> lastFight;           // PSNpc LastFightTimestamp (the scripts set and read it)                                   // CallScriptFromScript inside a call (debug panel)
     std::unordered_map<std::string,uint32_t> scripts;      // name -> address
     std::unordered_map<std::string,uint32_t> registrar;    // name -> its registrar

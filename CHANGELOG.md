@@ -13,6 +13,35 @@
 
 ## Historia
 
+- Fix 634: Dokumentacja percepcji NPC w `docs/walka.md`:
+  - tabela slotów i zasięgów;
+  - zmysły;
+  - kolejność `AssessActivePerception`;
+  - skradanie, `ZS_Threaten`, `ZS_ReactToWeapon`;
+  - `GetAttitudeToPlayer`, `IsUpset`, `CallHelp`;
+  - wartości `gEAIMode` (dotąd błędne), `gEAniState` i `gEAction` z `Game.dll`.
+- Fix 633: `CallHelp` (0x100332e0) z DLL po ataku bohatera na postać. Strażnicy do 1000 cm, przyjaźni ofierze, wchodzą
+  do walki (powód 3). Log: `perception: ... CallHelp`.
+- Fix 632: `zonesUpdate` woła całe `AssessActivePerception` (0x100295f0) zamiast samej strefy (0x1002fca0) i naszego
+  zgadywanego promienia widzenia:
+  - co 0.5 s, dla spokojnych ludzi i orków do 2000 cm;
+  - log `perception: ...` i raport co minutę.
+- Fix 631: Stany reakcji z DLL wykonywane przez świat:
+  - `ZS_Threaten`: gest ostrzeżenia; bliżej niż 700 cm albo po 5 s atak (powód 7); dalej niż 1000 cm koniec;
+  - `ZS_ReactToSneak`: okrzyk, po 0.2 s obserwacja;
+  - `ZS_ReactToWeapon`: po 4 s „schowaj broń” i ostrzeżenie innych, po kolejnych 4 s atak (powód 6);
+  - `SendPerceptionWarn` z DLL.
+- Fix 630: Skradanie bohatera:
+  - przycisk biegu przełącza chód → skradanie → wyłączone;
+  - `AniState` 3 dla skryptów;
+  - ruchy `hero_sneak_*`, jeśli są; bez nich 160 cm/s (zgadywane);
+  - NPC do 700 cm, który widzi bohatera, reaguje `ZS_ReactToSneak` (`AssessPlayerSneaking`).
+- Fix 629: Interpreter `Script_Game.dll` liczy percepcję:
+  - `g_fPosInfinity` = +∞;
+  - `rand` CRT jak w MSVC;
+  - obejście `type_info` w `FUN_10001280`;
+  - `GetNPCs` z graczem;
+  - `PropertyAIMode`, `IsSwimming`, `IsDiving`, `IsStanding`, `GetCurrentState`, `IsCheatInvisibleEnabled`.
 - Fix 628: `GetRoutineTime` (0x100a99d0) jako cała funkcja `World::routineTime` według `gESpecies` (stałe 4, 5, 6,
   20, 23 i tablica skoków 0x100a9bd8 z DLL): ludzie i orkowie jak dotąd. Gatunek postaci brany z jej szablonu.
   Tabela zwierząt jest gotowa, ale zwierzęta nie mają jeszcze rutyny dnia.

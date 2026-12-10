@@ -739,6 +739,13 @@ void Viewer::tickWalk(float dt, float mx, float mz, bool run) {
     float        top  = heroDir==0 ? (heroSprint ? kRunSpeed : kWalkSpeed) : (heroDir==1 ? kWalkSpeed : 300.f);
     if(runToggle && !heroSprint)
       top = 160.f;     // walking slowly: the speed of the walk motions
+    // sneaking (Fix 630): the speed of the sneaking motion of the way (from the end of its name); without the
+    // motions the slow walk (ours); no sprint
+    if(sneakOn && heroWater==0) {
+      const float sn = world->heroSneakMotionSpeed(heroDir);
+      top = sn>0.f ? sn : 160.f;
+      heroSprint = false;
+      }
     // holding the parade: walking, at the speed of its motion (the steps of the parade, Fix 493)
     if(world->heroFightBlocking()) {
       top = std::min(top,world->heroParadeWalkSpeed(heroDir));
@@ -1241,6 +1248,7 @@ void Viewer::render() {
       st.jumped = heroJumped;
       st.water  = heroWater;
       st.turn   = heroTurn;
+      st.sneak  = sneakOn && heroWater==0;
       heroJumped = false;
       world->animateHero(dt,st,frame);
       }
@@ -1489,7 +1497,7 @@ void Viewer::drawControls(Encoder<CommandBuffer>& enc) {
     bool pressed = false;
     for(auto& t:touches)
       pressed |= (t.active && t.button==b);
-    const bool on = pressed || (b==BtnRun && runToggle) || (b==BtnMode && !walk) || (b==BtnAction && focus.valid) ||
+    const bool on = pressed || (b==BtnRun && (runToggle || sneakOn)) || (b==BtnMode && !walk) || (b==BtnAction && focus.valid) ||
                     (b==BtnSprint && sprintOn) || (b==BtnTime && fastTime) || (editLayout && b==editSel) ||
                     (b==BtnWeapon && world!=nullptr && world->heroArmed());
     // the camera mode keeps its own symbol; the others get their picture over the ring (paintHud)
@@ -1663,7 +1671,13 @@ void Viewer::pointer(const MouseEvent& e, bool down, bool up) {
         world->heroFightInput(combat::Action::BlockPress);     // held while the finger stays on it
         }
       } else if(t.button==BtnRun) {
-      runToggle = !runToggle;
+      // walking slowly, then sneaking (Fix 630: gEAniState 3), then neither
+      if(!runToggle && !sneakOn) runToggle = true;
+      else if(runToggle) { runToggle = false; sneakOn = true; }
+      else sneakOn = false;
+      if(world && world->onLog)
+        world->onLog(std::string("hero gait: ") + (sneakOn ? "sneak (gEAniState 3)" : runToggle ? "walk" : "run") +
+                     (sneakOn && !world->heroHasSneakMotions() ? " - no Hero_Sneak motions found: the walk is shown" : ""));
       } else if(t.button==BtnMode) {
       setWalk(!walk);
       } else if(t.button==BtnWeapon) {
@@ -5901,7 +5915,33 @@ void Viewer::scriptSelfTest() {
     };
   // Fix 563: AniState (the port has no sneaking, nobody sits in the fight's view: Stand 2 - GUESSED for the others),
   // AttackReason (as the scripts set it), the hero's focus, his things by their slots, the alternative balancing
-  host.aniState      = [](uint32_t) { return 2; };
+  // Fix 630: the hero sneaking 3 (Sneak), holding the parade 4 (Parade); in water 27 Wade / 28 Swim (Game.dll
+  // gEAniState: 2 Stand, 3 Sneak, 4 Parade ... 27 Wade, 28 Swim, 29 Dive)
+  host.aniState      = [this](uint32_t h) {
+    if(h!=ScriptDll::kHero || world==nullptr) return 2;
+    if(heroWater==2) return 28;
+    if(heroWater==1) return 27;
+    if(world->heroFightBlocking()) return 4;
+    return sneakOn ? 3 : 2;
+    };
+  // Fix 629: the perception of AssessActivePerception
+  host.aiMode        = [this](uint32_t h) {
+    size_t n;
+    if(h==ScriptDll::kHero) return stats.hp<=0.f ? 9 : (screen==Screen::Dialog ? 6 : 0);
+    return ScriptDll::isNpc(h,n) && world ? world->npcAiMode(n) : 0;
+    };
+  host.standing      = [this](uint32_t h) {
+    size_t n;
+    if(h==ScriptDll::kHero) return heroSpeed<10.f;
+    return !ScriptDll::isNpc(h,n) || !world || world->npcStanding(n);
+    };
+  host.swimming      = [this](uint32_t h) { return h==ScriptDll::kHero && heroWater==2 ? 1 : 0; };
+  // the hero: PS_Normal (the port has no PS_Ranged: no bows yet); the people: the task of their routine
+  host.currentState  = [this](uint32_t h) {
+    size_t n;
+    if(h==ScriptDll::kHero) return std::string("PS_Normal");
+    return ScriptDll::isNpc(h,n) && world ? world->npcTask(n) : std::string();
+    };
   host.attackReason  = [this](uint32_t h) { size_t n; if(!ScriptDll::isNpc(h,n)) return 0; auto it = attackReasons.find(n); return it==attackReasons.end() ? 0 : it->second; };
   host.setAttackReason = [this](size_t n, int v) { attackReasons[n] = v; };
   host.heroFocus     = [this]() -> long { return focus.valid && (focus.talk || focus.corpse) ? long(focus.npc) : -1; };
@@ -5918,6 +5958,17 @@ void Viewer::scriptSelfTest() {
   // the person turns against the hero; ZS_Flee: not in the port yet (logged)
   host.setTask       = [this,log](size_t n, const std::string& task) {
     if(!scriptActs) return;
+    // Fix 632: a reaction of AssessActivePerception towards another person (its enemy, its prey, a fight) is left to
+    // the port's own fight: only the ones towards the hero (or without a target) are carried out
+    if(scriptDll) {
+      auto it = scriptDll->targetsSet.find(ScriptDll::npcHandle(n));
+      if(it!=scriptDll->targetsSet.end() && it->second!=ScriptDll::kHero && it->second!=ScriptDll::kNone) {
+        size_t t;
+        log("scriptdll: " + world->npcEntity(n) + " " + task + " towards " +
+            (ScriptDll::isNpc(it->second,t) ? world->npcEntity(t) : std::string("a thing")) + ": left to the port's fight");
+        return;
+        }
+      }
     if(task=="ZS_Attack") {
       world->npcAttackHero(n);
       log("scriptdll: " + world->npcEntity(n) + " ZS_Attack: attacks the hero");
@@ -5933,12 +5984,20 @@ void Viewer::scriptSelfTest() {
       }
     else if(task=="ZS_ObserveSuspect" || task=="ZS_ReactToZone") {
       world->npcZoneReact(n,task=="ZS_ObserveSuspect" ? 1 : 2);
-      log("scriptdll: " + world->npcEntity(n) + " " + task + ": the hero in an owned room");
+      log("scriptdll: " + world->npcEntity(n) + " " + task + ": watches the hero");
+      }
+    // Fix 631: ZS_Threaten (Angry towards him), ZS_ReactToSneak (he sneaks or holds the parade near it),
+    // ZS_ReactToWeapon (his weapon out near it)
+    else if(task=="ZS_Threaten" || task=="ZS_ReactToSneak" || task=="ZS_ReactToWeapon") {
+      world->npcZoneReact(n,task=="ZS_Threaten" ? 3 : task=="ZS_ReactToSneak" ? 4 : 5);
+      log("scriptdll: " + world->npcEntity(n) + " " + task + ": reacts to the hero");
       }
     else log("scriptdll: " + world->npcEntity(n) + " " + task + ": not carried out (no such state in the port)");
     };
   // Fix 611: ZS_ReactToZone's last step (OnReactToZone 0x100221c0: FUN_10031470 with gEAttackReason 11 Intruder)
-  world->zoneAttack = [this](size_t n) { if(world->attackStarted) world->attackStarted(n,-1,11); };
+  // (Fix 631: and ZS_Threaten's 7 Angry, ZS_ReactToWeapon's 6 ReactToWeapon - the attack of AssessTarget)
+  world->zoneAttack = [this](size_t n, int reason) { if(world->attackStarted) world->attackStarted(n,-1,reason); };
+  world->zoneWarn   = [this](size_t n) { warnPerception(n); };
   // the fight of the port turns a person against someone: ZS_Attack's StartSayAttackReason with the reason the
   // scripts would have set (once per start: a crime judged just before said it already)
   world->attackStarted = [this](size_t n, int target, int reason) {
@@ -5949,6 +6008,8 @@ void Viewer::scriptSelfTest() {
     attackReasons[n] = reason;
     attackSays.push_back(n);
     sayAttackReasons(target<0 ? ScriptDll::kHero : ScriptDll::npcHandle(size_t(target)));
+    // the hero struck a calm person (ReactToDamage): it calls for help (CallHelp, Fix 633)
+    if(target<0 && reason==9) callHelp(n);
     return true;
     };
   // StartSaySVM (through 0x1000baf0): the speaker says svm_<voice>_<key> where it stands (the hero: voice Player).
@@ -6245,6 +6306,18 @@ void Viewer::sleepApply(int hourTo, const std::string& why) {
   dbg::scriptCall("PlayerSleep",dbg::Via::Port,"PC_Hero: " + why,std::to_string(hourTo) + ":00");
   }
 
+// Fix 632: the active perception of the people (AssessActivePerception, Script_Game.dll 0x100295f0), which the game
+// calls from the loops of the states of their day (OnWork, ZS_HangAround ...): the table of what each perceives
+// (FUN_100092f0: the nearest of each attitude within its range - the player 2000 cm, friends and neutrals 700,
+// angry 1000, hostile, prey and panic 2000; seen in the half in front with a free line or in the same indoor room,
+// heard within 1000 cm when he moves without sneaking; creatures do not notice him sneaking beyond 1000 cm), then
+// by turns: an important talk, the flight (Panic), the attack on an enemy (AssessTarget), the owned room
+// (AssessPlayerZone 0x1002fca0), ZS_Threaten (Angry), the weapon (0x1002f780), the gate, the sneaking
+// (AssessPlayerSneaking 0x1002f5b0), a comment. All of it runs in the interpreter for each calm person (not
+// fighting, fleeing or reacting already, not of the party, not the one he talks to) within 2000 cm of the hero,
+// every 0.5 s; the world carries out the states set towards the hero (host.setTask). The gate guards stay with
+// guardsUpdate (its own version of their branch). Before Fix 632 only 0x1002fca0 was called, with our own guess of
+// who sees him (1500 cm and a ray)
 void Viewer::zonesUpdate() {
   if(world==nullptr || !scriptDll || screen!=Screen::Game) return;
   const uint64_t now = Application::tickCount();
@@ -6252,30 +6325,82 @@ void Viewer::zonesUpdate() {
   zonesAt = now+500;
   world->ownerZonesOutside();                // once (Fix 622)
   const long z = world->heroSecuredZone(1);
-  if(z<0) return;
-  const auto* oz = world->ownerZone(size_t(z));
+  const auto* oz = z>=0 ? world->ownerZone(size_t(z)) : nullptr;
+  int asked = 0, acted = 0;
+  const uint64_t s0 = scriptDll->m.steps;
   for(size_t i=0; i<world->npcCount(); ++i) {
-    if(!world->npcAlive(i) || world->npcHostile(i) || world->npcFleeing(i) || world->npcZoneReaction(i)!=0) continue;
+    if(!world->npcAlive(i) || world->npcHostile(i) || world->npcFleeing(i) || world->npcZoneReaction(i)!=0 ||
+       world->npcPartyMember(i) || int(i)==world->talkNpc || world->npcAiMode(i)!=0) continue;
+    const int sp = world->npcSpecies(i);
+    if(sp!=0 && sp!=5) continue;             // the people and the orcs (IsHumanoid); the creatures keep our fight
     const Float3 p = world->npcPos(i);
     const float dx = p.x-heroPos.x, dy = p.y-heroPos.y, dz = p.z-heroPos.z;
-    if(dx*dx+dz*dz>1500.f*1500.f || std::fabs(dy)>400.f) continue;
-    {
-      const Float3 o{p.x,p.y+160.f,p.z}, e{heroPos.x,heroPos.y+160.f,heroPos.z};
-      Float3 dv = e-o;
-      const float len = std::sqrt(dv.x*dv.x+dv.y*dv.y+dv.z*dv.z);
-      float t = 0;
-      if(len>1.f && world->raycast(o,dv*(1.f/len),len,t)) continue;
-    }
+    if(dx*dx+dz*dz>2000.f*2000.f || std::fabs(dy)>1000.f) continue;
     int r = 0;
+    if(world->npcHasGuardPoint(i) && scriptDll->callFunction("IsGateGuard",ScriptDll::npcHandle(i),ScriptDll::kHero,0,r) && r!=0)
+      continue;
+    ++asked;
     scriptActs = true;
-    const bool ok = scriptDll->callAddress(0x1002fca0,"AssessActivePerception zone (0x1002fca0)",ScriptDll::npcHandle(i),ScriptDll::kHero,0,r);
+    const bool ok = scriptDll->callAddress(0x100295f0,"AssessActivePerception (0x100295f0)",ScriptDll::npcHandle(i),ScriptDll::kHero,0,r);
     scriptActs = false;
-    const std::string key = world->npcEntity(i) + "/" + std::to_string(z) + "/" + std::to_string(r) + "/" + scriptDll->missingInCall;
-    if(world->onLog && zoneLogged.insert(key).second)
-      world->onLog("zone: " + world->npcEntity(i) + " perceives the hero in " + (oz ? oz->name + " of " + oz->owner + ", security " +
-                   std::to_string(oz->security) : std::string("a room")) + ": 0x1002fca0 = " + std::to_string(r) +
-                   (ok ? "" : " (stopped)") + (scriptDll->missingInCall.empty() ? "" : ", engine functions missing: " + scriptDll->missingInCall));
+    std::string d;
+    for(auto& x:scriptDll->did)
+      if(x.rfind("AttitudeToPlayer2 ",0)!=0) d += " [" + x + "]";
+    if(!d.empty()) ++acted;
+    if(!d.empty() || !ok) {
+      const std::string key = world->npcEntity(i) + "/" + d + "/" + (ok ? "" : "stopped") + scriptDll->missingInCall;
+      if(world->onLog && perceptionLogged.insert(key).second)
+        world->onLog("perception: " + world->npcEntity(i) + " AssessActivePerception = " + std::to_string(r) + " (Script_Game.dll" +
+                     (ok ? "" : ", stopped") + "; " + std::to_string(int(std::sqrt(dx*dx+dz*dz))) + " cm, hero AniState " +
+                     std::to_string(sneakOn ? 3 : 2) + (oz ? ", hero in " + oz->name + " of " + oz->owner + " security " + std::to_string(oz->security) : std::string()) +
+                     "):" + (d.empty() ? std::string(" nothing") : d) +
+                     (scriptDll->missingInCall.empty() ? "" : "; engine functions missing: " + scriptDll->missingInCall));
+      }
     }
+  sayAttackReasons();
+  // once a minute how much it costs
+  if(world->onLog && now>=perceptionReportAt) {
+    perceptionReportAt = now+60000;
+    world->onLog("perception: AssessActivePerception for " + std::to_string(asked) + " people near the hero (" + std::to_string(acted) +
+                 " did something), " + std::to_string(scriptDll->m.steps-s0) + " x86 instructions");
+    }
+  }
+
+// Fix 631: SendPerceptionWarn (Script_Game.dll 0x10032bd0), which ZS_ReactToSneak (after "WhatsThisSupposedToBe") and
+// ZS_ReactToWeapon (after "ISaidWeaponDown") send: the people around who receive the perception from this one
+// (CanReceivePerceptionFrom) take up the warning (AssessWarn 0x100318c0) and come to watch the hero
+void Viewer::warnPerception(size_t npc) {
+  if(world==nullptr || !scriptDll) return;
+  int r = 0;
+  scriptActs = true;
+  const bool ok = scriptDll->callFunction("SendPerceptionWarn",ScriptDll::npcHandle(npc),ScriptDll::kNone,0,r);
+  scriptActs = false;
+  std::string d;
+  for(auto& x:scriptDll->did) d += " [" + x + "]";
+  if(world->onLog)
+    world->onLog("perception: " + world->npcEntity(npc) + " SendPerceptionWarn = " + std::to_string(r) + (ok ? "" : " (stopped)") +
+                 (d.empty() ? std::string(": nobody took it up") : ":" + d) +
+                 (scriptDll->missingInCall.empty() ? "" : "; engine functions missing: " + scriptDll->missingInCall));
+  sayAttackReasons();
+  }
+
+// Fix 633: CallHelp (Script_Game.dll 0x100332e0), which the engine calls when someone is attacked: unless the
+// victim's own attack reason is 3..5 (it took part already), every guard (IsGuard 0x10010ce0) within 1000 cm who
+// receives the perception, is friendly (attitude 1) to the victim and not to the attacker, takes up the fight
+// against the attacker (AssessTarget, reason 3)
+void Viewer::callHelp(size_t victim) {
+  if(world==nullptr || !scriptDll) return;
+  int r = 0;
+  scriptActs = true;
+  const bool ok = scriptDll->callFunction("CallHelp",ScriptDll::npcHandle(victim),ScriptDll::kHero,0,r);
+  scriptActs = false;
+  std::string d;
+  for(auto& x:scriptDll->did) d += " [" + x + "]";
+  if(world->onLog)
+    world->onLog("perception: " + world->npcEntity(victim) + " attacked by the hero, CallHelp = " + std::to_string(r) +
+                 (ok ? "" : " (stopped)") + (d.empty() ? std::string(": no guard came") : ":" + d) +
+                 (scriptDll->missingInCall.empty() ? "" : "; engine functions missing: " + scriptDll->missingInCall));
+  sayAttackReasons();
   }
 
 void Viewer::guardsUpdate() {

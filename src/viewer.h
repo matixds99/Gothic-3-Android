@@ -299,6 +299,15 @@ class Viewer final : public Tempest::Window {
     // Fix 611: the hero in an owned room: the decision of AssessActivePerception (Script_Game.dll 0x1002fca0) for the
     // people near him, ZS_ObserveSuspect / ZS_ReactToZone carried out by the world
     void                     zonesUpdate();
+    // Fix 632: AssessActivePerception (Script_Game.dll 0x100295f0) of each calm person near the hero, every 0.5 s;
+    // the reaction towards the hero is carried out by the world (perceptionUpdate replaces the old zonesUpdate call
+    // of 0x1002fca0 alone)
+    std::set<std::string>    perceptionLogged;
+    uint64_t                 perceptionReportAt = 0;
+    // SendPerceptionWarn (0x10032bd0) of one that warned (ZS_ReactToSneak, ZS_ReactToWeapon); CallHelp (0x100332e0)
+    // of a person the hero attacked (Fix 633)
+    void                     warnPerception(size_t npc);
+    void                     callHelp(size_t victim);
     uint64_t                 zonesAt = 0;
     std::set<std::string>    zoneLogged;
     // Fix 612: the hero sleeps in a bed (PS_Interact_SleepBed / _SleepGround -> PlayerSleep 0x10076440)
@@ -700,6 +709,9 @@ class Viewer final : public Tempest::Window {
     float    camEyeY   = 0;       // the height the camera follows (smoothed: steps of stairs do not jolt it)
     float    camDistS  = -1;      // the distance of the camera (smoothed: it comes back slowly after a wall)
     bool     runToggle = false;   // the run button
+    // sneaking (Fix 630, gEAniState 3 Sneak): the walk button goes walking -> sneaking -> off; the scripts see the
+    // hero's AniState 3 (AssessPlayerSneaking, the hearing and the creatures of FUN_10008bd0)
+    bool     sneakOn = false;
     bool     jumpReq   = false;
     uint64_t lastWalkLog = 0, lastBodyLog = 0;
     uint64_t lastTick = 0;

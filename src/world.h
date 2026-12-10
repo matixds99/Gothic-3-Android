@@ -256,13 +256,27 @@ class World {
     // Fix 611: the hero in an owned room. The scripts (0x1002fca0) give ZS_ObserveSuspect (kind 1: the person watches
     // him) or ZS_ReactToZone (kind 2: "GetLost", the weapon out, after a while "ISaidGetOutOfHere", then the attack
     // with the reason 11 Intruder); zoneAttack: the viewer starts that attack (StartSayAttackReason)
+    // Fix 631: the same states for more reactions of AssessActivePerception (0x100295f0): kind 3 ZS_Threaten
+    // (0x100260f0: hands empty, up, facing the hero, the Warn gesture; nearer than 700 cm or after 5 s the attack
+    // with the reason 7 Angry, farther than 1000 cm the end), 4 ZS_ReactToSneak (0x1001ec60: "WhatsThisSupposedToBe",
+    // SendPerceptionWarn, up, facing him, 200 ms, then ZS_ObserveSuspect), 5 ZS_ReactToWeapon (0x10021200: up,
+    // "WeaponDown"; after 4 s the weapon away: "WiseMove", the end; else "ISaidWeaponDown", SendPerceptionWarn, and
+    // after 4 s more the attack with the reason 6 ReactToWeapon)
     void           npcZoneReact(size_t i, int kind);
     int            npcZoneReaction(size_t i) const { return i<npcs.size() ? npcs[i].zone : 0; }
-    std::function<void(size_t)> zoneAttack;
+    // the viewer starts the attack of a state with its gEAttackReason (11 Intruder, 7 Angry, 6 ReactToWeapon)
+    std::function<void(size_t,int)> zoneAttack;
+    // the viewer runs SendPerceptionWarn (Script_Game.dll 0x10032bd0) for the one who warned (ZS_ReactToSneak,
+    // ZS_ReactToWeapon): the others near react through AssessWarn
+    std::function<void(size_t)> zoneWarn;
+    // the hero holds a dangerous weapon (HasDangerousWeapon 0x10010630 of the hero: here his weapon drawn)
+    bool           heroWeaponOut() const { return heroArmed(); }
     // the times of the states, constants of Script_Game.dll read where it is loaded (Viewer): TaskTime of the look
     // (DAT_101073ec), of the second warning (DAT_10107534), farther than which the watcher gives up (DAT_101074c4),
     // the near distance (DAT_10107420)
-    struct ZoneTimes { float task = 0, second = 0, far = 700.f, near = 500.f; };
+    // Fix 631: ZS_Threaten's TaskTime (DAT_101073f4) and give-up distance (DAT_10107588), ZS_ReactToWeapon's waits
+    // (DAT_10107698)
+    struct ZoneTimes { float task = 0, second = 0, far = 700.f, near = 500.f, threaten = 5.f, warn = 1000.f, weapon = 4.f; };
     ZoneTimes      zoneTimes;
     bool           heroSleeping = false;      // the hero in a bed (UseType 74 / 75): ZS_ObserveSuspect watches that
     // the owned room the hero stands in with an owner and a security level of at least min (-1: none)
@@ -382,6 +396,21 @@ class World {
     void           stayAt(size_t i, const Float3& p);
     std::vector<std::pair<size_t,int>> storyNpcs() const;   // following (1), party waiting (2), staying (-1)
     bool           npcAlive(size_t i) const { return i<npcs.size() && !npcs[i].off && !npcs[i].down(); }
+    // Fix 629: gEAIMode of a person for the scripts (Game.dll values: 0 Routine, 1 Reaction, 3 Combat, 4 Flee,
+    // 6 Talk, 8 Down, 9 Dead, 11 PlayerParty) as our world has it, and whether it stands still (IsStanding)
+    int            npcAiMode(size_t i) const {
+      if(i>=npcs.size()) return 0;
+      const auto& n = npcs[i];
+      if(n.off || n.down()) return 9;
+      if(n.knocked) return 8;
+      if(n.flee!=0) return 4;
+      if(n.hostile || n.fight!=0) return 3;
+      if(int(i)==talkNpc) return 6;
+      if(n.zone!=0) return 1;
+      if(n.follow==1 || n.partyWaiting) return 11;
+      return 0;
+      }
+    bool           npcStanding(size_t i) const { return i>=npcs.size() || npcs[i].walk==2; }
     // beaten or killed (an enemy: dead; a friend: down for a while)
     bool           npcDefeated(size_t i) const { return i<npcs.size() && (npcs[i].down() || npcs[i].knocked); }
     bool           npcKilled(size_t i) const { return i<npcs.size() && npcs[i].down(); }
@@ -555,6 +584,7 @@ class World {
       bool  jumped = false;    // jumped in this frame
       int   water  = 0;        // gECharMovementMode in water: 0 none, 1 wading (10), 2 swimming (7)
       int   turn   = 0;        // turning on the spot: -1 left, 1 right
+      bool  sneak  = false;    // sneaking (gEAniState 3 Sneak): the set of Hero_Sneak_... where it is
       };
     // Plays the motions of the hero (stand, walk, run, sprint, turn, jump, fall, now and then an idle one)
     // and skins his meshes into the vertex buffer of this frame in flight.
@@ -575,6 +605,10 @@ class World {
     // name; 0: no such motion) and how deep his feet hang under the surface while he swims (the head node of the
     // swimming pose at the surface; 0: unknown)
     float heroWaterMotionSpeed(int water, int dir) const;
+    // sneaking (Fix 630): the speed of the sneaking motion of the way (cm/s from its name; 0: none) and whether the
+    // hero has the motions of sneaking at all
+    float heroSneakMotionSpeed(int dir) const;
+    bool  heroHasSneakMotions() const;
     float heroSwimFeetDepth() const { return heroAnim ? heroAnim->swimFeet : 0.f; }
     // the orc boulder (PS_Interact_TiltOrcBoulder / Hold / Lift of Script_Game.dll): the motions of the actions up
     // to upTo (0 tilt, 1 hold, 2 lift) one after another; false when the motions are missing
@@ -715,6 +749,8 @@ class World {
       int                                   prayBegin = -1;   // Hero_Stand_None_None_P0_Kneel_Begin
       // in water: the sets of wading (Hero_Wade_...) and swimming (Hero_Swim_...), the one in use (0 none, 1, 2)
       Set                                   water[2];
+      // sneaking (Fix 630): the set of Hero_Sneak_None_None_P0_... (waterMode 3 while it plays)
+      Set                                   sneak;
       int                                   waterMode = 0;
       float                                 swimFeet = 0;    // feet under the surface while swimming (cm)
       // motions played once each, one after another (the orc boulder, the hard landing)
@@ -943,8 +979,9 @@ class World {
       Float3                                fleeTo;
       float                                 fleeT = 0, fleeWatchT = 0, fleeSayT = 0, fleeStuck = 0;
       // the hero in an owned room (AssessActivePerception's 0x1002fca0, Fix 611): 0 none, 1 ZS_ObserveSuspect
-      // (0x1001e570), 2 ZS_ReactToZone (0x10021dd0); zonePos: PSRoutine TaskPosition of OnReactToZone (0 warned
-      // once, 1 warned twice); TaskTime / StateTime of the state
+      // (0x1001e570), 2 ZS_ReactToZone (0x10021dd0); Fix 631: 3 ZS_Threaten, 4 ZS_ReactToSneak, 5 ZS_ReactToWeapon;
+      // zonePos: PSRoutine TaskPosition of OnReactToZone (0 warned once, 1 warned twice), of ZS_ReactToWeapon (0
+      // WaitForSecondWarn, 1 WaitForAttack); TaskTime / StateTime of the state
       int                                   zone = 0, zonePos = 0;
       float                                 zoneTaskT = 0, zoneStateT = 0;
       float                                 raidBlockedT = 0;    // no movement towards its assigned raider

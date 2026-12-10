@@ -652,6 +652,38 @@ void World::loadHeroMotions() {
                  ", run fwd " + std::to_string(set.run[0]) + "\n";
       }
   }
+  // sneaking (Fix 630, gEAniState 3 Sneak): the set of Hero_Sneak_None_None_P0_ by the names of the land
+  // (Move_Stand / Move_Walk_N_<way>); what it lacks is taken as in water (by the way in the name of its other moving
+  // motions). The files found go to the log: the names of the sneaking motions are not read from the game's tables
+  {
+    auto& set = a.sneak;
+    const std::string sb = "hero_sneak_none_none_p0_";
+    loadSet(sb,set);
+    std::string names;
+    int n = 0;
+    for(auto& f:vfs.findPrefix("hero_sneak_")) {
+      if(!f.ends_with(".xmot")) continue;
+      if(++n<=24) names += " " + f;
+      if(!f.starts_with(sb) || f.find("_n_")==std::string::npos) continue;
+      const bool still = f.find("_stand_")!=std::string::npos || f.find("_idle")!=std::string::npos;
+      const bool moving = f.find("_move_")!=std::string::npos && !still;
+      int* slot = nullptr;
+      if(still && set.stand<0) slot = &set.stand;
+      else if(moving)
+        for(int d=0; d<4; ++d)
+          if(f.find(std::string("_n_")+dirs[d]+"_")!=std::string::npos && set.walk[d]<0) { slot = &set.walk[d]; break; }
+      if(slot==nullptr) continue;
+      const auto us = f.rfind('_');
+      *slot = add(f,us==std::string::npos ? 0.f : float(std::atof(f.c_str()+us+1)),false);
+      }
+    for(int d=0; d<4; ++d) {
+      if(set.walk[d]<0) set.walk[d] = set.run[d];
+      if(set.run[d]<0)  set.run[d]  = set.walk[d];
+      }
+    heroLog += "hero sneak motions: " + std::to_string(n) + " files," + names + "; used stand " + std::to_string(set.stand) +
+               ", walk fwd " + std::to_string(set.walk[0]) + " back " + std::to_string(set.walk[1]) + " left " +
+               std::to_string(set.walk[2]) + " right " + std::to_string(set.walk[3]) + "\n";
+  }
   // the orc boulder: the motions of TiltOrcBoulder, HoldOrcBoulder, LiftOrcBoulder (gEAction 110-112) by name, each
   // action in the order of its phases Begin, Loop, End (played once each; the order of the phases a guess)
   {
@@ -972,6 +1004,17 @@ float World::heroWaterMotionSpeed(int water, int dir) const {
   return m>=0 && size_t(m)<a.speed.size() ? a.speed[size_t(m)] : 0.f;
   }
 
+float World::heroSneakMotionSpeed(int dir) const {
+  if(!heroAnim) return 0.f;
+  const auto& a = *heroAnim;
+  const int m = a.sneak.walk[std::clamp(dir,0,3)];
+  return m>=0 && size_t(m)<a.speed.size() ? a.speed[size_t(m)] : 0.f;
+  }
+
+bool World::heroHasSneakMotions() const {
+  return heroAnim && (heroAnim->sneak.stand>=0 || heroAnim->sneak.walk[0]>=0);
+  }
+
 bool World::startHeroBoulder(int upTo) {
   if(!heroAnim) return false;
   auto& a = *heroAnim;
@@ -1084,19 +1127,22 @@ void World::animateHero(float dt, const HeroState& st, uint8_t frame) {
   {
     const int w  = std::clamp(st.water,0,2);
     const bool has = w>0 && (a.water[w-1].stand>=0 || a.water[w-1].walk[0]>=0);
-    const int wm = has && a.stance==0 && !a.inHand && a.drawing==0 ? w : 0;
+    int wm = has && a.stance==0 && !a.inHand && a.drawing==0 ? w : 0;
+    // sneaking on land (Fix 630): the set of sneaking in the same way (mode 3), unarmed
+    if(wm==0 && w==0 && st.sneak && a.stance==0 && !a.inHand && a.drawing==0 && (a.sneak.stand>=0 || a.sneak.walk[0]>=0))
+      wm = 3;
     if(wm!=a.waterMode) {
       a.waterMode = wm;
       useSet(a,a.stance);
       if(wm>0) {
-        const auto& s = a.water[wm-1];
+        const auto& s = wm==3 ? a.sneak : a.water[wm-1];
         auto f = [](int& x, int y) { if(y>=0) x = y; };
         f(a.stand,s.stand);
         for(int d=0; d<4; ++d) { f(a.walk[d],s.walk[d]); f(a.run[d],s.run[d]); }
         a.sprint = s.sprint>=0 ? s.sprint : a.run[0];
         a.idles  = s.idles;
         }
-      if(onLog) onLog(std::string("hero movement mode: ") + (wm==2 ? "swim (7)" : wm==1 ? "wade (10)" : "land") +
+      if(onLog) onLog(std::string("hero movement mode: ") + (wm==3 ? "sneak (gEAniState 3)" : wm==2 ? "swim (7)" : wm==1 ? "wade (10)" : "land") +
                       ", motions stand " + std::to_string(a.stand) + " fwd " + std::to_string(a.walk[0]));
       }
   }
@@ -3480,7 +3526,7 @@ void World::loadNpcs() {
                                  "bookstand","fieldwork","rakefield","digground","pickore","pickground","sawlog",
                                  "repair","lumberjack","cleanfloor","fan","dance","waterpipe","drinkwaterbarrel",
                                  "pee","stoneplate","orcdrum","orcdance","listen","handsonhips","armscrossed","think",
-                                 "lute","openchest","sitstool","sitthrone","kneel"};
+                                 "lute","openchest","sitstool","sitthrone","kneel","warn"};
     std::string got, miss;
     for(const char* a:acts) {
       const std::string w = std::string("_")+a+"_";
@@ -5238,12 +5284,21 @@ void World::npcZoneReact(size_t i, int kind) {
   // port stands it up either way)
   leaveSeat(n); n.chatWith = -1; n.action = 0; n.walk = 2; n.path.clear();
   n.zone = kind; n.zonePos = 0; n.zoneTaskT = 0; n.zoneStateT = 0;
-  n.task = kind==1 ? "ZS_ObserveSuspect" : "ZS_ReactToZone"; n.taskSub.clear();
-  if(kind==2 && !n.voice.empty()) {
-    shouts.push_back({n.voice,"getlost",n.pos});
-    }
-  // (_AI_SelectWeapon of ZS_ReactToZone: the port draws the weapons of the people only in its fight - not shown here)
-  if(onLog) onLog("zone: " + n.e.name + " " + n.task + (kind==2 ? ": says GetLost" : ": watches the hero"));
+  static const char* tasks[6] = {"","ZS_ObserveSuspect","ZS_ReactToZone","ZS_Threaten","ZS_ReactToSneak","ZS_ReactToWeapon"};
+  n.task = tasks[std::clamp(kind,1,5)]; n.taskSub.clear();
+  // the first words of the state (StartSaySVM through 0x1000baf0): ZS_ReactToZone GetLost, ZS_ReactToSneak
+  // WhatsThisSupposedToBe, ZS_ReactToWeapon WeaponDown (LookingForTroubleAgain after a fight with the hero:
+  // LastFightAgainstPlayer - the port keeps none, so always WeaponDown)
+  const char* say = kind==2 ? "getlost" : kind==4 ? "whatsthissupposedtobe" : kind==5 ? "weapondown" : nullptr;
+  if(say && !n.voice.empty()) shouts.push_back({n.voice,say,n.pos});
+  // ZS_Threaten: _AI_HoldInventoryItems(-1, -1), its hands empty; the Warn gesture (gEAction 121) in its loop
+  if(kind==3) n.action = std::max(0,taskMotion(n,"warn"));
+  // ZS_ReactToSneak calls SendPerceptionWarn right after its words (when they were said)
+  if(kind==4 && zoneWarn) zoneWarn(i);
+  // (_AI_SelectWeapon of ZS_ReactToZone / ZS_ReactToWeapon: the port draws the weapons of the people only in its
+  // fight - not shown here)
+  if(onLog) onLog("zone: " + n.e.name + " " + n.task + (say ? std::string(": says ") + say : kind==3 ? std::string(": threatens the hero (Warn motion ") +
+                  std::to_string(n.action) + ")" : std::string(": watches the hero")));
   }
 
 // ZS_ObserveSuspect_Loop (0x1001e8b0) and ZS_ReactToZone_Loop / OnReactToZone (0x100224c0 / 0x100221c0)
@@ -5262,6 +5317,54 @@ bool World::zoneStep(Npc& n, float dt, const Float3& hero, bool near) {
   // SetAlignmentTarget: it faces the hero the whole state
   const float y = std::atan2(dx,dz);
   if(std::fabs(std::remainder(y-n.yaw,6.2831853f))>0.05f) { n.yawTarget = y; n.turning = true; }
+  // ZS_Threaten_Loop (0x10026440): nearer than DAT_101074c4 (700) or TaskTime over DAT_101073f4 (5 s) - AssessTarget
+  // with the reason 7 Angry; farther than DAT_10107588 (1000) - ContinueRoutine; else the Warn gesture again
+  if(n.zone==3) {
+    const size_t self = size_t(&n-npcs.data());
+    if(d>=zoneTimes.far && d>zoneTimes.warn) return end("the hero " + std::to_string(int(d)) + " cm away, over DAT_10107588");
+    if(d<zoneTimes.far || n.zoneTaskT>zoneTimes.threaten) {
+      if(onLog) onLog("zone: " + n.e.name + " ZS_Threaten_Loop: attacks (gEAttackReason 7 Angry; " + std::to_string(int(d)) + " cm, TaskTime " +
+                      std::to_string(n.zoneTaskT) + " s)");
+      n.zone = 0; n.action = 0;
+      npcAttackHero(self);
+      if(zoneAttack) zoneAttack(self,7);
+      return false;
+      }
+    return true;
+    }
+  // ZS_ReactToSneak (0x1001ec60): after its words, _AI_StandUp and SetAlignmentTarget it waits 200 ms
+  // (sAIWaitInstr 200), then SetTask ZS_ObserveSuspect
+  if(n.zone==4) {
+    if(n.zoneTaskT>0.2f) {
+      n.zone = 1; n.zonePos = 0; n.zoneTaskT = 0; n.zoneStateT = 0;
+      n.task = "ZS_ObserveSuspect";
+      if(onLog) onLog("zone: " + n.e.name + " ZS_ReactToSneak -> ZS_ObserveSuspect");
+      }
+    return true;
+    }
+  // ZS_ReactToWeapon_WaitForSecondWarn (0x10021830) / _WaitForAttack (0x100219f0): StateTime over DAT_10107698
+  // (4 s): the weapon away (HasDangerousWeapon 0) - "WiseMove", the end; else "ISaidWeaponDown" and
+  // SendPerceptionWarn, then after 4 s more AssessTarget with the reason 6 ReactToWeapon
+  if(n.zone==5) {
+    if(n.zoneStateT<=zoneTimes.weapon) return true;
+    const size_t self = size_t(&n-npcs.data());
+    if(!heroWeaponOut()) {
+      if(!n.voice.empty()) shouts.push_back({n.voice,"wisemove",n.pos});
+      return end("the hero put the weapon away: says WiseMove");
+      }
+    if(n.zonePos==0) {
+      n.zonePos = 1; n.zoneStateT = 0;
+      if(!n.voice.empty()) shouts.push_back({n.voice,"isaidweapondown",n.pos});
+      if(onLog) onLog("zone: " + n.e.name + " ZS_ReactToWeapon_WaitForSecondWarn: says ISaidWeaponDown, SendPerceptionWarn");
+      if(zoneWarn) zoneWarn(self);
+      return true;
+      }
+    if(onLog) onLog("zone: " + n.e.name + " ZS_ReactToWeapon_WaitForAttack: attacks (gEAttackReason 6 ReactToWeapon)");
+    n.zone = 0;
+    npcAttackHero(self);
+    if(zoneAttack) zoneAttack(self,6);
+    return false;
+    }
   if(n.zone==1) {
     if(n.zoneStateT>1.f) {
       n.zoneStateT = 0;
@@ -5303,7 +5406,7 @@ bool World::zoneStep(Npc& n, float dt, const Float3& hero, bool near) {
     n.zone = 0;
     if(onLog) onLog("zone: " + n.e.name + " attacks the intruder (gEAttackReason 11, TaskTime " + std::to_string(n.zoneTaskT) + " s)");
     npcAttackHero(self);
-    if(zoneAttack) zoneAttack(self);
+    if(zoneAttack) zoneAttack(self,11);
     return false;
     }
   return true;
