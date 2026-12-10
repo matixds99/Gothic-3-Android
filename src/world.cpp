@@ -654,7 +654,9 @@ void World::loadHeroMotions() {
   }
   // sneaking (Fix 630, gEAniState 3 Sneak): the set of Hero_Sneak_None_None_P0_ by the names of the land
   // (Move_Stand / Move_Walk_N_<way>); what it lacks is taken as in water (by the way in the name of its other moving
-  // motions). The files found go to the log: the names of the sneaking motions are not read from the game's tables
+  // motions). The names are those of the game's files (lista_SNEAK): Move_Stand, Move_Walk_N_<way> at 150 cm/s (the
+  // speed in the name), Move_Turn90_N_<side>; the game also has the sets of Torch, Staff, Bow, CrossBow and Cast
+  // (none of 1H / 2H), which the port does not use yet (it sneaks unarmed only)
   {
     auto& set = a.sneak;
     const std::string sb = "hero_sneak_none_none_p0_";
@@ -1139,6 +1141,7 @@ void World::animateHero(float dt, const HeroState& st, uint8_t frame) {
         auto f = [](int& x, int y) { if(y>=0) x = y; };
         f(a.stand,s.stand);
         for(int d=0; d<4; ++d) { f(a.walk[d],s.walk[d]); f(a.run[d],s.run[d]); }
+        for(int d=0; d<2; ++d) f(a.turn[d],s.turn[d]);     // Hero_Sneak_None_None_P0_Move_Turn90_N_<side> (Fix 635)
         a.sprint = s.sprint>=0 ? s.sprint : a.run[0];
         a.idles  = s.idles;
         }

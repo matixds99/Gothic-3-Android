@@ -13,6 +13,9 @@
 
 ## Historia
 
+- Fix 635: Przy skradaniu bohater obraca się w miejscu ruchami `Hero_Sneak_None_None_P0_Move_Turn90`, a nie
+  ruchami chodu. Nazwy plików skradania i prędkość 150 cm/s potwierdzone listą plików gry. W `DoIT.md` dopisane
+  nieużywane zestawy skradania z pochodnią, kosturem, łukiem, kuszą i zaklęciem.
 - Fix 634: Dokumentacja percepcji NPC w `docs/walka.md`:
   - tabela slotów i zasięgów;
   - zmysły;
