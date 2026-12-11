@@ -1,5 +1,10 @@
 # The changes of OpenGothic-Android (used here unchanged) in Tempest (an upstream submodule) are kept as a patch: patches/tempest-opengothic.patch.
 # A clean clone gets them here, before Tempest is built. A tree that has them already (the patch can be reversed) is left alone.
+if(G3_TEMPEST_PATCHED)
+  # the Tempest of the host project (G3_TEMPEST_DIR) has its patch (a newer one than ours) already
+  message(STATUS "Tempest: ${G3_TEMPEST_DIR} is patched by the host project, patches/tempest-opengothic.patch skipped")
+  return()
+endif()
 find_package(Git QUIET)
 if(NOT G3_TEMPEST_DIR)
   set(G3_TEMPEST_DIR "${CMAKE_CURRENT_SOURCE_DIR}/lib/Tempest")

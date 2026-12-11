@@ -13,6 +13,10 @@ set(G3_TEMPEST_DIR "${CMAKE_CURRENT_SOURCE_DIR}/lib/Tempest" CACHE PATH "Tempest
 if(NOT EXISTS "${G3_TEMPEST_DIR}/Engine/CMakeLists.txt")
   message(FATAL_ERROR "Tempest is missing: run  git submodule update --init  (or set G3_TEMPEST_DIR)")
 endif()
+# A host project (OpenGothic-Android, which has this repository as the submodule g3/ and builds it as a library next to its own
+# engine) gives its own Tempest: the same commit, already patched by the host, so patches/tempest-opengothic.patch is not applied
+# again (it is an older copy of the patch of the host and would not fit). On its own the repository patches its Tempest as before.
+option(G3_TEMPEST_PATCHED "G3_TEMPEST_DIR is patched by the host project already: patches/tempest-opengothic.patch is skipped" OFF)
 include(cmake/tempestpatch.cmake)
 set(TEMPEST_BUILD_SHARED OFF CACHE BOOL "" FORCE)
 set(TEMPEST_BUILD_AUDIO  ON  CACHE BOOL "" FORCE)   # music of the menu (OpenAL)

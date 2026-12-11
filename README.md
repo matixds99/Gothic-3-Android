@@ -58,6 +58,14 @@ log jest w `<folder Gothic 3>/Gothic3Android/Gothic3-log.txt` (obok `Data`, tam 
 **Budowanie w Termuxie** (z gotowym środowiskiem OpenGothic-Android): `./build-g3.sh` – za pierwszym razem pobiera Tempest
 i konfiguruje CMake tym samym toolchainem co `~/OpenGothic-Android/build/android`. APK trafia do `Download/Gothic3.apk`.
 
+**Wbudowane w OpenGothic-Android:** ten sam silnik jest też trzecią grą w jednej aplikacji
+[OpenGothic-Android](https://github.com/borsuczyna/OpenGothic-Android) (kafelek „Gothic 3” obok Gothic 1 i 2). Repozytorium jest tam
+podmodułem `g3/` i buduje się jako osobny projekt CMake do biblioteki `libgothic3.so` (cel `gothic3`), uruchamianej w osobnym
+procesie. Tempest bierze wtedy z OpenGothic-Android (ten sam commit, już załatany jego nowszą łatką), więc CMake dostaje
+`-DG3_TEMPEST_DIR=<lib/Tempest gospodarza> -DG3_TEMPEST_PATCHED=ON` i nie nakłada `patches/tempest-opengothic.patch`. Folder gry silnik
+dostaje tak samo jak tutaj: w `g3path.txt` w folderze aplikacji (`getExternalFilesDir`), zapisuje go launcher gospodarza. Samodzielny
+APK (`build-g3.sh`) działa jak dotąd.
+
 **Budowanie na PC:** `cmake -S . -B build && cmake --build build`, uruchomienie: `build/gothic3/gothic3 "D:/…/Gothic 3/Data"`.
 Wymaga Vulkan SDK (nagłówki i `glslangValidator`). Program `g3check` sprawdza odczyt pojedynczych plików.
 

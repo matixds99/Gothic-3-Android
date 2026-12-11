@@ -13,6 +13,7 @@
 
 ## Historia
 
+- Fix 804: silnik da się zbudować jako biblioteka wbudowana w cudzą aplikację: opcja CMake `G3_TEMPEST_PATCHED` (Tempest podany w `G3_TEMPEST_DIR` jest już załatany przez gospodarza, `patches/tempest-opengothic.patch` nie jest nakładana drugi raz); używa jej OpenGothic-Android, które ma grę jako trzeci kafelek swojego launchera. Samodzielna budowa bez zmian.
 - Fix 803: skok z wyciągniętą bronią jako stany `PS_Melee_Jump` (0x100807b0) i `PS_Ranged_Jump` (0x10085eb0): oba tylko `_AI_Jump`; wpis w logu.
 - Fix 802: czas `Entity::Decay` broni Demona: zanik bez licznika, broń znika od razu (opis w `docs/walka.md`).
 - Fix 801: `ZS_FetchWeapon`: NPC idzie po upuszczoną broń zwykłym krokiem (bez teleportu) i ją podnosi.
