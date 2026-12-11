@@ -665,15 +665,123 @@ void ScriptDll::bindEngine() {
     c.ret(c.arg(0));
     });
 
-  // the people of a town (a bTValArray of eCEntity*: data, count, capacity): the scripts (0x100b0b10, called from
-  // OnEnclaveSectorRefresh before the sectors of a town change) only free the seats those people hold
-  // (PSInteraction::SetUser None, PSAnchor UserCount - 1); our world frees them itself (setRoutine -> leaveSeat), so
-  // the list is given back empty
+  // the people of a town (a bTValArray of eCEntity*: data, count, capacity; here their handles): the people whose
+  // gCNPC_PS Enclave is the town (Fix 700: NotifyEnclave counts them; before: an empty list). 0x100b0b10
+  // (OnEnclaveSectorRefresh) frees the seats they hold through PSInteraction::GetUser, which gives None here: our
+  // world frees them itself (setRoutine -> leaveSeat)
   M.bind("?GetMembers@PSEnclave@@QBE?BV?$bTValArray@PAVeCEntity@@@@XZ", [this](Machine& c) {
+    std::vector<uint32_t> hs;
+    const std::string e = enclaveName(entityOf(c.self()));
+    if(!e.empty() && host.enclaveMembers) for(size_t n:host.enclaveMembers(e)) hs.push_back(npcHandle(n));
     const uint32_t out = c.arg(0);
-    m.mem.w32(out,0); m.mem.w32(out+4,0); m.mem.w32(out+8,0);
+    const uint32_t data = hs.empty() ? 0 : m.heapAlloc(uint32_t(hs.size())*4);
+    for(size_t k=0; k<hs.size(); ++k) m.mem.w32(data+uint32_t(4*k),hs[k]);
+    m.mem.w32(out,data); m.mem.w32(out+4,uint32_t(hs.size())); m.mem.w32(out+8,uint32_t(hs.size()));
     c.ret(out);
     });
+  // ---- Fix 700-707: what NotifyEnclave (0x1005ef70), ChangeEnclaveStatus (0x100602d0) and the revolution use ----
+  // (IsInProcessingRange: gCNavigation_PS +0x1e5, Game.dll 0x1010cb90 - bound below, by the distance to the hero)
+  M.bind("??4PropertyPoliticalAlignment@PSNpc@@QAEAAV01@ABW4gEPoliticalAlignment@@@Z", [this](Machine& c) {
+    size_t n; const int v = int(m.mem.r32(c.arg(0)));
+    if(isNpc(entityOf(c.self()),n)) {
+      change("PoliticalAlignment " + who(entityOf(c.self())) + " " + std::to_string(v));
+      if(!dry && host.setNpcAlignment) host.setNpcAlignment(n,v);
+      }
+    c.ret(c.self());
+    });
+  M.bind("??4PropertyType@PSNpc@@QAEAAV01@ABW4gENPCType@@@Z", [this](Machine& c) {
+    size_t n; const int v = int(m.mem.r32(c.arg(0)));
+    if(isNpc(entityOf(c.self()),n)) {
+      change("NPCType " + who(entityOf(c.self())) + " " + std::to_string(v));
+      if(!dry && host.setNpcType) host.setNpcType(n,v);
+      }
+    c.ret(c.self());
+    });
+  M.bind("??4PropertySpecies@PSNpc@@QAEAAV01@ABW4gESpecies@@@Z", [this](Machine& c) {
+    size_t n; const int v = int(m.mem.r32(c.arg(0)));
+    if(isNpc(entityOf(c.self()),n)) {
+      change("Species " + who(entityOf(c.self())) + " " + std::to_string(v));
+      if(!dry && host.setNpcSpecies) host.setNpcSpecies(n,v);
+      }
+    c.ret(c.self());
+    });
+  // (Decay: bound below, with the area spells)
+  // StartGoto(Entity target, gEWalkMode): the walk to the target (NotifyEnclave: 3, the people far off run to the
+  // player)
+  M.bind("?StartGoto@Entity@@QAE_NAAV1@W4gEWalkMode@@@Z", [this](Machine& c) {
+    size_t n; const uint32_t h = entityOf(c.self()), t = entityOf(c.arg(0));
+    change("StartGoto " + who(h) + " -> " + who(t) + " walk mode " + std::to_string(c.arg(1)));
+    if(!dry && isNpc(h,n) && host.startGoto) host.startGoto(n,t,int(c.arg(1)));
+    c.ret(1);
+    });
+  M.bind("?SetGroundBias@PSCharacterMovement@@QAEXABVEntity@@@Z", [](Machine&) {});
+  // the stacks a person carries: their count, the template of one (a handle of the stack) and IsMissionItem
+  // (gCItem_PS MissionItem: Script.dll 0x100081a0 reads the byte +0x20 of the item's property set)
+  M.bind("?GetStackCount@PSInventory@@QBEHXZ", [this](Machine& c) {
+    size_t n; const uint32_t h = entityOf(c.self());
+    c.ret(isNpc(h,n) && host.stackCount ? uint32_t(std::max(host.stackCount(n),0)) : 0u);
+    });
+  M.bind("?IsMissionItem@PSItem@@QBE_NXZ", [this](Machine& c) {
+    const uint32_t h = entityOf(c.self());
+    if((h&0xFF000000u)!=0xA1000000u) { c.ret(0); return; }
+    const size_t n = ((h>>8)&0xFFFFu)-1;
+    c.ret(host.stackMission && host.stackMission(n,int(h&0xff)) ? 1u : 0u);
+    });
+  // the seats: who uses one (none known to the scripts here - the world keeps them), its anchor
+  M.bind("?GetUser@PSInteraction@@QBE?AVEntity@@XZ", [this](Machine& c) { fillEntity(c.arg(0),kNone); c.ret(c.arg(0)); });
+  M.bind("?GetAnchorPoint@PSInteraction@@QBE?AVEntity@@XZ", [this](Machine& c) { fillEntity(c.arg(0),kNone); c.ret(c.arg(0)); });
+  M.bind("?SetUser@PSInteraction@@QAE_NABVEntity@@@Z", [this](Machine& c) { change("SetUser " + who(entityOf(c.self()))); c.ret(1); });
+  M.bind("??BPropertyUserCount@PSAnchor@@QBEKXZ", [](Machine& c) { c.ret(0); });
+  M.bind("??4PropertyUserCount@PSAnchor@@QAEAAV01@ABK@Z", [](Machine& c) { c.ret(c.self()); });
+  // gCQuestManager_PS::GetInstance: none here - NotifyEnclave then leaves out its walk through the quests (a running
+  // quest of type 7, FollowNpc, of the member the player followed set to 6 Lost)
+  M.bind("?GetInstance@gCQuestManager_PS@@SGPAV1@XZ", [](Machine& c) { c.ret(0); });
+  M.bind("??4PropertyStatus@PSEnclave@@QAEAAV01@ABW4gEEnclaveStatus@@@Z", [this](Machine& c) {
+    const std::string e = enclaveName(entityOf(c.self()));
+    const int v = int(m.mem.r32(c.arg(0)));
+    if(!e.empty()) {
+      change("EnclaveStatus " + e + " " + std::to_string(v));
+      if(!dry && host.setEnclaveStatus) host.setEnclaveStatus(e,v);
+      }
+    c.ret(c.self());
+    });
+  M.bind("??4PropertyPlayerFame@PSEnclave@@QAEAAV01@ABJ@Z", [this](Machine& c) {
+    const std::string e = enclaveName(entityOf(c.self()));
+    const long v = long(int32_t(m.mem.r32(c.arg(0))));
+    if(!e.empty()) {
+      change("PlayerFame " + e + " " + std::to_string(v));
+      if(!dry && host.setEnclaveFame) host.setEnclaveFame(e,v);
+      }
+    c.ret(c.self());
+    });
+  M.bind("??4PropertyLastFightComment@PSNpc@@QAEAAV01@AB_N@Z", [this](Machine& c) {
+    change("LastFightComment " + who(entityOf(c.self())) + (m.mem.r8(c.arg(0)) ? " true" : " false"));
+    c.ret(c.self());
+    });
+  M.bind("?GetPoliticalCrimeCount@PSPlayerMemory@@QAEJW4gEPoliticalAlignment@@@Z", [this](Machine& c) {
+    c.ret(host.politicalCrimeCount ? uint32_t(int32_t(host.politicalCrimeCount(int(c.arg(0))))) : 0u);
+    });
+  M.bind("?SetPoliticalCrimeCount@PSPlayerMemory@@QAEXW4gEPoliticalAlignment@@J@Z", [this](Machine& c) {
+    change("PoliticalCrimeCount " + std::to_string(c.arg(0)) + " " + std::to_string(int(c.arg(1))));
+    if(!dry && host.setPoliticalCrimeCount) host.setPoliticalCrimeCount(int(c.arg(0)),long(int32_t(c.arg(1))));
+    });
+  M.bind("?OnEnclaveStateChanged@PSQuestManager@@QAE_NABVEntity@@@Z", [this](Machine& c) {
+    const std::string e = enclaveName(entityOf(c.arg(0)));
+    change("OnEnclaveStateChanged " + e);
+    if(!dry && !e.empty() && host.enclaveStateChanged) host.enclaveStateChanged(e);
+    c.ret(1);
+    });
+  // operator!=(char const*, bCString const&)
+  M.bind("??9@YG_NPBDABVbCString@@@Z", [this](Machine& c) {
+    c.ret(m.mem.cstr(c.arg(0),1024)!=str(c.arg(1)) ? 1u : 0u);
+    });
+  // AssessTalk (0x10030d50): whether a person has infos for the player (the port's talks: its important or open
+  // choices); the player is never falling while he speaks to someone
+  M.bind("?HasInfo@Entity@@QBE_NABV1@@Z", [this](Machine& c) {
+    size_t n; const uint32_t h = entityOf(c.self());
+    c.ret(isNpc(h,n) && entityOf(c.arg(0))==kHero && host.hasInfo && host.hasInfo(n) ? 1u : 0u);
+    });
+  M.bind("?IsFalling@Entity@@QBE_NXZ", [](Machine& c) { c.ret(0); });
 
   // --- PSNavigation: routines ---
   M.bind("?SetRoutine@PSNavigation@@QAE_NABVbCString@@@Z", [this](Machine& c) {
@@ -948,7 +1056,11 @@ void ScriptDll::bindEngine() {
     std::stable_sort(d.begin(),d.end(),[](auto& a, auto& b) { return a.first<b.first; });
     for(uint32_t k=0; k<count; ++k) fillEntity(data+k*0xa8,d[k].second);
     });
-  M.bind("?Kill@Entity@@QAEXXZ", [this,self](Machine& c) { change("Kill " + who(self(c))); });   // (recorded only)
+  M.bind("?Kill@Entity@@QAEXXZ", [this,self](Machine& c) {
+    size_t n;
+    change("Kill " + who(self(c)));
+    if(!dry && isNpc(self(c),n) && host.kill) host.kill(n);        // (the viewer: only while the scripts act)
+    });
   M.bind("?SetCollisionGroup@Entity@@QAEXW4eECollisionGroup@@@Z", [this,self](Machine& c) {
     change("SetCollisionGroup " + who(self(c)) + " " + std::to_string(c.arg(0)));
     });
@@ -1062,7 +1174,45 @@ void ScriptDll::bindEngine() {
     newStr(c.arg(0),isNpc(entityOf(c.self()),n) && host.npcTask ? host.npcTask(n) : std::string());
     c.ret(c.arg(0));
     });
-  M.bind("?ContinueRoutine@PSRoutine@@QAEXXZ", [this,self](Machine& c) { change("ContinueRoutine " + who(self(c))); });
+  // PSRoutine::ContinueRoutine -> gCScriptRoutine_PS::AIContinueRoutine (Game.dll 0x10164400): DetectDailyRoutineTask,
+  // which runs the script ContinueRoutine (0x100a5ea0). Its beginning (Fix 703): AIMode 9 ZS_Dead, 8 nothing; else
+  // (ResetAll) the person's town (PSNpc::GetEnclave): Status 1 and GetPoliticalAttitude to it 1 or 4 ->
+  // ZS_RevolutionAttack, Status 2 and 1 -> ZS_Flee; the rest of it (the routine) is the port's own day
+  M.bind("?ContinueRoutine@PSRoutine@@QAEXXZ", [this,self](Machine& c) {
+    const uint32_t h = self(c);
+    change("ContinueRoutine " + who(h));
+    size_t n;
+    if(dry || !isNpc(h,n)) return;
+    const int ai = host.aiMode ? host.aiMode(h) : 0;
+    if(ai==9 || ai==8) return;
+    const std::string town = host.npcTown ? host.npcTown(n) : std::string();
+    V3 p;
+    if(town.empty() || !host.enclavePos || !host.enclavePos(town,p)) return;
+    const int status = host.enclaveStatus ? host.enclaveStatus(town) : 0;
+    if(status!=1 && status!=2) return;
+    size_t i = 0;
+    while(i<enclaves.size() && lower(enclaves[i])!=lower(town)) ++i;
+    if(i==enclaves.size()) enclaves.push_back(town);
+    // GetPoliticalAttitude (0x1000f620) of the person to its town, run nested
+    const uint32_t a = m.heapAlloc(0xa8), b = m.heapAlloc(0xa8);
+    fillEntity(a,h); fillEntity(b,enclaveHandle(i));
+    const int bytes = m.argBytesNow;
+    ++nested;
+    int att = 0;
+    try { att = int(m.call(0x1000f620,{spu,a,b,0},0,500'000)); }
+    catch(...) { --nested; m.heapFree(a); m.heapFree(b); throw; }
+    --nested;
+    m.argBytesNow = bytes;
+    m.heapFree(a); m.heapFree(b);
+    if(status==1 && (att==1 || att==4)) {
+      change("SetTask " + who(h) + " ZS_RevolutionAttack (" + town + " Status 1, attitude " + std::to_string(att) + ")");
+      if(host.revolutionAttack) host.revolutionAttack(n,att);
+      }
+    else if(status==2 && att==1) {
+      change("SetTask " + who(h) + " ZS_Flee (" + town + " Status 2)");
+      if(host.setTask) host.setTask(n,"ZS_Flee");
+      }
+    });
   M.bind("??4PropertyAIMode@PSRoutine@@QAEAAV01@ABW4gEAIMode@@@Z", [this,self](Machine& c) {
     change("AIMode " + who(self(c)) + " " + std::to_string(m.mem.r32(c.arg(0))));
     aiModeSet[self(c)] = int(m.mem.r32(c.arg(0)));
@@ -1350,7 +1500,11 @@ void ScriptDll::bindEngine() {
   M.bind("?GetTemplateItem@PSInventory@@QBE?AVEntity@@H@Z", [this,self,slotInfo](Machine& c) {
     WeaponInfo w;
     const int slot = int(c.arg(1));
-    fillEntity(c.arg(0),self(c)==kHero && slot>=0 && slotInfo(kHero,slot,w) ? heroSlotHandle(slot) : kNone);
+    size_t n;
+    uint32_t h = self(c)==kHero && slot>=0 && slotInfo(kHero,slot,w) ? heroSlotHandle(slot) : kNone;
+    // a person's stack (Fix 700: NotifyEnclave asks IsMissionItem of each one)
+    if(isNpc(self(c),n) && slot>=0 && slot<256 && host.stackCount && slot<host.stackCount(n)) h = npcStackHandle(n,slot);
+    fillEntity(c.arg(0),h);
     c.ret(c.arg(0));
     });
   M.bind("?IsSkillActive@PSInventory@@QBE_NABVTemplate@@@Z", [this,self](Machine& c) {
@@ -1558,6 +1712,8 @@ void ScriptDll::bindEngine() {
     const uint32_t h = entityOf(c.self());
     change("Decay " + who(h));
     if((h&0xFF000000u)==0x84000000u && !dry && host.decayArea) host.decayArea((h&0x00FFFFFFu)-1);
+    size_t n;
+    if(!dry && isNpc(h,n) && host.decay) host.decay(n);      // a person taken out of the world (NotifyEnclave, Fix 700)
     });
   // the damage type of an area spell standing in the world (MagicDispel: 5 frost, 4 fire, 6 lightning)
   M.bind("??BPropertyDamageType@PSDamage@@QBE?AW4gEDamageType@@XZ", [this,self](Machine& c) {

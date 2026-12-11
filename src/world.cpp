@@ -15,6 +15,7 @@
 #include <queue>
 #include <regex>
 #include <unordered_map>
+#include <unordered_set>
 
 #include "g3/ini.h"
 #include "g3/assets.h"
@@ -7712,8 +7713,8 @@ void World::setSector(const std::string& name, bool on) {
   size_t n = 0;
   for(auto& p:npcs)
     if(p.sector==k) {
-      p.off = !on;
-      if(!on) p.ch.reset();
+      p.off = !on || p.gone;
+      if(p.off) p.ch.reset();
       ++n;
       }
   if(onLog)
@@ -7723,7 +7724,7 @@ void World::setSector(const std::string& name, bool on) {
 void World::resetSectors() {
   sectorChanged.clear();
   for(auto& p:npcs) {
-    const bool off = !p.sector.empty() && !sectorOn(p.sector);
+    const bool off = (!p.sector.empty() && !sectorOn(p.sector)) || p.gone;
     if(off && !p.off) p.ch.reset();
     p.off = off;
     }
@@ -7973,23 +7974,9 @@ void World::updateNpcs(const Float3& hero, float dt, uint8_t frame) {
   for(auto& n:npcs) if(n.pathT>0) n.pathT -= dt;
   const bool ardeaRaid = !ardeaFreed() && !raiders.empty();
   const int  townBattle = battleGoingOn(hero);
-  // the battle won: its last orc fell; the risen people go back to their day
-  for(auto& bt:battles)
-    if(bt.state==1) {
-      bool left = false;
-      for(auto i:bt.orcs) if(!npcs[i].off && !npcs[i].down()) { left = true; break; }
-      if(!left) {
-        bt.state = 2;
-        townFreed = bt.town;
-        for(auto& n:npcs)
-          if(n.militia && n.town==bt.town) {
-            n.militia = false; n.ally = false;
-            if(n.fight!=5 && n.fight!=6) { n.fight = 0; n.hp = n.hpMax; if(n.ch) n.ch->cur = 0; }
-            n.phase = -1;
-            }
-        if(onLog) onLog("the town " + bt.town + " is free");
-        }
-      }
+  // (Fix 700: a battle of a town ends as the scripts decide - NotifyEnclave 0x1005ef70 at each death of one of its
+  // people, ChangeEnclaveStatus 2 when fewer than a fifth of its own are still up; before: when its last orc fell,
+  // ours - see enclaveStatusChanged)
   const bool raid = ardeaRaid || townBattle>=0;
   auto enemyOfBattle = [&](const Npc& n) {
     return (ardeaRaid && n.raider) || (townBattle>=0 && n.battle==townBattle);
@@ -10567,6 +10554,144 @@ const g3::EnclaveEntity* World::enclaveData(const std::string& town) {
   for(auto& e:enclaves_) if(g3::lowerName(e.name)==t) return &e;
   for(auto& e:enclaves_) { const std::string n = g3::lowerName(e.name); if(!n.empty() && n.find(t)!=std::string::npos) return &e; }
   return nullptr;
+  }
+
+// The GUIDs of the towns of the people (gCNPC_PS Enclave) found in the files of the towns (those with gCEnclave_PS):
+// the entity holding that GUID there and named as one of the towns of that file
+void World::readEnclaveGuids() {
+  enclaveGuidsRead_ = true;
+  enclaveData("");                      // the towns of the world files
+  std::vector<std::string> guids;
+  {
+    std::unordered_set<std::string> seen;
+    for(auto& n:npcs) if(n.e.enclave && !n.e.enclave->empty() && seen.insert(*n.e.enclave).second) guids.push_back(*n.e.enclave);
+  }
+  size_t files = 0;
+  for(auto& f:vfs.find(".lrentdat")) {
+    if(!f.ends_with(".lrentdat") || guids.empty()) continue;
+    const auto data = vfs.read(f);
+    const auto towns = g3::loadEnclaves(data);
+    if(towns.empty()) continue;
+    ++files;
+    for(auto& [g,ge]:g3::findEntities(data,guids)) {
+      bool isTown = false;
+      for(auto& t:towns) if(!t.name.empty() && g3::lowerName(t.name)==g3::lowerName(ge.name)) isTown = true;
+      if(!isTown || enclaveByGuid_.count(g)) continue;
+      enclaveByGuid_[g] = ge.name;
+      enclavePos_[g3::lowerName(ge.name)] = Float3{ge.m[12],ge.m[13],ge.m[14]};
+      }
+    }
+  if(onLog) {
+    std::map<std::string,int> count;
+    size_t none = 0, missing = 0;
+    for(auto& n:npcs) {
+      if(!n.e.enclave || n.e.enclave->empty()) { ++none; continue; }
+      auto it = enclaveByGuid_.find(*n.e.enclave);
+      if(it==enclaveByGuid_.end()) ++missing; else ++count[it->second];
+      }
+    std::string l = "enclave members (gCNPC_PS Enclave -> gCEnclave_PS in " + std::to_string(files) + " files): " +
+                    std::to_string(guids.size()) + " towns referred to, " + std::to_string(enclaveByGuid_.size()) + " found;";
+    for(auto& [t,c]:count) l += " " + t + " " + std::to_string(c);
+    l += "; people without an Enclave " + std::to_string(none) + ", with one not found " + std::to_string(missing) +
+         " (those: the town of their sector)";
+    onLog(l);
+    }
+  }
+
+std::string World::npcEnclave(size_t i) {
+  if(i>=npcs.size()) return {};
+  if(!enclaveGuidsRead_) readEnclaveGuids();
+  const auto& n = npcs[i];
+  if(!n.e.enclave || n.e.enclave->empty()) return {};
+  auto it = enclaveByGuid_.find(*n.e.enclave);
+  return it!=enclaveByGuid_.end() ? it->second : n.town;
+  }
+
+std::vector<size_t> World::enclaveMembers(const std::string& enclave) {
+  std::vector<size_t> v;
+  const std::string e = g3::lowerName(enclave);
+  if(e.empty()) return v;
+  for(size_t i=0; i<npcs.size(); ++i) if(g3::lowerName(npcEnclave(i))==e) v.push_back(i);
+  return v;
+  }
+
+bool World::enclavePosition(const std::string& enclave, Float3& p) {
+  if(!enclaveGuidsRead_) readEnclaveGuids();
+  auto it = enclavePos_.find(g3::lowerName(enclave));
+  if(it!=enclavePos_.end()) { p = it->second; return true; }
+  return townCentre(enclave,p);
+  }
+
+void World::npcDecay(size_t i) {
+  if(i>=npcs.size() || npcs[i].gone) return;
+  auto& n = npcs[i];
+  if(!n.down()) { n.hp = 0; n.hpMax = std::max(1.f,n.hpMax); n.fight = 6; n.hitReq = 0; }
+  n.gone = true;
+  n.off = true;
+  n.ch.reset();
+  n.follow = 0; n.ally = n.militia = n.hostile = false;
+  if(onLog) onLog("enclave: " + n.e.name + " taken out of the world (Entity::Decay)");
+  }
+
+int World::npcStackCount(size_t i) const {
+  if(i>=npcs.size()) return 0;
+  return int(npcs[i].e.inventory.size()+npcs[i].e.slots.size());
+  }
+
+bool World::npcStackMission(size_t i, int k) {
+  if(i>=npcs.size() || k<0) return false;
+  const auto& e = npcs[i].e;
+  std::string guid;
+  if(size_t(k)<e.inventory.size()) guid = e.inventory[size_t(k)].first;
+  else if(size_t(k)-e.inventory.size()<e.slots.size()) guid = e.slots[size_t(k)-e.inventory.size()].guid;
+  if(guid.empty()) return false;
+  const std::string base = templateNameByGuid(guid,"it_");
+  if(base.empty()) return false;
+  return g3::templateBool(vfs.read(g3::lowerName(base)+".tple"),"MissionItem")==1;
+  }
+
+void World::npcRevolutionAttack(size_t i, int attitude) {
+  if(i>=npcs.size() || npcs[i].down() || npcs[i].gone) return;
+  auto& n = npcs[i];
+  // its battle (the one of its town; made when the town has none yet)
+  const std::string town = g3::lowerName(n.town);
+  int b = -1;
+  for(size_t k=0; k<battles.size(); ++k) if(battles[k].town==town) b = int(k);
+  if(b<0 && !town.empty()) { b = int(battles.size()); battles.push_back({town,{},1}); }
+  if(attitude==1) {
+    // its town's side: an enemy of the player and his
+    n.hostile = true; n.ally = n.militia = false; n.flee = 0;
+    if(b>=0) {
+      n.battle = b;
+      auto& o = battles[size_t(b)].orcs;
+      if(std::find(o.begin(),o.end(),i)==o.end()) o.push_back(i);
+      }
+    }
+  else {
+    n.hostile = false; n.militia = true; n.ally = true; n.flee = 0;
+    }
+  if(onLog) onLog("enclave: " + n.e.name + " ZS_RevolutionAttack (ContinueRoutine 0x100a5ea0, attitude to its town " +
+                  std::to_string(attitude) + "): " + (attitude==1 ? "fights for its town" : "fights with the player"));
+  }
+
+void World::enclaveStatusChanged(const std::string& enclave, int status) {
+  Float3 c; std::string key;
+  const std::string town = townCentre(enclave,c,&key) ? key : g3::lowerName(enclave);
+  int b = -1;
+  for(size_t k=0; k<battles.size(); ++k) if(battles[k].town==town) b = int(k);
+  if(status==1) {
+    if(b<0) { b = int(battles.size()); battles.push_back({town,{},0}); }
+    if(battles[size_t(b)].state!=1) { battles[size_t(b)].state = 1; }
+    }
+  else if(b>=0) {
+    battles[size_t(b)].state = status==2 ? 2 : 0;
+    // the fight of the town is over: the ones who rose with the player go back to their day
+    for(auto& n:npcs)
+      if(n.militia && n.town==town) { n.militia = false; n.ally = false; if(!n.down()) n.fight = 0; }
+    }
+  if(g3::lowerName(enclave)=="ardea" && status==2) freedKnown = true;
+  if(onLog) onLog("enclave: " + enclave + " status " + std::to_string(status) + " (ChangeEnclaveStatus 0x100602d0)" +
+                  (b>=0 ? ", the battle of " + town + " " + (status==1 ? "on" : "over") : std::string()));
   }
 
 void World::setNpcLastFight(size_t i, int v) {

@@ -1431,6 +1431,11 @@ struct World::FightImpl : combat::ICombatWorldQuery, combat::ICombatEvents {
       n.knockTimer = 0;
       n.hp = 0; n.fight = 5; n.fightT = 0; n.fClip = -1;      // the dying of World: fall, dying on the ground, lying
       gone.push_back(victim);
+      // Kill (0x1001bc30) -> NotifyEnclave(killer, it, 0): run by the viewer after this frame (Fix 700)
+      int k = -2;
+      if(killer==hero) k = -1;
+      else if(auto* ks = slotOf(killer)) k = int(ks->npc);
+      w.killedNow.emplace_back(s->npc,k);
       }
     }
   void onEnemyKilled(combat::FighterId victim, int xp) override {

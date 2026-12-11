@@ -3844,3 +3844,74 @@ nazwie `SendPerceptionCmdAttack`, `CmdFollow` ani `EnterZone` (tylko rejestracja
 **Zgadywane w porcie.** Punkt widza najbliższy wolny w 3000 cm; `ZS_GotoPlayerZone` kończy dojście w 300 cm;
 `CanEvade(2)` przyjęte jako prawda; tempo nakładki oklasków nieużyte; oklaski dla zwycięzcy-NPC i potem rutyna;
 akcje parady 20 / 21; `HasSVMBlock` według próbek Cheer.
+
+## Miasta, powstania, odmowy rozmowy (Fix 812–819)
+
+`gEEnclaveStatus`: 0 Routine, 1 Attack, 2 Flee. Członek miasta: postać, której `gCNPC_PS Enclave` (GUID) wskazuje
+encję z `gCEnclave_PS` (`PSEnclave::GetMembers`).
+
+**`NotifyEnclave` (0x1005ef70)** – self: ten, kto działa (zabójca, napastnik, gracz); other: członek miasta; miasto =
+`PSNpc::GetEnclave(other)`. Wołają: `Kill` (0x1001bc30, powód 0), `AssessTarget` (0x10031470: powód ataku 9
+ReactToDamage → 3, 12 Enemy → 2), `_AI_Excuse` (1), `OnGameStartUp` (0x100ad180, 2: Ardea).
+
+| Krok | Warunek |
+|---|---|
+| wyjście | brak miasta; miasto `Faring` i other `Orc_Scout_05/06`, `Orc_Warrior_12`; status miasta 2 |
+| powód 1 | `KnownPlayerCrime` = 4 (Murder), dalej |
+| powód 2 | `Raid` i status 0 i `GetPoliticalAttitude(other, miasto)` = 1, inaczej wyjście |
+| powód 3 | self to gracz albo jego drużyna, status 0, postawa other do miasta 1 i `IsBoss(self)` (0x10010bd0), inaczej wyjście |
+| powód 0 | zabójca z drużyny gracza i zabity wierny (postawa 1) i zabity nie `Montera_Orc_02..05` (0x1005eea0) → `CrimeCount[4]` + 1; dalej, gdy `KnownPlayerCrime` = 4 albo status ≠ 0, albo zabity to boss (`IsBoss`) przy nieukończonym `Beliar_Contact` |
+
+Dla każdego członka (nie None, z `gCNPC_PS`):
+- jego przywódca to gracz → wypada z drużyny (`SetPartyLeader` None, `TimeStampTransformed`, Waiting false, typ 0);
+- przywódca gracza to on → gracz traci przywódcę, zadanie typu 7 Running → 6 Lost (spis zadań menedżera – w porcie brak), `FullStop`, `ContinueRoutine`;
+- `Zuben` z przynależnością 0 → 5 (Ass) i typ 2;
+- postawa do miasta (`GetPoliticalAttitude`): AIMode 6, 9, 8 i postawa 1 – tylko licznik wszystkich wiernych; inaczej
+  lista: w zasięgu przetwarzania (`IsInProcessingRange`) postawa 1 → A, 4 → B; poza zasięgiem 1 → C, 4 → D; wierni z A i
+  C liczą się też jako aktywni.
+
+Nowy status: **aktywni × 5 < wszyscy wierni → 2**, inaczej 1 → `ChangeEnclaveStatus` (0x100602d0).
+
+- **Status 1 i zmiana:**
+  - A i B: `FullStop`, `ContinueRoutine`;
+  - do 10 − |A| z C i do 10 − |B| z D (najbliżsi gracza): `FullStop`, `SetGroundBias` None, AniState 2, `StartGoto(gracz, 3)`.
+- **Status 2 i zmiana:**
+  - A: z przedmiotem misji (`IsMissionItem`, `gCItem_PS MissionItem`) przynależność 7, inaczej `FullStop`, `ContinueRoutine`, a przy mieście o przynależności 7 (nie `Nrd_BigMine`) przynależność 1;
+  - B (poza AIMode 9 i 8): `FullStop`, cel = gracz, `ZS_RevolutionSuccess`;
+  - C: z przedmiotem misji przynależność 7, inaczej `Kill`, poza (−220000, 101000, 101000) (0x10107404, 0x10107714), Species 40, AIMode 9, AniState 0x13, `MoveTo`, `Decay`;
+  - D: `FullStop`, `ContinueRoutine`, a poza walką (AIMode ≠ 3) zwalnia miejsce (UseType 0x39…0x6b: `SetUser` None, `UserCount` − 1);
+  - miasto o przynależności 7 (nie `Nrd_BigMine`) → 1.
+
+**`ChangeEnclaveStatus` (0x100602d0)** – bez zmiany: 0. Status 2: `PSQuestManager::OnEnclaveStateChanged`,
+`PoliticalCrimeCount` strony miasta + 1 (nie dla `Ardea`). Status 0: `PlayerFame` 100, `KnownPlayerCrime` 0,
+`CrimeCount` i `SuspectComment` 0..4 na 0, Raid i Revolution false; członkowie o przynależności ≠ 7: przynależność
+miasta, `LastPlayerAR`, `AttackReason`, `LastFightAgainstPlayer`, `LastPlayerCrime` 0, `LastFightComment` false,
+`LastFightTimestamp` 0. Zawsze: `Status` = nowy, wynik 1.
+
+**`ContinueRoutine` (skrypt 0x100a5ea0)** – `PSRoutine::ContinueRoutine` → `gCScriptRoutine_PS::AIContinueRoutine`
+(Game.dll 0x10164400, `DetectDailyRoutineTask`): AIMode 9 → `ZS_Dead`; 8 → nic; inaczej `ResetAll` i miasto: status 1
+i postawa 1 lub 4 → `ZS_RevolutionAttack`; status 2 i postawa 1 → `ZS_Flee`.
+
+**Stany:**
+- `ZS_RevolutionAttack` (0x10060bb0): AIMode 1, `_AI_StandUp`, `_AI_SelectWeapon`, wywołanie zwrotne `OnRevolutionAttack`, przy punkcie z UseType 0x6c `_AI_Goto_Ext`, potem `_Loop` (0x10061140, pusty).
+- `OnRevolutionAttack` (0x10061090): cel z `FUN_1000a070` (najbliższy z `GetAttitude` 4–5; 2500 cm 0x10107710, 500 cm 0x10107420, 2000 cm 0x10107480) → `AssessTarget(cel, 19 Revolution)`.
+- `ZS_RevolutionSuccess` (0x100611e0): AIMode 1, `ResetAll`, `ResetInteraction`, `RemoveNonCombatItems`, `SetAlignmentTarget(gracz)`, `_AI_StandUp`, `_AI_HoldInventoryItems(-1,-1)`, `ZS_Applaud`.
+- `HandleMusicSituation` (0x100b4070): członek w 3000 cm (0x10107648 = 9 000 000 w kwadracie) z miasta w statusie 1 → `Music::TriggerRevolution`; status 2 bez `MusicPlayed` → `MusicPlayed` = true i zwycięstwo.
+
+**Zadania (Game.dll):**
+- `gCQuestManager_PS::OnEnclaveStateChanged` (0x1015edc0) → `gCQuest_PS::OnEnclaveStateChanged` (0x10159710): typ 10 FreeEnclave (bez `DeliveryEntities`: „QuestType FreeEnclave requires 1 delivery entity”); `DeliveryCounter[i]` + 1, gdy `DeliveryEntities[i]` to nazwa miasta; potem `CheckDeliveryEntitiesStatus`.
+- `CheckDeliveryEntitiesStatus` (0x10156bb0): status Open, Running albo Lost (typ 13 tylko Running), typ ≤ 13; tablica skoków 0x10156c50 / 0x10156c58: typ 9 nic, reszta – wszystkie liczniki ≥ `DeliveryAmounts` → `SetStatus` 2 Success (typ 12: 7 Won).
+
+**`AssessTalk` (0x10030d50)** – gracz i postać (nie zamrożona):
+1. postać ma informację, a nikt nie walczy → obaj `ZS_Talk`;
+2. `HasCrimeRefuse` (0x100bd1e0: typ Personal i `LastPlayerCrime` ≠ 0) → `StartSayCrimeRefuse` (0x100524c0): po kradzieży (3) DontStealAnything / TheftRefuse / GetLost, inaczej LeaveMeAlone / AngryRefuse / GetLost (licznik 0x10118a84 0→1→2→0);
+3. strefa punktu pracy z `GetZoneAttitudeToPlayer` 3 i właścicielem, do którego postać ma postawę 1 → `StartSayZoneRefuse` (0x10052640): `SecurityLevel` 3 – NoFriendOfORC/NRD/REB/MID/ASS/NOM według przynależności właściciela (inaczej No), inaczej NoFriendOfEnclave, potem DontDisturbMe, GetLost;
+4. AIMode nie 3/4/5, nieprzemieniona, gracz nie spada, nie pływa → z informacją `ZS_Talk` (także drużyna gracza w polu widzenia), bez niej `StartSayRefuseTalk`.
+
+**W porcie:**
+- `World::readEnclaveGuids`: GUID → encja miasta (`findEntities` w plikach z `gCEnclave_PS`), `npcEnclave`, `enclaveMembers`, `enclavePosition`.
+- Interpreter (`src/gamedll.cpp`): powyższe funkcje silnika, `ContinueRoutine` z początkiem skryptu 0x100a5ea0 (postawa liczona przez `GetPoliticalAttitude` z DLL).
+- `Viewer::notifyEnclave`: po klatce walki (kolejka śmierci `World::takeKilled` i `notifyQueue`). `Viewer::enclaveStateChanged`, `checkDeliveryStatus`, `AssessTalk` w `talkBegin`.
+- Bitwy portu: `World::enclaveStatusChanged` (status 1 – bitwa trwa, 2/0 – koniec), `npcRevolutionAttack` (strona po postawie).
+- Ślady w logu: `enclave members:`, `enclave: NotifyEnclave …`, `enclave: <miasto> Status a -> b`, `ZS_RevolutionAttack`, `ZS_RevolutionSuccess`, `taken out of the world`, `OnEnclaveStateChanged`, `CheckDeliveryEntitiesStatus`, `talk: AssessTalk`.
+- Zgadywane – patrz `DoIT.md` („Miasta i powstania”).

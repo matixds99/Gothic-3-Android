@@ -1341,6 +1341,8 @@ void Viewer::render() {
           };
         }
       if(walk) { crimesUpdate(); guardsUpdate(); zonesUpdate(); arenaUpdate(); scriptSelfTest(); scriptTick(); }
+      if(world!=nullptr) for(auto& [v,k]:world->takeKilled()) if(world->onNpcKilled) world->onNpcKilled(v,k);
+      if(!notifyQueue.empty()) { auto q = std::move(notifyQueue); notifyQueue.clear(); for(auto& x:q) notifyEnclave(x.self,x.other,x.reason,x.why); }
       sleepUpdate();
       const bool worldRunning = started && (screen==Screen::Game || screen==Screen::Dialog || screen==Screen::Hint);
       auto shouts = world->takeShouts();
@@ -4430,6 +4432,9 @@ bool Viewer::loadGame(int i) {
   if(talkState.known.count("G3A_ArdeaFreed")) world->setArdeaFreedKnown();
   for(auto i:dead)
     world->setNpcDead(i);
+  // taken out of the world by the scripts of the towns (Entity::Decay, Fix 700)
+  for(auto& [k,v]:talkState.nums)
+    if(k.rfind("gone.",0)==0 && v) world->npcDecay(size_t(std::atol(k.c_str()+5)));
   for(auto& [town,st]:battlesSaved)
     world->setBattleState(town,st);
   for(auto i:looted)
@@ -6539,6 +6544,18 @@ bool Viewer::pickPocket(size_t npc) {
   }
 
 void Viewer::scriptSelfTest() {
+  if(startEnclavePending && scriptDll && world!=nullptr && world->npcCount()>0) {
+    // OnGameStartUp (0x100ad180): Ardea's town (PSEnclave::GetEnclave "Ardea") PoliticalAlignment 1 Orc, Raid true,
+    // Revolution true, then NotifyEnclave(player, Ardea_Orkboss, 2)
+    startEnclavePending = false;
+    talkState.nums.erase("enclavestatus.ardea");
+    const long boss = world->npcByEntity("Ardea_Orkboss");
+    talkState.known.insert("G3A_Enclave_raid_ardea"); talkState.known.erase("G3A_Enclave_raid_ardea_off");
+    talkState.known.insert("G3A_Enclave_revolution_ardea"); talkState.known.erase("G3A_Enclave_revolution_ardea_off");
+    enclaveAlign["Ardea"] = 1;
+    if(boss>=0) notifyEnclave(ScriptDll::kHero,ScriptDll::npcHandle(size_t(boss)),2,"OnGameStartUp (Ardea_Orkboss)");
+    else if(world->onLog) world->onLog("enclave: OnGameStartUp: no Ardea_Orkboss in the world");
+    }
   if(scriptTested || world==nullptr || screen!=Screen::Game || world->npcCount()==0)
     return;
   scriptTested = true;
@@ -6579,13 +6596,14 @@ void Viewer::scriptSelfTest() {
   // the towns: where (the middle of their people), Flee (2) once freed by the revolution (our G3A_Freed_<town>);
   // PoliticalAlignment Orc (1) until a script sets it; Switched: set by the script (not saved: after loading it
   // runs again once the hero is far, as the people of a loaded game stand where the world file has them)
-  host.enclavePos    = [this](const std::string& e, ScriptDll::V3& p) { Float3 f; if(!world->townCentre(e,f)) return false; p = {f.x,f.y,f.z}; return true; };
+  host.enclavePos    = [this](const std::string& e, ScriptDll::V3& p) { Float3 f; if(!world->enclavePosition(e,f)) return false; p = {f.x,f.y,f.z}; return true; };
   host.enclaveStatus = [this](const std::string& e) {
-    Float3 f; std::string key;
-    if(world->townCentre(e,f,&key) && talkState.known.count("G3A_Freed_"+key)) return 2;
-    // Status 1 Attack: StartRevolution of a talk (Fix 614); ResetCrime sets it back to 0
+    // Status as the scripts set it (ChangeEnclaveStatus, Fix 700; StartRevolution of a talk, Fix 614; ResetCrime
+    // sets it back to 0), else freed (2) by the story, else as the world files have the town
     auto it = talkState.nums.find("enclavestatus." + g3::lowerName(e));
     if(it!=talkState.nums.end()) return it->second;
+    Float3 f; std::string key;
+    if(world->townCentre(e,f,&key) && talkState.known.count("G3A_Freed_"+key)) return 2;
     // as the world files have the town (gCEnclave_PS Status; two of them begin in 1)
     const auto* d = world->enclaveData(e);
     return d ? d->status : 0;
@@ -6615,7 +6633,10 @@ void Viewer::scriptSelfTest() {
     if(talkState.known.count(k)) return true;
     if(talkState.known.count(k+"_off")) return false;
     const auto* d = world->enclaveData(e);
-    return d && (f=="Raid" ? d->raid : f=="Revolution" ? d->revolution : false);
+    // (the interpreter asks with the name in lower case: "raid", "revolution" - Fix 707; before the world files'
+    // Raid / Revolution were never read)
+    const std::string lf = g3::lowerName(f);
+    return d && (lf=="raid" ? d->raid : lf=="revolution" ? d->revolution : false);
     };
   host.setEnclaveFlag = [this,log](const std::string& e, const std::string& f, bool v) {
     const std::string k = "G3A_Enclave_" + f + "_" + g3::lowerName(e);
@@ -6654,7 +6675,8 @@ void Viewer::scriptSelfTest() {
     };
   host.setGameEvent  = [this](const std::string& e, bool on) { if(on) talkState.known.insert(e); else talkState.known.erase(e); };
   // the second set of engine functions (Fix 487)
-  host.npcTown       = [this](size_t n) { return world->npcTown(n); };
+  // PSNpc::GetEnclave: its gCNPC_PS Enclave (Fix 700; before: the town of its sector for everyone)
+  host.npcTown       = [this](size_t n) { return world->npcEnclave(n); };
   host.npcsNear      = [this]() {
     // GetNPCs / GetEntitiesByDistance: the people the engine runs - within Entity.ROI of ge3.ini (4000 by default; the
     // region of interest of the engine, UpdateEntityLists 0x10014490), alive, the nearest first, at most 64
@@ -6759,7 +6781,7 @@ void Viewer::scriptSelfTest() {
     };
   host.heroHasItems  = [this](const std::string& n, int count) { return itemCount(n)>=count; };
   // the crimes a town knows (crimeLevel: knowncrime.<town>, crime.<town>.<type>)
-  auto townKey = [this](const std::string& e) { Float3 f; std::string key; return world->townCentre(e,f,&key) ? key : std::string(); };
+  auto townKey = [this](const std::string& e) { Float3 f; std::string key; return world->townCentre(e,f,&key) ? key : g3::lowerName(e); };
   host.enclaveKnownCrime = [this,townKey](const std::string& e) {
     auto it = talkState.nums.find("knowncrime."+townKey(e));
     return it==talkState.nums.end() ? 0 : it->second;
@@ -6981,6 +7003,15 @@ void Viewer::scriptSelfTest() {
     else if(task=="ZS_RagDollDead") {
       world->dismissSummon(n);
       }
+    else if(task=="ZS_RevolutionSuccess") {
+      // (0x100611e0) AIMode 1, ResetAll, ResetInteraction, RemoveNonCombatItems, SetAlignmentTarget(player), stand
+      // up, hands empty, then ZS_Applaud: it stops fighting and cheers to the hero (the length of ZS_Applaud is
+      // prompt 06's - here the gesture of a talk, 2.5 s, ours)
+      world->npcCalm(n);
+      world->npcFace(n,heroPos);
+      world->npcGesture(n,2.5f);
+      log("scriptdll: " + world->npcEntity(n) + " ZS_RevolutionSuccess -> ZS_Applaud: the town fell, cheers to the hero");
+      }
     else if(task=="ZS_Flee") {
       // RunRevolution when the town of the person rises (PSNpc::GetEnclave, PSEnclave Status 2)
       const std::string town = world->npcTown(n);
@@ -7146,6 +7177,11 @@ void Viewer::scriptSelfTest() {
     sayAttackReasons(target<0 ? ScriptDll::kHero : ScriptDll::npcHandle(size_t(target)));
     // the hero struck a calm person (ReactToDamage): it calls for help (CallHelp, Fix 647)
     if(target<0 && reason==9) callHelp(n);
+    // AssessTarget (0x10031470): ReactToDamage (9) -> NotifyEnclave(target, it, 3), Enemy (12) -> (target, it, 2)
+    // (run after the fight's frame: the fight is in the middle of its blow here)
+    if(reason==9 || reason==12)
+      notifyQueue.push_back({target<0 ? ScriptDll::kHero : ScriptDll::npcHandle(size_t(target)),ScriptDll::npcHandle(n),reason==9 ? 3 : 2,
+                             "AssessTarget " + world->npcEntity(n) + " reason " + std::to_string(reason)});
     return true;
     };
   // StartSaySVM (through 0x1000baf0): the speaker says svm_<voice>_<key> where it stands (the hero: voice Player).
@@ -7162,6 +7198,68 @@ void Viewer::scriptSelfTest() {
     log("scriptdll: " + name + " StartSaySVM " + key + " (" + (voice.empty() ? std::string("no voice") : voice) + ")");
     scriptSaid = key;
     playShout(voice,g3::lowerName(key),at,who);
+    };
+  // ---- Fix 700-707: the towns (NotifyEnclave, ChangeEnclaveStatus, ContinueRoutine's revolution) ----
+  host.enclaveMembers = [this](const std::string& e) { return world->enclaveMembers(e); };
+  host.npcInRange     = [this](size_t n) { return world->npcInRange(n); };
+  host.setNpcAlignment = [this,log](size_t n, int v) { if(!scriptActs) return; world->setNpcAlignment(n,v); log("enclave: " + world->npcEntity(n) + " PoliticalAlignment " + std::to_string(v)); };
+  host.setNpcType     = [this,log](size_t n, int v) { if(!scriptActs) return; world->setNpcType(n,v); log("enclave: " + world->npcEntity(n) + " NPC Type " + std::to_string(v)); };
+  host.setNpcSpecies  = [this](size_t n, int v) { if(scriptActs) world->setNpcSpecies(n,v); };
+  host.decay          = [this](size_t n) {
+    if(!scriptActs) return;
+    world->npcDecay(n);
+    talkState.nums["gone."+std::to_string(n)] = 1;        // (kept with the game)
+    };
+  host.kill           = [this,log](size_t n) {
+    if(!scriptActs) return;
+    world->killNpc(n);
+    log("scriptdll: Kill " + world->npcEntity(n));
+    };
+  host.startGoto      = [this,log](size_t n, uint32_t, int mode) {
+    if(!scriptActs) return;
+    // NotifyEnclave: the people of a town far from the player run to him (gEWalkMode 3): in the port they join the
+    // battle of their town, whose fighters seek their enemies over the whole town (World::updateNpcs)
+    log("enclave: " + world->npcEntity(n) + " StartGoto the player, walk mode " + std::to_string(mode) + " (joins the fight of its town)");
+    };
+  host.stackCount     = [this](size_t n) { return world->npcStackCount(n); };
+  host.stackMission   = [this](size_t n, int k) { return world->npcStackMission(n,k); };
+  auto statusOf = host.enclaveStatus;
+  host.setEnclaveStatus = [this,log,townKey,statusOf](const std::string& e, int v) {
+    if(!scriptActs) return;
+    const int was = statusOf ? statusOf(e) : 0;
+    talkState.nums["enclavestatus." + g3::lowerName(e)] = v;
+    const std::string key = townKey(e);
+    if(v==2) {
+      talkState.known.insert("G3A_Freed_" + key);
+      if(key=="ardea") talkState.known.insert("G3A_ArdeaFreed");
+      // HandleMusicSituation (0x100b4070): Status 2 and not MusicPlayed -> Music::TriggerVictory once (the player within
+      // 30 m of one of its people: 0x10107648 = 9000000 squared)
+      if(!talkState.known.count("G3A_MusicPlayed_" + key)) {
+        talkState.known.insert("G3A_MusicPlayed_" + key);
+        if(musicSeq) musicVictory = true; else playJingle("myrtana_revolutionwon_day_01.ogg");
+        }
+      }
+    world->enclaveStatusChanged(e,v);
+    log("enclave: " + e + " Status " + std::to_string(was) + " -> " + std::to_string(v) + " (PSEnclave Status, ChangeEnclaveStatus 0x100602d0)");
+    };
+  host.setEnclaveFame = [this](const std::string& e, long v) { if(scriptActs) talkState.reput[g3::lowerName(e)] = int(v); };
+  host.politicalCrimeCount = [this](int a) {
+    auto it = talkState.nums.find("politicalcrime."+std::to_string(a));
+    return it==talkState.nums.end() ? 0L : long(it->second);
+    };
+  host.setPoliticalCrimeCount = [this,log](int a, long v) {
+    if(!scriptActs) return;
+    talkState.nums["politicalcrime."+std::to_string(a)] = int(v);
+    log("enclave: political crime count of side " + std::to_string(a) + " = " + std::to_string(v));
+    };
+  host.enclaveStateChanged = [this](const std::string& e) { if(scriptActs) enclaveStateChanged(e); };
+  host.revolutionAttack = [this](size_t n, int att) { if(scriptActs) world->npcRevolutionAttack(n,att); };
+  host.hasInfo        = [this](size_t n) {
+    if(n>=world->npcCount()) return false;
+    const auto& D = world->dialogs();
+    auto items = [this](const std::string& x) { return itemCount(x); };
+    const std::string owner = world->npcEntity(n);
+    return D.important(owner,talkState,items)!=nullptr || !D.choices(owner,talkState,items,false).empty();
     };
   // Script_Game.dll: in the folder of the game (next to Gothic3.exe), its name in any case; else in a folder below
   // it (not Data); what .dll files were seen goes to the log when it is not found
@@ -7240,6 +7338,11 @@ void Viewer::scriptSelfTest() {
   // (_AI_FinishingAttack, not in the port); HasAttackReasonToWatch (0x10010550: Duel, Arena, Kill) - it would stand
   // by. Only the log for now
   world->lockpickWatched = [this](const std::string& chest, const Float3& at) { return lockpickPerception(chest,at); };
+  // Kill (0x1001bc30): after the XP and DefeatedByPlayer, NotifyEnclave(killer, the dead, 0) - Fix 700
+  world->onNpcKilled = [this](size_t v, int killer) {
+    const uint32_t k = killer==-1 ? ScriptDll::kHero : killer>=0 ? ScriptDll::npcHandle(size_t(killer)) : ScriptDll::kNone;
+    notifyEnclave(k,ScriptDll::npcHandle(v),0,"Kill " + world->npcEntity(v));
+    };
   // the trophies of a beast (RequiredSkill1..2 of their items): the skill template learned (G3A_Learned_<GUID>, as
   // the teaching keeps it), or the It_Perk_ item a GUID names counted like the learned perks (itemCount)
   world->heroKnowsSkill = [this](const std::string& guid) {
@@ -7976,27 +8079,10 @@ void Viewer::storyUpdate() {
     talkState.place = placeWas;
     }
   // a town freed from the orcs: as Ardea, its piece of music, a cheer, its quest of the revolution when there is one
-  if(auto town = world->takeTownFreed(); !town.empty()) {
-    talkState.known.insert("G3A_Freed_" + g3::lowerName(town));
-    if(musicSeq) musicVictory = true; else playJingle("myrtana_revolutionwon_day_01.ogg");
-    if(int f = world->nearestFriend(heroPos); f>=0)
-      playShout(world->npcVoice(size_t(f)),"revolutionhero",world->npcPos(size_t(f)),long(f));
-    std::string Town = town;
-    Town[0] = char(std::toupper(static_cast<unsigned char>(Town[0])));
-    const std::string q = Town + "_Revolution";
-    if(D.quest(q)!=nullptr && talkState.quest(q)!=Dialogs::Success) {
-      if(talkState.quest(q)==Dialogs::NotStarted) {
-        talkState.quests[q] = Dialogs::Running;
-        talkState.began[q] = {gameDay,hour};
-        talkState.order.push_back(q);
-        }
-      talkState.quests[q] = Dialogs::Success;
-      questChanged(q,Dialogs::Success);
-      }
-    toast = Town + " jest wolne!";
-    toastUntil = Application::tickCount()+3500;
-    if(world->onLog) world->onLog("story: " + town + " freed");
-    }
+  // (Fix 700: a town freed: ChangeEnclaveStatus 2 of the scripts (host.setEnclaveStatus) - its music, the quests of
+  // type 10 FreeEnclave (OnEnclaveStateChanged); before: the last orc down, a cheer, the quest <Town>_Revolution by
+  // its name and a message - ours)
+  world->takeTownFreed();
   // the goals of the running quests that the game can watch: kill/defeat/drive away its people, bring a person,
   // reach a place, free a town. Reached: known (the info that finishes it opens); a quest with no such info ends
   if(Application::tickCount()>=goalCheckAt) {
@@ -8061,21 +8147,7 @@ void Viewer::storyUpdate() {
           reached = (!d->destination.empty() && near(d->destination,700.f)) ||
                     (!d->delivery.empty() && near(d->delivery[0],700.f));
           break;
-        case 10: {                       // free a town
-          std::vector<std::string> cand = d->delivery;
-          cand.push_back(d->destination);
-          for(auto& part:{d->folder}) {
-            size_t a = 0;
-            while(a<part.size()) { size_t b = part.find('/',a); if(b==std::string::npos) b = part.size(); cand.push_back(part.substr(a,b-a)); a = b+1; }
-            }
-          for(auto c:cand) {
-            c = g3::lowerName(c);
-            if(c.rfind("fp_",0)==0) c = c.substr(3);
-            if(c.size()>5 && c.compare(c.size()-5,5,"_city")==0) c.resize(c.size()-5);
-            if(!c.empty() && talkState.known.count("G3A_Freed_" + c)) reached = true;
-            }
-          break;
-          }
+        // (10 free a town: gCQuest_PS::OnEnclaveStateChanged when the scripts set its Status 2 - Viewer::enclaveStateChanged)
         default: break;
         }
       if(!reached) continue;
@@ -8294,6 +8366,27 @@ void Viewer::talkBegin(size_t npc, const std::string& title, const std::string& 
     else                           talkState.known.erase("G3A_Party_" + g3::lowerName(talk.owner));
     }
   guardContext(npc,talk.owner);
+  // Fix 706: AssessTalk (0x10030d50) of the player with the person: HasCrimeRefuse (0x100bd1e0: a Personal one,
+  // NPCType 0, that keeps a crime of his) -> StartSayCrimeRefuse (DontStealAnything / TheftRefuse / GetLost after a
+  // theft, else LeaveMeAlone / AngryRefuse / GetLost); the zone of its working point political (GetZoneAttitudeToPlayer
+  // 3) and owned by its side -> StartSayZoneRefuse (NoFriendOf<side> / NoFriendOfEnclave / DontDisturbMe / GetLost);
+  // no infos -> StartSayRefuseTalk. A line said: no talk
+  if(npc!=SIZE_MAX && scriptDll) {
+    int r = 0;
+    scriptSaid.clear();
+    scriptActs = true;
+    const bool ok = scriptDll->callFunction("AssessTalk",ScriptDll::kHero,ScriptDll::npcHandle(npc),0,r);
+    scriptActs = false;
+    if(world->onLog)
+      world->onLog("talk: AssessTalk (0x10030d50) hero -> " + talk.owner + " = " + std::to_string(r) + (ok ? "" : " (stopped)") +
+                   (scriptSaid.empty() ? std::string() : ", said " + scriptSaid) +
+                   (scriptDll->missingInCall.empty() ? std::string() : "; engine functions missing: " + scriptDll->missingInCall));
+    if(ok && r==0 && !scriptSaid.empty()) {
+      world->npcFace(npc,heroPos);
+      world->npcGesture(npc,2.5f);
+      return;
+      }
+    }
   const g3::Info* first = D.important(talk.owner,talkState,items);
   const bool testTrade = npc!=SIZE_MAX && settings.test && !world->tradeGoods(npc).empty();
   if(first==nullptr && D.choices(talk.owner,talkState,items,testTrade).empty()) {
@@ -10296,6 +10389,62 @@ void Viewer::playFile(const std::string& f, const Float3& at, float loud, bool f
 // keys the voices have is written into the log once per voice (names only); the keys are picked by their names.
 // Bothered again within a minute: the sharper ones (trouble, warning). Ours: which SVM the game plays for a
 // person without infos is not read (the scripts' ZS_Talk), nor whether it ever attacks for it - here it does not.
+void Viewer::notifyEnclave(uint32_t self, uint32_t other, int reason, const std::string& why) {
+  if(!scriptDll || world==nullptr) return;
+  int r = 0;
+  scriptActs = true;
+  const bool ok = scriptDll->callFunction("NotifyEnclave",self,other,reason,r);
+  scriptActs = false;
+  std::string d;
+  for(auto& x:scriptDll->did)
+    if(x.rfind("ContinueRoutine",0)!=0 && x.rfind("FullStop",0)!=0) d += " [" + x + "]";
+  // (the calls that changed nothing are left out of the log: one line a death)
+  if(world->onLog && (r!=0 || !d.empty() || !ok))
+    world->onLog("enclave: NotifyEnclave (0x1005ef70) reason " + std::to_string(reason) + " (" + why + ") = " + std::to_string(r) +
+                 (ok ? "" : ", stopped") + ":" + (d.empty() ? std::string(" nothing") : d) +
+                 (scriptDll->missingInCall.empty() ? std::string() : "; engine functions missing: " + scriptDll->missingInCall));
+  }
+
+void Viewer::enclaveStateChanged(const std::string& enclave) {
+  if(world==nullptr) return;
+  const auto& D = world->dialogs();
+  const std::string e = g3::lowerName(enclave);
+  std::string done;
+  for(auto& q:D.questNames()) {
+    const auto* d = D.quest(q);
+    if(d==nullptr || d->type!=10) continue;
+    if(d->delivery.empty()) {
+      if(world->onLog) world->onLog("quest " + q + ": QuestType FreeEnclave requires 1 delivery entity");
+      continue;
+      }
+    bool hit = false;
+    for(size_t i=0; i<d->delivery.size(); ++i)
+      if(g3::lowerName(d->delivery[i])==e) { ++talkState.nums["qcount."+g3::lowerName(q)+"."+std::to_string(i)]; hit = true; }
+    if(!hit) continue;
+    done += " " + q;
+    checkDeliveryStatus(q,"OnEnclaveStateChanged " + enclave);
+    }
+  if(world->onLog) world->onLog("enclave: OnEnclaveStateChanged " + enclave + " (gCQuestManager_PS 0x1015edc0): FreeEnclave quests" +
+                                (done.empty() ? std::string(" none") : done));
+  }
+
+bool Viewer::checkDeliveryStatus(const std::string& q, const std::string& why) {
+  const auto* d = world->dialogs().quest(q);
+  if(d==nullptr) return false;
+  const int st = talkState.status(q);
+  if(!(st==0 || st==1 || st==6) || d->type>13 || (d->type==13 && st!=1) || d->type==9) return false;
+  for(size_t i=0; i<d->delivery.size(); ++i) {
+    // DeliveryAmounts of the .quest file (none given: 1 - the default of the file not read)
+    const int need = i<d->amounts.size() ? d->amounts[i] : 1;
+    if(talkState.counter(q,i)<need) {
+      if(world->onLog) world->onLog("quest " + q + ": CheckDeliveryEntitiesStatus " + d->delivery[i] + " " + std::to_string(talkState.counter(q,i)) +
+                                    " of " + std::to_string(need));
+      return false;
+      }
+    }
+  return questStatus(q,d->type==12 ? 7 : 2,"CheckDeliveryEntitiesStatus 0x10156bb0, " + why);
+  }
+
 bool Viewer::brushOff(size_t npc, const std::string& title) {
   if(world==nullptr)
     return false;
@@ -10533,6 +10682,7 @@ void Viewer::startNewGame() {
   stats = Stats{};
   applyStartAttributes();
   giveStartupItems();
+  startEnclavePending = true;     // OnGameStartUp: Ardea's raid (NotifyEnclave 2) once the scripts are loaded
   hintPending = true;     // TUT_Start once the loading screen is over (as on the PC: first the window)
   startLoading(Vec3(startPos.x,startPos.y,startPos.z),Screen::Game);
   }

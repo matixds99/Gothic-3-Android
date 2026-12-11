@@ -352,6 +352,19 @@ class Viewer final : public Tempest::Window {
     // the scripts of the game (Script_Game.dll of the game folder) in the x86 interpreter: for now a test of a few
     // query scripts next to ours, once the world runs (the log: scriptdll)
     void                     scriptSelfTest();
+    // Fix 700-707: the towns as Script_Game.dll handles them. NotifyEnclave (0x1005ef70) in the interpreter: self the
+    // one acting (the killer, the attacker), other the person of the town, reason 0 a death (Kill), 1 an excuse, 2 an
+    // enemy / the raid, 3 struck (AssessTarget ReactToDamage); the town's new status and its people follow
+    void                     notifyEnclave(uint32_t self, uint32_t other, int reason, const std::string& why);
+    // gCQuestManager_PS::OnEnclaveStateChanged (Game.dll 0x1015edc0) -> gCQuest_PS::OnEnclaveStateChanged (0x10159710):
+    // the quests of type 10 FreeEnclave naming the town count it; CheckDeliveryEntitiesStatus (0x10156bb0) ends them
+    void                     enclaveStateChanged(const std::string& enclave);
+    // CheckDeliveryEntitiesStatus (Game 0x10156bb0): a quest Open, Running or Lost (13 only Running) of type <= 13 but
+    // 9: every DeliveryCounter at least its DeliveryAmount -> Success (12: Won)
+    bool                     checkDeliveryStatus(const std::string& quest, const std::string& why);
+    bool                     startEnclavePending = false;
+    struct EnclaveNote { uint32_t self = 0, other = 0; int reason = 0; std::string why; };
+    std::vector<EnclaveNote> notifyQueue;                        // NotifyEnclave asked during the fight's frame   // OnGameStartUp's raid on Ardea, once the scripts are there
     void                     scriptTick();
     std::map<std::string,int> enclaveAlign;      // PSEnclave PoliticalAlignment set by the scripts
     std::set<std::string>     enclaveUnswitched; // PSEnclave Switched set off by the scripts (the files may have it on)

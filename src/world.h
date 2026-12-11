@@ -415,7 +415,7 @@ class World {
     int            npcGuardStatus(size_t i) const { return i<npcs.size() ? npcs[i].e.guardStatus : 3; }
     bool           npcPerson(size_t i) const { return i<npcs.size() && npcs[i].e.kind.empty(); }
     bool           npcHostile(size_t i) const { return i<npcs.size() && npcs[i].hostile; }
-    int            npcType(size_t i) const { return i<npcs.size() ? npcs[i].e.npcType : 0; }
+    int            npcType(size_t i) const { return i<npcs.size() ? (npcs[i].typeSet>=0 ? npcs[i].typeSet : npcs[i].e.npcType) : 0; }
     int            npcAlignment(size_t i) const { return i<npcs.size() ? npcs[i].alignment : -1; }
     void           setNpcAlignment(size_t i, int a) { if(i<npcs.size()) npcs[i].alignment = a; }   // SetPAL of a talk
     // ResetCrime of a talk (its town was attacking): the person forgets the hero - no more hostile, out of its fight,
@@ -435,6 +435,36 @@ class World {
     // the town of the world files of this name (gCEnclave_PS: Status, PoliticalAlignment, Raid, Revolution,
     // Switched as the world begins); nullptr: none found. Read once from the entity files
     const g3::EnclaveEntity* enclaveData(const std::string& town);
+    // The town of a person as the game has it: gCNPC_PS Enclave (the GUID of a gCEnclave_PS entity), resolved to
+    // the name of that entity in the world files (PSNpc::GetEnclave); a GUID not found: its sector's town (logged);
+    // no Enclave: "" (none, as the game)
+    std::string    npcEnclave(size_t i);
+    // PSEnclave::GetMembers: the people whose Enclave is this town
+    std::vector<size_t> enclaveMembers(const std::string& enclave);
+    // where the entity of a town stands (the world files); false: not found
+    bool           enclavePosition(const std::string& enclave, Float3& p);
+    // what the scripts set of a person (PSNpc PoliticalAlignment, Type, Species)
+    void           setNpcType(size_t i, int v) { if(i<npcs.size()) npcs[i].typeSet = v; }
+    void           setNpcSpecies(size_t i, int v) { if(i<npcs.size()) npcs[i].species = v; }
+    // Entity::Decay: the entity is taken out of the world (NotifyEnclave: the members of a fallen town far from the
+    // player, moved out of the world first)
+    void           npcDecay(size_t i);
+    // the stacks a person carries (its gCInventory_PS and its slots): their count and whether one is a mission item
+    // (gCItem_PS MissionItem, PSItem::IsMissionItem)
+    int            npcStackCount(size_t i) const;
+    bool           npcStackMission(size_t i, int k);
+    // the side of a person in the fight of its town (ZS_RevolutionAttack: ContinueRoutine 0x100a5ea0 with the town's
+    // Status 1 and its GetPoliticalAttitude to the town 1 / 4): 1 its town's side (against the player's), 4 the
+    // other side (with the player)
+    void           npcRevolutionAttack(size_t i, int attitude);
+    // the status of a town changed by the scripts (ChangeEnclaveStatus 0x100602d0): 0 Routine, 1 Attack, 2 Flee -
+    // the fight of the port's battles follows it
+    void           enclaveStatusChanged(const std::string& enclave, int status);
+    // the people killed in the fight since the last call: (victim, killer: -1 the hero, -2 none, else a person) -
+    // Kill 0x1001bc30 then calls NotifyEnclave (the viewer runs it after the fight's frame)
+    std::vector<std::pair<size_t,int>> takeKilled() { auto v = std::move(killedNow); killedNow.clear(); return v; }
+    std::vector<std::pair<size_t,int>> killedNow;
+    std::function<void(size_t, int)> onNpcKilled;
     // gELastFightAgainstPlayer of a person (ZS_Attack 4 Running, Defeat 1 Lost / 2 Won, CancelAttack 3, ZS_Attack_End
     // 2 Won / 5 Friendly): read by GetAttitudeToPlayer (1 or 3 -> Angry)
     int            npcLastFight(size_t i) const { return i<npcs.size() ? npcs[i].lastFightVsHero : 0; }
@@ -569,6 +599,9 @@ class World {
         n.knocked = n.knockedInCombat = false; n.knockPhase = 0; n.knockTimer = 0; n.hitReq = 0;
         n.partyWaiting = false;
         n.embedLogged = n.embedRecovered = false;
+        // what the scripts of the towns changed (NotifyEnclave, ChangeEnclaveStatus): as the world files have it
+        n.gone = false; n.typeSet = -1;
+        n.alignment = n.e.alignment.value_or(-1); n.species = n.e.species.value_or(-1);
         if(n.follow!=0 || n.stayed) { n.follow = 0; n.arrived = false; n.stayed = false; n.pos = n.home = n.start; n.phase = -1; n.walk = 0; placeNpc(n); }
         }
       }
@@ -1163,6 +1196,8 @@ class World {
       // the body of a hero form (src/transform.cpp): an animal the hero was changed into (it mirrors his pose), or the
       // body he left behind on a soul travel. Its AI is skipped; its pose is set by World::transformUpdate
       bool                                  puppet = false;
+      bool                                  gone = false;       // Entity::Decay: out of the world for good
+      int                                   typeSet = -1;       // PSNpc Type set by a script (NotifyEnclave: Zuben)
       std::vector<Float3>                   path;               // the way it goes (findPath)
       Float3                                prevPos;            // where it was the frame before (its real speed)
       bool                                  prevSet = false;
@@ -1244,6 +1279,10 @@ class World {
       };
     std::vector<Npc>                        npcs;
     std::vector<g3::EnclaveEntity>          enclaves_;          // the towns of the world files (enclaveData)
+    std::unordered_map<std::string,std::string> enclaveByGuid_;   // gCNPC_PS Enclave GUID -> the town entity's name
+    std::unordered_map<std::string,Float3>  enclavePos_;        // the town entity's name (lower) -> where it stands
+    bool                                    enclaveGuidsRead_ = false;
+    void                                    readEnclaveGuids();
     bool                                    enclavesRead_ = false;
     std::vector<std::unique_ptr<g3::Motion>> npcMotions;   // 0: standing, then idle ones
     void                                    loadNpcs();

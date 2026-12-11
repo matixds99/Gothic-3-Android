@@ -37,6 +37,8 @@ class ScriptDll {
     // aims at (MagicOpenLocks: PSLock Status / Difficulty / GetKey)
     static uint32_t areaHandle(size_t i)          { return 0x84000000u | uint32_t(i+1); }
     static constexpr uint32_t kSpell = 0x88000001u, kLock = 0x86000001u;
+    // a stack k (0..255) a person carries (PSInventory::GetTemplateItem of a person: its template, for IsMissionItem)
+    static uint32_t npcStackHandle(size_t npc, int k) { return 0xA1000000u | (uint32_t(npc+1)<<8) | uint32_t(k&0xff); }
     static uint32_t weaponOwner(uint32_t w) {
       if(w==kHeroWeapon) return kHero;
       return (w&0xFF000000u)==0xB0000000u && (w&0x00FFFFFFu)!=0 ? (0xE0000000u | (w&0x00FFFFFFu)) : kNone;
@@ -174,6 +176,24 @@ class ScriptDll {
       std::function<void(size_t, V3)>         lookAt;          // SetLookAtTarget: the person turns to it
       std::function<void(size_t, int)>        setLastCrime;    // PSNpc LastPlayerCrime (a witness keeps it)
       std::function<void(size_t, const std::string&)> setTask;  // PSRoutine::SetTask (ZS_Attack, ZS_Flee ...)
+      // ---- Fix 700-707: the towns (NotifyEnclave, ChangeEnclaveStatus, the revolution) ----
+      std::function<std::vector<size_t>(const std::string&)> enclaveMembers;   // PSEnclave::GetMembers
+      std::function<bool(size_t)>             npcInRange;      // PSNavigation::IsInProcessingRange
+      std::function<void(size_t, int)>        setNpcAlignment; // PSNpc PoliticalAlignment =
+      std::function<void(size_t, int)>        setNpcType;      // PSNpc Type =
+      std::function<void(size_t, int)>        setNpcSpecies;   // PSNpc Species =
+      std::function<void(size_t)>             decay;           // Entity::Decay
+      std::function<void(size_t, uint32_t, int)> startGoto;    // Entity::StartGoto(target, gEWalkMode)
+      std::function<int(size_t)>              stackCount;      // PSInventory::GetStackCount of a person
+      std::function<bool(size_t, int)>        stackMission;    // PSItem::IsMissionItem of its stack k
+      std::function<void(const std::string&, int)> setEnclaveStatus;   // PSEnclave Status =
+      std::function<void(const std::string&, long)> setEnclaveFame;     // PSEnclave PlayerFame =
+      std::function<long(int)>                politicalCrimeCount;      // PSPlayerMemory::GetPoliticalCrimeCount
+      std::function<void(int, long)>          setPoliticalCrimeCount;
+      std::function<void(const std::string&)> enclaveStateChanged;      // PSQuestManager::OnEnclaveStateChanged
+      std::function<void(size_t, int)>        revolutionAttack;  // ContinueRoutine: ZS_RevolutionAttack (attitude)
+      std::function<bool(size_t)>             hasInfo;         // Entity::HasInfo(player): infos for the hero
+      std::function<void(size_t)>             kill;            // Entity::Kill (the scripts' own killing)
       std::function<void(size_t, int)>        setAttackReason; // PSNpc AttackReason
       std::function<void(const std::string&, int)> setEnclaveKnownCrime;
       std::function<void(const std::string&, int, int)> setEnclaveCrimeCount;

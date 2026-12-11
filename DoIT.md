@@ -108,8 +108,20 @@ nie ma w ogóle albo są tylko w małej części. Szczegóły pojedynczych syste
   pliki ruchów EatGround/Warn/SleepGround szukane po nazwie akcji (pętla). Walka stworzenia o ciało z innym NPC
   (`OnEatBody_Perception` wobec innych) i polowanie na inne stworzenia (`AssessTarget` 14 Prey) – zostają silnikowi
   walki portu (tylko wobec bohatera).
-- **[brak] Miasta i powstania:** `ZS_RevolutionAttack` / `ZS_RevolutionSuccess`, `NotifyEnclave`,
-  `ChangeEnclaveStatus` (status miast czytany z plików od Fix 678, ale walka o miasto po skryptach nie działa).
+- **Miasta i powstania (Fix 812–819 – z `Script_Game.dll`; zostało):**
+  - **[zgad]** `FindSpawnPose`/`StartGoto` do gracza: dalecy członkowie miasta (do 10) nie idą sami, tylko dołączają do
+    bitwy miasta portu (jej walczący szukają wrogów w całym mieście – nasze odległości z Ardei).
+  - **[zgad]** `OnRevolutionAttack` (`FUN_1000a070`: wybór celu po `GetAttitude` 4–5, potem `AssessTarget` 19
+    Revolution) – cel wybiera walka portu; tylko strona (`hostile` / `militia`) z `GetPoliticalAttitude`.
+  - **[zgad]** `ZS_Applaud` po `ZS_RevolutionSuccess`: gest rozmowy 2,5 s (długość stanu nieodczytana tutaj).
+  - **[zgad]** `DeliveryAmounts` brakujące w pliku `.quest`: 1 (wartość domyślna nieodczytana).
+  - **[brak]** `NotifyEnclave` powód 1 (`_AI_Excuse`) – port nie ma `_AI_Excuse`; spis zadań `gCQuestManager_PS`
+    (zadanie 7 FollowNpc członka, za którym szedł gracz → 6 Lost) – `GetInstance` daje 0.
+  - **[brak]** Muzyka `TriggerRevolution` przy członku miasta w statusie 1 (`HandleMusicSituation`): port gra utwór walki
+    przy bitwie miasta (`battleAt`), zwycięstwo raz przy statusie 2 (bez sprawdzania odległości 30 m).
+  - **[zgad]** Członkowie bez znalezionej encji miasta (GUID `Enclave` spoza plików z `gCEnclave_PS`): miasto ich sektora.
+  - Najazd na Ardeę: status 2 z `NotifyEnclave` kończy najazd (`freedKnown`); zostaje też nasz warunek „wszyscy
+    najeźdźcy leżą” jako zapas.
 - **[brak] Interakcje bohatera:** drzwi (`PS_Interact_Door`; port nie otwiera drzwi), siedziska (`SitThrone`,
   `SitStool`, `SitBench`), fajka wodna, ognisko (`PS_Interact_Campfire`, `OnPlayerFryStack`, `PlayerOpenFry`),
   noszenie kamieni (`PS_Interact_CarryStone`), skarb pirata, kosze (`IsBasket`). Pochodni w ręce port nie ma.
