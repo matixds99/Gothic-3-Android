@@ -89,9 +89,13 @@ nie ma w ogóle albo są tylko w małej części. Szczegóły pojedynczych syste
   promień i czas mgły dla NPC (1000 cm, 20 s bez bonusu `FUN_100580c0`), cel czaru obszarowego NPC (pozycja celu), czy łuk
   NPC ma te same przesunięcia chwytu co bohatera.
   **Do sprawdzenia w grze:** zwierzęta po pierwszym ciosie zawsze szarżują (`SprintAttack` → `PowerAttack`) – dosłownie z `FAI_Active`.
-- **[brak] Reakcje NPC:** `ZS_ReactToDamage` (6 funkcji), `ZS_WatchFight` z kibicowaniem (`CheerFight`, 12 funkcji),
-  `ZS_Listen`, `StartSayAttackEnd` / `StartSayDefeatComment`, `IsUpset` / `IsTemporaryFriendlyToPlayer` /
-  `SetLastFightTimestamp`, `SendPerceptionFightSound` / `Defeat` / `CmdAttack` / `CmdFollow` / `Preach` / `EnterZone`.
+- **[brak] Reakcje NPC (reszta):** `ZS_Listen` i `SendPerceptionPreach` (kazanie, paczka rutyn), `ZS_ReactToFootsteps`
+  (wołane z `OnSleep`, paczka rutyn). `SendPerceptionCmdAttack` / `CmdFollow` / `EnterZone`: żaden DLL ich nie woła po
+  nazwie (tylko rejestracja) – nie wiadomo, kiedy silnik je wysyła.
+- **[zgad] Reakcje NPC (Fix 805–811):** `HasSVMBlock("Watchfight")` według próbek `SVM_<głos>_Cheer*` (bloki SVM nieczytane);
+  punkt widza na arenie – najbliższy wolny `Spectator` w 3000 cm; `ZS_GotoPlayerZone` dochodzi na 300 cm; `CanEvade(2)` w
+  `ZS_WatchFight_Loop` przyjęte jako prawda; tempo nakładki oklasków (0,9–1,1) nieużyte; oklaski dla zwycięzcy-NPC, potem
+  rutyna; akcje parady 20 / 21 według siły ciosu (24 odczytane).
 - **[brak] Rutyny i zachowania z DLL:** przerwy `ZS_Break` (stołek, ława, ziemia, sikanie, skrzynia, beczka z wodą),
   `ZS_HangAround_SitGround` / `Waterpipe` / `Stand` / `Pee`, `ZS_Idiot`, `ZS_Boss_Stand` / `Throne` / `Pace`,
   `ZS_Smith_Forge` / `Cool` / `GrindStone`, `ZS_Trader_Stand` / `Bookstand` / `Bookshelf` / `Chest`, `ZS_FollowNPC`,
@@ -157,16 +161,13 @@ nie ma w ogóle albo są tylko w małej części. Szczegóły pojedynczych syste
   postaci w ROI. Strażnicy bram są pominięci (zostają w `guardsUpdate`).
 - **[brak]** Nieprzeniesione:
   - `HasImportantInfo` / `HasCommentInfo` / `StartComment` (zwracają 0);
-  - `ZS_WatchFight`;
-  - `AssessFightSound` / `CheerFight`;
-  - `ZS_ObserveZonePlayer`, `ZS_ReactToFootsteps`, `AssessDefeat`;
+  - `ZS_ReactToFootsteps` (paczka rutyn);
   - stan bohatera `PS_Ranged` (gałąź `Perk_Sneak_2` u stworzeń);
   - efekty statusu 0x40/0x80;
   - percepcja między NPC (sloty 1–9 liczone tylko wobec gracza i postaci przy nim).
 - **[zgad]** `ZS_RansackBody` (przeszukiwanie ciał, `world.cpp`): kto przeszukuje (przyjaciele bohatera, ludzie Ardei,
   towarzysze), jakie ciała (ludzie i orkowie z drugiej strony), zasięg 15 m, 3 s na kolanach i ruch klęczenia z
   modlitwy (nazwa ruchu `gEAction` 66 nieodczytana) – nasze.
-- **[zgad]** Jednostka `GetPlayingTime` w `IsUpset` / `IsTemporaryFriendlyToPlayer` (0.24 / 1.2) nieodczytana.
 
 ## Oświetlenie i pogoda
 

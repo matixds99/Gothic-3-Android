@@ -966,6 +966,7 @@ int main() {
     expect(d.cs.view(d.orc).state==State::KnockDown,"the peaceful person is knocked down");
     d.run(29.8f);
     expect(d.cs.view(d.orc).state==State::KnockDown,"the person stays unconscious for 30 seconds (FUN_10007790)");
+    expect(d.cs.unconscious(d.orc) && !d.cs.unconscious(d.hero),"unconscious() tells the one lying down (AIMode 8 for the watchers)");
     d.run(0.3f);
     expect(std::find(d.oa.clips.begin(),d.oa.clips.end(),22)!=d.oa.clips.end(),
            "the person begins getting up after the 30-second hold");

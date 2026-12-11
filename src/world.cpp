@@ -3779,7 +3779,7 @@ void World::loadNpcs() {
                                  "bookstand","fieldwork","rakefield","digground","pickore","pickground","sawlog",
                                  "repair","lumberjack","cleanfloor","fan","dance","waterpipe","drinkwaterbarrel",
                                  "pee","stoneplate","orcdrum","orcdance","listen","handsonhips","armscrossed","think",
-                                 "lute","openchest","sitstool","sitthrone","kneel","warn"};
+                                 "lute","openchest","sitstool","sitthrone","kneel","warn","applaud"};
     std::string got, miss;
     for(const char* a:acts) {
       const std::string w = std::string("_")+a+"_";
@@ -4374,6 +4374,7 @@ void World::resolvePlaces(const std::string& city) {
   guids.erase(std::unique(guids.begin(),guids.end()),guids.end());
   std::unordered_map<std::string,g3::GuidEntity> found;
   size_t seats0 = seats.size();
+  size_t spectators = 0;
   int seatKinds[3] = {};
   // its static files (_shyb.node) and its dynamic entities (.lrentdat: G3_Myrtana_01_<Town>_Dynamic_Objects ...).
   // Before, only the static files: of the places of the routines of a town a part was found (Faring 71 of 161,
@@ -4403,6 +4404,14 @@ void World::resolvePlaces(const std::string& city) {
       if(twice) continue;
       ++seatKinds[e.use==83 ? 0 : e.use==84 ? 1 : 2];
       seats.push_back(std::move(st));
+      }
+    // Fix 809: the places of the spectators (gEUseType 93 Spectator), where ZS_WatchFight_Spectator of an arena
+    // fight goes (FUN_10008190(0x5d) of the game: among the interact points of its routine's anchor)
+    for(auto& e:g3::findUsables(data,{93})) {
+      const Float3 sp{e.m[12],e.m[13],e.m[14]};
+      bool twice = false;
+      for(auto& o:spectatorSpots) { const float dx = o.pos.x-sp.x, dz = o.pos.z-sp.z; twice = twice || (dx*dx+dz*dz<20.f*20.f && std::fabs(o.pos.y-sp.y)<50.f); }
+      if(!twice) { spectatorSpots.push_back({sp,std::atan2(e.m[8],e.m[10])}); ++spectators; }
       }
     }
   // still missing: the dynamic entities of the story (sysdyn)
@@ -4435,7 +4444,8 @@ void World::resolvePlaces(const std::string& city) {
   }
   if(onLog)
     onLog("seats of " + city + ": " + std::to_string(seats.size()-seats0) + " (stool " + std::to_string(seatKinds[0]) +
-          ", bench " + std::to_string(seatKinds[1]) + ", ground by a fire " + std::to_string(seatKinds[2]) + ")");
+          ", bench " + std::to_string(seatKinds[1]) + ", ground by a fire " + std::to_string(seatKinds[2]) + "), places of spectators " +
+          std::to_string(spectators) + " (gEUseType 93)");
   // the navigation of the city: rooms (small zones) and the paths between them
   {
     const size_t r0 = navRooms.size();
@@ -5808,11 +5818,319 @@ void World::npcZoneReact(size_t i, int kind) {
                   std::to_string(n.action) + ")" : std::string(": watches the hero")));
   }
 
+// Fix 808: ZS_ReactToDamage (Script_Game.dll 0x10020820), set by AssessAgressor (0x10024490) when a person in its
+// routine (AIMode 0) friendly to the one who struck it (GetAttitude 1) is hit, or one already watching a fight
+// (AIMode 2): StartSaySVM "WhatAreYouDoing" (kind 10), AIMode 1 Reaction, IsOnDestination false, facing the one
+// who struck it, AniState 2, _AI_SelectWeapon (the port shows the weapons of the people only in its fight), the
+// callback OnReactToDamage, the state ZS_ReactToDamage_Loop. Struck again in AIMode 1 it attacks (AssessAgressor:
+// AssessTarget with the reason 9 ReactToDamage)
+void World::npcReactToDamage(size_t i) {
+  if(i>=npcs.size()) return;
+  auto& n = npcs[i];
+  if(n.down() || n.knocked || n.off || n.hostile || n.flee!=0) return;
+  leaveSeat(n); n.chatWith = -1; n.action = 0; n.walk = 2; n.path.clear();
+  n.zone = 6; n.zonePos = 0; n.zoneTaskT = 0; n.zoneStateT = 0; n.zoneFree = false;
+  n.watchT = -1; n.watchA = -2;
+  n.task = "ZS_ReactToDamage"; n.taskSub.clear();
+  const bool humanoid = n.species==0 || n.species==5;
+  const bool say = humanoid && !n.voice.empty() && (!svmPause || svmPause(10));
+  if(say) shouts.push_back({n.voice,"whatareyoudoing",n.pos});
+  if(onLog) onLog("react: " + n.e.name + " ZS_ReactToDamage (0x10020820): AIMode 1, faces the hero" +
+                  (say ? std::string(", says WhatAreYouDoing") : std::string(", WhatAreYouDoing not said (pause of kind 10 or no voice)")));
+  }
+
+// Fix 809: ZS_WatchFight (0x10027950) towards the fighters target / alt (-1 the hero): IsBoss ends it at once (the
+// viewer asks it before); in the routine (AIMode 0) with both fighters humanoid and neither fleeing it says
+// "ThereIsAFight" (kind 6); AIMode 2, _AI_StandUp, _AI_HoldInventoryItems(-1, -1) (its hands empty), the callback
+// OnWatchFight; a fight of the arena (a fighter in AIMode 5 or with the AttackReason 18) -> ZS_WatchFight_Spectator,
+// else ZS_WatchFight_Loop
+void World::npcWatchFight(size_t i, long target, long alt, bool arena) {
+  if(i>=npcs.size()) return;
+  auto& n = npcs[i];
+  if(n.down() || n.knocked || n.off || n.hostile || n.flee!=0) return;
+  auto fighterMode = [&](long f) { return f==-1 ? (heroAiMode ? heroAiMode() : 0) : f>=0 && size_t(f)<npcs.size() ? npcAiMode(size_t(f)) : 0; };
+  auto humanoid = [&](long f) { return f==-1 || (f>=0 && size_t(f)<npcs.size() && (npcs[size_t(f)].species==0 || npcs[size_t(f)].species==5)); };
+  const bool routine = npcAiMode(i)==0;
+  leaveSeat(n); n.chatWith = -1; n.action = 0; n.walk = 2; n.path.clear();
+  n.zone = 7; n.zonePos = 0; n.zoneTaskT = 0; n.zoneStateT = 0; n.zoneFree = false;
+  n.watchT = target; n.watchA = alt; n.watchLast = 0; n.watchWalk = 1;
+  n.task = "ZS_WatchFight"; n.taskSub.clear();
+  bool said = false;
+  if(routine && humanoid(target) && humanoid(alt) && fighterMode(target)!=4 && fighterMode(alt)!=4 && (n.species==0 || n.species==5) &&
+     !n.voice.empty() && (!svmPause || svmPause(6))) {
+    shouts.push_back({n.voice,"thereisafight",n.pos});
+    said = true;
+    }
+  auto name = [&](long f) { return f==-1 ? std::string("the hero") : f>=0 && size_t(f)<npcs.size() ? npcs[size_t(f)].e.name : std::string("none"); };
+  n.watchPart = 0;
+  std::string where;
+  if(arena) {
+    // ZS_WatchFight_Spectator (0x10028ef0): its routine destination cleared, a Spectator point (FUN_10008190(0x5d));
+    // none: _Spectator_Loop at once; one: _AI_Goto_Ext to it, the walk at random (GetRandomNumber(3): 0 sprint,
+    // 1 run, 2 walk), _Spectator_Loop on arriving. [guess] the point: the nearest of the loaded ones within 3000 cm
+    // (the game takes the points of the anchor of its routine's place, which the port does not keep)
+    long best = -1; float bd = 3000.f*3000.f;
+    for(size_t k=0; k<spectatorSpots.size(); ++k) {
+      const float dx = spectatorSpots[k].pos.x-n.pos.x, dz = spectatorSpots[k].pos.z-n.pos.z, d2 = dx*dx+dz*dz;
+      bool taken = false;
+      for(auto& o:npcs) if(&o!=&n && o.zone==7 && o.watchPart==3 && std::fabs(o.watchSpot.x-spectatorSpots[k].pos.x)<1.f && std::fabs(o.watchSpot.z-spectatorSpots[k].pos.z)<1.f) taken = true;
+      if(!taken && d2<bd) { bd = d2; best = long(k); }
+      }
+    if(best>=0) {
+      const int r = int(lifeRnd()*3.f);
+      n.watchWalk = r==0 ? 3 : r==1 ? 2 : 1;
+      n.watchSpot = spectatorSpots[size_t(best)].pos;
+      n.watchPart = 3;
+      where = ", ZS_WatchFight_Spectator to a Spectator point " + std::to_string(int(std::sqrt(bd))) + " cm away (" +
+              (n.watchWalk==3 ? "sprint" : n.watchWalk==2 ? "run" : "walk") + ")";
+      }
+    else { n.watchPart = 4; where = ", ZS_WatchFight_Spectator_Loop (no Spectator point within 3000 cm)"; }
+    }
+  else where = ", ZS_WatchFight_Loop";
+  if(onLog) onLog("watch: " + n.e.name + " ZS_WatchFight (0x10027950) " + name(target) + " vs " + name(alt) + ": AIMode 2" +
+                  (said ? ", says ThereIsAFight" : "") + where);
+  }
+
+// Fix 811: ZS_GotoPlayerZone (0x10030280): AIMode 1, _AI_StandUp, _AI_Goto_Ext to the hero (run, mode 1); there
+// AssessPlayerZone (0x1002fca0) again: 0 -> ZS_ObserveZonePlayer (0x1001f460: AIMode 1, "WhyAreYouInHere" (kind
+// 8), ZS_ObserveSuspect)
+void World::npcGotoPlayerZone(size_t i) {
+  if(i>=npcs.size()) return;
+  auto& n = npcs[i];
+  if(n.down() || n.knocked || n.off || n.hostile || n.flee!=0) return;
+  leaveSeat(n); n.chatWith = -1; n.action = 0; n.walk = 2; n.path.clear();
+  n.zone = 8; n.zonePos = 0; n.zoneTaskT = 0; n.zoneStateT = 0; n.zoneFree = false;
+  n.task = "ZS_GotoPlayerZone"; n.taskSub.clear();
+  if(onLog) onLog("zone: " + n.e.name + " ZS_GotoPlayerZone (0x10030280): runs to the hero");
+  }
+
+// Fix 809: ZS_Applaud (0x1001f2c0) after OnWatchFight saw a fighter down or dead: SetCurrentTarget the winner, AIMode
+// 1; with both hands empty (FindStackIndex 2 and 1: -1; the port's tools belong to the work states, so they are
+// empty here) the overlay of gEAction 130 Applaud at a speed of 0.9..1.1 (rand/32767 x DAT_101075a8 0.2 + DAT_101075a0
+// 0.9 - the port plays it at its own speed), then ZS_ObserveSuspect of the winner. The port watches only the hero in
+// ZS_ObserveSuspect: a winner who is not the hero is applauded, then the routine goes on
+void World::watchApplaud(Npc& n, long winner) {
+  const int m = taskMotion(n,"applaud");
+  n.action = std::max(0,m);
+  n.applaudT = m>0 && size_t(m)<npcMotions.size() && npcMotions[size_t(m)] ? npcMotions[size_t(m)]->duration : 0.f;
+  n.walk = 2; n.path.clear();
+  n.watchT = n.watchA = -2;
+  if(winner==-1) {
+    n.zone = 1; n.zonePos = 0; n.zoneTaskT = 0; n.zoneStateT = 0; n.zoneFree = true;
+    n.task = "ZS_ObserveSuspect";
+    }
+  else {
+    n.zone = 1; n.zonePos = 0; n.zoneTaskT = 0; n.zoneStateT = 0; n.zoneFree = true;
+    n.task = "ZS_Applaud";
+    }
+  if(onLog) onLog("watch: " + n.e.name + " ZS_Applaud (0x1001f2c0) for " + (winner==-1 ? std::string("the hero") :
+                  winner>=0 && size_t(winner)<npcs.size() ? npcs[size_t(winner)].e.name : std::string("?")) + ": " +
+                  (m>0 ? "the Applaud motion (" + std::to_string(n.applaudT).substr(0,4) + " s)" : std::string("no Applaud motion")) +
+                  (winner==-1 ? ", then ZS_ObserveSuspect of the hero" : ", then the routine (the port watches only the hero)"));
+  }
+
+// Fix 808, 809, 811: the parts of ZS_ReactToDamage (zone 6), ZS_WatchFight (7) and ZS_GotoPlayerZone (8)
+bool World::reactStep(Npc& n, float dt, const Float3& hero) {
+  const size_t self = size_t(&n-npcs.data());
+  auto end = [&](const std::string& why) {
+    if(onLog) onLog("react: " + n.e.name + " ends " + n.task + (n.taskSub.empty() ? "" : "_" + n.taskSub) + " (" + why + "), ContinueRoutine");
+    n.zone = 0; n.zonePos = 0; n.walk = 2; n.action = 0; n.zoneFree = false; n.watchT = n.watchA = -2;
+    n.task = "ZS_HangAround"; n.taskSub = "Stand";
+    n.phase = -1;
+    return false;
+    };
+  auto posOf = [&](long f, Float3& p) {
+    if(f==-1) { p = hero; return true; }
+    if(f<0 || size_t(f)>=npcs.size() || npcs[size_t(f)].off) return false;
+    p = npcs[size_t(f)].pos; return true;
+    };
+  auto dist = [&](const Float3& p) { const float x = p.x-n.pos.x, z = p.z-n.pos.z; return std::sqrt(x*x+z*z); };
+  auto face = [&](const Float3& p) {
+    const float y = std::atan2(p.x-n.pos.x,p.z-n.pos.z);
+    if(std::fabs(std::remainder(y-n.yaw,6.2831853f))>0.05f) { n.yawTarget = y; n.turning = true; }
+    };
+  // _AI_Goto_Ext: walk 1 at 150 cm/s, run / sprint at 400 cm/s (the port's speeds); away: mode 2 (the GoBack states
+  // and ZS_Flee_GoBack call it with 2, 2), straight away from the one it backs off from
+  auto go = [&](const Float3& goal, int walk, bool away) {
+    Float3 g = goal;
+    if(away) {
+      const float ax = n.pos.x-goal.x, az = n.pos.z-goal.z, al = std::max(1.f,std::sqrt(ax*ax+az*az));
+      g = Float3{n.pos.x+ax/al*300.f,n.pos.y,n.pos.z+az/al*300.f};
+      }
+    const float gx = g.x-n.pos.x, gz = g.z-n.pos.z, dg = std::sqrt(gx*gx+gz*gz);
+    if(dg<1.f) return;
+    n.walk = walk>=2 ? 3 : 1;
+    const Float3 before = n.pos;
+    moveTo(n,g,std::min((walk>=2 ? 400.f : 150.f)*dt,dg));
+    float gy = 0;
+    if(groundHeight(n.pos.x,n.pos.z,n.pos.y+120.f,gy) && movement::canFollowGround(n.pos.y,gy)) n.pos.y = gy;
+    if(n.pos.y-before.y>120.f || before.y-n.pos.y>250.f) n.pos = before;
+    if(away) { n.yawTarget = std::atan2(goal.x-n.pos.x,goal.z-n.pos.z); n.turning = true; }   // backing off, it faces the one
+    placeNpc(n);
+    };
+  n.zoneTaskT += dt; n.zoneStateT += dt;
+  // ---- ZS_ReactToDamage ----
+  if(n.zone==6) {
+    const float d = dist(hero);
+    // OnReactToDamage (0x10020af0, every frame): AssessActivePerception (the viewer runs it for the calm only), then
+    // farther than DAT_101074c4 (700 cm; DAT_100fcee4 3000 cm while the hero holds a bow, a crossbow or a spell,
+    // FUN_10003240 2 / 3) or TaskTime over DAT_10107780 (10 s): FullStop, ZS_ReactToDamage_End
+    const bool far = heroArmed() && (heroHandUseType==5 || heroHandUseType==6);
+    const float lim = far || heroCasting() ? 3000.f : 700.f;
+    if(d>lim || n.zoneTaskT>10.f) {
+      // ZS_ReactToDamage_End (0x10021070): CombatState 0; the people fighting the hero (FUN_10001880: CombatState 1,
+      // AIMode 3, their target him): the first is the alternative target of ZS_WatchFight; none - the routine
+      long fighter = -2;
+      for(size_t k=0; k<npcs.size() && fighter==-2; ++k)
+        if(k!=self && npcs[k].hostile && !npcs[k].down() && !npcs[k].knocked && npcAiMode(k)==3) fighter = long(k);
+      if(onLog) onLog("react: " + n.e.name + " ZS_ReactToDamage_End (" + (d>lim ? "the hero " + std::to_string(int(d)) + " cm away, over " +
+                      std::to_string(int(lim)) : std::string("TaskTime over 10 s")) + ")" + (fighter>=0 ? ": " + npcs[size_t(fighter)].e.name +
+                      " fights the hero - ZS_WatchFight" : std::string()));
+      if(fighter>=0) { npcWatchFight(self,-1,fighter,false); return true; }
+      return end("nobody fights the hero");
+      }
+    if(n.zonePos==0) {
+      // ZS_ReactToDamage_Loop (0x10020c00): every DAT_10107470 (0.1 s) of the state: the hero at DAT_10107598
+      // (550 cm) or farther - it faces him; nearer - ZS_ReactToDamage_GoBack
+      n.walk = 2; face(hero);
+      if(n.zoneStateT>0.1f) {
+        n.zoneStateT = 0;
+        if(d<550.f) { n.zonePos = 1; n.taskSub = "GoBack"; if(onLog) onLog("react: " + n.e.name + " ZS_ReactToDamage_GoBack (the hero " + std::to_string(int(d)) + " cm away, under 550)"); }
+        }
+      return true;
+      }
+    // ZS_ReactToDamage_GoBack (0x10020d50): _AI_Goto_Ext(the hero, 2, 2); OnReactToDamage_GoBack (0x10020f90) every
+    // 0.1 s: up to DAT_10107478 (300 cm) on, farther StopAIGoto and _Loop
+    go(hero,2,true);
+    if(n.zoneStateT>0.1f) {
+      n.zoneStateT = 0;
+      if(d>300.f) { n.zonePos = 0; n.taskSub.clear(); n.walk = 2; }
+      }
+    return true;
+    }
+  // ---- ZS_GotoPlayerZone ----
+  if(n.zone==8) {
+    const float d = dist(hero);
+    face(hero);
+    // [guess] on its destination within 300 cm of the hero (the radius of sAIGotoInstr is not read)
+    if(d>300.f) { go(hero,2,false); return true; }
+    n.walk = 2;
+    if(n.zoneStateT<0.5f) return true;      // (asked at most every 0.5 s while it stands there - ours)
+    n.zoneStateT = 0;
+    const int r = assessPlayerZone ? assessPlayerZone(self) : 0;
+    if(r!=0) {
+      if(n.zone==8) return end("AssessPlayerZone = " + std::to_string(r) + " (it set another state)");
+      return true;
+      }
+    const bool say = !n.voice.empty() && (!svmPause || svmPause(8));
+    if(say) shouts.push_back({n.voice,"whyareyouinhere",n.pos});
+    n.zone = 1; n.zonePos = 0; n.zoneTaskT = 0; n.zoneStateT = 0; n.zoneFree = true;
+    n.task = "ZS_ObserveSuspect"; n.taskSub.clear();
+    if(onLog) onLog("zone: " + n.e.name + " ZS_ObserveZonePlayer (0x1001f460): AIMode 1" + (say ? ", says WhyAreYouInHere" : "") + ", ZS_ObserveSuspect");
+    return true;
+    }
+  // ---- ZS_WatchFight ----
+  Float3 pT, pA;
+  const bool hasT = posOf(n.watchT,pT), hasA = posOf(n.watchA,pA);
+  if(!hasT) return end("its fighter is gone");
+  auto mode = [&](long f) { return f==-1 ? (heroAiMode ? heroAiMode() : 0) : npcAiMode(size_t(f)); };
+  // OnWatchFight (0x10027e40, every frame): a fighter down (8) or dead (9) - the other one won: when the hero won,
+  // LastFightAgainstPlayer 5 Friendly and LastFightTimestamp of the watcher; SetCurrentTarget the winner, StopAIGoto,
+  // ZS_Applaud. A fight of the arena (AttackReason 18) with the hero out of the zone of the arena: the routine
+  {
+    long winner = -3;
+    const int mT = mode(n.watchT), mA = hasA ? mode(n.watchA) : 0;
+    if(mT==8 || mT==9) winner = n.watchA;
+    else if(hasA && (mA==8 || mA==9)) winner = n.watchT;
+    if(winner!=-3 && winner!=-2) {
+      if(winner==-1) { setNpcLastFight(self,5); if(fightTimestamp) fightTimestamp(self); }
+      watchApplaud(n,winner);
+      return true;
+      }
+    auto reason = [&](long f) { return f>=0 && npcAttackReason ? npcAttackReason(size_t(f)) : 0; };
+    const bool arena = (n.watchT!=-1 && reason(n.watchT)==18) || (n.watchT==-1 && hasA && reason(n.watchA)==18);
+    if(arena && heroInArena && !heroInArena()) { n.walk = 2; return end("OnWatchFight: an arena fight, the hero out of the arena"); }
+    }
+  if(n.watchPart==3) {
+    // _Spectator: to its point; on it (IsOnDestination) _Spectator_Loop
+    n.taskSub = "Spectator";
+    if(dist(n.watchSpot)>50.f) { go(n.watchSpot,n.watchWalk,false); return true; }
+    n.watchPart = 4; n.walk = 2; n.zoneStateT = 0;
+    if(onLog) onLog("watch: " + n.e.name + " ZS_WatchFight_Spectator_Loop at its Spectator point");
+    return true;
+    }
+  // the nearer fighter: _Loop and _Spectator_Loop swap the targets so that the current one is the nearer
+  float dT = dist(pT), dA = hasA ? dist(pA) : 1e30f;
+  if(n.watchPart==0 || n.watchPart==4) {
+    n.walk = 2;
+    face(dA<dT ? pA : pT);
+    if(n.zoneStateT<=0.1f) return true;
+    if(dA<dT) { std::swap(n.watchT,n.watchA); std::swap(dT,dA); std::swap(pT,pA); }
+    if(n.watchPart==4) { n.taskSub = "Spectator_Loop"; return true; }   // _Spectator_Loop: it only turns to the nearer
+    n.taskSub.clear();
+    // ZS_WatchFight_Loop (0x10028160): every 0.1 s; at DAT_10107598 (550 cm) or farther: farther than DAT_10107594
+    // (650 cm) _Goto, else it stays (StateTime 0); nearer than 550 - _GoBack
+    if(dT>=550.f) {
+      if(dT>650.f) {
+        // _Goto (0x10028790): walk 1; a human target (species 0) in an arena fight (AttackReason 18 of either): 2
+        const bool arena = npcAttackReason && ((n.watchT>=0 && npcAttackReason(size_t(n.watchT))==18) || (n.watchA>=0 && npcAttackReason(size_t(n.watchA))==18));
+        const bool human = n.watchT==-1 || npcs[size_t(n.watchT)].species==0;
+        n.watchWalk = human && hasA && arena ? 2 : 1;
+        n.watchPart = 2; n.zoneStateT = 0;
+        if(onLog) onLog("watch: " + n.e.name + " ZS_WatchFight_Goto (" + std::to_string(int(dT)) + " cm, over 650)");
+        }
+      else n.zoneStateT = 0;
+      }
+    else {
+      // _GoBack (0x10028450): CanEvade(target, 2) - [not read: the port takes it as true]
+      n.watchPart = 1; n.zoneStateT = 0;
+      if(onLog) onLog("watch: " + n.e.name + " ZS_WatchFight_GoBack (" + std::to_string(int(dT)) + " cm, under 550)");
+      }
+    return true;
+    }
+  if(n.watchPart==1) {
+    // _AI_Goto_Ext(target, 2, 2); OnWatchFight_GoBack (0x100286b0) every 0.1 s: up to DAT_1010746c (600 cm) on,
+    // farther StopAIGoto, _Loop
+    n.taskSub = "GoBack";
+    go(pT,2,true);
+    if(n.zoneStateT>0.1f) { n.zoneStateT = 0; if(dT>600.f) { n.watchPart = 0; n.walk = 2; } }
+    return true;
+    }
+  if(n.watchPart==2) {
+    // OnWatchFight_Goto (0x10028a60) every DAT_10107468 (0.5 s): nearer than 600 cm StopAIGoto, _Loop; else past
+    // GetFollowTime (0x10010240: a wolf 15 s while the hero sprints, else 20; the others 5 s - its option 0x1eb not
+    // read: off) of TaskTime FullStop, _WaitForFlee
+    n.taskSub = "Goto";
+    go(pT,n.watchWalk,false);
+    if(n.zoneStateT>0.5f) {
+      n.zoneStateT = 0;
+      const float follow = n.species==10 ? 20.f : 5.f;
+      if(dT<600.f) { n.watchPart = 0; n.walk = 2; }
+      else if(n.zoneTaskT>follow) {
+        n.watchPart = 5; n.walk = 2; n.watchLast = 0; n.zoneStateT = 0;
+        if(onLog) onLog("watch: " + n.e.name + " ZS_WatchFight_WaitForFlee (TaskTime over GetFollowTime " + std::to_string(int(follow)) + " s)");
+        }
+      }
+    return true;
+    }
+  // _WaitForFlee (0x100293d0): LastDistToTarget 0; _WaitForFlee_Loop (0x100294a0) every 1 s: farther than
+  // DAT_10107480 (2000 cm) the routine; nearer than the last distance _Loop; else it keeps the distance
+  n.taskSub = "WaitForFlee";
+  n.walk = 2; face(pT);
+  if(n.zoneStateT>1.f) {
+    n.zoneStateT = 0;
+    if(dT>2000.f) return end("the fighter " + std::to_string(int(dT)) + " cm away, over 2000 (ZS_WatchFight_WaitForFlee_Loop)");
+    if(dT<n.watchLast) { n.watchPart = 0; if(onLog) onLog("watch: " + n.e.name + " the fighter comes nearer: ZS_WatchFight_Loop"); }
+    else n.watchLast = dT;
+    }
+  return true;
+  }
+
 // ZS_ObserveSuspect_Loop (0x1001e8b0) and ZS_ReactToZone_Loop / OnReactToZone (0x100224c0 / 0x100221c0)
 bool World::zoneStep(Npc& n, float dt, const Float3& hero, bool near) {
   auto end = [&](const std::string& why) {
     if(onLog) onLog("zone: " + n.e.name + " ends " + n.task + " (" + why + "), ContinueRoutine");
-    n.zone = 0; n.zonePos = 0; n.walk = 2; n.action = 0;
+    n.zone = 0; n.zonePos = 0; n.walk = 2; n.action = 0; n.zoneFree = false; n.watchT = n.watchA = -2; n.applaudT = 0;
     n.task = "ZS_HangAround"; n.taskSub = "Stand";
     n.phase = -1;
     // a creature: ContinueRoutine = Rtn_Monster: ZS_Ambient again (back to its StartPosition)
@@ -5821,9 +6139,14 @@ bool World::zoneStep(Npc& n, float dt, const Float3& hero, bool near) {
     };
   if(n.hostile) { n.zone = 0; return false; }
   if(!near) return end("out of reach");
+  if(n.zone>=6) return reactStep(n,dt,hero);
+  // the overlay of ZS_Applaud (gEAction 130) plays on while it watches
+  if(n.applaudT>0.f) { n.applaudT -= dt; if(n.applaudT<=0.f) n.action = 0; }
+  if(n.task=="ZS_Applaud" && n.applaudT<=0.f) return end("ZS_Applaud for a winner not the hero done");
   // Fix 671: the watching and the reaction to the weapon only in a private house (the port's choice): the hero
-  // out of it, or the person not in the same one (ZS_ReactToZone may come in from outside), ends them
-  if(n.zone==1 || n.zone==5) {
+  // out of it, or the person not in the same one (ZS_ReactToZone may come in from outside), ends them. Fix 810:
+  // not the watching the game starts elsewhere (ZS_Applaud, ZS_ObserveZonePlayer: zoneFree)
+  if((n.zone==1 && !n.zoneFree) || n.zone==5) {
     const long house = heroPrivateHouse();
     if(house<0) return end("the hero is not in a private house");
     if(!npcInHouse(size_t(&n-npcs.data()),house)) return end("not in the house of the hero");
@@ -5862,12 +6185,23 @@ bool World::zoneStep(Npc& n, float dt, const Float3& hero, bool near) {
   // (4 s): the weapon away (HasDangerousWeapon 0) - "WiseMove", the end; else "ISaidWeaponDown" and
   // SendPerceptionWarn, then after 4 s more AssessTarget with the reason 6 ReactToWeapon
   if(n.zone==5) {
+    // Fix 810: ZS_ReactToWeapon_End (0x10021b40): no callback, _AI_HoldInventoryItems(-1, -1), sAIWaitInstr 200 ms,
+    // then ZS_ObserveSuspect (before: the routine at once)
+    auto toEnd = [&](const char* key, int kind, const std::string& why) {
+      const bool say = !n.voice.empty() && (!svmPause || svmPause(kind));
+      if(say) shouts.push_back({n.voice,key,n.pos});
+      if(onLog) onLog("zone: " + n.e.name + " OnReactToWeapon (0x100216e0): " + why + (say ? std::string(", says ") + key : std::string(", ") + key +
+                      " not said (pause of kind " + std::to_string(kind) + ")") + "; ZS_ReactToWeapon_End -> ZS_ObserveSuspect");
+      n.zone = 1; n.zonePos = 0; n.zoneTaskT = -0.2f; n.zoneStateT = 0; n.action = 0;
+      n.task = "ZS_ObserveSuspect";
+      return true;
+      };
+    // OnReactToWeapon (0x100216e0), the callback of the whole task: the hero farther than DAT_10107588 (1000 cm) -
+    // "YesGetLost" (kind 9); nearer with his weapon away (HasDangerousWeapon 0) - "WiseMove" (kind 14)
+    if(d>1000.f) return toEnd("yesgetlost",9,"the hero " + std::to_string(int(d)) + " cm away, over DAT_10107588");
+    if(!heroWeaponOut()) return toEnd("wisemove",14,"the hero put the weapon away");
     if(n.zoneStateT<=zoneTimes.weapon) return true;
     const size_t self = size_t(&n-npcs.data());
-    if(!heroWeaponOut()) {
-      if(!n.voice.empty()) shouts.push_back({n.voice,"wisemove",n.pos});
-      return end("the hero put the weapon away: says WiseMove");
-      }
     if(n.zonePos==0) {
       n.zonePos = 1; n.zoneStateT = 0;
       if(!n.voice.empty()) shouts.push_back({n.voice,"isaidweapondown",n.pos});

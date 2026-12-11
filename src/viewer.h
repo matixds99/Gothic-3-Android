@@ -407,6 +407,7 @@ class Viewer final : public Tempest::Window {
       uint64_t    endAt = 0;      // when ZS_Attack_Arena_End stops it (700 ms)
       };
     std::vector<ArenaFight>  arenas;
+    std::unordered_map<std::string,bool> svmBlockSeen;   // HasSVMBlock answers by voice (Fix 807)
     void                     sendToArena(const std::string& quest, const std::string& fighter, const std::string& arena, const std::string& folder);
     void                     arenaUpdate();
     bool                     inArena(const ArenaFight& a, const Float3& p);

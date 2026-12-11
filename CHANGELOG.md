@@ -13,6 +13,13 @@
 
 ## Historia
 
+- Fix 811: `ZS_GotoPlayerZone` (0x10030280): postać biegnie do bohatera i na miejscu pyta `AssessPlayerZone` (0x1002fca0); wynik 0 daje `ZS_ObserveZonePlayer` (kwestia WhyAreYouInHere). `ZS_Applaud`, `ZS_ObserveZonePlayer` i koniec reakcji na broń prowadzą do `ZS_ObserveSuspect` także poza domem; wpisy `zone:` w logu.
+- Fix 810: `OnReactToWeapon` jak w DLL: bohater dalej niż 1000 cm – kwestia YesGetLost, broń schowana – WiseMove; potem `ZS_ReactToWeapon_End` (opuszczenie rąk, 200 ms, `ZS_ObserveSuspect`).
+- Fix 809: percepcja ciosu z `DoLogicalDamage`: każdy cios i parada wysyła `SendPerceptionFightSound` (wykonuje go `Script_Game.dll`: `AssessFightSound`, `CheerFight` z okrzykami widzów), powalenie – `SendPerceptionDefeat` (`AssessDefeat`, `StartSayDefeatComment`), koniec walki napastnika – `StartSayAttackEnd`. Nowy stan `ZS_WatchFight` z oglądaniem, cofaniem się, czekaniem na uciekającego, miejscami widzów na arenie (`Spectator`) i `ZS_Applaud` dla zwycięzcy; wpisy `watch:`, `perception:` i `fight: … StartSayAttackEnd` w logu.
+- Fix 808: uderzona przez bohatera spokojna, przyjazna postać (albo widz walki) przechodzi do `ZS_ReactToDamage` według `AssessAgressor` (0x10024490) zamiast od razu walczyć: pyta „co robisz?”, patrzy, cofa się, po 10 s albo gdy bohater odejdzie wraca do zajęć albo ogląda walkę; drugi cios daje walkę. Wpisy `react:` w logu.
+- Fix 807: przerwy między kwestiami SVM według rodzaju z tablicy `Script_Game.dll` (0x1011957c), wspólne dla skryptów i stanów portu; `Entity::HasSVMBlock` w interpreterze.
+- Fix 806: interpreter skryptów: `GetLastAttacker`, `Get/SetAlternativeTarget`, tryb SI ustawiony w wywołaniu widoczny w nim samym, tryb ofiary (leży, martwa) podawany przez port, cele widza walki dla `CheerFight`.
+- Fix 805: `GetPlayingTime` liczy godziny gry jak `Script.dll` (minuty jako setne), więc progi `IsUpset` i `IsTemporaryFriendlyToPlayer` (0,24 i 1,2) mają właściwą jednostkę.
 - Fix 804: silnik da się zbudować jako biblioteka wbudowana w cudzą aplikację: opcja CMake `G3_TEMPEST_PATCHED` (Tempest podany w `G3_TEMPEST_DIR` jest już załatany przez gospodarza, `patches/tempest-opengothic.patch` nie jest nakładana drugi raz); używa jej OpenGothic-Android, które ma grę jako trzeci kafelek swojego launchera. Samodzielna budowa bez zmian.
 - Fix 803: skok z wyciągniętą bronią jako stany `PS_Melee_Jump` (0x100807b0) i `PS_Ranged_Jump` (0x10085eb0): oba tylko `_AI_Jump`; wpis w logu.
 - Fix 802: czas `Entity::Decay` broni Demona: zanik bez licznika, broń znika od razu (opis w `docs/walka.md`).

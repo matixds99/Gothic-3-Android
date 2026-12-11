@@ -272,11 +272,37 @@ class World {
     // after 4 s more the attack with the reason 6 ReactToWeapon)
     void           npcZoneReact(size_t i, int kind);
     int            npcZoneReaction(size_t i) const { return i<npcs.size() ? npcs[i].zone : 0; }
+    // Fix 808: ZS_ReactToDamage (Script_Game.dll 0x10020820), set by AssessAgressor (0x10024490) for a calm person
+    // friendly to the one who struck it (here the hero): "WhatAreYouDoing", AIMode 1, facing him, stepping back
+    // nearer than 550 cm; the end farther than 700 cm (3000 against a bow or a spell) or after 10 s
+    void           npcReactToDamage(size_t i);
+    // Fix 809: ZS_WatchFight (0x10027950) towards two fighters (-1 the hero), arena: the spectators' part
+    void           npcWatchFight(size_t i, long target, long alt, bool arena);
+    // ZS_GotoPlayerZone (0x10030280) and ZS_ObserveZonePlayer (0x1001f460), Fix 706
+    void           npcGotoPlayerZone(size_t i);
+    bool           npcWatchTargets(size_t i, long& t, long& a) const {
+      if(i>=npcs.size() || npcs[i].zone!=7) return false;
+      t = npcs[i].watchT; a = npcs[i].watchA; return true;
+      }
+    // the pause of the SVM lines of a kind (ScriptDll::svmPause; true: say it now - it is marked)
+    std::function<bool(int)> svmPause;
+    // AssessPlayerZone (0x1002fca0) for a person at the hero's zone: 0 nothing else to do
+    std::function<int(size_t)> assessPlayerZone;
+    // gEAIMode of the hero for the watchers (8 Down, 9 Dead, else 0)
+    std::function<int()> heroAiMode;
+    // the hero is in the zone of the arena (gCArena_PS) - ZS_WatchFight of an arena fight ends when he leaves it
+    std::function<bool()> heroInArena;
+    // the places of the spectators (gEUseType 93 Spectator) of the towns loaded
+    struct SpectatorSpot { Float3 pos; float yaw = 0; };
+    std::vector<SpectatorSpot> spectatorSpots;
     // the viewer starts the attack of a state with its gEAttackReason (11 Intruder, 7 Angry, 6 ReactToWeapon)
     std::function<void(size_t,int)> zoneAttack;
     // the viewer runs SendPerceptionWarn (Script_Game.dll 0x10032bd0) for the one who warned (ZS_ReactToSneak,
     // ZS_ReactToWeapon): the others near react through AssessWarn
     std::function<void(size_t)> zoneWarn;
+    // Fix 809: OnWatchFight saw the hero win: PSNpc LastFightTimestamp of the watcher = GetPlayingTime (the
+    // interpreter keeps it; IsTemporaryFriendlyToPlayer reads it with LastFightAgainstPlayer 5 Friendly)
+    std::function<void(size_t)> fightTimestamp;
     // the hero holds a dangerous weapon (HasDangerousWeapon 0x10010630 of the hero: here his weapon drawn)
     bool           heroWeaponOut() const { return heroArmed(); }
     // the times of the states, constants of Script_Game.dll read where it is loaded (Viewer): TaskTime of the look
@@ -358,6 +384,7 @@ class World {
     void           heroFightAttackHeld(bool held);
     bool           heroFightBusy() const;          // in a blow, reeling, down: he does not walk
     bool           heroFightBlocking() const;
+    bool           heroKnockedOut() const;
     // how fast the hero walks holding the parade (way 0 fwd, 1 back, 2 left, 3 right): its walking motion
     float          heroParadeWalkSpeed(int way) const;
     bool           heroFightDead() const;
@@ -429,6 +456,16 @@ class World {
     std::function<int(int, int, int, bool, int)> skillBonusScript;
     // one knocked out (ZS_Unconscious) by another (-1 the hero): what the scripts of the game would do next
     std::function<void(int, int)> knockedOutScript;
+    // Fix 808: AssessAgressor (Script_Game.dll 0x10024490) for a calm person the hero struck: true when it only
+    // reacts (ZS_ReactToDamage), false when it takes up the fight
+    std::function<bool(size_t)> assessAgressor;
+    // Fix 809: DoLogicalDamage (0x100b4f50) after AssessHit (0x1002b580): SendPerceptionFightSound (0x100322f0) with
+    // the reaction (gEAction) - victim, attacker (-1 the hero), the reaction
+    std::function<void(int, int, int)> fightSound;
+    // a reaction 32 / 33 / 37 (down): SendPerceptionDefeat (0x10032600) - victim, attacker (-1 the hero)
+    std::function<void(int, int)> defeatPerception;
+    // ZS_Attack_End (0x1001a610): its target down (8) or dead (9) - StartSayAttackEnd (0x10050cf0); attacker, victim
+    std::function<void(int, int, bool)> attackEnd;
     // Defeat (0x10027510) of every knock-out (attacker, victim; -1 the hero): gCQuest_PS::OnNPCDefeated - Fix 689
     std::function<void(int, int)> onDefeat;
     bool           npcNonlethal(size_t i) const { return i<npcs.size() && npcs[i].nonlethal; }
@@ -473,6 +510,7 @@ class World {
       if(n.flee!=0) return 4;
       if(n.hostile || n.fight!=0) return 3;
       if(int(i)==talkNpc) return 6;
+      if(n.zone==7) return 2;      // ZS_WatchFight sets AIMode 2 (Fix 809)
       if(n.zone!=0) return 1;
       if(n.follow==1 || n.partyWaiting) return 11;
       return 0;
@@ -1151,6 +1189,8 @@ class World {
       // (0x1001e570), 2 ZS_ReactToZone (0x10021dd0); Fix 645: 3 ZS_Threaten, 4 ZS_ReactToSneak, 5 ZS_ReactToWeapon;
       // zonePos: PSRoutine TaskPosition of OnReactToZone (0 warned once, 1 warned twice), of ZS_ReactToWeapon (0
       // WaitForSecondWarn, 1 WaitForAttack); TaskTime / StateTime of the state
+      // Fix 808-811: 6 ZS_ReactToDamage, 7 ZS_WatchFight, 8 ZS_GotoPlayerZone; zoneFree: ZS_ObserveSuspect entered
+      // from ZS_Applaud / ZS_ObserveZonePlayer / ZS_ReactToWeapon_End (not only in a private house, as the game)
       int                                   zone = 0, zonePos = 0;
       float                                 zoneTaskT = 0, zoneStateT = 0;
       // the life of a creature (Rtn_Monster 0x10086a10 = ContinueRoutine; with no point SelectRoutineTask gives
@@ -1162,6 +1202,15 @@ class World {
       float                                 lifeT = 0, lifeDur = 0, lifePerceiveT = 0;
       Float3                                startPos, lifeGoal;
       bool                                  attitudeSet = false;   // its attitude to the hero set from its species
+      bool                                  zoneFree = false;
+      // ZS_WatchFight (Fix 809): the fighters it watches (PSNpc current / alternative target: -1 the hero, -2 none),
+      // the part (0 _Loop, 1 _GoBack, 2 _Goto, 3 _Spectator going to its place, 4 _Spectator_Loop, 5 _WaitForFlee),
+      // the walk of _Goto / _Spectator (1 walk, 2 run, 3 sprint), LastDistToTarget, the Spectator point
+      long                                  watchT = -2, watchA = -2;
+      int                                   watchPart = 0, watchWalk = 1;
+      float                                 watchLast = 0;
+      Float3                                watchSpot;
+      float                                 applaudT = 0;      // ZS_Applaud: the overlay motion still playing (s)
       float                                 raidBlockedT = 0;    // no movement towards its assigned raider
       float                                 detourT = 0;        // going round what stopped it (s left)
       float                                 strafeT = 0;        // stepping aside round the one it fights (s left)
@@ -1754,6 +1803,8 @@ class World {
     int                               taskMotion(const Npc& n, const char* act) const;
     bool                              seatedMotion(int m) const;   // sitting, lying, kneeling (not a work at a point)
     bool                              zoneStep(Npc& n, float dt, const Float3& hero, bool near);
+    bool                              reactStep(Npc& n, float dt, const Float3& hero);   // Fix 808-811: zone 6..8
+    void                              watchApplaud(Npc& n, long winner);
     // SelectRoutineTask (Script_Game.dll 0x100a9440): the state for the use of a point (gEInteractionUseType), by
     // the kind of the person (empty: human, "orc", else a creature); sub: its part, act: our motion there
     static std::string routineTask(const std::string& kind, int use, std::string& sub, const char*& act);

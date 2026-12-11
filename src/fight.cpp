@@ -1254,7 +1254,11 @@ struct World::FightImpl : combat::ICombatWorldQuery, combat::ICombatEvents {
     if(e.attacker==hero)
       if(auto* s = slotOf(e.victim)) {
         auto& n = w.npcs[s->npc];
-        if(!n.hostile && !companion(n) && !protectedRaidDefender(n)) {
+        if(!n.hostile && !companion(n) && !protectedRaidDefender(n) && w.assessAgressor && w.assessAgressor(s->npc)) {
+          // Fix 808: AssessAgressor - calm and friendly to him (or watching a fight): ZS_ReactToDamage, no fight yet
+          if(w.onLog) w.onLog("fight: " + n.e.name + " struck by the hero: AssessAgressor gives ZS_ReactToDamage (no fight)");
+          }
+        else if(!n.hostile && !companion(n) && !protectedRaidDefender(n)) {
           if(n.e.kind.empty() && !n.undead)
             w.addCrime(s->npc,2);
           if(n.e.kind.empty() && !n.militia && !n.ally && !companion(n)) n.nonlethal = true;
@@ -1277,6 +1281,22 @@ struct World::FightImpl : combat::ICombatWorldQuery, combat::ICombatEvents {
           }
         lastAttacker[s->id] = hero;
         }
+    // the reaction of AssessHit as gEAction: 25 QuickStumble, 26 Stumble, 29 SitKnockDown, none 0
+    if(e.outcome!=combat::Outcome::Killed && !e.knockedOut)
+      fightSound(e,e.reel==combat::Reel::Quick ? 25 : e.reel==combat::Reel::Stumble ? 26 : e.reel==combat::Reel::SitDown ? 29 : 0);
+    }
+  // Fix 809: a fighter as the scripts take it: -1 the hero, an index of the people, -2 none
+  int whoOf(combat::FighterId id) {
+    if(id==hero) return -1;
+    if(auto* s = slotOf(id)) return int(s->npc);
+    return -2;
+    }
+  // DoLogicalDamage (0x100b4f50): the reaction of AssessHit decides the perception - 32 LieKnockDown, 33 LieKnockOut,
+  // 37 LiePiercedKO: SendPerceptionDefeat; 35, 36, 38 (dying): SendPerceptionMurder (World::takeCrimes); the rest
+  // SendPerceptionFightSound with the reaction (CheerFight and AssessFightSound read it)
+  void fightSound(const combat::HitEvent& e, int action) {
+    const int v = whoOf(e.victim), a = whoOf(e.attacker);
+    if(w.fightSound && v!=-2 && a!=-2) w.fightSound(v,a,action);
     }
   void onStagger(combat::FighterId id, combat::Reel r, const combat::Vec3&) override {
     if(r!=combat::Reel::SitDown) return;
@@ -1303,8 +1323,11 @@ struct World::FightImpl : combat::ICombatWorldQuery, combat::ICombatEvents {
       n.knockTimer = 0;
       }
     }
-  void onBlocked(const combat::HitEvent& e) override { paradeEffect(e,"block"); logContact(e,"block"); }
-  void onParried(const combat::HitEvent& e) override { paradeEffect(e,"parry"); logContact(e,"parry"); }
+  // (the parade reactions: 24 HeavyParadeStumble from the strength 3, else [guess] 20 QuickParadeStumble at 1 and 21
+  // ParadeStumble at 2 - CheerFight treats the three the same)
+  int paradeAction(const combat::HitEvent& e) const { return e.strength>=3 ? 24 : e.strength>=2 ? 21 : 20; }
+  void onBlocked(const combat::HitEvent& e) override { paradeEffect(e,"block"); logContact(e,"block"); fightSound(e,paradeAction(e)); }
+  void onParried(const combat::HitEvent& e) override { paradeEffect(e,"parry"); logContact(e,"parry"); fightSound(e,paradeAction(e)); }
   // The effects of the game (Library/g3.efm) as Script_Game.dll starts them (docs/walka.md, "Efekty trafien"):
   // DoLogicalDamage (0x100b4f50) by the reaction AssessHit gave (the switch at 0x100b46d0): QuickStumble
   // eff_col_wh_01_me_fl, Stumble and PierceStumble 02_me_fl, SitKnockDown, the lying ones and death 03_me_fl, the
@@ -1371,9 +1394,18 @@ struct World::FightImpl : combat::ICombatWorldQuery, combat::ICombatEvents {
       if((a || e.attacker==hero) && (v || e.victim==hero))
         w.knockedOutScript(a ? int(a->npc) : -1,v ? int(v->npc) : -1);
       }
+    // Fix 809: DoLogicalDamage - the reaction LieKnockOut (33): SendPerceptionDefeat; ZS_Attack_End of the one who
+    // beat it (a person): StartSayAttackEnd
+    const int vi = whoOf(e.victim), ai = whoOf(e.attacker);
+    if(vi!=-2 && ai!=-2) {
+      if(w.defeatPerception) w.defeatPerception(vi,ai);
+      if(ai>=0 && w.attackEnd) w.attackEnd(ai,vi,false);
+      }
     }
   void onKill(const combat::HitEvent& e) override {
     shout(e.victim,"dead");
+    // Fix 809: ZS_Attack_End of the killer (a person), its target dead (AIMode 9): StartSayAttackEnd
+    if(const int vi = whoOf(e.victim), ai = whoOf(e.attacker); vi!=-2 && ai>=0 && w.attackEnd) w.attackEnd(ai,vi,true);
     if(auto* s = slotOf(e.victim)) {
       auto& n = w.npcs[s->npc];
       n.deathRagdoll = true;
@@ -1900,6 +1932,12 @@ bool World::heroFightBusy() const {
   using combat::State;
   const auto s = fightImpl->cs->view(fightImpl->control()).state;
   return s!=State::Idle && s!=State::Block;
+  }
+
+// Fix 809: the hero lies knocked out (the unconscious time of the fight): gEAIMode 8 Down for the scripts and the
+// watchers of his fight
+bool World::heroKnockedOut() const {
+  return fightImpl && fightImpl->hero!=combat::kNone && fightImpl->cs->unconscious(fightImpl->hero);
   }
 
 bool World::heroFightBlocking() const {

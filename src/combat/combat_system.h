@@ -105,6 +105,7 @@ class CombatSystem {
     FighterView view(FighterId id) const;
     // PSNpc::GetPrimaryPose of a fighter (gEPose 1 P0 .. 4 P3): the pose of the motion playing (TrackCurrentPose), P0 at rest
     int         primaryPose(FighterId id) const { const auto* f = find(id); return f ? poseNow(*f) : 1; }
+    bool        unconscious(FighterId id) const { const Fighter* f = find(id); return f && f->unconscious; }   // ZS_Unconscious
     const Resources* resources(FighterId id) const;
     HudCombatState   hud() const;
     void             publish(IHudCombatState& hud) const { hud.update(this->hud()); }

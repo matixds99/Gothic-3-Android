@@ -63,6 +63,17 @@ class ScriptDll {
     // PSNpc::SetCurrentTarget of the calls (self -> its new target); the caller clears it (Fix 646: a reaction of
     // AssessActivePerception is carried out only towards the hero)
     std::map<uint32_t,uint32_t> targetsSet;
+    // PSNpc::SetAlternativeTarget of the calls (Fix 806; cleared with targetsSet)
+    std::map<uint32_t,uint32_t> altTargetsSet;
+    // gEAIMode the scripts set during a call (PropertyAIMode::operator=: AssessFightSound sets 0 to judge a watcher
+    // again), read back within the same call; the caller's hints (aiModeHint: a victim lying, 8) before the world's
+    std::map<uint32_t,int> aiModeSet, aiModeHint;
+    // the pause of the lines of a kind (FUN_1000bc20 / 0x1000baf0, Fix 807): the table of the DLL at 0x1011957c
+    // (the playing time of the last line of each kind); true when a line of the kind may be said now (and, mark,
+    // the time is written as 0x1000baf0 does)
+    bool     svmPause(int kind, bool mark);
+    // PSNpc LastFightTimestamp = GetPlayingTime (OnWatchFight 0x10027e40 for a watcher who saw the hero win)
+    void     setLastFightTimestamp(uint32_t h) { lastFight[h] = host.playingTime ? host.playingTime() : 0.f; }
     // who struck whom last (PSNpc::GetCurrentAttacker): set before SendPerceptionMurder (the victim: its killer)
     std::map<uint32_t,uint32_t> attackers;
     // the things the hero has on (gESlot: 1 RightHand, 2 LeftHand, 17 Body ...): handles of PSInventory::GetItemFromSlot
@@ -92,7 +103,9 @@ class ScriptDll {
       std::function<int(const std::string&)>  enclaveAlignment;
       std::function<bool(const std::string&)> enclaveSwitched;
       std::function<int(const std::string&)>  questState;      // 0 not started, 1 running, 2 success, 3 closed
-      std::function<float()>                  playingTime;     // seconds
+      // Entity::GetPlayingTime (Script.dll 0x1001a000): game hours, gCClock_PS Year x 365 x 24 + Day x 24 + Hour +
+      // Minute x 0.01 + 0.0001 (Fix 805: the minutes as hundredths, as the game adds them)
+      std::function<float()>                  playingTime;
       std::function<std::string(size_t)>      npcTown;         // the town of a person (its enclave), "" none
       std::function<std::vector<size_t>()>    npcsNear;        // GetNPCs: the people the engine runs (near the hero)
       std::function<std::vector<size_t>()>    partyMembers;    // the followers of the hero
@@ -171,6 +184,11 @@ class ScriptDll {
       // 3 Combat, 4 Flee, 6 Talk, 8 Down, 9 Dead, 11 PlayerParty), standing still, in water (0 no, 1 swimming,
       // 2 diving), the state of its routine (PSRoutine::GetCurrentState: PS_Normal, PS_Ranged ... of the hero)
       std::function<int(uint32_t)>            aiMode;
+      // Fix 806: the targets of a person watching a fight (ZS_WatchFight: PSNpc current / alternative target, as
+      // handles); false: it watches none
+      std::function<bool(size_t, uint32_t&, uint32_t&)> watchTargets;
+      // Entity::HasSVMBlock(block): the voice has the lines of the block (Fix 807, CheerFight asks "Watchfight")
+      std::function<bool(const std::string&, const std::string&)> hasSvmBlock;
       std::function<bool(uint32_t)>           standing;
       std::function<int(uint32_t)>            swimming;
       std::function<std::string(uint32_t)>    currentState;

@@ -3738,3 +3738,109 @@ Kolejność niektórych skoków w dekompilacji niepewna (zgadywane). `ZS_Attack_
 - **Cios wstawania** (`ZS_SitKnockDown_GetUpAttack`, 0x10023af0 → `_AI_GetUpAttack` 0x10041bd0): zgadywane – jeden zwykły `Attack`
   na początku drugiego ruchu, test silnika nieczytany.
 - **Łuk NPC:** `Slot_LeftHand_Weapon`. Nakładki górnej części ciała i strzała na cięciwie: nie zrobione.
+
+## Reakcje NPC i percepcja walki (Fix 805–811)
+
+**Czas gry (Fix 805).** `Entity::GetPlayingTime` (`Script.dll` 0x1001a000) liczy godziny gry z `gCClock_PS`:
+Rok × 365 × 24 + Dzień × 24 + Godzina + Minuta × 0,01 + 0,0001 (minuty jako setne, tak jak w grze). Pola zegara:
+Rok +0x14, Dzień +0x18, Godzina +0x1c, Minuta +0x20, Sekunda +0x24. Z tej jednostki korzystają `IsUpset`,
+`IsTemporaryFriendlyToPlayer` i `SetLastFightTimestamp`.
+
+**Wyliczenia (`Game.dll`).**
+- `gEAIMode`: 0 Routine, 1 Reaction, 2 (bez nazwy, oglądanie walki), 3 Combat, 4 Flee, 5 Arena, 6 Talk, 8 Down, 9 Dead,
+  10 Abandoned, 11 PlayerParty.
+- `gELastFightAgainstPlayer`: 0 None, 1 Lost, 2 Won, 3 Cancel, 4 Running, 5 Friendly.
+- `gEAction` (wycinek): 20 QuickParadeStumble, 21 ParadeStumble, 24 HeavyParadeStumble, 25 QuickStumble, 26 Stumble,
+  29 SitKnockDown, 32 LieKnockDown, 33 LieKnockOut, 35/36/38 umieranie, 37 LiePiercedKO; 119 ArmsCrossed,
+  120 HandsOnHips, 121 Warn, 122 Ambient, 123 Think, 124 Pee, 125 Say, 126 Listen, 127 WatchFight, 128 Cheer,
+  129 SuperCheer, 130 Applaud.
+- `gEUseType`: 91 Smalltalk, 92 Preach, 93 Spectator, 94 Stand, 97 Listener, 109 Roam.
+
+**Przerwy kwestii SVM (Fix 807).** Tablica float w `Script_Game.dll` pod 0x1011957c (jedna na rodzaj kwestii), zapisywana
+przez 0x1000baf0, sprawdzana przez `FUN_1000bc20` (czas gry, godziny):
+
+| rodzaj | przerwa | kwestie |
+|---|---|---|
+| 1, 4, 11 | 0,006 | 4 YouDisturbedMySlumber |
+| 3, 5, 6, 8, 9, 10, 13 | 0,0018 | 3 StartSayAttackEnd, 6 ThereIsAFight / Cheer / HeavyHit, 8 WhyAreYouInHere, 9 YesGetLost, 10 WhatAreYouDoing |
+| 7, 14 | 0,12 | 7 DefeatComment, 14 WiseMove |
+| 12 | 0,012 | – |
+
+Port czyta i zapisuje tę tablicę w pamięci interpretera (`ScriptDll::svmPause`), więc skrypty i stany portu dzielą przerwy.
+
+**Dodatki interpretera (Fix 806).** `PSNpc::GetLastAttacker`, `Get/SetAlternativeTarget`, `Entity::HasSVMBlock`; tryb SI
+ustawiony w wywołaniu jest czytany z powrotem w tym samym wywołaniu, a wywołujący może podać tryb ofiary (8 leży, 9 martwa).
+`GetCurrentTarget` / `GetAlternativeTarget` widza walki zwracają walczących, których ogląda.
+`HasSVMBlock("Watchfight")` – **zgadywane**: port nie czyta bloków SVM, więc głos ma blok, gdy są próbki `SVM_<głos>_Cheer*`.
+
+**`AssessAgressor` (0x10024490, Fix 808).** Ofiara to gracz → `PS_Melee` / `Ranged` / `Magic` / `Normal`. AIMode 3 →
+`AssessTarget` 9; AIMode 4 → `ZS_Flee`; AIMode 0 z `GetAttitude` ≠ 1 (Friendly) albo AIMode inny niż 0 i 2 →
+`SetCurrentTarget` + `AssessTarget(9)`; AIMode 0 przyjazny albo AIMode 2 → `ZS_ReactToDamage`. Port woła ją, gdy bohater
+uderzy spokojną postać: gdy wybierze `ZS_ReactToDamage`, nie ma przestępstwa ani walki. Drugi cios w trakcie reakcji
+(AIMode 1) daje walkę.
+
+**`ZS_ReactToDamage` (0x10020820, Fix 808).** Wejście: kwestia WhatAreYouDoing (rodzaj 10), AIMode 1, zwrot do celu,
+`AniState` 2, `_AI_SelectWeapon`, callback `OnReactToDamage`, potem `_Loop`.
+- `OnReactToDamage`: dystans > 700 (`0x101074c4`; 3000 `0x100fcee4`, gdy bohater ma broń dystansową albo magię) albo
+  TaskTime > 10 s (`0x10107780`) → `_End`.
+- `_Loop` co 0,1 s (`0x10107470`): dystans ≥ 550 (`0x10107598`) → zwrot; bliżej → `_GoBack` (`_AI_Goto_Ext`, bieg 2, od celu 2).
+- `OnGoBack`: dystans ≤ 300 (`0x10107478`) – dalej się cofa, inaczej `_Loop`.
+- `_End` (0x10021070): CombatState 0; `FUN_10001880` szuka postaci z CombatState 1, AIMode 3 i bohaterem jako celem →
+  `ZS_WatchFight` (cel bohater, druga strona ta postać), inaczej `ContinueRoutine`.
+
+**`ZS_WatchFight` (0x10027950, Fix 809).**
+- `IsBoss` (0x10010bd0) → od razu `ContinueRoutine`.
+- AIMode 0, obaj walczący to ludzie i żaden nie ucieka → kwestia ThereIsAFight (rodzaj 6).
+- AIMode 2, `_AI_StandUp`, `_AI_HoldInventoryItems(-1, -1)`.
+- Arena (walczący w AIMode 5 albo z `AttackReason` 18) → `_Spectator`, inaczej `_Loop`.
+- `OnWatchFight`: walczący w AIMode 8/9 → drugi jest zwycięzcą; zwycięzca bohater → widz dostaje
+  `LastFightAgainstPlayer` 5 i znacznik czasu; potem `SetCurrentTarget(zwycięzca)` i `ZS_Applaud`. Walka na arenie, a
+  bohater poza strefą areny → `ContinueRoutine`.
+- `_Loop` co 0,1 s: cel – bliższy z walczących; > 650 (`0x10107594`) → `_Goto` (chód 1; 2 przy walce ludzi na arenie);
+  < 550 → `_GoBack` (gdy `CanEvade(2)`); inaczej stoi.
+- `_GoBack`: cofa się, aż dystans > 600 (`0x1010746c`).
+- `OnGoto` co 0,5 s (`0x10107468`): < 600 → `_Loop`; TaskTime > `GetFollowTime` (wilk 20 s, przy sprincie bohatera 15 s;
+  inni 5 s) → `_WaitForFlee`.
+- `_WaitForFlee_Loop` co 1 s: > 2000 (`0x10107480`) → rutyna; bliżej niż ostatnio → `_Loop`.
+- `_Spectator` (0x10028ef0): punkt `Spectator` (`FUN_10008190(0x5d)`), losowy chód 0 → 3, 1 → 2, 2 → 1; `_Spectator_Loop`
+  zwraca się do bliższego walczącego.
+
+**`CheerFight` (0x10028bb0).** Człowiek z `HasSVMBlock("Watchfight")`, który ogląda ofiarę (cel albo drugi cel). Globalny
+licznik 0–2. Akcja 29 / 34 przy liczniku 0–1 → HeavyHit; akcje 20, 21, 24, 25, 26: przyjazny ofierze i napastnikowi →
+Cheer_NN, przyjazny ofierze, a nie napastnikowi → Ooh_NN, nieprzyjazny ofierze → Cheer_NN.
+
+**Percepcja ciosu (Fix 809, `DoLogicalDamage` 0x100b4f50).** Wynik `AssessHit` 32 / 33 / 37 → `SendPerceptionDefeat`
+(0x10032600); 35 / 36 / 38 → `SendPerceptionMurder`; reszta → `SendPerceptionFightSound(ofiara, None, reakcja)` (0x100322f0).
+`SendPerceptionFightSound`: każda postać z `CanReceivePerceptionFrom(N, V, 1)`: AIMode 2 – gdy napastnik jest człowiekiem i
+postawa N do V jest 1 → AIMode 0 i `AssessFightSound`, potem `CheerFight` (człowiek); inaczej `AssessFightSound(N, V, 0)`
+(0x1002a510: zasięg 2000, 4000 w czasie rewolucji → WatchFight, Flee albo `AssessTarget` 8/12/16/3). Wszystko to wykonuje
+interpreter, stany portu wykonują wynikowe `SetTask`.
+Akcje portu: ruch odrzutu None → 0, Quick → 25, Stumble → 26, SitDown → 29; zbicie / parada → 24 przy sile ≥ 3, inaczej
+**zgadywane** 21 przy sile 2 i 20 przy sile 1 (`CheerFight` traktuje je tak samo).
+- `AssessDefeat` → `AssessTarget` 16 / 8, `StartSayDefeatComment` albo `ZS_Flee`.
+- `StartSayDefeatComment`: los 10 > 7 → nic; inaczej StupidMotherFucker / NotBad / FriendLost / FriendWon (rodzaj 7).
+- `StartSayAttackEnd` (0x10050cf0): z `ZS_Attack_End` (0x1001a610), gdy cel leży (8) albo nie żyje (9), rodzaj 3:
+  Victory_NN, MonsterKilled, ThiefDown itd.
+
+**`IsUpset` / `IsTemporaryFriendlyToPlayer`.** `IsTemporaryFriendlyToPlayer`: `LastFight` 5 i różnica czasu < 1,2
+(`0x10107498`). `IsUpset`: `LastFight` 3, nieprzemieniony, `LastPlayerAR` 2–6 lub 8–10 z różnicą < 0,24 (`0x10107490`),
+12 / 13 z różnicą < 1,2 (`0x101074a0`), 20 → tak.
+
+**Strefy i broń (Fix 810, 811).**
+- `ZS_ObserveWeapon`: AIMode 1, StandUp, SelectWeapon, `ZS_ObserveSuspect`.
+- `ZS_Applaud` (0x1001f2c0): AIMode 1; puste ręce → nakładka `gEAction` 130 z tempem 0,9–1,1 (`0x101075a0` / `0x101075a8`);
+  potem `ZS_ObserveSuspect`.
+- `ZS_ObserveZonePlayer`: AIMode 1, WhyAreYouInHere (8), `ZS_ObserveSuspect`.
+- `ZS_ReactToFootsteps`: AIMode 1, YouDisturbedMySlumber (4), StandUp, `ZS_ObserveSuspect` (z `OnSleep`, paczka rutyn).
+- `ZS_GotoPlayerZone` (0x10030280): AIMode 1, StandUp, `_AI_Goto_Ext(bohater, bieg 2, do 1)`; na miejscu `AssessPlayerZone`
+  (0x1002fca0) = 0 → `ZS_ObserveZonePlayer`.
+- `OnReactToWeapon`: dystans > 1000 (`0x10107588`) → YesGetLost (9) i koniec; broń schowana → WiseMove (14) i koniec.
+- `ZS_ReactToWeapon_End` (0x10021b40): `_AI_HoldInventoryItems(-1, -1)`, czekanie 200 ms, `ZS_ObserveSuspect`.
+
+**Polecenia drużyny.** `SendPerceptionCmdAttack` / `CmdFollow`: członkowie drużyny gracza → `AssessCmdAttack` (cel w
+skupieniu → `AssessTarget` 16) / `AssessCmdFollow` (pusta, zwraca 1, tak jak `AssessPlayer`). Żaden DLL nie woła po
+nazwie `SendPerceptionCmdAttack`, `CmdFollow` ani `EnterZone` (tylko rejestracja); `Preach` woła `ZS_Preach_SVM` (paczka rutyn).
+
+**Zgadywane w porcie.** Punkt widza najbliższy wolny w 3000 cm; `ZS_GotoPlayerZone` kończy dojście w 300 cm;
+`CanEvade(2)` przyjęte jako prawda; tempo nakładki oklasków nieużyte; oklaski dla zwycięzcy-NPC i potem rutyna;
+akcje parady 20 / 21; `HasSVMBlock` według próbek Cheer.

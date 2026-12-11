@@ -694,8 +694,11 @@ void ScriptDll::bindEngine() {
   // --- PSRoutine, PSDialog, PSPlayerMemory: what only the engine's own AI keeps (nothing of ours yet) ---
   // gEAIMode (Game.dll, the values its enumeration registers: 0 Routine, 1 Reaction, 3 Combat, 4 Flee, 5 Arena,
   // 6 Talk, 8 Down, 9 Dead, 10 Abandoned, 11 PlayerParty) as the port's world has it (Fix 643; 0 before)
+  // (Fix 806: what a script set within this call first, then the caller's hint - a victim lying, 8 Down)
   M.bind("??BPropertyAIMode@PSRoutine@@QBE?AW4gEAIMode@@XZ", [this](Machine& c) {
     const uint32_t h = entityOf(c.self());
+    if(auto it = aiModeSet.find(h); it!=aiModeSet.end()) { c.ret(uint32_t(it->second)); return; }
+    if(auto it = aiModeHint.find(h); it!=aiModeHint.end()) { c.ret(uint32_t(it->second)); return; }
     c.ret(host.aiMode ? uint32_t(std::max(host.aiMode(h),0)) : 0u);
     });
   // gEGender of the person's template (Gender of gCNPC_PS; Fix 667: StartSayRefuseTalk asks it)
@@ -829,9 +832,13 @@ void ScriptDll::bindEngine() {
     });
   // the target / the attacker: the hero when the person fights him (our fight has one enemy for each: a guess for
   // the fights of people among themselves, which the scripts see as none)
+  // (Fix 806: a target set within this call; a watcher of a fight: the fighter it watches)
   auto foe = [this](Machine& c) {
     size_t n;
     if(entityOf(c.self())==kHero) { fillEntity(c.arg(0),heroTarget); c.ret(c.arg(0)); return; }
+    if(auto it = targetsSet.find(entityOf(c.self())); it!=targetsSet.end()) { fillEntity(c.arg(0),it->second); c.ret(c.arg(0)); return; }
+    uint32_t t = kNone, a = kNone;
+    if(isNpc(entityOf(c.self()),n) && host.watchTargets && host.watchTargets(n,t,a)) { fillEntity(c.arg(0),t); c.ret(c.arg(0)); return; }
     const bool f = isNpc(entityOf(c.self()),n) && host.fightsHero && host.fightsHero(n);
     fillEntity(c.arg(0),f ? kHero : kNone);
     c.ret(c.arg(0));
@@ -842,6 +849,32 @@ void ScriptDll::bindEngine() {
     auto it = attackers.find(entityOf(c.self()));
     if(it!=attackers.end()) { fillEntity(c.arg(0),it->second); c.ret(c.arg(0)); return; }
     foe(c);
+    });
+  M.bind("?GetLastAttacker@PSNpc@@QBE?AVEntity@@XZ", [this,foe](Machine& c) {
+    auto it = attackers.find(entityOf(c.self()));
+    if(it!=attackers.end()) { fillEntity(c.arg(0),it->second); c.ret(c.arg(0)); return; }
+    foe(c);
+    });
+  // Fix 806: the alternative target (ZS_WatchFight: the other fighter) - set within this call, else the one the
+  // watcher keeps, else None
+  M.bind("?GetAlternativeTarget@PSNpc@@QBE?AVEntity@@XZ", [this](Machine& c) {
+    size_t n;
+    uint32_t h = kNone, t = kNone;
+    if(auto it = altTargetsSet.find(entityOf(c.self())); it!=altTargetsSet.end()) h = it->second;
+    else if(isNpc(entityOf(c.self()),n) && host.watchTargets) host.watchTargets(n,t,h);
+    fillEntity(c.arg(0),h);
+    c.ret(c.arg(0));
+    });
+  M.bind("?SetAlternativeTarget@PSNpc@@QAEXABVEntity@@@Z", [this,self](Machine& c) {
+    change("SetAlternativeTarget " + who(self(c)) + " " + who(entityOf(c.arg(0))));
+    altTargetsSet[self(c)] = entityOf(c.arg(0));
+    });
+  // Fix 807: HasSVMBlock(block) - the voice of the person has the lines of the block (the hero: none)
+  M.bind("?HasSVMBlock@Entity@@QAE_NABVbCString@@@Z", [this,self](Machine& c) {
+    size_t n;
+    const std::string block = str(c.arg(0));
+    const std::string voice = isNpc(self(c),n) && host.npcVoice ? host.npcVoice(n) : std::string();
+    c.ret(!voice.empty() && host.hasSvmBlock && host.hasSvmBlock(voice,block) ? 1u : 0u);
     });
   M.bind("?SetCurrentTarget@PSNpc@@QAEXABVEntity@@@Z", [this,self](Machine& c) {
     change("SetCurrentTarget " + who(self(c)) + " " + who(entityOf(c.arg(0))));
@@ -1032,6 +1065,7 @@ void ScriptDll::bindEngine() {
   M.bind("?ContinueRoutine@PSRoutine@@QAEXXZ", [this,self](Machine& c) { change("ContinueRoutine " + who(self(c))); });
   M.bind("??4PropertyAIMode@PSRoutine@@QAEAAV01@ABW4gEAIMode@@@Z", [this,self](Machine& c) {
     change("AIMode " + who(self(c)) + " " + std::to_string(m.mem.r32(c.arg(0))));
+    aiModeSet[self(c)] = int(m.mem.r32(c.arg(0)));
     c.ret(c.self());
     });
   M.bind("??4PropertyAmbientAction@PSRoutine@@QAEAAV01@ABW4gEAmbientAction@@@Z", [this,self](Machine& c) {
@@ -1671,6 +1705,31 @@ double ScriptDll::constant(uint32_t addr, bool isDouble, double def) const {
   return double(f);
   }
 
+// Fix 807: the pause of the SVM lines by their kind, as FUN_1000bc20 checks it before 0x1000baf0 says one: the
+// playing time of the last line of the kind (the float table at 0x1011957c, kept in the memory of the DLL, so the
+// lines the scripts say and the ones the port says share it); kinds 1, 4, 11: DAT_101075c8 (0.006 h), 3, 5, 6, 8,
+// 9, 10, 13: DAT_101075d0 (0.0018 h), 7, 14: DAT_101075b8 (0.12 h), 12: DAT_101075c0 (0.012 h), the rest none
+bool ScriptDll::svmPause(int kind, bool mark) {
+  if(!ok || kind<0 || kind>15) return true;
+  const uint32_t at = 0x1011957cu+uint32_t(kind)*4;
+  const uint32_t bits = m.mem.r32(at);
+  float last; std::memcpy(&last,&bits,4);
+  const float now = host.playingTime ? host.playingTime() : 0.f;
+  if(last!=0.f) {
+    double gap = 0;
+    switch(kind) {
+      case 1: case 4: case 11:                          gap = constant(0x101075c8,true,0.006);  break;
+      case 3: case 5: case 6: case 8: case 9: case 10: case 13: gap = constant(0x101075d0,true,0.0018); break;
+      case 7: case 14:                                  gap = constant(0x101075b8,true,0.12);   break;
+      case 12:                                          gap = constant(0x101075c0,true,0.012);  break;
+      default: break;
+      }
+    if(now-last<float(gap)) return false;
+    }
+  if(mark) { uint32_t b; std::memcpy(&b,&now,4); m.mem.w32(at,b); }
+  return true;
+  }
+
 bool ScriptDll::callFunction(const std::string& name, uint32_t self, uint32_t other, int param, int& result) {
   return callAddress(function(name),name,self,other,param,result);
   }
@@ -1679,6 +1738,8 @@ bool ScriptDll::callAddress(uint32_t addr, const std::string& name, uint32_t sel
   result = 0;
   did.clear();
   targetsSet.clear();
+  altTargetsSet.clear();
+  aiModeSet.clear();
   if(!ok || addr==0) return false;
   selfNow  = self;
   otherNow = other;

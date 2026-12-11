@@ -6568,7 +6568,14 @@ void Viewer::scriptSelfTest() {
   host.heroTransformed = [this]() { return world->heroTransformed(); };
   host.gameEvent     = [this](const std::string& e) { return talkState.known.count(e)>0; };
   host.questState    = [this](const std::string& q) { return talkState.quest(q); };
-  host.playingTime   = [this]() { return float(gameDay-1)*24.f*60.f+hour*60.f; };   // (one hour of the game: a minute)
+  // Fix 805: Entity::GetPlayingTime as Script.dll (0x1001a000) counts it - game hours from gCClock_PS: Year x 365 x 24
+  // (DAT_10036bb8, DAT_10036bc0) + Day x 24 + Hour + Minute x 0.01 (DAT_10036b40) + 0.0001 (DAT_10036b38); the
+  // minutes as hundredths, the seconds not at all. Before: game minutes, so the pauses of the lines (0.0018 h ...)
+  // and IsUpset / IsTemporaryFriendlyToPlayer (0.24 / 1.2) were read as minutes
+  host.playingTime   = [this]() {
+    const float h = std::floor(hour), mins = std::floor((hour-h)*60.f);
+    return float(gameDay-1)*24.f+h+mins*0.01f+0.0001f;
+    };
   // the towns: where (the middle of their people), Flee (2) once freed by the revolution (our G3A_Freed_<town>);
   // PoliticalAlignment Orc (1) until a script sets it; Switched: set by the script (not saved: after loading it
   // runs again once the hero is far, as the people of a loaded game stand where the world file has them)
@@ -6837,7 +6844,7 @@ void Viewer::scriptSelfTest() {
   // Fix 643: the perception of AssessActivePerception
   host.aiMode        = [this](uint32_t h) {
     size_t n;
-    if(h==ScriptDll::kHero) return stats.hp<=0.f ? 9 : (screen==Screen::Dialog ? 6 : 0);
+    if(h==ScriptDll::kHero) return stats.hp<=0.f ? 9 : world && world->heroKnockedOut() ? 8 : (screen==Screen::Dialog ? 6 : 0);
     return ScriptDll::isNpc(h,n) && world ? world->npcAiMode(n) : 0;
     };
   host.standing      = [this](uint32_t h) {
@@ -6865,6 +6872,28 @@ void Viewer::scriptSelfTest() {
     };
   host.altBalance    = [this]() { return settings.altBalance!=0; };
   host.heroWeaponDrawn = [this]() { return world!=nullptr && world->heroArmed(); };
+  // Fix 806: the fighters a watcher keeps (ZS_WatchFight: CheerFight asks whether it watches the one struck)
+  host.watchTargets = [this](size_t n, uint32_t& t, uint32_t& a) {
+    long lt, la;
+    if(!world || !world->npcWatchTargets(n,lt,la)) return false;
+    auto h = [](long f) { return f==-1 ? ScriptDll::kHero : f>=0 ? ScriptDll::npcHandle(size_t(f)) : ScriptDll::kNone; };
+    t = h(lt); a = h(la);
+    return true;
+    };
+  // Fix 807: HasSVMBlock - [guess] the port does not read the blocks of the SVM: a voice has the block Watchfight
+  // when it has the samples of CheerFight (SVM_<voice>_Cheer_*); another block: any sample of the block's name
+  host.hasSvmBlock = [this](const std::string& voice, const std::string& block) {
+    if(!world) return false;
+    const std::string key = g3::lowerName(block)=="watchfight" ? "cheer" : g3::lowerName(block);
+    const std::string pre = "svm_" + g3::lowerName(voice) + "_" + key;
+    auto it = svmBlockSeen.find(pre);
+    if(it!=svmBlockSeen.end()) return it->second;
+    bool has = false;
+    for(auto& f:world->findFiles(pre)) if(f.starts_with(pre) && f.ends_with(".ogg")) { has = true; break; }
+    svmBlockSeen[pre] = has;
+    if(world->onLog) world->onLog("svm: HasSVMBlock " + block + " of the voice " + voice + ": " + (has ? "yes" : "no") + " (samples " + pre + "*, guessed)");
+    return has;
+    };
   // SetTask: carried out only while a theft or a murder is judged (the other scripts still only report theirs). ZS_Attack:
   // the person turns against the hero; ZS_Flee: not in the port yet (logged)
   host.setTask       = [this,log](size_t n, const std::string& task) {
@@ -6878,6 +6907,36 @@ void Viewer::scriptSelfTest() {
       else log("scriptdll: " + world->npcEntity(n) + " ZS_EatBody: no body as its target, not carried out");
       return;
       }
+    // Fix 808-811: the reactions of this package are carried out towards anyone (a fight of two others too)
+    if(task=="ZS_WatchFight" && scriptDll) {
+      auto who = [&](const std::map<uint32_t,uint32_t>& m, long def) {
+        auto it = m.find(ScriptDll::npcHandle(n));
+        if(it==m.end()) return def;
+        size_t k;
+        return it->second==ScriptDll::kHero ? -1L : ScriptDll::isNpc(it->second,k) ? long(k) : -2L;
+        };
+      long t = who(scriptDll->targetsSet,-2), a = who(scriptDll->altTargetsSet,-2);
+      if(t==-2) { long t0, a0; if(world->npcWatchTargets(n,t0,a0)) { t = t0; if(a==-2) a = a0; } }
+      if(t==-2) { log("scriptdll: " + world->npcEntity(n) + " ZS_WatchFight without a target: not carried out"); return; }
+      // ZS_WatchFight (0x10027950): IsBoss (0x10010bd0) - ContinueRoutine at once
+      int boss = 0;
+      if(scriptDll->callFunction("IsBoss",ScriptDll::npcHandle(n),ScriptDll::kNone,0,boss) && boss!=0) {
+        log("scriptdll: " + world->npcEntity(n) + " ZS_WatchFight: IsBoss - ContinueRoutine");
+        return;
+        }
+      // the arena: a fighter in AIMode 5 (ZS_Arena) or with the AttackReason 18
+      auto arenaOf = [&](long f) {
+        if(f<0) return false;
+        auto it = attackReasons.find(size_t(f));
+        if(it!=attackReasons.end() && it->second==18) return true;
+        for(auto& ar:arenas) if(ar.npc==size_t(f) && ar.phase>=1 && ar.phase<=2) return true;
+        return false;
+        };
+      world->npcWatchFight(n,t,a,arenaOf(t) || arenaOf(a));
+      return;
+      }
+    if(task=="ZS_ReactToDamage") { world->npcReactToDamage(n); return; }
+    if(task=="ZS_GotoPlayerZone") { world->npcGotoPlayerZone(n); return; }
     // Fix 646: a reaction of AssessActivePerception towards another person (its enemy, its prey, a fight) is left to
     // the port's own fight: only the ones towards the hero (or without a target) are carried out
     if(scriptDll) {
@@ -6982,6 +7041,97 @@ void Viewer::scriptSelfTest() {
     if(itemCount(n)<=0) return false;
     equipWeapon(n);
     return weapon==n;
+    };
+  // Fix 807-811: the pause of the SVM lines (the table of the DLL), the hero's gEAIMode for the watchers, his arena,
+  // AssessPlayerZone at the end of ZS_GotoPlayerZone, LastFightTimestamp of a watcher who saw him win
+  world->svmPause   = [this](int kind) { return !scriptDll || scriptDll->svmPause(kind,true); };
+  world->heroAiMode = [this]() { return stats.hp<=0.f ? 9 : world->heroKnockedOut() ? 8 : 0; };
+  world->heroInArena = [this]() {
+    for(auto& ar:arenas) if(ar.phase>=1 && ar.phase<=2) return inArena(ar,heroPos);
+    return true;
+    };
+  world->assessPlayerZone = [this](size_t n) {
+    if(!scriptDll) return 0;
+    int r = 0;
+    scriptActs = true;
+    scriptDll->callAddress(0x1002fca0,"AssessPlayerZone (0x1002fca0)",ScriptDll::npcHandle(n),ScriptDll::kHero,0,r);
+    scriptActs = false;
+    if(world->onLog) world->onLog("zone: " + world->npcEntity(n) + " at the hero: AssessPlayerZone = " + std::to_string(r));
+    return r;
+    };
+  world->fightTimestamp = [this](size_t n) { if(scriptDll) scriptDll->setLastFightTimestamp(ScriptDll::npcHandle(n)); };
+  // Fix 808-810: the perceptions of a blow, read in Script_Game.dll and carried out there (the interpreter): their
+  // SetTask go to the states of the port (setTask above)
+  auto who = [](int i) { return i<0 ? ScriptDll::kHero : ScriptDll::npcHandle(size_t(i)); };
+  auto whoName = [this](int i) { return i<0 ? std::string("PC_Hero") : world->npcEntity(size_t(i)); };
+  auto perception = [this,whoName](const std::string& what, int v, int r, bool ok) {
+    std::string d;
+    for(auto& x:scriptDll->did) d += " [" + x + "]";
+    // only what did something: a blow sends it every time
+    if(!d.empty() && world->onLog)
+      world->onLog("perception: " + whoName(v) + " " + what + " = " + std::to_string(r) + (ok ? "" : " (stopped)") + ":" + d +
+                   (scriptDll->missingInCall.empty() ? "" : "; engine functions missing: " + scriptDll->missingInCall));
+    sayAttackReasons();
+    };
+  // AssessAgressor (0x10024490): the hero struck a person; AIMode 0 and friendly to him, or watching (2): ZS_ReactToDamage
+  world->assessAgressor = [this](size_t n) {
+    if(!scriptDll) return false;
+    const uint32_t h = ScriptDll::npcHandle(n);
+    int r = 0;
+    // struck again while it reacts (AIMode 1): AssessAgressor gives AssessTarget 9, a fight
+    const bool before = world->npcZoneReaction(n)==6;
+    scriptActs = true;
+    scriptDll->attackers[h] = ScriptDll::kHero;
+    const bool ok = scriptDll->callFunction("AssessAgressor",h,ScriptDll::kHero,0,r);
+    scriptDll->attackers.erase(h);
+    scriptActs = false;
+    const bool react = !before && world->npcZoneReaction(n)==6;
+    if(world->onLog)
+      world->onLog("react: " + world->npcEntity(n) + " struck by the hero: AssessAgressor" + (ok ? "" : " (stopped)") +
+                   (react ? " - ZS_ReactToDamage" : " - fights back"));
+    return ok && react;
+    };
+  // SendPerceptionFightSound (0x100322f0): (victim, None, the reaction); the engine's GetLastAttacker is the attacker
+  world->fightSound = [this,who,perception](int v, int a, int action) {
+    if(!scriptDll) return;
+    const uint32_t hv = who(v);
+    int r = 0;
+    scriptActs = true;
+    scriptDll->attackers[hv] = who(a);
+    const bool ok = scriptDll->callFunction("SendPerceptionFightSound",hv,ScriptDll::kNone,action,r);
+    scriptDll->attackers.erase(hv);
+    scriptActs = false;
+    perception("SendPerceptionFightSound (gEAction " + std::to_string(action) + ")",v,r,ok);
+    };
+  // SendPerceptionDefeat (0x10032600): the victim down (AIMode 8 for the scripts while it runs)
+  world->defeatPerception = [this,who,perception](int v, int a) {
+    if(!scriptDll) return;
+    const uint32_t hv = who(v);
+    int r = 0;
+    scriptActs = true;
+    scriptDll->attackers[hv] = who(a);
+    scriptDll->aiModeHint[hv] = 8;
+    const bool ok = scriptDll->callFunction("SendPerceptionDefeat",hv,ScriptDll::kNone,0,r);
+    scriptDll->aiModeHint.erase(hv);
+    scriptDll->attackers.erase(hv);
+    scriptActs = false;
+    perception("SendPerceptionDefeat",v,r,ok);
+    };
+  // ZS_Attack_End (0x1001a610): its target down or dead and the SVM pause of kind 3 over - StartSayAttackEnd (0x10050cf0)
+  world->attackEnd = [this,who,whoName](int a, int v, bool dead) {
+    if(!scriptDll || a<0 || !scriptDll->svmPause(3,false)) return;
+    const uint32_t ha = who(a), hv = who(v);
+    int r = 0;
+    scriptActs = true;
+    scriptDll->aiModeHint[hv] = dead ? 9 : 8;
+    const bool ok = scriptDll->callFunction("StartSayAttackEnd",ha,hv,0,r);
+    scriptDll->aiModeHint.erase(hv);
+    scriptActs = false;
+    std::string d;
+    for(auto& x:scriptDll->did) d += " [" + x + "]";
+    if(world->onLog)
+      world->onLog("fight: " + whoName(a) + " ZS_Attack_End, " + whoName(v) + (dead ? " dead" : " down") + ": StartSayAttackEnd = " +
+                   std::to_string(r) + (ok ? "" : " (stopped)") + d);
     };
   // the fight of the port turns a person against someone: ZS_Attack's StartSayAttackReason with the reason the
   // scripts would have set (once per start: a crime judged just before said it already)
