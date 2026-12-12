@@ -189,7 +189,19 @@ nie ma w ogóle albo są tylko w małej części. Szczegóły pojedynczych syste
   - **[zgad]** `FUN_1000ba50` (najwyższy poziom przestępstw strażnika) bez sprawdzenia bloku SVM `GuardAndBoss`.
 - **[brak] Atrybuty:** ochrona przed ogniem, lodem i błyskawicą (`Get/Set/AddProtectionFire/Ice/Lightning`) i
   `GetDiffToPlayerLevel` nie są w interpreterze. Ogień i lód liczy port sam (Fix 655–656).
-- **[brak] Bariera magiczna:** `OnEnterMagicBarrier`, `OnLeaveMagicBarrier`, `OnInMagicBarrier`, `OnToucheBarrier`.
+- **[dane] Bariera magiczna:** skrypty odczytane (Fix 847–855, `docs/walka.md`), ale port nie czyta encji
+  `gCMagicBarrier_PS` (`Shape`, `Thickness`, `OnEnterScript`, `OnLeaveScript`, `OnInScript`, `OnToucheBarrier`) ani granic
+  ich modeli. Potrzebne: w `skan.txt` (`python skan.py`) klasa `gCMagicBarrier_PS` – w jakich plikach i z jakimi wartościami.
+- **Zdarzenia silnika (Fix 847–855) – zostało:**
+  - **[brak]** `OnResetPlayer` (zdarzenie `gCSession`, w porcie bez wyzwalacza), `OnCheatDefeat` (brak polecenia
+    konsoli), `ZS_Land` (akcja 0x3c, `ZS_Talk` przy rozmowie), `IsFirstPersonCameraAllowed` (port bez kamery 1. osoby),
+    `GetAniStateByAction` (silnik portu ma własne stany ruchu), `OnExit_Gorn` (`ExitROIScript`), reszta `OnTouchDamage`
+    (wybór trafionego przy dotyku ostrza), ostrzeżenie `GO_ArenaWarning` z `OnEnterArea` dla NPC (arena portu ma swoje).
+  - **[nasze]** `GetDCCRadius` (60 / 120 / 20) nieużyte – port ma własne promienie ciał (`personRadius`: 42 / 62 / …).
+  - **[zgad]** strefa, w której stoi postać: `World::navZoneAt` (najmniejsza `gCNavZone_PS`, tolerancja wysokości 400 cm
+    nasza); `Respawn` bez `CanEvade` (wolne miejsce przyjęte) i bez sprawdzenia wody; czas śmierci nie jest zapisywany
+    w stanie gry (po wczytaniu liczony od nowa); zadania typu 8 z celem, który nie jest strefą: dalej nasze 7 m.
+
 - **[nasze]** Sterowanie bohaterem: własne (ekran dotykowy), bez `OnPlayerGameKeyPressed` i jego 10 funkcji
   (`OnPlayerAction`, `OnPlayerSneak`, `OnPlayerJump`, `OnPlayerUseQuickSlot`, `OnPlayerPotionQuickUse` …).
 

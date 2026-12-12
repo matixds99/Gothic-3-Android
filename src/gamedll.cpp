@@ -1375,6 +1375,14 @@ void ScriptDll::bindEngine() {
     if((h&0xFF000000u)==0xB2000000u) { c.ret(host.heroSlot && host.heroSlot(int(h&0xff),w) ? uint32_t(std::max(w.useType,0)) : 0u); return; }
     c.ret((h&0xFF000000u)==0xB0000000u && weaponOf(weaponOwner(h),w) ? uint32_t(w.useType) : 0u);
     });
+  // PSItem::GetCategory (gCItem_PS Category): the hero's items by their template; the weapon in a person's hand is a
+  // weapon - its template is not kept here: 1, not None (Fix 855: IsDroppableWeapon 0x10010970 only asks for not 0)
+  M.bind("?GetCategory@PSItem@@QBE?AW4gEItemCategory@@XZ", [this,self](Machine& c) {
+    const uint32_t h = self(c);
+    if((h&0xFF000000u)==0xB2000000u) { const int k = host.heroSlotCategory ? host.heroSlotCategory(int(h&0xff)) : -1; c.ret(uint32_t(std::max(k,0))); return; }
+    if(h==kHeroWeapon) { const int k = host.heroSlotCategory ? host.heroSlotCategory(1) : -1; c.ret(uint32_t(std::max(k,0))); return; }
+    c.ret((h&0xFF000000u)==0xB0000000u ? 1u : 0u);
+    });
   M.bind("?GetOwner@PSInteraction@@QBE?AVEntity@@XZ", [this,self](Machine& c) {
     fillEntity(c.arg(0),weaponOwner(self(c)));
     c.ret(c.arg(0));
@@ -1592,6 +1600,19 @@ void ScriptDll::bindEngine() {
     };
   M.bind("?GetZone@Entity@@QBE?AV1@XZ", [this,self,anyZoneOf](Machine& c) {
     fillEntity(c.arg(0),anyZoneOf(self(c)));
+    c.ret(c.arg(0));
+    });
+  // PSNavigation::GetCurrentZone / GetLastZone (Fix 853: SendPerceptionFightSound's 0x1000afa0 asks them - the current
+  // zone, else the last one it stood in): the zones known as for GetZone; the last kept for each entity here
+  M.bind("?GetCurrentZone@PSNavigation@@QBE?AVEntity@@XZ", [this,self,anyZoneOf](Machine& c) {
+    const uint32_t h = self(c), z = anyZoneOf(h);
+    if(z!=kNone) lastZone[h] = z;
+    fillEntity(c.arg(0),z);
+    c.ret(c.arg(0));
+    });
+  M.bind("?GetLastZone@PSNavigation@@QBE?AVEntity@@XZ", [this,self](Machine& c) {
+    auto it = lastZone.find(self(c));
+    fillEntity(c.arg(0),it==lastZone.end() ? kNone : it->second);
     c.ret(c.arg(0));
     });
   // GetIndoorOwnerZone (Script.dll 0x10019510): the zone at its position with SecurityLevel > 0, Type 1 (indoor) and

@@ -100,6 +100,7 @@ class ICombatEvents {
     virtual void onEnemyKilled(FighterId /*victim*/, int /*xpReward*/) {}  // killed by the hero (GiveXP)
     virtual void onKill(const HitEvent&) {}                               // the killing blow (any killer)
     virtual void onKnockedOut(const HitEvent&) {}                         // down unconscious (ZS_Unconscious)
+    virtual void onWokeUp(FighterId /*who*/, FighterId /*lastAttacker*/) {}  // up again after ZS_Unconscious (ZS_Unconscious_End)
     virtual void onTargetChanged(FighterId /*who*/, FighterId /*target*/) {}   // the soft lock of the player moved
     virtual void onHitstop(FighterId /*who*/, float /*seconds*/) {}       // (camera shake, rumble)
     virtual void onImpulse(FighterId /*who*/, const Vec3& /*velocity*/) {} // a push begun (a blow, a parry recoil)

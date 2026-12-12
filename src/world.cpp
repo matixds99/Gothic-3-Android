@@ -3291,6 +3291,12 @@ std::vector<std::pair<std::string,int>> World::lootNpc(size_t i) {
   if(n.lootMade)
     return n.loot;
   n.lootMade = true;
+  // CleanUpPlunderInv (0x1001c380, called by Kill): GeneratePlunderInvFromTreasureSets only when it is not a summoned
+  // one (PartyMemberType 5) - a summoned creature leaves nothing (Fix 854)
+  if(n.summoned) {
+    if(onLog) onLog("loot: " + n.e.name + " summoned (PartyMemberType 5): no plunder (CleanUpPlunderInv 0x1001c380)");
+    return out;
+    }
   // its template (the treasure sets) is read when it is armed; a body of a loaded game never was (it lay dead from
   // the start): without it an orc had only its trophies, of which only meat is taken - empty
   if(!n.armed) { armNpc(n); n.weapon = nullptr; }
@@ -10826,6 +10832,100 @@ void World::enclaveStatusChanged(const std::string& enclave, int status) {
   if(g3::lowerName(enclave)=="ardea" && status==2) freedKnown = true;
   if(onLog) onLog("enclave: " + enclave + " status " + std::to_string(status) + " (ChangeEnclaveStatus 0x100602d0)" +
                   (b>=0 ? ", the battle of " + town + " " + (status==1 ? "on" : "over") : std::string()));
+  }
+
+// OnEnterProcessingRange (Script_Game.dll 0x100ab6c0): FullStop; a dead one (AIMode 9): Respawn (0x100ac3c0); a living
+// one: (not on its destination: ForceNextPose, AniState 2) RefreshHitPoints (0x100ab840: stamina and life to their
+// maxima, not the player), RefreshWeaponry; ContinueRoutine. The processing range: the ROI of ge3.ini (World::roi)
+void World::processingRangeTick() {
+  for(size_t i=0; i<npcs.size(); ++i) {
+    auto& n = npcs[i];
+    const float dx = n.pos.x-heroAt.x, dz = n.pos.z-heroAt.z;
+    const bool in = !n.off && !n.gone && dx*dx+dz*dz<=roi*roi;
+    const bool entered = in && !n.inRangeWas;
+    n.inRangeWas = in;
+    if(!entered) continue;
+    if(n.fight==6 || n.fight==5) { respawnCheck(i); continue; }
+    if(n.fight!=0 || n.knocked || n.hostile) continue;      // (still fighting as it comes back: left to the fight)
+    if(n.hpMax>0.f && n.hp<n.hpMax) {
+      if(onLog) onLog("OnEnterProcessingRange (0x100ab6c0): " + n.e.name + " RefreshHitPoints " + std::to_string(int(n.hp)) + " -> " +
+                      std::to_string(int(n.hpMax)) + " (0x100ab840)");
+      n.hp = n.hpMax;
+      }
+    }
+  }
+
+// Respawn (0x100ac3c0) of a dead one coming into the range: its time from the first time it was found dead
+// (LastFightTimestamp, set then), 120 hours of the game (0x10107500), 240 for the big ones (IsBig 0x10057de0:
+// 0x10107760); never with a mission item. The chance: an ambient creature (0x10010140) 80; Alligator, Bloodfly, Boar,
+// Deer, Lurker, SandLurker, Scavenger, Snapper, GreenSnapper, Varant_Snapper_01, SwampLurker, Waran 60; Bison,
+// LonghairBison, Goblin, Ripper, Lion, Lioness, Rhino, LonghairRhino, Sabertooth, Shadowbeast, IceWolf, Schakal, Warg,
+// Wolf 40; anyone else 0. Failed (or burning, status 0x100 / 1): Species 40 and moved out of the world (gone). The
+// player within 30 m (0x10107648 = 9000000 squared): later. Not an ambient creature with a living human or orc
+// within 25 m (0x10107710): gone too. Else up again where it lies: the generated plunder deleted, AIMode 0,
+// RefreshHitPoints, RefreshWeaponry, its memory of the player cleared
+void World::respawnCheck(size_t i) {
+  auto& n = npcs[i];
+  if(n.gone || n.e.name=="PC_Hero") return;
+  const float wait = g3::rules::isBig(n.species) ? 240.f : 120.f;
+  if(n.deathStamp<0.2f) { n.deathStamp = std::max(0.2f,playingHours); return; }
+  if(playingHours-n.deathStamp<wait) return;
+  for(int k=0; k<npcStackCount(i); ++k) if(npcStackMission(i,k)) return;
+  static const char* a60[] = {"Alligator","Bloodfly","Boar","Deer","Lurker","SandLurker","Scavenger","Snapper","GreenSnapper",
+                              "Varant_Snapper_01","SwampLurker","Waran"};
+  static const char* a40[] = {"Bison","LonghairBison","Goblin","Ripper","Lion","Lioness","Rhino","LonghairRhino","Sabertooth",
+                              "Shadowbeast","IceWolf","Schakal","Warg","Wolf"};
+  const bool ambient = g3::rules::isAmbientCreature(n.species);
+  int chance = 0;
+  if(ambient) chance = 80;
+  else {
+    for(auto* x:a60) if(n.e.name==x) chance = 60;
+    for(auto* x:a40) if(n.e.name==x) chance = 40;
+    }
+  const int roll = std::rand()%100;
+  auto removeIt = [&](const char* why) {
+    if(onLog) onLog("Respawn (0x100ac3c0): " + n.e.name + " not back (" + why + "): Species 40, out of the world");
+    n.species = 40;
+    npcDecay(i);
+    if(onGone) onGone(i);
+    };
+  if(chance==0 || roll>=chance || n.burnLeft>0.f) { removeIt(chance==0 ? "no chance of its kind" : n.burnLeft>0.f ? "burning" : "the roll"); return; }
+  const float hx = n.pos.x-heroAt.x, hy = n.pos.y-heroAt.y, hz = n.pos.z-heroAt.z;
+  if(hx*hx+hy*hy+hz*hz<9000000.f) return;
+  if(!ambient)
+    for(size_t j=0; j<npcs.size(); ++j) {
+      const auto& m = npcs[j];
+      if(j==i || m.off || m.down()) continue;
+      const bool humanOrOrc = m.species>=0 ? (m.species==0 || m.species==5) : (m.e.kind.empty() || m.e.kind=="orc");
+      if(!humanOrOrc) continue;
+      const float dx = m.pos.x-n.pos.x, dy = m.pos.y-n.pos.y, dz = m.pos.z-n.pos.z;
+      if(dx*dx+dy*dy+dz*dz<2500.f*2500.f) { removeIt(("a human or orc near: " + m.e.name).c_str()); return; }
+      }
+  n.fight = 0; n.hp = 0; n.hpMax = 0; n.hitReq = 0;
+  n.knocked = n.knockedInCombat = false; n.knockPhase = 0; n.knockTimer = 0;
+  n.looted = false; n.lootMade = false; n.loot.clear(); n.ransacked = false;
+  n.hostile = n.startHostile; n.ally = n.startAlly; n.militia = n.startMilitia; n.flee = 0; n.nonlethal = false;
+  n.deathStamp = 0; n.lastFightVsHero = 0; n.armed = false;
+  n.ch.reset();                            // put together again, standing
+  if(onLog) onLog("Respawn (0x100ac3c0): " + n.e.name + " up again (chance " + std::to_string(chance) + ", roll " + std::to_string(roll) +
+                  ") after " + std::to_string(int(wait)) + " hours of the game");
+  }
+
+// OnEnterArea / OnLeaveArea: gCNavigation_PS of a person notices its current zone changed (Game.dll 0x1010adc0,
+// 0x1010dfe0) - the zone a person stands in: World::navZoneAt (the smallest gCNavZone_PS around it)
+void World::areaTick(const std::vector<size_t>& people) {
+  const long hz = navZoneAt(heroAt);
+  if(hz!=heroNavZone) {
+    const long old = heroNavZone; heroNavZone = hz;
+    if(old!=-2 && onAreaChange) onAreaChange(-1,old,hz);
+    }
+  for(size_t i:people) {
+    if(i>=npcs.size() || npcs[i].off) continue;
+    const long z = navZoneAt(npcs[i].pos);
+    if(z==npcs[i].navZone) continue;
+    const long old = npcs[i].navZone; npcs[i].navZone = z;
+    if(old!=-2 && onAreaChange) onAreaChange(int(i),old,z);
+    }
   }
 
 void World::setNpcLastFight(size_t i, int v) {

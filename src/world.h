@@ -461,6 +461,20 @@ class World {
     // Entity::Decay: the entity is taken out of the world (NotifyEnclave: the members of a fallen town far from the
     // player, moved out of the world first)
     void           npcDecay(size_t i);
+    // ---- Fix 847-855: the events of the engine (OnEnterProcessingRange, OnEnterArea ...) ----
+    float          playingHours = 0;          // Entity::GetPlayingTime (hours of the game; the viewer sets it)
+    // each frame: the people coming into the processing range (OnEnterProcessingRange 0x100ab6c0: RefreshHitPoints,
+    // Respawn of the dead)
+    void           processingRangeTick();
+    // the navigation zone a person (or the hero, -1) stands in changed: (who, old zone, new zone) - OnLeaveArea /
+    // OnEnterArea (Script_Game 0x100ad9a0 / 0x100ab310), called from areaTick for the people given
+    void           areaTick(const std::vector<size_t>& people);
+    long           heroNavZone = -2;
+    std::function<void(int, long, long)> onAreaChange;
+    // an NPC's projectile met the world at a point (OnProjectileTouchsLevel 0x100b5ac0)
+    void           npcProjectileTouchesLevel(size_t shooter, const Float3& at);
+    void           respawnCheck(size_t i);
+    std::function<void(size_t)> onGone;        // taken out of the world by Respawn (the viewer keeps it)
     // the stacks a person carries (its gCInventory_PS and its slots): their count and whether one is a mission item
     // (gCItem_PS MissionItem, PSItem::IsMissionItem)
     int            npcStackCount(size_t i) const;
@@ -476,6 +490,7 @@ class World {
     // Kill 0x1001bc30 then calls NotifyEnclave (the viewer runs it after the fight's frame)
     std::vector<std::pair<size_t,int>> takeKilled() { auto v = std::move(killedNow); killedNow.clear(); return v; }
     std::vector<std::pair<size_t,int>> killedNow;
+    std::vector<std::pair<size_t,int>> wokeNow;      // up again after ZS_Unconscious: (who, its last attacker)
     std::function<void(size_t, int)> onNpcKilled;
     // gELastFightAgainstPlayer of a person (ZS_Attack 4 Running, Defeat 1 Lost / 2 Won, CancelAttack 3, ZS_Attack_End
     // 2 Won / 5 Friendly): read by GetAttitudeToPlayer (1 or 3 -> Angry)
@@ -1259,6 +1274,9 @@ class World {
       bool                                  puppet = false;
       bool                                  gone = false;       // Entity::Decay: out of the world for good
       int                                   typeSet = -1;       // PSNpc Type set by a script (NotifyEnclave: Zuben)
+      bool                                  inRangeWas = false; // within the processing range last time (OnEnterProcessingRange)
+      float                                 deathStamp = 0;     // PSNpc LastFightTimestamp of a dead one (Respawn: when it was first found dead)
+      long                                  navZone = -2;       // PSNavigation current zone (OnEnterArea / OnLeaveArea), -2 not looked yet
       std::vector<Float3>                   path;               // the way it goes (findPath)
       Float3                                prevPos;            // where it was the frame before (its real speed)
       bool                                  prevSet = false;

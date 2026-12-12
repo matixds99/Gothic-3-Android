@@ -503,6 +503,7 @@ void CombatSystem::advance(Fighter& f, float dt) {
             f.unconscious = false;
             log("fight: " + f.data.name + " gets up after ZS_Unconscious (" + std::to_string(int(f.unconsciousT)) + " s, life " +
                 std::to_string(int(f.res.hp())) + "/" + std::to_string(int(f.res.hpMax())) + ")");
+            events_.onWokeUp(f.id,f.lastAttacker);
             }
           }
         if(f.knockDownTimer<=0.f && f.sitByBlow && !f.unconscious && f.id!=player_ && f.data.kind.empty()) {

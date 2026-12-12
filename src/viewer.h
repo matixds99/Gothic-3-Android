@@ -377,6 +377,10 @@ class Viewer final : public Tempest::Window {
     // 9: every DeliveryCounter at least its DeliveryAmount -> Success (12: Won)
     bool                     checkDeliveryStatus(const std::string& quest, const std::string& why);
     bool                     startEnclavePending = false;
+    bool                     onInitPending = true;            // OnInit ... once the scripts are there (a game begun or loaded)
+    uint64_t                 areaCheckAt = 0;
+    void                     engineEventsTick();               // Fix 847-855: the engine's events each frame
+    void                     areaChanged(int who, long oldZone, long newZone);
     struct EnclaveNote { uint32_t self = 0, other = 0; int reason = 0; std::string why; };
     std::vector<EnclaveNote> notifyQueue;                        // NotifyEnclave asked during the fight's frame   // OnGameStartUp's raid on Ardea, once the scripts are there
     void                     scriptTick();

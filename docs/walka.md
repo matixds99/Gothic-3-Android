@@ -4314,3 +4314,62 @@ rutyny (`walk==2`). Zastępuje nasze ruchy z `planDay` i losowe siadanie z `idle
 - **`IsBasket` 0x100782e0:** woła ją tylko `Engine.dll` `UpdateFrameEffects` 0x1002eff0. Przy akcji 99, gdy nazwa celu ma
   „ChestPod”, zamienia „Chest” na „Basket” w nazwach efektów klatek ruchu. Port nie ma efektów klatek, więc tylko log.
 - **`PS_Interact_CarryStone` / `_Loop` / `_End`:** tylko rejestrowane, nic ich nie woła.
+
+## Zdarzenia świata i silnika (Fix 847–855)
+
+Kiedy silnik woła zdarzenia (`Game.dll`):
+
+| Zdarzenie | Gdzie |
+|---|---|
+| `OnEnterProcessingRange` | `gCNPC_PS::OnEnterProcessingRange` 0x101b0fd0 |
+| `OnEnterArea` / `OnLeaveArea` | `gCNavigation_PS` 0x1010adc0 (zmiana bieżącej strefy), 0x1010dfe0 (`OnPreProcess`) |
+| `OnResetPlayer` | zdarzenie `gCSession` 0x10172170: zatrzymanie, tryb ruchu 4, skrypt |
+| `OnPlayerChanged` | `gCSession::SetPlayer`, `Stop`, `CreatePlayerEntity` |
+| `OnProjectileTouchsLevel` | `gCProjectile_PS::OnTouch` 0x10152650 |
+| `OnCharacterTouchesCharacter` | 0x101450a0 |
+| `OnTouchDamage` | dotyk ostrza (`gCDamage`); część z `ZS_Attack_ChangePosition` – Fix 770 |
+| bariera | `gCMagicBarrier_PS` (kształt `gEMagicBarrierShape`, `Thickness`, skrypty `OnEnterScript`, `OnLeaveScript`, `OnInScript`, `OnToucheBarrier`) – `OnProcess` 0x100d3080 |
+| kamera, unikanie | `IsFirstPersonCameraAllowed` z `IsInFirstPerson` 0x1002cb60; `GetDCCRadius` z `gCNavigation_PS::OnPreProcess` |
+
+**Bariera:** kula = środek i największy wymiar granic encji ± `Thickness`; postać „w ścianie” między promieniem − grubość a promieniem + grubość → `UpdateStatus` (0x100d2f70): pierwszy raz `OnEnterScript` (`OnEnterMagicBarrier`: efekt `eff_magic_barriere` na żywej postaci), co klatkę `OnInScript`, po wyjściu `OnLeaveScript` (`StopRuntimeEffect`). Dotyk: `OnToucheBarrier` (0x1005ed60: `FullStop`, ostatni napastnik, `ZS_Stumble`, efekt `eff_touch_magic_barriere`).
+
+**Skrypty:**
+- `OnInit` (0x100ad820): zeruje zmienne skryptów (przełączniki 0x10118aac…, kolejkę poleceń gracza 0x10118d54, tablice 0x1011957c…). `OnPlayerChanged` (0x10061580): pamiętany gracz None, `GUI2::UpdatePlayer`. `OnPlayerScriptFinished` (0x100af9c0): `IsConsumingItem` false. `OnResetPlayer` (0x100aff20): życie, wytrzymałość i mana do pełna, AIMode 0, `ForceGroundAlignment` false, `ContinueRoutine`.
+- `OnEnterProcessingRange` (0x100ab6c0): `FullStop`; martwy (AIMode 9) → `Respawn`; inaczej (poza celem: `ForceNextPose`, AniState 2) `RefreshHitPoints` (0x100ab840: NPC – wytrzymałość i życie do maksimum), `RefreshWeaponry`, `ContinueRoutine`.
+- `Respawn` (0x100ac3c0), `GetPlayingTime` w godzinach gry:
+
+  | Krok | Warunek |
+  |---|---|
+  | czas | od `LastFightTimestamp` (< 0,2 0x101076c8 → ustaw teraz) 120 h (0x10107500), duże (`IsBig`) 240 h (0x10107760) |
+  | przedmiot misji | nigdy |
+  | szansa 80 | stworzenie otoczenia (0x10010140) |
+  | szansa 60 | Alligator, Bloodfly, Boar, Deer, Lurker, SandLurker, Scavenger, Snapper, GreenSnapper, Varant_Snapper_01, SwampLurker, Waran |
+  | szansa 40 | Bison, LonghairBison, Goblin, Ripper, Lion, Lioness, Rhino, LonghairRhino, Sabertooth, Shadowbeast, IceWolf, Schakal, Warg, Wolf |
+  | porażka | inni 0; rzut ≥ szansa albo status 0x100 / 1 → Species 40, `MoveTo` (−220000, 100000, 100000) – znika |
+  | gracz < 30 m | (0x10107648) później |
+  | ludzie | nie-stworzenie otoczenia i żywy człowiek/ork w 25 m (0x10107710) → znika (na lądzie z wolnym miejscem; w wodzie > 20 cm 0x10107548 bez tego sprawdzenia) |
+  | powrót | usuwa wygenerowany łup, AIMode 0, `RefreshHitPoints`, `RefreshWeaponry`, w miejscu śmierci; zeruje `DefeatedByPlayer`, `LastFightTimestamp`, `LastPlayerAR`, `LastFightAgainstPlayer`, `LastPlayerCrime`, `AttitudeToPlayer2`, napastników i cele |
+
+- `OnEnterArea` (0x100ab310):
+  - gracz z „alternatywnym celem” (arena opuszczona) → `PSQuestManager::OnLeave` areny i cel None;
+  - NPC: `Lago_Slave_03` w `Nav_Zone_Lago_Stollen` → `SetGameEvent Emaciated_Ready`;
+  - walczący z powodem 18 poza swoją areną → `GO_ArenaWarning`;
+  - każdy: `PSQuestManager::OnEnter(postać, strefa)` → `gCQuest_PS::OnEnter` (0x10158e20): typ 8 EnterArea, cel = strefa, `DeliveryEntities[0]` = postać → licznik + 1, `CheckDeliveryEntitiesStatus`.
+- `OnLeaveArea` (0x100ad9a0): gracz z areny w walce → alternatywny cel = arena; `Lago_Slave_03` → `ClearGameEvent Emaciated_Ready`; `PSQuestManager::OnLeave` (typy 5 / 12 – arena).
+- `OnProjectileTouchsLevel` (0x100b5ac0): strzał NPC trafił w świat nie dalej od strzelca niż jego cel, strzelec w `ZS_Attack` → `ZS_Attack_ChangePosition`.
+- `ZS_Unconscious_End` (0x10027360): AIMode 1, grupa kolizji 4, los(100) > 49 i `GetAttitude(ja, napastnik)` ≠ 1 → `NextTimeYoureInForIt`, inaczej `OhMyHead`; cel None, `ZS_FetchWeapon`.
+- `ZS_Dead_Loop` (0x1001ba30) / `ZS_RagDollDead_Loop` (0x1001d070): gdy ciało stoi, DCC wyłączone, grupa kolizji 13 (bez kolizji) – w porcie martwi już nie zderzają się z nikim; `ZS_Dead_Loop` gra akcję 0x7a.
+- `CleanUpPlunderInv` (0x1001c380): gatunek 4 – zdejmowane stosy usuwane; nie przywołaniec (typ 5) → `GeneratePlunderInvFromTreasureSets`.
+- `ZS_Land` (0x100ae740): akcja 0x3c, potem gracz z biegnącą rozmową → `ZS_Talk`, inaczej `ContinueRoutine`.
+- `IsFirstPersonCameraAllowed` (0x100aaef0): nie AIMode 8/9 i nie `ZS_LieKnockDown`/`ZS_SitKnockDown`.
+- `GetDCCRadius` (0x100aa3a0): gatunek 7 → 120, stworzenie otoczenia → 20, inni 60.
+- `GetAniStateByAction` (0x100aa030): akcja → AniState (0x10→4, 0x1d→0xf, 0x20→0x10, 0x21→0x11, 0x23→0x12/0x13/0x15 wg obecnego, 0x24→0x13, 0x25→0x14, 0x26→0x15, 0x4c…0x52 → 2, 3, 5, 6, 7, 8, 9).
+- `GetXPNext` (0x1004e800): (L+2)·0,5·500·(L+1) – jak `rules::nextLevelXp`.
+- `IsDroppableWeapon` (0x10010970): kategoria ≠ 0 i UseType 2, 3, 5, 6, 9, 0xc, 0x18, 0x33, 0x34.
+- `OnCheatDefeat` (0x100ab120): człowiek/ork → `ZS_Unconscious`, inni → `ZS_RagDollDead`. `OnExit_Gorn` (0x100b1620): pusty `ExitROIScript`. `ZS_TravelToDestination_Loop` (0x10012380): czeka 5000 ms, `SetPartyLeader`.
+- Puste: `OnCharacterTouchesInteractable`, `OnInMagicBarrier` (0x10056a80, 1), `CanSwim` (0x100bd420, 0); `OnCharacterTouchesCharacter` tylko pyta `IsPlayer`/`IsNPC`, zwraca 1.
+
+**W porcie:**
+- `Viewer::engineEventsTick` co klatkę: czas gry, `OnInit…` po rozpoczęciu/wczytaniu (interpreter), `World::processingRangeTick` (ROI), `ZS_Unconscious_End`, `World::areaTick` co 250 ms dla bohatera, `Lago_Slave_03` i pierwszych `DeliveryEntities` zadań typu 8.
+- `World::respawnCheck`, `npcProjectileTouchesLevel` (`ranged.cpp`), `areaChanged`.
+- Interpreter: `PSNavigation::GetCurrentZone`/`GetLastZone`, `PSItem::GetCategory`.

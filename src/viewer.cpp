@@ -1360,6 +1360,7 @@ void Viewer::render() {
       if(walk) { crimesUpdate(); guardsUpdate(); zonesUpdate(); arenaUpdate(); scriptSelfTest(); scriptTick(); }
       if(world!=nullptr) for(auto& [v,k]:world->takeKilled()) if(world->onNpcKilled) world->onNpcKilled(v,k);
       if(!notifyQueue.empty()) { auto q = std::move(notifyQueue); notifyQueue.clear(); for(auto& x:q) notifyEnclave(x.self,x.other,x.reason,x.why); }
+      if(world!=nullptr) engineEventsTick();
       sleepUpdate();
       const bool worldRunning = started && (screen==Screen::Game || screen==Screen::Dialog || screen==Screen::Hint);
       auto shouts = world->takeShouts();
@@ -4526,6 +4527,7 @@ bool Viewer::loadGame(int i) {
   world->resetBattles();
   world->reviveAll();
   if(talkState.known.count("G3A_ArdeaFreed")) world->setArdeaFreedKnown();
+  onInitPending = true;            // OnInit ... again for the loaded game (Fix 847)
   for(auto i:dead)
     world->setNpcDead(i);
   // taken out of the world by the scripts of the towns (Entity::Decay, Fix 700)
@@ -7316,6 +7318,11 @@ void Viewer::scriptSelfTest() {
   host.attackReason  = [this](uint32_t h) { size_t n; if(!ScriptDll::isNpc(h,n)) return 0; auto it = attackReasons.find(n); return it==attackReasons.end() ? 0 : it->second; };
   host.setAttackReason = [this](size_t n, int v) { attackReasons[n] = v; };
   host.heroFocus     = [this]() -> long { return focus.valid && (focus.talk || focus.corpse) ? long(focus.npc) : -1; };
+  host.heroSlotCategory = [this](int slot) {
+    const std::string& name = slot==2 ? shield : slot==17 ? armour : slot==1 ? weapon : std::string();
+    for(auto& e:inventory) if(!name.empty() && e.tmpl.name==name) return int(e.tmpl.category);
+    return -1;
+    };
   host.heroSlot      = [this](int slot, ScriptDll::WeaponInfo& w) {
     // 2 LeftHand: the shield; 17 Body: the armour (the right hand: the weapon of the blow, ScriptDll::weapons)
     const std::string& name = slot==2 ? shield : slot==17 ? armour : slot==1 ? weapon : std::string();
@@ -7649,6 +7656,9 @@ void Viewer::scriptSelfTest() {
     };
   // ---- Fix 700-707: the towns (NotifyEnclave, ChangeEnclaveStatus, ContinueRoutine's revolution) ----
   host.enclaveMembers = [this](const std::string& e) { return world->enclaveMembers(e); };
+  // Fix 851 / 849: the navigation zone of a person changed (OnLeaveArea / OnEnterArea); one taken out by Respawn
+  world->onAreaChange = [this](int who, long a, long b) { areaChanged(who,a,b); };
+  world->onGone = [this](size_t n) { talkState.nums["gone."+std::to_string(n)] = 1; };
   host.npcInRange     = [this](size_t n) { return world->npcInRange(n); };
   host.setNpcAlignment = [this,log](size_t n, int v) { if(!scriptActs) return; world->setNpcAlignment(n,v); log("enclave: " + world->npcEntity(n) + " PoliticalAlignment " + std::to_string(v)); };
   host.setNpcType     = [this,log](size_t n, int v) { if(!scriptActs) return; world->setNpcType(n,v); log("enclave: " + world->npcEntity(n) + " NPC Type " + std::to_string(v)); };
@@ -8592,6 +8602,9 @@ void Viewer::storyUpdate() {
           break;
           }
         case 8:                          // reach a place
+          // (Fix 851: a destination that is a navigation zone - gCQuest_PS::OnEnter from OnEnterArea, Viewer::areaChanged;
+          // only else the port's 7 m around it, ours)
+          if(!d->destination.empty() && world->navZoneNamed(d->destination)>=0) break;
           reached = (!d->destination.empty() && near(d->destination,700.f)) ||
                     (!d->delivery.empty() && near(d->delivery[0],700.f));
           break;
@@ -11150,6 +11163,102 @@ void Viewer::playFile(const std::string& f, const Float3& at, float loud, bool f
 // keys the voices have is written into the log once per voice (names only); the keys are picked by their names.
 // Bothered again within a minute: the sharper ones (trouble, warning). Ours: which SVM the game plays for a
 // person without infos is not read (the scripts' ZS_Talk), nor whether it ever attacks for it - here it does not.
+// Fix 847-855: the events the engine sends the scripts each frame (Game.dll calls them through gCScriptAdmin)
+void Viewer::engineEventsTick() {
+  // Entity::GetPlayingTime (Script.dll 0x1001a000): hours of the game, the minutes as hundredths
+  {
+    const float h = std::floor(hour), mins = std::floor((hour-h)*60.f);
+    world->playingHours = float(gameDay-1)*24.f+h+mins*0.01f+0.0001f;
+  }
+  if(screen!=Screen::Game || !walk) return;
+  // OnInit (0x100ad820), OnPlayerChanged (0x10061580), OnPlayerScriptFinished (0x100af9c0) as a game begins or is
+  // loaded: the scripts' own state cleared (their counters, the player's commands, IsConsumingItem false)
+  if(onInitPending && scriptDll) {
+    onInitPending = false;
+    std::string done;
+    for(const char* f:{"OnInit","OnPlayerChanged","OnPlayerScriptFinished"}) {
+      int r = 0;
+      scriptActs = true;
+      const bool ok = scriptDll->callFunction(f,ScriptDll::kHero,ScriptDll::kNone,0,r);
+      scriptActs = false;
+      done += std::string(" ") + f + (ok ? "" : " (stopped)");
+      }
+    if(world->onLog) world->onLog("engine events: game begun:" + done);
+    }
+  // OnEnterProcessingRange of the people coming near (RefreshHitPoints, Respawn)
+  world->processingRangeTick();
+  // ZS_Unconscious_End (0x10027360): AIMode 1, then (random(100) > 49 and GetAttitude to its attacker not 1:
+  // NextTimeYoureInForIt, else OhMyHead), no target, ZS_FetchWeapon
+  for(auto& [n,a]:world->wokeNow) {
+    if(n>=world->npcCount()) continue;
+    int att = 0;
+    if(scriptDll && a!=-2) {
+      int r = 0;
+      if(scriptDll->callFunction("GetAttitude",ScriptDll::npcHandle(n),a==-1 ? ScriptDll::kHero : ScriptDll::npcHandle(size_t(a)),0,r)) att = r;
+      }
+    const int roll = std::rand()%100;
+    const char* key = roll>49 && att!=1 ? "NextTimeYoureInForIt" : "OhMyHead";
+    playShout(world->npcVoice(n),g3::lowerName(key),world->npcPos(n),long(n));
+    if(world->onLog) world->onLog("ZS_Unconscious_End (0x10027360): " + world->npcEntity(n) + " says " + key + " (roll " + std::to_string(roll) +
+                                  ", GetAttitude " + std::to_string(att) + "), ZS_FetchWeapon");
+    }
+  world->wokeNow.clear();
+  // OnEnterArea / OnLeaveArea: the hero and the people the scripts and the quests ask about (Lago_Slave_03, the first
+  // DeliveryEntity of the quests of type 8 EnterArea that are open or running), four times a second
+  if(Application::tickCount()>=areaCheckAt) {
+    areaCheckAt = Application::tickCount()+250;
+    std::vector<size_t> people;
+    auto add = [&](const std::string& e) { const long i = world->npcByEntity(e); if(i>=0) people.push_back(size_t(i)); };
+    add("Lago_Slave_03");
+    const auto& D = world->dialogs();
+    for(auto& q:D.questNames()) {
+      const auto* d = D.quest(q);
+      if(d==nullptr || d->type!=8 || d->delivery.empty()) continue;
+      const int st = talkState.status(q);
+      if(st==0 || st==1 || st==6) add(d->delivery[0]);
+      }
+    world->areaTick(people);
+    }
+  }
+
+void Viewer::areaChanged(int who, long oldZone, long newZone) {
+  const std::string name = who<0 ? std::string("PC_Hero") : world->npcEntity(size_t(who));
+  const std::string oldN = oldZone>=0 ? world->navZoneName(oldZone) : std::string();
+  const std::string newN = newZone>=0 ? world->navZoneName(newZone) : std::string();
+  auto log = [this](const std::string& s) { if(world->onLog) world->onLog(s); };
+  // OnLeaveArea (0x100ad9a0): Lago_Slave_03 out of Nav_Zone_Lago_Stollen - ClearGameEvent Emaciated_Ready; the player
+  // leaving an arena in its fight (PSArena Status 1) keeps it as his alternative target (the port's arena: Viewer::arenas);
+  // PSQuestManager::OnLeave (types 5 / 12: the arena - the port's arena)
+  if(!oldN.empty()) {
+    if(who>=0 && name=="Lago_Slave_03" && oldN=="Nav_Zone_Lago_Stollen") {
+      talkState.known.erase("Emaciated_Ready");
+      log("OnLeaveArea (0x100ad9a0): Lago_Slave_03 left Nav_Zone_Lago_Stollen: ClearGameEvent Emaciated_Ready");
+      }
+    }
+  // OnEnterArea (0x100ab310): Lago_Slave_03 into Nav_Zone_Lago_Stollen - SetGameEvent Emaciated_Ready; PSQuestManager::
+  // OnEnter -> gCQuest_PS::OnEnter (Game.dll 0x10158e20): a quest of type 8 (EnterArea) whose destination is this zone
+  // and whose first DeliveryEntity is the one entering - its counter + 1, CheckDeliveryEntitiesStatus
+  if(!newN.empty()) {
+    if(who>=0 && name=="Lago_Slave_03" && newN=="Nav_Zone_Lago_Stollen") {
+      talkState.known.insert("Emaciated_Ready");
+      log("OnEnterArea (0x100ab310): Lago_Slave_03 in Nav_Zone_Lago_Stollen: SetGameEvent Emaciated_Ready");
+      }
+    const auto& D = world->dialogs();
+    for(auto& q:D.questNames()) {
+      const auto* d = D.quest(q);
+      if(d==nullptr || d->type!=8) continue;
+      if(g3::lowerName(d->destination)!=g3::lowerName(newN)) continue;
+      if(d->delivery.empty()) { log("quest " + q + ": Invalid Quest Detected: EnterArea quest without delivery entities."); continue; }
+      if(g3::lowerName(d->delivery[0])!=g3::lowerName(name)) continue;
+      ++talkState.nums["qcount."+g3::lowerName(q)+".0"];
+      log("OnEnterArea (0x100ab310): " + name + " entered " + newN + ": quest " + q + " (EnterArea, gCQuest_PS::OnEnter 0x10158e20)");
+      checkDeliveryStatus(q,"OnEnter " + newN);
+      }
+    }
+  if(world->onLog && (who<0 || name=="Lago_Slave_03"))
+    world->onLog("area: " + name + " " + (oldN.empty() ? std::string("-") : oldN) + " -> " + (newN.empty() ? std::string("-") : newN));
+  }
+
 void Viewer::notifyEnclave(uint32_t self, uint32_t other, int reason, const std::string& why) {
   if(!scriptDll || world==nullptr) return;
   int r = 0;
@@ -11444,6 +11553,7 @@ void Viewer::startNewGame() {
   applyStartAttributes();
   giveStartupItems();
   startEnclavePending = true;     // OnGameStartUp: Ardea's raid (NotifyEnclave 2) once the scripts are loaded
+  onInitPending = true;           // OnInit, OnPlayerChanged, OnPlayerScriptFinished (Fix 847)
   hintPending = true;     // TUT_Start once the loading screen is over (as on the PC: first the window)
   startLoading(Vec3(startPos.x,startPos.y,startPos.z),Screen::Game);
   }

@@ -391,6 +391,7 @@ void World::rangedProjectiles(float dt) {
         p.pos = p.pos+d*tw;
         p.dir = d;
         p.stuck = true;
+        if(p.shooter>=0 && !p.spell) npcProjectileTouchesLevel(size_t(p.shooter),p.pos);   // (Fix 852)
         // OnItemTouchesLevel (Script_Game.dll 0x100b5c20, Fix 837): the shot of another farther than 500 cm from
         // the hero (DAT_101073d8 = 250000, the square) shows nothing; an arrow: eff_col_arrow_<material>_01
         // (Entity::GetMaterialName of the level hit), not there: eff_col_arrow_earth_01

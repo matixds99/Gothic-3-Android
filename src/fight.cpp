@@ -1431,12 +1431,23 @@ struct World::FightImpl : combat::ICombatWorldQuery, combat::ICombatEvents {
       n.knockTimer = 0;
       n.hp = 0; n.fight = 5; n.fightT = 0; n.fClip = -1;      // the dying of World: fall, dying on the ground, lying
       gone.push_back(victim);
+      // its LastFightTimestamp: the time it died (Respawn 0x100ac3c0 counts from it - Fix 848)
+      n.deathStamp = std::max(0.2f,w.playingHours);
       // Kill (0x1001bc30) -> NotifyEnclave(killer, it, 0): run by the viewer after this frame (Fix 700)
       int k = -2;
       if(killer==hero) k = -1;
       else if(auto* ks = slotOf(killer)) k = int(ks->npc);
       w.killedNow.emplace_back(s->npc,k);
       }
+    }
+  // ZS_Unconscious_End (0x10027360): the viewer says its line (OhMyHead / NextTimeYoureInForIt) after this frame
+  void onWokeUp(combat::FighterId who, combat::FighterId attacker) override {
+    auto* s = slotOf(who);
+    if(!s) return;
+    int a = -2;
+    if(attacker==hero) a = -1;
+    else if(auto* as = slotOf(attacker)) a = int(as->npc);
+    w.wokeNow.emplace_back(s->npc,a);
     }
   void onEnemyKilled(combat::FighterId victim, int xp) override {
     w.killXpPending += xp;
@@ -1950,6 +1961,25 @@ bool World::heroKnockedOut() const {
 bool World::heroSitting() const {
   if(!fightImpl || fightImpl->hero==combat::kNone) return false;
   return fightImpl->cs->view(fightImpl->control()).state==combat::State::KnockDown && !fightImpl->cs->unconscious(fightImpl->hero);
+  }
+
+// OnProjectileTouchsLevel (Script_Game.dll 0x100b5ac0): an NPC's shot met the world no farther from it than its target:
+// in ZS_Attack it goes to ZS_Attack_ChangePosition (a place from which it can hit)
+void World::npcProjectileTouchesLevel(size_t shooter, const Float3& at) {
+  if(!fightImpl || shooter>=npcs.size()) return;
+  auto& F = *fightImpl;
+  auto& n = npcs[shooter];
+  if(n.fid==combat::kNone) return;
+  auto* s = F.slotOf(n.fid);
+  if(!s || !s->brain || !s->brain->active) return;
+  const combat::FighterId tgt = F.cs->target(n.fid);
+  if(tgt==combat::kNone || !F.cs->has(tgt)) return;
+  const auto me = F.cs->view(n.fid).pos, t = F.cs->view(tgt).pos;
+  const float dHit = std::hypot(at.x-me.x,at.y-me.y,at.z-me.z), dTgt = combat::length(t-me);
+  if(dHit>dTgt) return;
+  s->brain->go(g3::rules::AttackMove::ChangePosition,"its shot met the world " + std::to_string(int(dHit)) + " cm off, the target " +
+               std::to_string(int(dTgt)) + " cm (OnProjectileTouchsLevel 0x100b5ac0)");
+  s->brain->mvT = 0;
   }
 
 bool World::heroFightBlocking() const {

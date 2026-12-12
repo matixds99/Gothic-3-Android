@@ -148,6 +148,7 @@ class ScriptDll {
       std::function<int(uint32_t)>            attackReason;
       std::function<long()>                   heroFocus;
       std::function<bool(int, WeaponInfo&)>   heroSlot;
+      std::function<int(int)>                 heroSlotCategory;   // gEItemCategory of the hero's item in a slot (-1 none)
       // Fix 670: the hero's hands hold his weapon (drawn): only then are the hand slots (1 RightHand, 2 LeftHand) filled -
       // a weapon put away hangs in another slot, so HasDangerousWeapon (0x10010630 through 0x10002dd0) sees none
       std::function<bool()>                   heroWeaponDrawn;
@@ -311,6 +312,7 @@ class ScriptDll {
     uint32_t selfNow = 0, otherNow = 0;
     int      nested = 0;
     uint32_t randState = 1;                                // rand of the C runtime (Fix 643)
+    std::unordered_map<uint32_t,uint32_t> lastZone;        // PSNavigation::GetLastZone (Fix 853)
     std::unordered_map<uint32_t,float> lastFight;           // PSNpc LastFightTimestamp (the scripts set and read it)                                   // CallScriptFromScript inside a call (debug panel)
     std::unordered_map<std::string,uint32_t> scripts;      // name -> address
     std::unordered_map<std::string,uint32_t> registrar;    // name -> its registrar
