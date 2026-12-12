@@ -1945,6 +1945,13 @@ bool World::heroKnockedOut() const {
   return fightImpl && fightImpl->hero!=combat::kNone && fightImpl->cs->unconscious(fightImpl->hero);
   }
 
+// ZS_SitKnockDown_Loop (0x10023950) of the player: he sits till his next command is GetUpAttack (0x1e, the attack
+// key) or GetUpParade (0x1f, the parade key) - Fix 830: those keys reach him whether the weapon counts as drawn or not
+bool World::heroSitting() const {
+  if(!fightImpl || fightImpl->hero==combat::kNone) return false;
+  return fightImpl->cs->view(fightImpl->control()).state==combat::State::KnockDown && !fightImpl->cs->unconscious(fightImpl->hero);
+  }
+
 bool World::heroFightBlocking() const {
   return fightImpl && fightImpl->hero!=combat::kNone && fightImpl->cs->view(fightImpl->control()).state==combat::State::Block;
   }
@@ -2129,7 +2136,7 @@ void World::fightUpdate(float dt, Float3& heroPos, float& heroYaw, HeroFight& hf
     heroKnockPending = false;
     }
   // the weapon put away: no blow, no parade hanging on
-  if(!hf.armed) cs.clearInput(F.hero);
+  if(!hf.armed && !heroSitting()) cs.clearInput(F.hero);
 
   // who takes part: the enemies and friends near the hero, and with his weapon drawn anyone near him (he may strike
   // them); far, gone or down: out

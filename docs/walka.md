@@ -4100,3 +4100,14 @@ rutyny (`walk==2`). Zastępuje nasze ruchy z `planDay` i losowe siadanie z `idle
 - FollowNPC, Talk_Loop, Lee_Teleport, Guide i TravelToDestination_Loop, HandleControlledReturnHome, CanThreaten i
   CanEatGround (w rutynach).
 - `ZS_HangAround_Pee` i `SlaveBabe_CleanFloor` są w DLL, ale dyspozytory ich nie wołają.
+
+## Najazd na Ardeę, powalony bohater, pojedynki (Fix 828–831)
+
+- **Dlaczego orkowie najazdu giną.** `IsDeadlyDamage` (0x1002db80) przy broni w ręce: prawda, gdy `GetAttitude(trafiony, gracz)` daje 4 lub 6 albo `GetAttitude(gracz, trafiony)` daje 4. Dla orka najazdu wrogość daje `GetRevolutionAttitude` (0x1000ea50, drugi jest graczem):
+  - status miasta 1 i ork wierny miastu (postawa 1) → 4;
+  - status 0 i Raid albo Revolution → 3 (Angry), czyli bez śmierci.
+
+  Status 1 daje `NotifyEnclave` z `OnGameStartUp` (powód 2: Raid, status 0, `GetPoliticalAttitude(herszt, miasto)` = 1).
+- **Członkowie spoza sektorów** (pliki fabuły): GUID `Enclave` szukany we wszystkich plikach `.lrentdat`, encja nazwana jak miasto (`World::readEnclaveGuids`, log `enclave members of the story's files`).
+- **`ZS_SitKnockDown_Loop` (0x10023950).** Gracz: pierwsza akcja z kolejki poleceń gracza (0x10118d54, liczba 0x10118d58): 0x1e → `ZS_SitKnockDown_GetUpAttack`, 0x1f → `GetUpParade`, inaczej siedzi dalej. NPC: według akcji ciosu (2, 0xb, 0xe → parada, inaczej atak).
+- **Polecenie `Attack` z rozmów** (`IS_Running_ProcessInfo` 0x100b7f10, napisy 0x10106fd8…): `GetID1` Duel → 0x11, Enemy → 0xc, Guard → `GetGuardAttackReason` (0x1003d050), ReactToWeapon → 6, Revolution → 0x13 (przy bossie też `NotifyEnclave` z powodem 1), inaczej 0x14; potem `AssessTarget(Entity1, Entity2, powód)`.

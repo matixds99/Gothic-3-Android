@@ -133,6 +133,9 @@ nie ma w ogóle albo są tylko w małej części. Szczegóły pojedynczych syste
   - **[brak]** Muzyka `TriggerRevolution` przy członku miasta w statusie 1 (`HandleMusicSituation`): port gra utwór walki
     przy bitwie miasta (`battleAt`), zwycięstwo raz przy statusie 2 (bez sprawdzania odległości 30 m).
   - **[zgad]** Członkowie bez znalezionej encji miasta (GUID `Enclave` spoza plików z `gCEnclave_PS`): miasto ich sektora.
+  - **[dane]** Fix 828: czy po nowym logu `enclave: OnGameStartUp: Ardea_Orkboss's town` pokazuje „Ardea” i czy
+    `NotifyEnclave … reason 2` daje 1 (status 1) – jeśli nie, orkowie najazdu dalej padają tylko ogłuszeni.
+  - **[brak]** `Attack Revolution` przy bossie: `NotifyEnclave` z powodem 1 (Fix 831 nadaje tylko powód 19).
   - Najazd na Ardeę: status 2 z `NotifyEnclave` kończy najazd (`freedKnown`); zostaje też nasz warunek „wszyscy
     najeźdźcy leżą” jako zapas.
 - **[brak] Interakcje bohatera:** drzwi (`PS_Interact_Door`; port nie otwiera drzwi), siedziska (`SitThrone`,

@@ -946,6 +946,29 @@ int main() {
     expect(std::find(d.oa.clips.begin(),d.oa.clips.end(),11)!=d.oa.clips.end(),
            "an NPC knocked to sitting by a blow gets up right after its fall (ZS_SitKnockDown_Loop)");
   }
+  std::printf("-- the player knocked to sitting gets up on his attack (ZS_SitKnockDown_Loop 0x10023950)\n");
+  {
+    MoveSet moves;
+    moves.sitDown.valid = moves.sitHold.valid = moves.sitUp.valid = true;
+    moves.sitDown.clip = 30; moves.sitDown.duration = 0.6f;
+    moves.sitHold.clip = 31; moves.sitHold.duration = 1.0f;
+    moves.sitUp.clip = 32; moves.sitUp.duration = 0.5f;
+    Duel d(1000,80.f,false,{},false,moves);
+    FighterData orc; orc.name = "Orc"; orc.kind = "orc"; orc.species = 5; orc.level = 10; orc.strength = 200;
+    orc.hpMax = 1000; orc.spMax = 100; orc.team = 1; orc.fightLevel = 2; orc.attitudeToHero = 4;
+    d.cs.setData(d.orc,orc);
+    d.cs.setResources(d.hero,2000.f,2000.f,100.f,100.f);
+    d.cs.input(d.orc,Action::Attack);
+    d.run(1.5f);
+    const bool down = d.cs.view(d.hero).state==State::KnockDown;
+    d.cs.setTarget(d.orc,kNone);
+    d.run(3.f);
+    const bool still = d.cs.view(d.hero).state==State::KnockDown;
+    d.cs.input(d.hero,Action::Attack);
+    d.run(1.5f);
+    std::printf("  down %d, still after 3 s %d, state now %s\n",down,still,stateName(d.cs.view(d.hero).state));
+    expect(down && still && d.cs.view(d.hero).state!=State::KnockDown,"the player sits till his attack, then gets up");
+  }
   std::printf("-- peaceful NPCs are knocked down, not killed by the hero\n");
   {
     MoveSet moves;

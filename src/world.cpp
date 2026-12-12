@@ -10562,6 +10562,31 @@ void World::readEnclaveGuids() {
       enclavePos_[g3::lowerName(ge.name)] = Float3{ge.m[12],ge.m[13],ge.m[14]};
       }
     }
+  // Fix 828: the people of no sector's town (the story's own files: the raiders of Ardea) whose Enclave was not found
+  // in the files of the towns: looked for in every entity file, an entity named as one of the towns
+  {
+    std::vector<std::string> left;
+    std::unordered_set<std::string> seen;
+    for(auto& n:npcs)
+      if(n.town.empty() && n.e.enclave && !n.e.enclave->empty() && !enclaveByGuid_.count(*n.e.enclave) && seen.insert(*n.e.enclave).second)
+        left.push_back(*n.e.enclave);
+    std::unordered_set<std::string> names;
+    for(auto& t:enclaves_) if(!t.name.empty()) names.insert(g3::lowerName(t.name));
+    size_t found = 0;
+    for(auto& f:vfs.find(".lrentdat")) {
+      if(left.empty() || !f.ends_with(".lrentdat")) continue;
+      const auto data = vfs.read(f);
+      for(auto& [g,ge]:g3::findEntities(data,left)) {
+        if(!names.count(g3::lowerName(ge.name)) || enclaveByGuid_.count(g)) continue;
+        enclaveByGuid_[g] = ge.name;
+        if(!enclavePos_.count(g3::lowerName(ge.name))) enclavePos_[g3::lowerName(ge.name)] = Float3{ge.m[12],ge.m[13],ge.m[14]};
+        ++found;
+        }
+      left.erase(std::remove_if(left.begin(),left.end(),[&](const std::string& g) { return enclaveByGuid_.count(g)>0; }),left.end());
+      }
+    if(onLog) onLog("enclave members of the story's files (no sector town): " + std::to_string(found) + " towns found by their GUID in every entity file, " +
+                    std::to_string(left.size()) + " GUIDs still unknown");
+  }
   if(onLog) {
     std::map<std::string,int> count;
     size_t none = 0, missing = 0;

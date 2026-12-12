@@ -304,12 +304,34 @@ void Viewer::bindScript() {
                 std::string(n)=="SetSectorStatus" ? "<sektor> <Active|Inactive>" : "<nazwa>");
   for(const char* n : {"SucceedQuest","FailQuest","CancelQuest","GiveAll"})
     script.bind(n,[infoLine,n](const C& c) { return infoLine(c,n); },"<zadanie> (polecenie z infos)");
+  // IS_Running_ProcessInfo (0x100b7f10), the command Attack: the reason by its ID1 - Duel 17, Enemy 12, Guard
+  // GetGuardAttackReason (0x1003d050), ReactToWeapon 6, Revolution 19, anything else 20 (Kill) - then AssessTarget
+  // (0x10031470) of Entity1 on Entity2 (Fix 831; before: an attack without a reason, taken as Enemy)
   script.bind("Attack",[this,person,ok,fail](const C& c) {
     const int i = person(c,0);
     if(i<0) return fail("Attack: nie ma takiej postaci");
+    const std::string id = lower(c.self.empty() ? c.arg(1) : c.arg(0));
+    int reason = id=="duel" ? 17 : id=="enemy" ? 12 : id=="reacttoweapon" ? 6 : id=="revolution" ? 19 : 20;
+    if(id=="guard" && scriptDll) {
+      int r = 0;
+      if(scriptDll->callFunction("GetGuardAttackReason",ScriptDll::npcHandle(size_t(i)),ScriptDll::kHero,0,r)) reason = r;
+      }
+    attackReasons[size_t(i)] = reason;
+    bool viaDll = false;
+    if(scriptDll) {
+      int r = 0;
+      scriptActs = true;
+      viaDll = scriptDll->callFunction("0x10031470",ScriptDll::npcHandle(size_t(i)),ScriptDll::kHero,reason,r);
+      scriptActs = false;
+      std::string d;
+      for(auto& x:scriptDll->did) d += " [" + x + "]";
+      if(world->onLog) world->onLog("dialog Attack " + world->npcEntity(size_t(i)) + " " + id + ": AssessTarget (0x10031470) reason " +
+                                    std::to_string(reason) + (viaDll ? "" : " (stopped)") + ":" + (d.empty() ? std::string(" nothing") : d));
+      }
     world->npcAttackHero(size_t(i));
-    return ok(world->npcEntity(size_t(i)) + " atakuje bohatera");
-    },"[postać] - postać walczy z bohaterem");
+    attackReasons[size_t(i)] = reason;
+    return ok(world->npcEntity(size_t(i)) + " atakuje bohatera (powód " + std::to_string(reason) + ")");
+    },"[postać] [Duel|Enemy|Guard|ReactToWeapon|Revolution] - postać walczy z bohaterem");
   script.bind("SetPartyEnabled",[this,person,ok,fail](const C& c) {
     const int i = person(c,1);
     if(i<0) return fail("SetPartyEnabled: nie ma takiej postaci");

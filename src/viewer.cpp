@@ -1561,7 +1561,7 @@ bool Viewer::buttonShown(int b) const {
     return walk || editLayout;
   // the blow and the parade: with the weapon drawn (the fight of src/combat)
   if(b==BtnAttack || b==BtnParry)
-    return (walk && world!=nullptr && world->heroArmed()) || editLayout;
+    return (walk && world!=nullptr && (world->heroArmed() || world->heroSitting())) || editLayout;
   if(b==BtnWeapon)
     return (walk && world!=nullptr && world->heroHasWeapon()) || editLayout;
   return true;
@@ -1797,14 +1797,16 @@ void Viewer::pointer(const MouseEvent& e, bool down, bool up) {
       if(walk && world!=nullptr && world->heroArmed() && world->heroInFight()) world->heroFightInput(combat::Action::Dodge);
       else jumpReq = true;
       } else if(t.button==BtnAttack) {
-      if(walk && world!=nullptr && world->heroArmed()) {
+      if(walk && world!=nullptr && world->heroSitting() && world->onLog) world->onLog("fight: attack key while the hero sits: GetUpAttack (0x1e)");
+      if(walk && world!=nullptr && (world->heroArmed() || world->heroSitting())) {
         // a blow where the camera looks (the foe before him turns him to it: the focus of the fight)
         heroYaw = yaw;
         world->heroFightInput(combat::Action::Attack);
         world->heroFightAttackHeld(true);
         }
       } else if(t.button==BtnParry) {
-      if(walk && world!=nullptr && world->heroArmed()) {
+      if(walk && world!=nullptr && world->heroSitting() && world->onLog) world->onLog("fight: parade key while the hero sits: GetUpParade (0x1f)");
+      if(walk && world!=nullptr && (world->heroArmed() || world->heroSitting())) {
         heroYaw = yaw;
         world->heroFightInput(combat::Action::BlockPress);     // held while the finger stays on it
         }
@@ -6553,8 +6555,14 @@ void Viewer::scriptSelfTest() {
     const long boss = world->npcByEntity("Ardea_Orkboss");
     talkState.known.insert("G3A_Enclave_raid_ardea"); talkState.known.erase("G3A_Enclave_raid_ardea_off");
     talkState.known.insert("G3A_Enclave_revolution_ardea"); talkState.known.erase("G3A_Enclave_revolution_ardea_off");
-    enclaveAlign["Ardea"] = 1;
-    if(boss>=0) notifyEnclave(ScriptDll::kHero,ScriptDll::npcHandle(size_t(boss)),2,"OnGameStartUp (Ardea_Orkboss)");
+    enclaveAlign["ardea"] = 1;
+    if(boss>=0) {
+      // (what NotifyEnclave asks first: the town of the boss - without it nothing happens and the raiders stay only
+      // Angry to the player, GetRevolutionAttitude 3: not to be killed)
+      const std::string town = world->npcEnclave(size_t(boss));
+      if(world->onLog) world->onLog("enclave: OnGameStartUp: Ardea_Orkboss's town (PSNpc::GetEnclave) '" + town + "', Raid on, Revolution on, Orc");
+      notifyEnclave(ScriptDll::kHero,ScriptDll::npcHandle(size_t(boss)),2,"OnGameStartUp (Ardea_Orkboss)");
+      }
     else if(world->onLog) world->onLog("enclave: OnGameStartUp: no Ardea_Orkboss in the world");
     }
   if(scriptTested || world==nullptr || screen!=Screen::Game || world->npcCount()==0)
@@ -6612,20 +6620,21 @@ void Viewer::scriptSelfTest() {
   // PoliticalAlignment of a town: as a script set it, else its gCEnclave_PS (before: Orc for every town - every
   // person of a town counted as an orc in GetPoliticalAttitude), else Orc
   host.enclaveAlignment = [this](const std::string& e) {
-    auto it = enclaveAlign.find(e);
+    auto it = enclaveAlign.find(g3::lowerName(e));        // (the names in any case: "Ardea", "ardea" - Fix 829)
     if(it!=enclaveAlign.end()) return it->second;
     const auto* d = world->enclaveData(e);
     return d && d->alignment>=0 ? d->alignment : 1;
     };
   host.enclaveSwitched  = [this](const std::string& e) {
-    if(enclaveSwitched.count(e)) return true;
-    if(enclaveUnswitched.count(e)) return false;
+    if(enclaveSwitched.count(g3::lowerName(e))) return true;
+    if(enclaveUnswitched.count(g3::lowerName(e))) return false;
     const auto* d = world->enclaveData(e);
     return d && d->switched;
     };
-  host.setEnclaveAlignment = [this](const std::string& e, int v) { enclaveAlign[e] = v; };
+  host.setEnclaveAlignment = [this](const std::string& e, int v) { enclaveAlign[g3::lowerName(e)] = v; };
   host.setEnclaveSwitched  = [this](const std::string& e, bool v) {
-    if(v) { enclaveSwitched.insert(e); enclaveUnswitched.erase(e); } else { enclaveSwitched.erase(e); enclaveUnswitched.insert(e); }
+    const std::string k = g3::lowerName(e);
+    if(v) { enclaveSwitched.insert(k); enclaveUnswitched.erase(k); } else { enclaveSwitched.erase(k); enclaveUnswitched.insert(k); }
     };
   // Fix 610: Raid / Revolution of a town: kept as known events of the story (saved with the game)
   // (a flag set by a script, on or off, else as the world files have the town)
@@ -7184,6 +7193,11 @@ void Viewer::scriptSelfTest() {
     const uint64_t now = Application::tickCount();
     auto it = attackSaidAt.find(n);
     if(it!=attackSaidAt.end() && now-it->second<3000) return true;
+    // a reason the scripts gave (the talks' Attack Duel: 17, SendToArena: 18) stays while it fights the hero - the
+    // port's own guess (9 struck, 12 Enemy) does not take its place (Fix 831: the duel with Topork, watched by the
+    // other orcs - HasAttackReasonToWatch 0x10010550 - instead of being joined)
+    if(auto k = attackReasons.find(n); k!=attackReasons.end() && (k->second==17 || k->second==18) && target<0 && (reason==9 || reason==12))
+      reason = k->second;
     attackReasons[n] = reason;
     attackSays.push_back(n);
     sayAttackReasons(target<0 ? ScriptDll::kHero : ScriptDll::npcHandle(size_t(target)));
@@ -10411,7 +10425,7 @@ void Viewer::notifyEnclave(uint32_t self, uint32_t other, int reason, const std:
   for(auto& x:scriptDll->did)
     if(x.rfind("ContinueRoutine",0)!=0 && x.rfind("FullStop",0)!=0) d += " [" + x + "]";
   // (the calls that changed nothing are left out of the log: one line a death)
-  if(world->onLog && (r!=0 || !d.empty() || !ok))
+  if(world->onLog && (r!=0 || !d.empty() || !ok || why.rfind("OnGameStartUp",0)==0))
     world->onLog("enclave: NotifyEnclave (0x1005ef70) reason " + std::to_string(reason) + " (" + why + ") = " + std::to_string(r) +
                  (ok ? "" : ", stopped") + ":" + (d.empty() ? std::string(" nothing") : d) +
                  (scriptDll->missingInCall.empty() ? std::string() : "; engine functions missing: " + scriptDll->missingInCall));

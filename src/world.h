@@ -388,6 +388,7 @@ class World {
     bool           heroFightBusy() const;          // in a blow, reeling, down: he does not walk
     bool           heroFightBlocking() const;
     bool           heroKnockedOut() const;
+    bool           heroSitting() const;            // ZS_SitKnockDown: he sits till his attack or parade key
     // how fast the hero walks holding the parade (way 0 fwd, 1 back, 2 left, 3 right): its walking motion
     float          heroParadeWalkSpeed(int way) const;
     bool           heroFightDead() const;
