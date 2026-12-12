@@ -142,6 +142,8 @@ class World {
       bool        boulder = false;   // an orc boulder (gEUseType_OrcBoulder = 102): useFunc OB_Light / _Medium / ...
       bool        bed = false;       // a bed (74) or a place to sleep on the ground (75): PS_Interact_SleepBed / _SleepGround
       bool        use = false;       // another thing to use (Cell::uses): useType
+      bool        door = false;      // Fix 832: a door (gEUseType 101 Door, gCDoor_PS): use too, its index in Cell::doors
+      size_t      doorIdx = SIZE_MAX;
       int         useType = -1;
       int         bedUse = 74;
       Float3      bedPos;            // its place and the way one lies in it (the z axis of the object, as the seats)
@@ -758,6 +760,15 @@ class World {
     // unless held while its lines are spoken
     bool startHeroKneel(int kind);
     void endHeroKneel(int onlyKind = -1);
+    // Fix 833: an interaction of PS_Interact by its action word (kind 8 kept until endHeroKneel, 9 the door: Begin,
+    // End); false when its motions are missing or a weapon is in the hand. why: the motions taken (the log)
+    // Fix 833: kind 8 a state with Loop / Ambient (the seats, the waterpipe, the fire, digging), 9 the door (Begin,
+    // End); base: the motions in and out of another action (AniState SitGround for the waterpipe and the fire)
+    bool startHeroInteract(const std::string& word, int kind, std::string* why = nullptr, const std::string& base = {});
+    int  heroKneelKind() const { return heroAnim && heroAnim->kneel!=0 ? heroAnim->kneelKind : -1; }
+    // the door's Begin done (once): the door turns now
+    bool heroKneelMid() { if(!heroAnim || !heroAnim->kneelMid) return false; heroAnim->kneelMid = false; return true; }
+    // the Ambient motion for the loop of the stations (kneelKind 4..6) by their action (PS_Interact_Loop)
     int  heroKneelPhase() const;     // 0 none, 1 going down, 2 in the middle (lying, kneeling), 3 getting up
     void holdBookstand(bool hold) { bookstandHeld = hold; }
     bool focusIsPlant(const Focus& f) const;
@@ -784,9 +795,42 @@ class World {
     // SteepGroundAngleMin ...); false when the template or the property is missing. why: the file (the log)
     bool heroTemplateFloat(const char* name, float& out, std::string* why = nullptr) const;
     // the other things the hero uses (Cell::uses), by gEUseType
+    // Fix 833: also the seats (80 Throne, 83 Stool, 84 Bench), the water pipe (85), the pirate treasure (87), the
+    // campfire (88) and the doors (101) - the states PS_Interact gives them (0x1006da40)
     static bool isUseType(int useType) {
-      return useType==61 || useType==67 || useType==72 || useType==86 || useType==99 || useType==100;
+      return useType==61 || useType==67 || useType==72 || useType==86 || useType==99 || useType==100 ||
+             useType==80 || useType==83 || useType==84 || useType==85 || useType==87 || useType==88 || useType==101;
       }
+    // gCNavOffset_PS of a thing used (Cell::uses): where its user stands, the way he looks; false: none in its record
+    bool  usePose(const Focus& f, Float3& at, float& yaw, std::string& why) const;
+    // its place and the way its user faces it (the seats: the z axis of the object, as the beds)
+    bool  useSeat(const Focus& f, Float3& at, float& yaw) const;
+    // Fix 832: a door. PS_Interact (0x1006da40, UseType 0x65): CanOpen (0x1006cfe0, the lock as of the chests) and an
+    // open door ends it (PSDoor::IsOpen: ContinueRoutine). 1: it may be used, 0: refused (msg, the hero said why),
+    // 2: open already. lockpicked: a lockpick was used (_AI_Unlock)
+    int   doorTry(const Focus& f, const std::function<int(const std::string&)>& count, std::string& msg, bool* lockpicked = nullptr);
+    // PS_Interact_Door (0x10070970) between OpenDoor_Begin and _End: PSDoor::IsOpen ? Close : Open (gCMover_PS::Open
+    // 0x101a7780 plays OpenAni, Close 0x101a7a70 CloseAni on its model), eff_ani_door_open_01
+    void  doorToggle(const Focus& f);
+    bool  doorIsOpen(const Focus& f) const;
+    void  updateDoors(float dt, uint8_t frame);
+    void  doorsRefresh();                          // a game loaded: the doors as it has them
+    // the doors the player changed (kept in the saved game): flags 1 open, 2 closed, 4 unlocked (_AI_Unlock: Status 1)
+    std::function<int(uint64_t)>       doorSaved;
+    std::function<void(uint64_t,int)>  doorChanged;
+    // the pose of the user from gCNavOffset_PS (OffsetPose[0]) in the space of the entity m (chests, doors, seats)
+    static void navPose(const float m[16], const float pos[3], const float rot[4], Float3& at, float& yaw, std::string& why);
+    // IsBasket (Script_Game.dll 0x100782e0): the chest the hero opens (gEAction 99 OpenChest) is a basket - its name
+    // has ChestPod; the engine then plays the frame effects of the motion with Basket for Chest (Engine.dll
+    // UpdateFrameEffects 0x1002eff0)
+    bool  isBasket(const Focus& f) const;
+    // the eEShapeMaterial name (Entity::GetMaterialName: wood, metal, water, stone, earth ...), nullptr none
+    static const char* materialName(int m);
+    // the plunder of a thing with treasure sets (GeneratePlunderInvFromTreasureSets): as the chests, by its seed
+    std::vector<std::pair<std::string,int>> plunderOf(const std::vector<std::string>& sets, uint64_t seed) const;
+    // a thing of Cell::uses with treasure sets (the pirate treasure): its plunder (seed: its id) and that id
+    std::vector<std::pair<std::string,int>> usePlunder(const Focus& f, uint64_t& id) const;
+    static uint64_t useKey(const std::string& useId);
     // an ore vein (PickOre 67) dug out: GeneratePickOreInventory (0x10072d60) for each of its TreasureSet1..5 of
     // gETreasureDistribution Mining (6): every stack (item name, amount) of it
     std::vector<std::pair<std::string,int>> miningStacks(const Focus& f) const;
@@ -965,6 +1009,13 @@ class World {
       int                                   craftBegin[3] = {-1,-1,-1}, craftLoop[3] = {-1,-1,-1};   // anvil, alchemy, cauldron (kneelKind 4..6)
       int                                   pickBegin = -1, pickEnd = -1;   // a plant from the ground (_PickGround_)
       int                                   sleepBegin = -1, sleepLoop = -1, sleepEnd = -1;   // a bed (kneelKind 7, Fix 615)
+      // Fix 833: the interactions by their action (gEAction word: opendoor, sitthrone, sitstool, sitbench, sitground,
+      // waterpipe, fry, anvil ...): Begin, Loop, End, Ambient (-1 none). kneelKind 8: Begin, Loop with now and then
+      // the Ambient one (PS_Interact_Loop 0x1006fde0: GetRandomNumber(100) < 10), End when it is left; 9: Begin, End
+      // (the door: PS_Interact_Door toggles it between them - kneelMid)
+      std::map<std::string,std::array<int,4>> act;
+      int                                   kA = -1;
+      bool                                  kneelMid = false;
       uint32_t                              grabs = 0;
       uint32_t                              uses = 0;
       std::vector<int>                      idles;
@@ -1722,6 +1773,7 @@ class World {
     int                       boulderLogged = 0;
     int                       useLogged = 0;
     int                       bookstandLogged = 0;
+    int                       doorLogged = 0;
     int                       shrineLogged = 0;
     static int64_t            cellKey(int x, int z) { return (int64_t(x)<<32) ^ int64_t(uint32_t(z)); }
     static int                cellCentre(float v);
@@ -1825,13 +1877,21 @@ class World {
       std::vector<Chest>               chests;     // chests (gEUseType_Chest) standing there
       struct Stand { Float3 pos; Float3 fwd; std::optional<std::string> useFunc; std::string id; bool usedByPlayer = false; int use = 64;
                      std::string mesh; float yaw = 0;    // mesh, yaw: the beds (the owner of their talks, the way one lies)
-                     std::vector<std::string> treasure; };  // TreasureSet1..5 of its gCInventory_PS (the ore veins)
+                     std::vector<std::string> treasure;    // TreasureSet1..5 of its gCInventory_PS (the ore veins)
+                     float m[16] = {}; bool nav = false; float navPos[3] = {}, navRot[4] = {0,0,0,1};   // its matrix, gCNavOffset_PS
+                     size_t door = SIZE_MAX; };          // Fix 832: the door (Cell::doors)
       std::vector<Stand>               bookstands; // bookstands (gEUseType_Bookstand = 64), static and of the locations
       std::vector<Stand>               anvils;
       // the other things the hero uses (PS_Interact, Script_Game.dll 0x1006da40, by gEUseType): Barbecue 61, PickOre 67,
       // SawLog 72, WaterBarrel 86, Stoneplate 99, OrcDrum 100 (World::kUseTypes)
       std::vector<Stand>               uses;
       std::vector<Stand>               beds;       // beds (gEUseType 74 SleepBed) and places to sleep on the ground (75)
+      // Fix 832: the doors (gCDoor_PS on gCMover_PS): the entity, its model (an instance), the motions of its mover;
+      // open: its model baked in the last pose of OpenAni (the drawing and the collision: the physics of the mover
+      // follows its motion, gCMover_PS::Open -> eCVisualAnimation_PS::CreatePhysicsController)
+      struct Door { g3::PlacedObject o; uint64_t id = 0; size_t inst = SIZE_MAX; bool open = false;
+                    const GpuMesh* still = nullptr; std::shared_ptr<GpuMesh> posed; };
+      std::vector<Door>                doors;
       struct Shrine { Float3 pos; std::string owner; };
       std::vector<Shrine>              shrines;    // statues of Innos and Beliar (gEUseType_Shrine = 107)
       struct Boulder { Float3 pos; std::optional<std::string> useFunc; std::string mesh; };
@@ -2082,6 +2142,33 @@ class World {
     std::vector<std::unique_ptr<g3::Motion>> chestMotions;   // Begin, Loop, End of the item (_I_)
     bool                              chestMotionsTried = false;
     void                              startChestAnim(Cell& c, const Cell::Chest& ch, const g3::PlacedObject& o);
+    // Fix 832: a door turning (OpenAni / CloseAni on its model, skinned as the lid of a chest), then baked in its last pose
+    struct DoorAnim {
+      int64_t                                  cell = 0;
+      size_t                                   door = SIZE_MAX;
+      std::unique_ptr<NpcChar>                 ch;
+      std::vector<std::unique_ptr<g3::Motion>> motions;
+      bool                                     opening = false;
+      std::vector<Part>                        parts;
+      std::vector<uint32_t>                    ibo;
+      };
+    DoorAnim                          doorAnim;
+    std::shared_ptr<GpuMesh>          bakePose(const NpcChar& ch, const GpuMesh* still, const std::vector<Part>& parts,
+                                               const std::vector<uint32_t>& ibo);
+    Cell::Door*                       doorOf(const Focus& f, Cell** cell);
+    // its model on its own skeleton with the motion given (nullptr: no actor, no bones or no such motion; why: the log)
+    std::unique_ptr<NpcChar>          doorRig(const Cell::Door& d, const std::string& motion,
+                                              std::vector<std::unique_ptr<g3::Motion>>& motions, std::vector<Part>& parts,
+                                              std::vector<uint32_t>& ibo, std::string& why);
+    // the door in the last pose of the motion: a still model of its own (drawn and solid); false: none made
+    bool                              doorBake(Cell& c, Cell::Door& d, const std::string& motion, std::string& why);
+    void                              addDoor(Cell& c, const g3::PlacedObject& o, size_t inst);
+    static uint64_t                   doorId(const g3::PlacedObject& o);   // FNV-1a of the model and the place (as the chests)
+    // the lock of a chest or a door (CanOpen 0x1006cfe0, _AI_Unlock 0x1004ca20): 1 open, 0 shut (msg, say), -1 seen
+    // by someone (SendPerceptionUseInteractObject: not opened). spell: unlocked by MagicOpenLocks
+    int                               lockCheck(const g3::PlacedObject& o, bool spell, const char* what,
+                                                const std::function<int(const std::string&)>& count, std::string& msg,
+                                                bool* lockpicked, const std::function<bool()>& watched);
     void                              stopChestAnim();
     int                               actorObjLogged = 0;
     void                              loadItems();

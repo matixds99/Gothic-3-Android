@@ -77,6 +77,10 @@ struct PlacedObject {
   float       offsetPos[3] = {};
   float       offsetRot[4] = {0,0,0,1};
   int         aniDirection = -1;
+  // Fix 832: a door (gCMover_PS + gCDoor_PS): the motions of its opening and closing, MoverState (gEMoverState: 0 OPEN,
+  // 1 OPENING, 2 CLOSED, 3 CLOSING; -1 none) and Status (gEDoorStatus: 0 open, 1 closed; -1 none)
+  std::string openAni, closeAni;
+  int         moverState = -1, doorStatus = -1;
   };
 // What a reading of objects left out (the log of the loading of the world)
 struct SectorScan {

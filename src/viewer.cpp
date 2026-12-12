@@ -123,6 +123,13 @@ Viewer::Viewer(Device& device, World* world, const Float3& start, float startYaw
   psoAdd = device.pipeline(Topology::Triangles,sad,vs,fs);
   if(world!=nullptr)
     world->setBlendPipelines(&psoBlend,&psoAdd);
+  // Fix 832: the doors the player opened (or unlocked) are kept in the saved game: door.<id> = flags (1 open,
+  // 2 closed, 4 unlocked)
+  if(world!=nullptr) {
+    auto doorKey = [](uint64_t id) { char b[32]; std::snprintf(b,sizeof(b),"door.%016llx",(unsigned long long)id); return std::string(b); };
+    world->doorSaved   = [this,doorKey](uint64_t id) { auto it = talkState.nums.find(doorKey(id)); return it==talkState.nums.end() ? -1 : it->second; };
+    world->doorChanged = [this,doorKey](uint64_t id, int fl) { talkState.nums[doorKey(id)] = fl; };
+    }
 
   RenderState ss;
   ss.setCullFaceMode(RenderState::CullMode::NoCull);
@@ -641,6 +648,11 @@ void Viewer::openChestNow(const World::Focus& focus) {
   if(opened) {
     lootChest   = true;
     lootChestId = id;
+    lootFry     = false;
+    chestStacksAtOpen = int(lootList.size());   // DAT_10118a94 (PS_Interact_Chest)
+    // IsBasket (0x100782e0): the engine plays the frame effects of OpenChest with Basket for Chest (the port has no
+    // frame effects of the motions: the log only)
+    if(world->onLog) world->onLog(std::string("IsBasket: ") + (world->isBasket(focus) ? "true (a ChestPod)" : "false"));
     chestPending = Application::tickCount();   // the window after he knelt and the lid opened (updateChest)
     }
   else if(!msg.empty() && !lockpicked) {
@@ -716,7 +728,7 @@ void Viewer::tickWalk(float dt, float mx, float mz, bool run) {
     const float dist = std::sqrt(dx*dx+dz*dz);
     const bool  late = Application::tickCount()-chestWalk.t0>5000;
     if(std::fabs(mx)+std::fabs(mz)>0.3f || world->heroFightBusy() || world->heroFightDead() || screen!=Screen::Game || !placed) {
-      if(world->onLog) world->onLog("chest: the walk to it ended (moved, fight or a window)");
+      if(world->onLog) world->onLog(std::string(chestWalk.use ? "use" : "chest") + ": the walk to it ended (moved, fight or a window)");
       chestWalk.on = false;
       }
     else if(!chestWalk.arrived && dist>8.f && !late) {
@@ -733,7 +745,8 @@ void Viewer::tickWalk(float dt, float mx, float mz, bool run) {
     else {
       if(!chestWalk.arrived && world->onLog) {
         char buf[160];
-        std::snprintf(buf,sizeof(buf),"chest: %s its place (%d cm off), turning %.0f deg",late ? "did not reach" : "at",int(dist),
+        std::snprintf(buf,sizeof(buf),"%s: %s its place (%d cm off), turning %.0f deg",chestWalk.use ? "use" : "chest",
+                      late ? "did not reach" : "at",int(dist),
                       wrap(chestWalk.yaw-heroYaw)*57.2958f);
         world->onLog(buf);
         }
@@ -743,7 +756,8 @@ void Viewer::tickWalk(float dt, float mx, float mz, bool run) {
       mx = mz = 0;
       if(std::fabs(wrap(chestWalk.yaw-heroYaw))<0.05f || Application::tickCount()-chestWalk.t0>7000) {
         chestWalk.on = false;
-        openChestNow(chestWalk.focus);
+        if(chestWalk.use) useArrive(chestWalk.focus);
+        else              openChestNow(chestWalk.focus);
         }
       }
     }
@@ -1311,7 +1325,9 @@ void Viewer::render() {
       world->difficulty = settings.difficulty;
       world->updateNpcs(walk ? heroPos : camPos,(screen==Screen::Game || screen==Screen::Dialog || screen==Screen::Hint) ? dt : 0.f,frame);
       world->updatePrecipitation((screen==Screen::Game || screen==Screen::Dialog || screen==Screen::Hint) ? dt : 0.f,camPos);
-      world->updateChest(dt,frame,(screen==Screen::Loot && lootChest) || chestPending!=0);
+      world->updateChest(dt,frame,(screen==Screen::Loot && lootChest && heroUse.type==0) || chestPending!=0);
+      world->updateDoors(dt,frame);
+      interactUpdate(dt);
       if(chestPending!=0 && (world->chestOpened() || Application::tickCount()-chestPending>4000)) {
         chestPending = 0;
         if(screen==Screen::Game) screen = Screen::Loot;
@@ -1630,12 +1646,12 @@ void Viewer::drawControls(Encoder<CommandBuffer>& enc) {
     bool pressed = false;
     for(auto& t:touches)
       pressed |= (t.active && t.button==b);
-    const bool on = pressed || (b==BtnRun && (runToggle || sneakOn)) || (b==BtnMode && !walk) || (b==BtnAction && focus.valid) ||
+    const bool on = pressed || (b==BtnRun && (runToggle || sneakOn)) || (b==BtnMode && !walk) || (b==BtnAction && (focus.valid || heroUse.type!=0)) ||
                     (b==BtnSprint && sprintOn) || (b==BtnTime && fastTime) || (editLayout && b==editSel) ||
                     (b==BtnWeapon && world!=nullptr && world->heroArmed());
     // the camera mode keeps its own symbol; the others get their picture over the ring (paintHud)
     const int kind = b==BtnMode ? 4 : 8;
-    item(p.x,p.y,p.z,kind,on,b==BtnAction && !focus.valid ? 0.4f : 0.9f);
+    item(p.x,p.y,p.z,kind,on,b==BtnAction && !focus.valid && heroUse.type==0 ? 0.4f : 0.9f);
     }
   // frames per second, top left, and the hour
   {
@@ -1851,6 +1867,13 @@ void Viewer::pointer(const MouseEvent& e, bool down, bool up) {
       // (ours: the action button with nothing in the focus)
       if(world!=nullptr && world->heroTransformed() && !focus.valid) {
         world->transformConfirm();
+        for(auto& tt:touches) tt = Touch{};
+        return;
+        }
+      // OnInteract_Loop (0x10070080) / PS_Interact_WaitForExit (0x1006f760): seated (or at the waterpipe, digging) the
+      // first command of the player ExitInteract (gEAction 102: here the action button) -> FullStop, PS_Interact_End
+      if(world!=nullptr && heroUse.type!=0 && heroUse.type!=101 && !heroUse.window) {
+        interactEnd("ExitInteract (gEAction 102)");
         for(auto& tt:touches) tt = Touch{};
         return;
         }
@@ -2096,6 +2119,23 @@ void Viewer::pointer(const MouseEvent& e, bool down, bool up) {
           if(!event.empty()) talkState.known.insert(event);
           if(world->onLog) world->onLog("station "+std::to_string(craftUse)+" event: "+event);
           }
+        // Fix 838: what the hero holds at the station. PS_Interact_Anvil (0x10070e90): AssureItems(It_Hammer_Smith, 0, 1)
+        // and AssureItems(It_Sword, 0, 1) - none of it: CreateItems 1 (gCInventory_PS::AssureItems 0x100b5cc0) -
+        // HoldStacks(sword, hammer); PS_Interact_Cauldron (0x10071970): _AI_HoldItems(It_Scoop, ""); PS_Interact_Alchemy
+        // (0x100721c0): _AI_HoldItems(It_Potion, ""). (The items held are not drawn in his hands.)
+        {
+          std::string held;
+          if(craftUse==57) {
+            for(const char* item:{"It_Hammer_Smith","It_Sword"}) {
+              if(itemCount(item)>0) held += std::string(" ") + item + " held";
+              else if(world->findItemTemplate(item)!=nullptr) { giveItem(item,1); held += std::string(" ") + item + " created (AssureItems)"; }
+              else held += std::string(" ") + item + " (no template)";
+              }
+            }
+          else if(craftUse==60) held = " _AI_HoldItems It_Scoop";
+          else if(craftUse==62) held = std::string(" _AI_HoldItems It_Potion") + (itemCount("It_Potion")>0 ? "" : " (none in the bag)");
+          if(world->onLog && !held.empty()) world->onLog("station " + std::to_string(craftUse) + ":" + held);
+        }
         smithScroll = 0;
         smithSelected.clear();
         const auto recipes = smithingRecipes();
@@ -2467,9 +2507,34 @@ void Viewer::menuAction(int a) {
     talkNext();
     return;
     }
+  if((a==2800 || a==2801) && lootFry) {
+    // GUI2::OpenFry (Fix 834): OnPlayerFryStack (0x1006a740) for each stack (ours: all of them at once); closed:
+    // OnInteract_HUD_Loop (0x10070150) - no GUI page open -> PS_Interact_End
+    if(a==2800 && world!=nullptr) {
+      static const std::pair<const char*,const char*> fry[] = {{"It_Meatbug_Raw","It_Meatbug_Fried"},{"It_Meat_Raw","It_Meat_Fried"}};
+      std::string done;
+      for(auto& [raw,fried]:fry) {
+        const int n = itemCount(raw);
+        if(n<=0) continue;
+        giveItem(fried,n);          // CreateItems
+        giveItem(raw,-n);           // DeleteItems
+        done += " " + std::to_string(n) + " " + raw + " -> " + fried;
+        }
+      if(world->onLog) world->onLog("OnPlayerFryStack:" + (done.empty() ? std::string(" nothing to fry") : done));
+      lootList = fryList();
+      return;
+      }
+    lootFry = false;
+    lootList.clear();
+    screen = Screen::Game;
+    interactEnd("OnInteract_HUD_Loop: the fry window closed");
+    return;
+    }
   if(a==2800 || a==2801) {
     // the window of a searched body: all into the bag, or closed (the things stay on it)
+    int taken = 0;
     if(a==2800 && world!=nullptr) {
+      taken = int(lootList.size());
       std::string got;
       for(auto& [name,n]:lootList) {
         giveItem(name,n);
@@ -2485,6 +2550,16 @@ void Viewer::menuAction(int a) {
       world->takeLoot(lootNpcI);               // nothing on it: not searched again
     if(world!=nullptr && !lootChest)
       world->endHeroKneel();                   // he gets up from the body (the chest: by updateChest)
+    // PS_Interact_Chest_Loop (0x10070830): the window closed - the stacks taken (DAT_10118a94 - GetGeneratedStackCount)
+    // counted by FUN_10060930 (all the stacks of the window: whether those put in by the level count is not read)
+    if(lootChest && world!=nullptr) {
+      const int n = std::min(taken,chestStacksAtOpen);
+      if(world->onLog) world->onLog("PS_Interact_Chest_Loop: " + std::to_string(n) + " of " + std::to_string(chestStacksAtOpen) +
+                                    " stacks taken");
+      if(n>0) theftCount(n,heroUse.type==87 ? "pirate treasure" : "chest");
+      }
+    chestStacksAtOpen = 0;
+    if(heroUse.type==87) interactEnd("the loot window closed");
     lootList.clear();
     lootChest = false;
     screen = Screen::Game;
@@ -2742,6 +2817,10 @@ void Viewer::takeItem(const World::Focus& what) {
   const Float3 at = what.pos;
   if(world==nullptr || !world->takeItem(what,it))
     return;
+  // PS_Normal_Take (0x10082240): an item other than It_Bradley_SlaveList counts as a theft (FUN_10060930, amount 1:
+  // in an AI zone with a SecurityLevel), then SendPerceptionTakeItem, then _AI_TakeItem
+  if(g3::lowerName(it.name)!="it_bradley_slavelist")
+    theftCount(1,"PS_Normal_Take " + it.name);
   theftPerception(it,at);
   const std::string title = world->itemTitle(it);
   const std::string ln = g3::lowerName(it.name);
@@ -2760,6 +2839,7 @@ void Viewer::takeItem(const World::Focus& what) {
   focus = World::Focus{};
   if(world->onLog)
     world->onLog("taken " + it.name + " x" + std::to_string(it.amount) + ", gold " + std::to_string(gold));
+  itemReceived(it.name);
   }
 
 void Viewer::renderThumbnails(Encoder<CommandBuffer>& enc) {
@@ -4012,7 +4092,10 @@ void Viewer::resetGame() {
   talkState = Dialogs::State{};
   crimeSeen.clear();
   gathered = false;
-  if(world!=nullptr) { world->resetSectors(); world->resetBattles(); world->reviveAll(); world->setChestStates({}); world->spellUnlocked.clear(); }
+  if(world!=nullptr) { world->resetSectors(); world->resetBattles(); world->reviveAll(); world->setChestStates({}); world->spellUnlocked.clear();
+                      world->doorsRefresh(); }
+  heroUse = HeroUse{};
+  lootFry = false;
   inventory.clear();
   quick = {};
   invSel = -1;
@@ -4415,6 +4498,9 @@ bool Viewer::loadGame(int i) {
     return false;   // cut short: not used
   gold = g; inventory = std::move(inv); quick = q; invSel = -1; stats = st; gameDay = day;
   attr = at; talkState = std::move(ts);
+  heroUse = HeroUse{};
+  lootFry = false;
+  if(world!=nullptr) world->doorsRefresh();      // the doors as this game has them (Fix 832)
   if(const std::string added = startupSkills(); !added.empty() && world!=nullptr && world->onLog)
     world->onLog("loaded game: the start skills (InventoryAssureStartupItems, SetLearned) were missing, added:" + added);
   // the hero's own protection is not saved (it does not change in the game): from his player memory again
@@ -5665,6 +5751,8 @@ bool Viewer::interactAllowed(int useType, const std::string& title) {
       return tool("It_Saw","FO_It_Saw","Piła");
     case 100:  // OrcDrum: two drumsticks
       return tool("It_DrumStick","FO_It_Drumstick","Pałeczki",2);
+    case 87:   // PirateTreasure (Fix 835): the shovel (FO_It_Shovel + HUD_MissingItem_Interact)
+      return tool("It_Shovel","FO_It_Shovel","Łopata");
     default:
       return true;
     }
@@ -5689,6 +5777,51 @@ void Viewer::useThing(const World::Focus& f) {
     shoutPick = shoutPick*1664525u+1013904223u;
     startBookSpeech({"nothingnew_0"+std::to_string((shoutPick>>8)%3)});
     if(world->onLog) world->onLog("PS_Interact_Stoneplate " + f.owner + ": UsedByPlayer, BS_NothingNew");
+    return;
+    }
+  if(f.useType==80 || f.useType==83 || f.useType==84 || f.useType==85 || f.useType==87 || f.useType==88 || f.useType==101) {
+    // Fix 832-835: the states with the hero's own motions (useArrive), after the checks of PS_Interact
+    if(f.useType==101) {
+      std::string msg;
+      bool lockpicked = false;
+      const int r = world->doorTry(f,[this](const std::string& n){ return itemCount(n); },msg,&lockpicked);
+      if(lockpicked) {
+        giveItem("It_Key_Lockpick",-1);
+        printGameMessage(text("GO_LockpickUsed","Wytrych zużyty"),2);
+        if(!world->startEffect("eff_event_lockpick_01",heroPos,"_AI_Unlock: lockpick used (door)"))
+          playSfx("sfx_event_lockpick_",heroPos);
+        if(world->onLog) world->onLog(std::string("_AI_Unlock (door): It_Key_Lockpick used up, lock ") + (r==1 ? "opened" : "stays shut"));
+        }
+      if(r!=1) {
+        if(!msg.empty() && !lockpicked) { toast = msg; toastUntil = Application::tickCount()+3000; }
+        return;
+        }
+      }
+    if(f.useType==87) {
+      // PS_Interact (0x1006da40): IsGeneratedPlunder and no stack left -> StartSayNothingToGet
+      uint64_t id = 0;
+      (void)world->usePlunder(f,id);
+      auto it = world->chestStates().find(id);
+      if(it!=world->chestStates().end() && it->second.empty()) {
+        playShout("Player","nothingtoget",heroPos,-1);
+        if(world->onLog) world->onLog("PS_Interact_PirateTreasure " + f.owner + ": plunder generated and empty, StartSayNothingToGet");
+        return;
+        }
+      }
+    if(!interactAllowed(f.useType,f.title))
+      return;
+    Float3 at; float yaw = 0; std::string why;
+    if(world->usePose(f,at,yaw,why)) {
+      // _AI_Goto_Ext to the point of the thing (gCNavOffset_PS), then the state
+      chestWalk = ChestWalk{};
+      chestWalk.on = true; chestWalk.focus = f; chestWalk.at = at; chestWalk.yaw = yaw; chestWalk.use = true;
+      chestWalk.t0 = Application::tickCount();
+      if(world->onLog) world->onLog("use " + f.owner + " (UseType " + std::to_string(f.useType) + "): to its gCNavOffset_PS pose, " + why);
+      }
+    else {
+      if(world->onLog) world->onLog("use " + f.owner + " (UseType " + std::to_string(f.useType) + "): used where he stands (" + why + ")");
+      useArrive(f);
+      }
     return;
     }
   if(!interactAllowed(f.useType,f.title))
@@ -5756,12 +5889,253 @@ void Viewer::useBoulder(const World::Focus& f) {
     playShout("Player","tooheavy",heroPos,-1);
   else if(fn=="ob_faring_boulder")
     talkState.known.insert("Faring_Boulder_Success");
+  // PS_Interact_LiftOrcBoulder_Loop (0x10077490, Fix 839): lifted and not UsedByPlayer -> FUN_10033f60 (PSPlayerMemory::
+  // AddBaseValue STR 5, PrintAddValue STR 5), then UsedByPlayer = true (the boulder by its model and place here)
+  std::string strGain;
+  if(upTo==2) {
+    char key[160];
+    std::snprintf(key,sizeof(key),"G3A_Used_boulder_%s_%d_%d_%d",f.owner.c_str(),int(f.pos.x),int(f.pos.y),int(f.pos.z));
+    if(!talkState.known.count(key)) {
+      talkState.known.insert(key);
+      attr.str += 5;
+      const std::string m = text("ATTRIB_STR","Siła") + " +5";
+      printGameMessage(m,3);
+      toast = m;
+      toastUntil = Application::tickCount()+3500;
+      strGain = ", LiftOrcBoulder_Loop: AddBaseValue STR +5 (now " + std::to_string(attr.str) + "), UsedByPlayer";
+      }
+    else strGain = ", LiftOrcBoulder_Loop: UsedByPlayer already, no STR";
+    }
   if(world->onLog)
     world->onLog("orc boulder " + f.owner + ": " + (f.useFunc ? *f.useFunc : std::string("<no UseFunc>")) + ", strength " +
                  std::to_string(str) + ", hold from " + std::to_string(hold) + ", lift from " + std::to_string(lift) + ": " +
                  (upTo==0 ? "tilts it, TooHeavy" : upTo==1 ? "holds it, TooHeavy to lift" : "lifts it") +
                  (upTo==2 && fn=="ob_faring_boulder" ? ", game event Faring_Boulder_Success" : "") +
-                 (played ? "" : " (no motions of it)"));
+                 (played ? "" : " (no motions of it)") + strGain);
+  }
+
+// ---- Fix 832-837: the interactions of PS_Interact (Script_Game.dll PS_Interact.cpp) ----
+
+void Viewer::useArrive(const World::Focus& f) {
+  // the state PS_Interact gives the thing by its UseType, the hero at its place (_AI_Goto_Ext done)
+  auto log = [this](const std::string& s) { if(world && world->onLog) world->onLog(s); };
+  // the UseFunc of the thing as a game event of the player (PSPlayerMemory::SetGameEvent: only the player)
+  auto event = [&]() -> std::string {
+    if(!f.useFunc || f.useFunc->empty()) return {};
+    talkState.known.insert(*f.useFunc);
+    return ", game event " + *f.useFunc;
+    };
+  // _AI_HoldInventoryItems -1 -1: the hands emptied (the weapon put away at once here)
+  auto emptyHands = [&]() { if(world->heroHolsterNow()) log("PS_Interact: _AI_HoldInventoryItems -1 -1, the weapon put away"); };
+  // PSInventory::AssureItems(item, 0, 1) (Game.dll gCInventory_PS::AssureItems 0x100b5cc0): none of it -> CreateItems 1
+  auto assure = [&](const char* item) -> std::string {
+    if(itemCount(item)>0) return std::string(" ") + item + " held";
+    if(world->findItemTemplate(item)==nullptr) return std::string(" ") + item + " (no template)";
+    giveItem(item,1);
+    return std::string(" ") + item + " created (AssureItems)";
+    };
+  HeroUse u;
+  u.type = f.useType;
+  u.f    = f;
+  std::string why;
+  switch(f.useType) {
+    case 101: {
+      // PS_Interact_Door (0x10070970): _AI_Unlock (done in doorTry), GetAni(OpenDoor 101, Begin), PSDoor::IsOpen ?
+      // Close(false) : Open(false), eff_ani_door_open_01, GetAni(OpenDoor, End), the UseFunc event, PS_Interact_End
+      u.state = "PS_Interact_Door";
+      emptyHands();
+      u.anim = world->startHeroInteract("opendoor",9,&why);
+      heroUse = u;
+      log("PS_Interact_Door " + f.owner + ": OpenDoor Begin, then PSDoor::" + (world->doorIsOpen(f) ? "Close" : "Open") + ", End (" +
+          why + ")");
+      if(!u.anim) {
+        world->doorToggle(f);
+        heroUse.toggled = true;
+        log("PS_Interact_Door: without the motions of the hero" + event());
+        interactEnd("PS_Interact_Door done");
+        }
+      return;
+      }
+    case 80: case 83: case 84: {
+      // PS_Interact_SitThrone (0x100745d0) / SitStool (0x100749e0) / SitBench (0x10074df0): _AI_HoldInventoryItems -1 -1,
+      // _AI_AniStateAction SitThrone 82 / SitStool 80 / SitBench 81, the UseFunc event, then PS_Interact_WaitForExit
+      const char* word = f.useType==80 ? "sitthrone" : f.useType==83 ? "sitstool" : "sitbench";
+      u.state = f.useType==80 ? "PS_Interact_SitThrone" : f.useType==83 ? "PS_Interact_SitStool" : "PS_Interact_SitBench";
+      emptyHands();
+      u.anim = world->startHeroInteract(word,8,&why);
+      heroUse = u;
+      log(u.state + " " + f.owner + ": _AI_AniStateAction " + std::to_string(f.useType==80 ? 82 : f.useType==83 ? 80 : 81) + " (" + why +
+          ")" + event() + ", PS_Interact_WaitForExit (the action button: ExitInteract)");
+      return;
+      }
+    case 85: {
+      // PS_Interact_UseWaterpipe (0x10075200): hands emptied, _AI_AniStateAction SitGround (79), _AI_ChangeAction
+      // Waterpipe (86), the UseFunc event, PS_Interact_Loop
+      u.state = "PS_Interact_UseWaterpipe";
+      emptyHands();
+      u.anim = world->startHeroInteract("waterpipe",8,&why,"sitground");
+      heroUse = u;
+      log(u.state + " " + f.owner + ": _AI_AniStateAction SitGround 79, _AI_ChangeAction Waterpipe 86 (" + why + ")" + event() +
+          ", PS_Interact_Loop");
+      return;
+      }
+    case 88: {
+      // PS_Interact_Campfire (0x10075760): hands emptied, _AI_AniStateAction SitGround (79), AssureItems It_Stick and
+      // It_Meat, HoldStacks, _AI_ChangeAction Fry (73), the UseFunc event, GUI2::OpenFry, PS_Interact_Loop (the
+      // window closed: OnInteract_HUD_Loop ends it)
+      u.state = "PS_Interact_Campfire";
+      emptyHands();
+      std::string held = assure("It_Stick");
+      held += assure("It_Meat");
+      u.anim = world->startHeroInteract("fry",8,&why,"sitground");
+      u.window = true;
+      heroUse = u;
+      lootFry   = true;
+      lootChest = false;
+      lootList  = fryList();
+      screen    = Screen::Loot;
+      log(u.state + " " + f.owner + ": _AI_AniStateAction SitGround 79,"+ held + " (HoldStacks: not drawn), _AI_ChangeAction Fry 73 (" + why +
+          ")" + event() + ", GUI2::OpenFry: " + std::to_string(lootList.size()) + " stacks to fry");
+      return;
+      }
+    case 87: {
+      // PS_Interact_PirateTreasure (0x100742a0): AssureItems It_Shovel held, _AI_Action(DigGround 104, 10), then
+      // GeneratePlunderInvFromTreasureSets, the UseFunc event, PlayerOpenLoot (0x1006bfd0)
+      u.state = "PS_Interact_PirateTreasure";
+      emptyHands();
+      const std::string held = assure("It_Shovel");
+      u.anim = world->startHeroInteract("digground",8,&why);
+      heroUse = u;
+      log(u.state + " " + f.owner + ":" + held + " (not drawn), _AI_Action DigGround 104 for 10 (" + why + ")");
+      return;
+      }
+    default:
+      useThing(f);
+      return;
+    }
+  }
+
+void Viewer::interactUpdate(float dt) {
+  if(heroUse.type==0 || world==nullptr) return;
+  auto log = [this](const std::string& s) { if(world && world->onLog) world->onLog(s); };
+  heroUse.t += dt;
+  const int kind = world->heroKneelKind();
+  if(heroUse.type==101) {
+    // the door turns between OpenDoor_Begin and _End (kneelMid); the End played: PS_Interact_End
+    if(!heroUse.toggled && (world->heroKneelMid() || kind!=9)) {
+      world->doorToggle(heroUse.f);
+      heroUse.toggled = true;
+      if(heroUse.f.useFunc && !heroUse.f.useFunc->empty()) {
+        talkState.known.insert(*heroUse.f.useFunc);
+        log("PS_Interact_Door: game event " + *heroUse.f.useFunc);
+        }
+      }
+    if(heroUse.toggled && kind!=9) interactEnd("PS_Interact_Door: OpenDoor End played");
+    return;
+    }
+  if(heroUse.type==87 && !heroUse.window) {
+    // _AI_Action(DigGround, 10): 10 taken as seconds (GUESSED: the unit of its second argument is not read)
+    if(heroUse.t<10.f && (kind==8 || !heroUse.anim)) return;
+    uint64_t id = 0;
+    auto plunder = world->usePlunder(heroUse.f,id);
+    const auto& known = world->chestStates();
+    auto it = known.find(id);
+    std::string made;
+    if(it==known.end()) {
+      world->takeChestLoot(id,plunder);           // GeneratePlunderInvFromTreasureSets (once)
+      made = "generated " + std::to_string(plunder.size()) + " stacks";
+      }
+    else { plunder = it->second; made = "generated before, " + std::to_string(plunder.size()) + " stacks left"; }
+    talkState.known.insert("G3A_Used_" + heroUse.f.useId);
+    std::string ev;
+    if(heroUse.f.useFunc && !heroUse.f.useFunc->empty()) { talkState.known.insert(*heroUse.f.useFunc); ev = ", game event " + *heroUse.f.useFunc; }
+    lootChest   = true;
+    lootChestId = id;
+    lootFry     = false;
+    lootList    = plunder;
+    chestStacksAtOpen = int(lootList.size());
+    screen      = Screen::Loot;
+    heroUse.window = true;
+    world->endHeroKneel(8);                     // the action done: out of digging
+    log("PS_Interact_PirateTreasure: dug " + std::to_string(int(heroUse.t)) + " s, " + made + ev + ", PlayerOpenLoot");
+    return;
+    }
+  // out of the state by something else (a blow, a fall): the use ends as well
+  if(heroUse.anim && kind<0 && !heroUse.window) interactEnd("the hero is out of " + heroUse.state);
+  }
+
+void Viewer::interactEnd(const std::string& why) {
+  // PS_Interact_End (0x1006f880): EnableCollisionWith the thing, _AI_ChangeAction, _AI_HoldInventoryItems -1 -1,
+  // MergeStacks, _AI_StandUp, ContinueRoutine (sneaking again when he sneaked before - the port keeps his mode)
+  if(heroUse.type==0) return;
+  if(world!=nullptr) {
+    if(world->heroKneelKind()==8) world->endHeroKneel(8);
+    if(world->onLog) world->onLog("PS_Interact_End: " + heroUse.state + " (" + why + "), _AI_StandUp, ContinueRoutine");
+    }
+  heroUse = HeroUse{};
+  }
+
+std::vector<std::pair<std::string,int>> Viewer::fryList() const {
+  // OnPlayerFryStack (0x1006a740): It_Meatbug_Raw -> It_Meatbug_Fried, It_Meat_Raw -> It_Meat_Fried
+  std::vector<std::pair<std::string,int>> out;
+  for(const char* n:{"It_Meat_Raw","It_Meatbug_Raw"})
+    if(const int c = itemCount(n); c>0) out.emplace_back(n,c);
+  return out;
+  }
+
+void Viewer::theftCount(int amount, const std::string& what, long npc) {
+  // FUN_10060930 (Script_Game.dll; self the player): the engine setup flag 0x1ea (the alternative balancing) with
+  // Perk_MasterThief - no crime; the other a person: its enclave; else the AI zone at the hero (FUN_1000af20) with a
+  // SecurityLevel: the enclave of its owner (GetAIZoneOwner; here the town of the zone); CrimeCount(Theft 3) +=
+  // amount - no witness needed
+  auto log = [this](const std::string& s) { if(world && world->onLog) world->onLog(s); };
+  if(amount<=0 || world==nullptr) return;
+  if(settings.altBalance!=0 && itemCount("Perk_MasterThief")>0) {
+    log("theft count (FUN_10060930): " + what + " x" + std::to_string(amount) + ": Perk_MasterThief, no crime");
+    return;
+    }
+  std::string town, where;
+  if(npc>=0 && size_t(npc)<world->npcCount()) {
+    const std::string e = world->npcEnclave(size_t(npc));
+    Float3 c; std::string key;
+    town  = e.empty() ? std::string() : world->townCentre(e,c,&key) ? key : g3::lowerName(e);
+    where = "enclave of " + world->npcEntity(size_t(npc));
+    }
+  else {
+    const long z = world->ownerZoneAt(heroPos);
+    const auto* zz = z>=0 ? world->ownerZone(size_t(z)) : nullptr;
+    if(zz==nullptr || zz->security==0) {
+      log("theft count (FUN_10060930): " + what + " x" + std::to_string(amount) + ": no AI zone with a SecurityLevel here, no crime");
+      return;
+      }
+    town  = zz->city.empty() ? world->cityAt(heroPos) : zz->city;
+    where = "zone " + zz->name + " of " + (zz->owner.empty() ? "?" : zz->owner) + ", SecurityLevel " + std::to_string(zz->security);
+    }
+  if(town.empty()) {
+    log("theft count (FUN_10060930): " + what + " x" + std::to_string(amount) + " (" + where + "): no enclave, no crime");
+    return;
+    }
+  const int n = (talkState.nums["crime."+town+".3"] += amount);
+  log("theft count (FUN_10060930): " + what + " x" + std::to_string(amount) + " (" + where + "): CrimeCount Theft of " + town + " " +
+      std::to_string(n) + ", level " + std::to_string(crimeLevel(town,3)));
+  }
+
+void Viewer::itemReceived(const std::string& name) {
+  // OnItemReceived (0x100b60b0): the engine calls it for the items with Book_CPT in their name (gCInventory_PS of
+  // Game.dll); eff_event_druidheal_01, eff_magic_armyofdarkness_load_01 and SetSectorStatus true:
+  // It_Book_CPT_01..04 -> CPT_Quest_NPC_01..04, It_Book_CPT_Teleport -> CPT_Quest_NPC_05
+  const std::string l = g3::lowerName(name);
+  if(world==nullptr || l.find("book_cpt")==std::string::npos) return;
+  std::string sector;
+  static const std::pair<const char*,const char*> map[] = {{"it_book_cpt_01","CPT_Quest_NPC_01"},{"it_book_cpt_02","CPT_Quest_NPC_02"},
+                                                           {"it_book_cpt_03","CPT_Quest_NPC_03"},{"it_book_cpt_04","CPT_Quest_NPC_04"},
+                                                           {"it_book_cpt_teleport","CPT_Quest_NPC_05"}};
+  for(auto& [it,sec]:map) if(l==it) sector = sec;
+  world->startEffect("eff_event_druidheal_01",heroPos,"OnItemReceived " + name);
+  world->startEffect("eff_magic_armyofdarkness_load_01",heroPos,"OnItemReceived " + name);
+  if(!sector.empty()) world->setSector(sector,true);
+  if(world->onLog) world->onLog("OnItemReceived " + name + ": eff_event_druidheal_01, eff_magic_armyofdarkness_load_01" +
+                                (sector.empty() ? std::string(", no sector of it") : ", SetSectorStatus " + sector + " true"));
   }
 
 int Viewer::itemCount(const std::string& name) const {
@@ -5782,6 +6156,7 @@ int Viewer::itemCount(const std::string& name) const {
 void Viewer::giveItem(const std::string& name, int n) {
   if(n==0 || world==nullptr)
     return;
+  if(n>0) itemReceived(name);      // OnItemReceived (Fix 837)
   if(g3::lowerName(name)=="it_gold") {
     gold = std::max(0,gold+n);
     return;
@@ -6369,15 +6744,8 @@ void Viewer::theftPerception(const g3::ItemTemplate& it, const Float3& at) {
   log("theft: SendPerceptionTakeItem " + it.name + " (Script_Game.dll" + (ok ? "" : ", stopped") + "): room " + room + "; " +
       (d.empty() ? std::string("nobody minds") : "did:" + d) +
       (scriptDll->missingInCall.empty() ? std::string() : "; engine functions missing: " + scriptDll->missingInCall));
-  // the town counts the theft once when someone kept it (as crimesUpdate counts the others - ours)
-  if(witnesses>0) {
-    const std::string town = world->cityAt(heroPos);
-    if(!town.empty()) {
-      const int n = ++talkState.nums["crime."+town+".3"];
-      log("crime: Theft of " + it.name + " in " + town + ", seen by " + std::to_string(witnesses) + "; count " + std::to_string(n) +
-          ", level " + std::to_string(crimeLevel(town,3)));
-      }
-    }
+  // (Fix 836: the count of the theft is FUN_10060930 of PS_Normal_Take - theftCount - not the witnesses)
+  if(witnesses>0) log("theft: " + it.name + " seen by " + std::to_string(witnesses));
   sayAttackReasons();
   }
 
@@ -6450,14 +6818,9 @@ bool Viewer::lockpickPerception(const std::string& chest, const Float3& at) {
   log("theft: SendPerceptionUseInteractObject " + chest + " (Script_Game.dll" + (ok ? "" : ", stopped") + "): room " + room + "; returned " +
       std::to_string(r) + "; " + (d.empty() ? std::string("nobody minds") : "did:" + d) +
       (scriptDll->missingInCall.empty() ? std::string() : "; engine functions missing: " + scriptDll->missingInCall));
-  if(witnesses>0) {
-    const std::string town = world->cityAt(heroPos);
-    if(!town.empty()) {
-      const int n = ++talkState.nums["crime."+town+".3"];
-      log("crime: Theft (chest " + chest + ") in " + town + ", seen by " + std::to_string(witnesses) + "; count " +
-          std::to_string(n) + ", level " + std::to_string(crimeLevel(town,3)));
-      }
-    }
+  // (Fix 836: the count of the theft is FUN_10060930 of PS_Interact_Chest_Loop when the window closes, not the
+  // witnesses)
+  if(witnesses>0) log("theft: chest " + chest + " seen by " + std::to_string(witnesses));
   sayAttackReasons();
   return ok && (r&0xff)!=0;
   }
@@ -11686,7 +12049,7 @@ void Viewer::paintLoot(Painter& p) {
     if(g3::lowerName(e.first)=="it_gold") gold += e.second;
     else things.push_back(e);
     }
-  button("Weź wszystko",26,146,2800,!lootList.empty());
+  button(lootFry ? "Usmaż wszystko" : "Weź wszystko",26,146,2800,!lootList.empty());
   button("Zamknij",166,286,2801,true);
   // the list (26,88 .. 286,568): rows of 54 with the picture of the thing
   const float rowH = 54;

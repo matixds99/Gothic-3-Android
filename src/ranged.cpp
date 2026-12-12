@@ -350,7 +350,8 @@ void World::rangedProjectiles(float dt) {
       const Float3 d = step*(1.f/len);
       float tw = len;
       Float3 nrm;
-      const bool wall = raycast(p.pos,d,len,tw,&nrm);
+      uint8_t surf = 0;
+      const bool wall = raycast(p.pos,d,len,tw,&nrm,&surf);
       float tp = 0; int who = -1; bool head = false;
       if(p.shooter>=0) {
         // the arrow of a person (ZS_Attack_Shoot): the hero's body first, then the others'
@@ -390,6 +391,20 @@ void World::rangedProjectiles(float dt) {
         p.pos = p.pos+d*tw;
         p.dir = d;
         p.stuck = true;
+        // OnItemTouchesLevel (Script_Game.dll 0x100b5c20, Fix 837): the shot of another farther than 500 cm from
+        // the hero (DAT_101073d8 = 250000, the square) shows nothing; an arrow: eff_col_arrow_<material>_01
+        // (Entity::GetMaterialName of the level hit), not there: eff_col_arrow_earth_01
+        {
+          const float hx = p.pos.x-heroAt.x, hy = p.pos.y-heroAt.y, hz = p.pos.z-heroAt.z;
+          if(p.shooter<0 || hx*hx+hy*hy+hz*hz<=250000.f) {
+            const char* mat = materialName(surf);
+            const std::string fx = std::string("eff_col_arrow_") + (mat ? mat : "earth") + "_01";
+            const bool shown = startEffect(fx,p.pos,"OnItemTouchesLevel",false) ||
+                               startEffect("eff_col_arrow_earth_01",p.pos,"OnItemTouchesLevel",false);
+            if(onLog) onLog("OnItemTouchesLevel: " + p.name + " material " + std::to_string(int(surf)) + " -> " + fx +
+                            (shown ? "" : " (no such effect)"));
+            }
+        }
         if(onLog)
           onLog("ranged: " + p.name + " stuck in the world after " + f2(p.life) + " s of flight at " + std::to_string(int(p.pos.x)) + " " +
                 std::to_string(int(p.pos.y)) + " " + std::to_string(int(p.pos.z)) + ", " + std::to_string(int(p.vel.length())) + " cm/s");

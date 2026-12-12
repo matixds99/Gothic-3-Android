@@ -215,6 +215,7 @@ void World::eraseCellItem(Cell& c, size_t idx) {
   c.items.erase(c.items.begin()+std::ptrdiff_t(idx));
   for(auto& o:c.items) if(o.instance>it.instance) --o.instance;
   for(auto& o:c.chests) if(o.inst!=SIZE_MAX && o.inst>it.instance) --o.inst;
+  for(auto& o:c.doors)  if(o.inst!=SIZE_MAX && o.inst>it.instance) --o.inst;
   if(chestAnim.phase>=0 && chestAnim.inst!=SIZE_MAX && chestAnim.inst>it.instance) --chestAnim.inst;
   }
 

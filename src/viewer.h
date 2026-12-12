@@ -593,8 +593,29 @@ class Viewer final : public Tempest::Window {
       float        yaw = 0;
       uint64_t     t0 = 0;
       bool         arrived = false;
+      bool         use = false;      // Fix 833: a thing used (a seat, a door ...): useArrive at the end
       };
     ChestWalk                chestWalk;
+    // Fix 832-837: the hero using a thing in a state of PS_Interact (0x1006da40): its gEUseType (0 none), the state
+    // (the log), the time in it, whether its window is open (OnInteract_HUD_Loop ends it when it closes)
+    struct HeroUse {
+      int          type = 0;
+      World::Focus f;
+      std::string  state;
+      float        t = 0;
+      bool         window = false;
+      bool         toggled = false;   // the door: PSDoor::Open / Close done
+      bool         anim = false;      // the hero plays its motions (else the use waits for ExitInteract only)
+      };
+    HeroUse                  heroUse;
+    bool                     lootFry = false;        // the loot window shows the fry window (GUI2::OpenFry)
+    int                      chestStacksAtOpen = 0;  // DAT_10118a94: the stacks of the chest when opened
+    void                     useArrive(const World::Focus& f);
+    void                     interactUpdate(float dt);
+    void                     interactEnd(const std::string& why);
+    void                     theftCount(int amount, const std::string& what, long npc = -1);
+    void                     itemReceived(const std::string& name);
+    std::vector<std::pair<std::string,int>> fryList() const;
     Tempest::SoundEffect     jingle;             // a piece once over the music (the won revolution)
     std::unique_ptr<Tempest::Sound> jingleSnd;   // decoded ahead (a whole piece takes a moment): plays at once
     std::string              jingleFile;

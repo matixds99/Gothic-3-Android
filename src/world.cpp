@@ -852,6 +852,51 @@ void World::loadHeroMotions() {
                  std::to_string(a.sleepEnd) + ":" + (all.empty() ? std::string(" none") : all) + "\n";
     }
     heroLog += "hero use motions (bookstand, praying):" + (names.empty() ? std::string(" none") : names) + "\n";
+    // the interactions of PS_Interact (Fix 833): the hero plays GetAni(<action>, <phase>) of the use type - Begin
+    // (AniState into the state), Loop (PS_Interact_Loop, 9 times in 10) or Ambient (1 time in 10: rnd(100)<10) and
+    // End (out of it; the door: Begin, then End). By the names of the files: _P0_<Action>_<Phase>_ of the state
+    // the hero is in before (the action), then the motions in the state (Hero_<Action>_..._Ambient_Loop/Ambient_
+    // and _Stand_Begin/_End out of it). All to the log.
+    {
+      auto prefixOf = [](const std::string& f) {
+        const auto n = f.find("_n_");
+        const auto e = n==std::string::npos ? std::string::npos : f.find('_',n+3);
+        return e==std::string::npos ? f : f.substr(0,e+1);
+        };
+      static const char* words[] = {"opendoor","sitthrone","sitstool","sitbench","sitground","waterpipe","fry","anvil",
+                                    "cauldron","alchemy","digground"};
+      std::string all;
+      for(const char* w:words) {
+        const std::string word = w, p0 = "_p0_" + word + "_", in = "hero_" + word + "_";
+        std::array<int,4> m = {-1,-1,-1,-1};
+        std::string b, l, e, am;
+        for(auto& f:vfs.find(word)) {
+          if(!f.starts_with("hero_") || !f.ends_with(".xmot")) continue;
+          const auto at = f.find(p0);
+          if(at!=std::string::npos) {
+            const std::string ph = f.substr(at+p0.size());
+            if(ph.starts_with("begin_") && b.empty()) b = f;
+            else if(ph.starts_with("loop_") && l.empty()) l = f;
+            else if(ph.starts_with("end_") && e.empty()) e = f;
+            else if(ph.starts_with("ambient_") && am.empty()) am = f;
+            continue;
+            }
+          if(!f.starts_with(in)) continue;
+          // in the state: the ambient loop and the way out (Stand_Begin / End)
+          if(f.find("_ambient_loop_")!=std::string::npos) { if(l.empty()) l = f; }
+          else if(f.find("_ambient_")!=std::string::npos) { if(am.empty()) am = f; }
+          else if(f.find("_stand_begin_")!=std::string::npos) { if(e.empty()) e = f; }
+          }
+        if(!b.empty())  m[0] = motion(prefixOf(b),true);
+        if(!l.empty())  m[1] = motion(prefixOf(l),false);
+        if(!e.empty())  m[2] = motion(prefixOf(e),true);
+        if(!am.empty()) m[3] = motion(prefixOf(am),false);
+        a.act[word] = m;
+        all += " " + word + "[" + (b.empty() ? "-" : b) + " | " + (l.empty() ? "-" : l) + " | " + (e.empty() ? "-" : e) +
+               " | " + (am.empty() ? "-" : am) + "]";
+        }
+      heroLog += "hero interact motions (begin|loop|end|ambient):" + all + "\n";
+    }
   }
   // the bow and the crossbow (PS_Ranged, src/ranged.cpp): moving with the arrow / the bolt in the hand
   // (Hero_Stand_Bow_Arrow_ / Hero_Stand_CrossBow_Bolt_), drawing with the left hand (HoldLeft_Begin/_End of _None_), the
@@ -1094,6 +1139,14 @@ bool World::startHeroKneel(int kind) {
      a.kneel!=0)
     return false;
   a.kB = b; a.kL = l; a.kE = e;
+  // the stations (PS_Interact_Loop): the Ambient of the action 1 time in 10 (Fix 833)
+  a.kA = -1;
+  if(kind>=4 && kind<=6) {
+    static const char* craftAction[3] = {"anvil","alchemy","cauldron"};
+    auto it = a.act.find(craftAction[kind-4]);
+    if(it!=a.act.end()) a.kA = it->second[3];
+    }
+  a.kneelMid  = false;
   a.kneelKind = kind;
   a.kneelTime = 0;
   a.kneel     = 1;
@@ -1398,12 +1451,23 @@ void World::animateHero(float dt, const HeroState& st, uint8_t frame) {
     // (the same for a body searched and a bookstand, with their motions; reading ends by itself after a while)
     if(a.kneel==2) a.kneelTime += dt;
     if(a.kneel==2 && a.kneelKind==2 && !bookstandHeld && a.kneelTime>kBookstandRead) a.kneel = 3;
-    if(a.kneel==1 && a.cur==a.kB && done())          { a.kneel = 2; a.kneelTime = 0; want = a.kL; restart = true; }
+    // PS_Interact_Loop (Fix 833): every pass plays GetAni(action, rnd(100)<10 ? Ambient : Loop) - at a seat, a
+    // waterpipe, the fire and the stations
+    const bool looping = a.kneel==2 && (a.kneelKind==8 || (a.kneelKind>=4 && a.kneelKind<=6)) && a.kL>=0 && a.cur>=0 &&
+                         (a.cur==a.kL || a.cur==a.kA) && a.kneelTime>=dur(a.cur);
+    if(looping) {
+      a.kneelTime = 0;
+      want    = a.kA>=0 && rnd()<0.1f ? a.kA : a.kL;
+      restart = true;
+      }
+    // the door (Fix 832): Begin done - it is opened / closed there, then End (PS_Interact_Door)
+    else if(a.kneel==1 && a.kneelKind==9 && a.cur==a.kB && done()) { a.kneelMid = true; a.kneel = 3; want = a.kE; restart = true; }
+    else if(a.kneel==1 && a.cur==a.kB && done())     { a.kneel = 2; a.kneelTime = 0; want = a.kL>=0 ? a.kL : a.kB; restart = a.kL>=0; }
     else if(a.kneel==1 && a.cur!=a.kB)               { want = a.kB; restart = true; }
     else if(a.kneel==3 && a.kE<0)                    { a.kneel = 0; want = a.stand; }
     else if(a.kneel==3 && a.cur!=a.kE)               { want = a.kE; restart = true; }
     else if(a.kneel==3 && done())                    { a.kneel = 0; want = a.stand; }
-    else if(a.kneel==2 && a.cur!=a.kL)               { want = a.kL; restart = true; }
+    else if(a.kneel==2 && a.kL>=0 && a.cur!=a.kL && a.cur!=a.kA) { want = a.kL; restart = true; }
     else want = a.cur;
     }
   else if(a.taking!=0 && !st.air) {
@@ -2606,10 +2670,15 @@ World::Focus World::focusItem(const Float3& feet, const Float3& dir) const {
         f.valid = true; f.use = true; f.cell = k; f.item = i;
         f.useType = c.uses[i].use;
         // gEUseType names (Game.dll); the FO_ key is a guess (as of the stations)
+        // (Fix 833: the seats, the waterpipe, the pirate treasure, the campfire and the door of PS_Interact too)
         static const std::pair<int,const char*> useName[] = {{61,"Barbecue"},{67,"PickOre"},{72,"SawLog"},
-                                                             {86,"WaterBarrel"},{99,"Stoneplate"},{100,"OrcDrum"}};
-        static const char* usePl[] = {"Ruszt","Żyła rudy","Kłoda","Beczka z wodą","Kamienna tablica","Bęben orków"};
-        for(int n=0; n<6; ++n)
+                                                             {86,"WaterBarrel"},{99,"Stoneplate"},{100,"OrcDrum"},
+                                                             {80,"SitThrone"},{83,"SitStool"},{84,"SitBench"},
+                                                             {85,"Waterpipe"},{87,"PirateTreasure"},{88,"Campfire"},
+                                                             {101,"Door"}};
+        static const char* usePl[] = {"Ruszt","Żyła rudy","Kłoda","Beczka z wodą","Kamienna tablica","Bęben orków",
+                                      "Tron","Stołek","Ława","Fajka wodna","Skarb pirata","Ognisko","Drzwi"};
+        for(int n=0; n<13; ++n)
           if(useName[n].first==f.useType) {
             f.title = strings.get(std::string("FO_")+useName[n].second);
             if(f.title.empty()) f.title = usePl[n];
@@ -2619,6 +2688,7 @@ World::Focus World::focusItem(const Float3& feet, const Float3& dir) const {
         f.useId = c.uses[i].id;
         f.usedByPlayer = c.uses[i].usedByPlayer;
         f.owner = c.uses[i].mesh;
+        if(f.useType==101) { f.door = true; f.doorIdx = c.uses[i].door; }
         }
       }
     }
@@ -2715,42 +2785,48 @@ bool World::chestPose(const Focus& f, Float3& at, float& yaw, std::string& why) 
   return true;
   }
 
-bool World::openChest(const Focus& f, const std::function<int(const std::string&)>& count,
-                      std::vector<std::pair<std::string,int>>& out, std::string& msg, uint64_t& id,
-                      bool* lockpicked) {
-  out.clear();
-  msg.clear();
-  if(lockpicked!=nullptr)
-    *lockpicked = false;
-  auto ci = cells.find(f.cell);
-  if(!f.valid || !f.chest || ci==cells.end() || !ci->second.loaded || f.item>=ci->second.chests.size())
-    return false;
-  const auto& ch = ci->second.chests[f.item];
-  const auto& o  = ci->second.locations[ch.loc];
-  id = ch.id;
-  // PS_Interact_Chest (Script_Game.dll 0x10070210), its second step: every use of a chest (CanOpen passed: no lock,
-  // the key, a lockpick; opened before too) first tells the people near (SendPerceptionUseInteractObject 0x10032a90);
-  // someone minding it -> PS_Interact_End: not opened, no lockpick used (_AI_Unlock comes after it)
-  auto watched = [&]() {
-    if(!lockpickWatched || !lockpickWatched(o.mesh,Float3{o.m[12],o.m[13],o.m[14]})) return false;
-    if(onLog) onLog("chest " + o.mesh + ": PS_Interact_Chest: SendPerceptionUseInteractObject - seen, PS_Interact_End (not opened)");
-    return true;
+std::vector<std::pair<std::string,int>> World::plunderOf(const std::vector<std::string>& sets, uint64_t seed) const {
+  // the treasure sets drawn as for a body: MinTransferStacks..MaxTransferStacks of the stacks (the chests, Fix 263;
+  // GeneratePlunderInvFromTreasureSets of the pirate treasure)
+  std::vector<std::pair<std::string,int>> out;
+  uint32_t rng = uint32_t(seed ^ (seed>>32))|1u;
+  auto rnd = [&]() { rng = rng*1664525u+1013904223u; return rng>>8; };
+  auto add = [&](const std::string& name, int n) {
+    for(auto& e:out) if(e.first==name) { e.second += n; return; }
+    out.emplace_back(name,n);
     };
-  auto opened = chestLoot.find(ch.id);
-  if(opened!=chestLoot.end()) {        // opened before: the lock stays open (Status set to unlocked)
-    // PS_Normal_Loop (0x100815f0): a chest whose plunder was made and is empty opens without asking anyone
-    if(!opened->second.empty() && watched()) return false;
-    out = opened->second;
-    startChestAnim(ci->second,ch,o);
-    return true;
+  for(auto& ts:sets) {
+    const std::string want = "_" + g3::lowerName(ts) + ".tple";
+    for(auto& file:vfs.find(want)) {
+      if(!file.ends_with(want)) continue;
+      auto set = g3::loadTreasureSet(vfs.read(file));
+      auto st = set.stacks;
+      size_t take = st.size();
+      if(set.maxStacks>0) {
+        const int lo = std::max(0,set.minStacks), hi = std::max(lo,set.maxStacks);
+        take = std::min(st.size(),size_t(lo+int(rnd()%uint32_t(hi-lo+1))));
+        for(size_t k=st.size(); k>1; --k) std::swap(st[k-1],st[rnd()%k]);
+        }
+      for(size_t k=0; k<take; ++k) {
+        auto it = itemsByGuid.find(st[k].first);
+        if(it!=itemsByGuid.end()) add(it->second.name,st[k].second);
+        }
+      break;
+      }
     }
+  return out;
+  }
+
+int World::lockCheck(const g3::PlacedObject& o, bool spell, const char* what,
+                     const std::function<int(const std::string&)>& count, std::string& msg,
+                     bool* lockpicked, const std::function<bool()>& watched) {
   // the texts of the game: HUD_MissingItem_Interact followed by the name of the thing (the order a guess),
   // HUD_MissingSkill with $(name) replaced by the name of the skill
   auto text = [&](const char* key, const char* polish) { auto t = strings.get(key); return t.empty() ? std::string(polish) : t; };
-  auto missing = [&](const std::string& what) {
+  auto missing = [&](const std::string& thing) {
     std::string t = text("HUD_MissingItem_Interact","Potrzebujesz:");
     while(!t.empty() && t.back()==' ') t.pop_back();
-    return t + " " + what;
+    return t + " " + thing;
     };
   auto missingSkill = [&](const char* perk, const char* polish) {
     std::string t = text("HUD_MissingSkill","Brakuje umiejętności: $(name)");
@@ -2759,7 +2835,7 @@ bool World::openChest(const Focus& f, const std::function<int(const std::string&
     return at==std::string::npos ? t + " " + name : t.replace(at,7,name);
     };
   auto has = [&](const char* name) { return count(name)>0 || count(std::string("It_")+name)>0; };
-  const bool bySpell = o.lockStatus==0 && spellUnlocked.count(ch.id)>0;     // MagicOpenLocks set its Status (Fix 707)
+  const bool bySpell = spell;     // MagicOpenLocks set its Status (Fix 707)
   bool canOpen = o.lockStatus!=0 || bySpell;
   std::string how = bySpell ? "unlocked by MagicOpenLocks" : canOpen ? "no lock" : "";
   bool asked = false;                  // SendPerceptionUseInteractObject done (the lockpick branch)
@@ -2802,7 +2878,7 @@ bool World::openChest(const Focus& f, const std::function<int(const std::string&
       // one It_Key_Lockpick deleted); a lock of Difficulty 1 without Perk_LockPick_2, or of Difficulty 2 without
       // Perk_LockPick_3, is a risk: GetRandomNumber(100) > 70 leaves it shut, PS_Interact_Chest (0x10070210) then
       // has the hero say PickBroke and ends the interaction
-      if(watched()) return false;
+      if(watched()) return -1;
       asked = true;
       if(lockpicked!=nullptr)
         *lockpicked = true;
@@ -2815,51 +2891,67 @@ bool World::openChest(const Focus& f, const std::function<int(const std::string&
         msg  = text("GO_LockpickUsed","Wytrych zużyty");
         say  = "pickbroke";
         if(onLog)
-          onLog("chest " + o.mesh + ": _AI_Unlock difficulty " + std::to_string(o.lockDifficulty) +
+          onLog(std::string(what) + " " + o.mesh + ": _AI_Unlock difficulty " + std::to_string(o.lockDifficulty) +
                 ", risky, roll " + std::to_string(roll) + " > 70: lockpick broke (PickBroke)");
         shouts.push_back({"Player",say,heroAt,-1});
-        return false;
+        return 0;
         }
       canOpen = true;
       how = std::string("lockpick") + (risky ? ", risky, roll " + std::to_string(roll) + " <= 70" : ", no risk");
       }
     }
-  if(canOpen && !asked && watched()) return false;
+  if(canOpen && !asked && watched()) return -1;
   if(onLog)
-    onLog("chest " + o.mesh + ": lock " + std::to_string(o.lockStatus) + ", difficulty " + std::to_string(o.lockDifficulty) +
+    onLog(std::string(what) + " " + o.mesh + ": lock " + std::to_string(o.lockStatus) + ", difficulty " + std::to_string(o.lockDifficulty) +
           (canOpen ? ", opened (" + how + ")" : ", stays shut: " + msg) + (say.empty() ? "" : ", hero says " + say));
   if(!canOpen) {
     if(!say.empty())
       shouts.push_back({"Player",say,heroAt,-1});
-    return false;
+    return 0;
     }
+  return 1;
+  }
+
+bool World::openChest(const Focus& f, const std::function<int(const std::string&)>& count,
+                      std::vector<std::pair<std::string,int>>& out, std::string& msg, uint64_t& id,
+                      bool* lockpicked) {
+  out.clear();
+  msg.clear();
+  if(lockpicked!=nullptr)
+    *lockpicked = false;
+  auto ci = cells.find(f.cell);
+  if(!f.valid || !f.chest || ci==cells.end() || !ci->second.loaded || f.item>=ci->second.chests.size())
+    return false;
+  const auto& ch = ci->second.chests[f.item];
+  const auto& o  = ci->second.locations[ch.loc];
+  id = ch.id;
+  // PS_Interact_Chest (Script_Game.dll 0x10070210), its second step: every use of a chest (CanOpen passed: no lock,
+  // the key, a lockpick; opened before too) first tells the people near (SendPerceptionUseInteractObject 0x10032a90);
+  // someone minding it -> PS_Interact_End: not opened, no lockpick used (_AI_Unlock comes after it)
+  auto watched = [&]() {
+    if(!lockpickWatched || !lockpickWatched(o.mesh,Float3{o.m[12],o.m[13],o.m[14]})) return false;
+    if(onLog) onLog("chest " + o.mesh + ": PS_Interact_Chest: SendPerceptionUseInteractObject - seen, PS_Interact_End (not opened)");
+    return true;
+    };
+  auto opened = chestLoot.find(ch.id);
+  if(opened!=chestLoot.end()) {        // opened before: the lock stays open (Status set to unlocked)
+    // PS_Normal_Loop (0x100815f0): a chest whose plunder was made and is empty opens without asking anyone
+    if(!opened->second.empty() && watched()) return false;
+    out = opened->second;
+    startChestAnim(ci->second,ch,o);
+    return true;
+    }
+  {
+    const int r = lockCheck(o,o.lockStatus==0 && spellUnlocked.count(ch.id)>0,"chest",count,msg,lockpicked,watched);
+    if(r!=1) return false;
+  }
   // its things: its treasure sets (drawn as for a body: MinTransferStacks..MaxTransferStacks of the stacks) and the
   // stacks it holds itself
-  uint32_t rng = uint32_t(ch.id ^ (ch.id>>32))|1u;
-  auto rnd = [&]() { rng = rng*1664525u+1013904223u; return rng>>8; };
+  out = plunderOf(o.treasure,ch.id);
   auto add = [&](const std::string& name, int n) {
     for(auto& e:out) if(e.first==name) { e.second += n; return; }
     out.emplace_back(name,n);
     };
-  for(auto& ts:o.treasure) {
-    const std::string want = "_" + g3::lowerName(ts) + ".tple";
-    for(auto& file:vfs.find(want)) {
-      if(!file.ends_with(want)) continue;
-      auto set = g3::loadTreasureSet(vfs.read(file));
-      auto st = set.stacks;
-      size_t take = st.size();
-      if(set.maxStacks>0) {
-        const int lo = std::max(0,set.minStacks), hi = std::max(lo,set.maxStacks);
-        take = std::min(st.size(),size_t(lo+int(rnd()%uint32_t(hi-lo+1))));
-        for(size_t k=st.size(); k>1; --k) std::swap(st[k-1],st[rnd()%k]);
-        }
-      for(size_t k=0; k<take; ++k) {
-        auto it = itemsByGuid.find(st[k].first);
-        if(it!=itemsByGuid.end()) add(it->second.name,st[k].second);
-        }
-      break;
-      }
-    }
   for(auto& [g,n]:o.stacks) {
     auto it = itemsByGuid.find(g);
     if(it!=itemsByGuid.end()) add(it->second.name,n);
@@ -3064,6 +3156,9 @@ bool World::takeItem(const Focus& f, g3::ItemTemplate& out) {
     if(o.instance>it.instance)
       --o.instance;
   for(auto& o:c.chests)
+    if(o.inst!=SIZE_MAX && o.inst>it.instance)
+      --o.inst;
+  for(auto& o:c.doors)
     if(o.inst!=SIZE_MAX && o.inst>it.instance)
       --o.inst;
   if(chestAnim.phase>=0 && chestAnim.cell==f.cell && chestAnim.inst!=SIZE_MAX && chestAnim.inst>it.instance)
@@ -9885,9 +9980,19 @@ void World::addAnvil(Cell& c, const g3::PlacedObject& o) {
   }
 
 void World::addUse(Cell& c, const g3::PlacedObject& o) {
+  if(o.useType==101 && (c.doors.empty() || c.doors.back().id!=doorId(o)))
+    return;                    // a door: added by addDoor (after its model)
   Cell::Stand s{Float3{o.m[12],o.m[13],o.m[14]},Float3{},o.useFunc,interactionId(o),o.usedByPlayer,o.useType};
   s.mesh     = o.mesh;
   s.treasure = o.treasure;
+  std::memcpy(s.m,o.m,sizeof(s.m));
+  s.yaw = std::atan2(o.m[8],o.m[10]);
+  if(o.navOffset) {
+    s.nav = true;
+    std::memcpy(s.navPos,o.offsetPos,sizeof(s.navPos));
+    std::memcpy(s.navRot,o.offsetRot,sizeof(s.navRot));
+    }
+  if(o.useType==101) s.door = c.doors.size()-1;
   c.uses.push_back(std::move(s));
   if(onLog && useLogged<30) {
     ++useLogged;
@@ -9943,7 +10048,10 @@ void World::loadCell(int64_t key, Cell& c) {
     std::string odd;
     int oddN = 0;
     for(auto& o:objects) {
+      const size_t instBefore = c.instances.size();
       addObject(c,o.mesh,o.m,o.vegetation ? kVegetationRange : 0.f,o.shapeMaterial);
+      if(o.useType==101)
+        addDoor(c,o,c.instances.size()>instBefore ? instBefore : SIZE_MAX);
       addEntityExtras(c,o);
       if(o.useType==64 || o.useType==99)   // Bookstand, Stoneplate (PS_Interact 0x1006da40: the same way)
         addBookstand(c,o);
@@ -10059,7 +10167,11 @@ void World::loadCell(int64_t key, Cell& c) {
       addObject(c,o.mesh,o.m,0.f,o.shapeMaterial);
       if(o.useType==106 && c.instances.size()>before && !c.chests.empty() && c.chests.back().loc==size_t(&o-c.locations.data()))
         c.chests.back().inst = before;      // its model: the lid moves when it is opened
+      if(o.useType==101)
+        addDoor(c,o,c.instances.size()>before ? before : SIZE_MAX);
       }
+    else if(o.useType==101)
+      addDoor(c,o,SIZE_MAX);
     addEntityExtras(c,o);
     if(!o.light && o.effect.empty())
       continue;

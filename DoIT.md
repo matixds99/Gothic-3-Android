@@ -138,10 +138,32 @@ nie ma w ogóle albo są tylko w małej części. Szczegóły pojedynczych syste
   - **[brak]** `Attack Revolution` przy bossie: `NotifyEnclave` z powodem 1 (Fix 831 nadaje tylko powód 19).
   - Najazd na Ardeę: status 2 z `NotifyEnclave` kończy najazd (`freedKnown`); zostaje też nasz warunek „wszyscy
     najeźdźcy leżą” jako zapas.
-- **[brak] Interakcje bohatera:** drzwi (`PS_Interact_Door`; port nie otwiera drzwi), siedziska (`SitThrone`,
-  `SitStool`, `SitBench`), fajka wodna, ognisko (`PS_Interact_Campfire`, `OnPlayerFryStack`, `PlayerOpenFry`),
-  noszenie kamieni (`PS_Interact_CarryStone`), skarb pirata, kosze (`IsBasket`). Pochodni w ręce port nie ma.
-  Rzucania przedmiotów (`OnItemTouchesLevel` / `Character` / `Item`) nie ma. `DropHandItems` (Fix 784, 787, 788) działa dla zabitego,
+- **Interakcje bohatera (Fix 832–839):**
+  - Działa (z DLL): drzwi (`PS_Interact_Door`, `OpenAni` / `CloseAni` modelu), siedziska (`SitThrone`, `SitStool`,
+    `SitBench`) i wyjście przyciskiem akcji (`ExitInteract`), fajka wodna, ognisko z oknem smażenia
+    (`OnPlayerFryStack`), skarb pirata (łopata, kopanie, łup), przedmioty stanowisk (`AssureItems`), siła z głazu,
+    liczenie kradzieży (`FUN_10060930`), `OnItemReceived` (Book_CPT), efekt strzały w ziemi.
+  - **[zgad]** Klucze nazw w celowniku (`FO_SitThrone`, `FO_Door`, …): jak przy stanowiskach, polskie zapasowe nazwy są nasze.
+  - **[zgad]** Kolizja otwartych drzwi: z ostatniej pozy animacji modelu (gra ma kontroler fizyki mobilnego obiektu).
+  - **[zgad]** Nazwy plików ruchów bohatera (`_P0_<Akcja>_<Faza>_`, w stanie `_Ambient_Loop_` / `_Stand_Begin_`): szukane po
+    nazwach, wybór w logu `hero interact motions`.
+  - **[zgad]** `_AI_Action(DigGround, 10)`: 10 traktowane jako sekundy.
+  - **[zgad]** `IsBasket`: po nazwie modelu skrzyni (nazwa encji nie jest czytana); tylko log, bo port nie ma efektów klatek ruchu.
+  - **[zgad]** `GetGeneratedStackCount`: liczone są wszystkie stosy okna skrzyni.
+  - **[zgad]** Strefa kradzieży: miasto strefy zamiast enklawy jej właściciela (`GetAIZoneOwner`).
+  - **[nasze]** Okno smażenia: „Usmaż wszystko” zamiast wyboru ilości w `GUI2::OpenFry`.
+  - **[nasze]** Brak `gCNavOffset_PS`: bohater używa rzeczy tam, gdzie stoi.
+  - **[brak]** Przedmioty w rękach (miecz i młot, kij z mięsem, łopata, chochla, mikstura) nie są rysowane.
+  - **[brak]** Kamera 5 i AIMode 6 interakcji.
+  - **[brak]** Ponowne skradanie po `PS_Interact_End`.
+  - **[brak]** Bohater nie zamyka drzwi (tak samo w DLL: otwartych nie używa). NPC nie otwierają drzwi.
+  - **[dane]** `AssureItems` daje `It_Sword` przy kowadle oraz `It_Stick` / `It_Meat` przy ognisku, gdy ich brak (tak jest w DLL).
+    Sprawdzić w grze, czy to nie są przedmioty-rekwizyty widoczne w ekwipunku.
+  - `PS_Interact_Forge` i `PS_Interact_CarryStone*` w DLL nic nie woła.
+  - Pochodni w ręce port nie ma. `PS_QuickUse`, `_AI_UseItem`, `_AI_TransferItem` i `BS_Book*` zostają w dotychczasowej
+    postaci portu (nie przerabiane w tej paczce).
+  - Rzucania przedmiotów (`OnItemTouchesCharacter` / `Item` są w DLL puste) nie ma.
+- **`DropHandItems`** (Fix 784, 787, 788) działa dla zabitego,
   pokonanego (`Defeat`) i uśpionego (`ZS_MagicSleep`) NPC oraz bohatera (śmierć, `Defeat`, nieudany `It_Stollengrollen`): broń z
   prawej ręki i tarcza z lewej spadają, leżą jako przedmioty do podniesienia i są w zapisie. **[zgad]** kształt upadku (nie PhysX).
   Brak: drugiej broni w lewej ręce NPC (port zna tylko prawą), upuszczania przy `_AI_UseInventoryItem` innych przedmiotów NPC,
@@ -388,8 +410,9 @@ nie ma w ogóle albo są tylko w małej części. Szczegóły pojedynczych syste
   kradzieży. Log `owned rooms of …` podaje, ilu właścicieli nazwano.
 - **[brak]** `FinishingAttack` (`Action` 15), `LastFightAgainstPlayer`, efekty stanu
   (`HasStatusEffects`), jakość przedmiotu (`GetQuality`), upuszczanie przedmiotów (`IsDropped` zawsze false).
-- **[brak]** `AddEnclaveTheftCount` (0x10060930) i `SetPoliticalPlayerCrime` tylko w logu; licznik kradzieży miasta
-  liczymy po swojemu (raz, gdy ktoś zapamiętał kradzież – nasze, jak `crimesUpdate`).
+- `AddEnclaveTheftCount` (0x10060930) liczy kradzież przy podniesieniu przedmiotu (`PS_Normal_Take`) i przy zamknięciu
+  skrzyni (`PS_Interact_Chest_Loop`) według DLL, bez świadków (Fix 836). **[brak]** Wywołania z innych skryptów
+  (interpreter DLL) i `SetPoliticalPlayerCrime` są tylko w logu.
 - **[brak]** Kradzież kieszonkowa: przy zrównoważeniu alternatywnym `GiveXP` po udanej kradzieży (ilość
   nieodczytana); `AddEnclaveTheftCount` przy przekazaniu przedmiotu tylko w opisie; komunikat `PSInfoManager::Give`
   – port daje przedmiot przez `giveItem`. Postać przemieniona (`IsTransformed`) – inna gałąź `GetTheft` pominięta.

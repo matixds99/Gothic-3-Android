@@ -4111,3 +4111,119 @@ rutyny (`walk==2`). Zastępuje nasze ruchy z `planDay` i losowe siadanie z `idle
 - **Członkowie spoza sektorów** (pliki fabuły): GUID `Enclave` szukany we wszystkich plikach `.lrentdat`, encja nazwana jak miasto (`World::readEnclaveGuids`, log `enclave members of the story's files`).
 - **`ZS_SitKnockDown_Loop` (0x10023950).** Gracz: pierwsza akcja z kolejki poleceń gracza (0x10118d54, liczba 0x10118d58): 0x1e → `ZS_SitKnockDown_GetUpAttack`, 0x1f → `GetUpParade`, inaczej siedzi dalej. NPC: według akcji ciosu (2, 0xb, 0xe → parada, inaczej atak).
 - **Polecenie `Attack` z rozmów** (`IS_Running_ProcessInfo` 0x100b7f10, napisy 0x10106fd8…): `GetID1` Duel → 0x11, Enemy → 0xc, Guard → `GetGuardAttackReason` (0x1003d050), ReactToWeapon → 6, Revolution → 0x13 (przy bossie też `NotifyEnclave` z powodem 1), inaczej 0x14; potem `AssessTarget(Entity1, Entity2, powód)`.
+
+## Interakcje bohatera `PS_Interact_*` (Fix 832–839)
+
+Źródło: `Script_Game.dll` (dekompilacja Ghidry), `Game.dll` (`gCDoor_PS`, `gCMover_PS`, `gCInventory_PS`),
+`Engine.dll` (`UpdateFrameEffects`).
+
+### Wejście: `PS_Interact` 0x1006da40
+
+- Wrogowie przy bohaterze: `HUD_NotDuringBattle` + `StartSayDoesntWork`, `ContinueRoutine`.
+- Drzwi (0x65) i skrzynia (0x6a): `CanOpen` 0x1006cfe0 – ta sama logika zamka (klucz, wytrych, `_AI_Unlock`).
+  `PSDoor::IsOpen` → `ContinueRoutine` (otwartych drzwi bohater nie używa).
+- Skarb pirata (0x57): `IsGeneratedPlunder` i 0 stosów → `StartSayNothingToGet`; bez `It_Shovel` →
+  `HUD_MissingItem_Interact` + `FO_It_Shovel`.
+- Potem `SetAlignmentTarget None`, czekanie na koniec ruchu, `StopMovement`, lokalny callback `OnInteract_Loop`,
+  `_AI_Goto_Ext` do punktu (`gCNavOffset_PS`), kamera 5, AIMode 6 i stan według `gEUseType`: 57 Anvil, 59 GrindStone,
+  60 Cauldron, 61 Barbecue, 62 Alchemy, 64 Bookstand, 67 PickOre, 72 SawLog, 74 SleepBed, 80 SitThrone, 83 SitStool,
+  84 SitBench, 85 UseWaterpipe, 86 DrinkWaterBarrel, 87 PirateTreasure, 88 Campfire, 99 Stoneplate, 100 OrcDrum,
+  101 Door, 102 TiltOrcBoulder, 106 Chest, 107 Shrine, 116 Talk; inne → `ContinueRoutine`.
+
+### `gEAction` / `gEPhase` (kolejność nazw w `Game.dll`, None = 0)
+
+- `gEAction`:
+  - 63 Use, 73 Fry, 78 Kneel, 79 SitGround, 80 SitStool, 81 SitBench, 82 SitThrone;
+  - 85 OrcDrum, 86 Waterpipe, 87 Anvil, 88 OrcAnvil, 89 Forge, 92 GrindStone, 93 Cauldron, 95 Alchemy;
+  - 99 OpenChest, 100 Lockpick, 101 OpenDoor, 102 ExitInteract, 104 DigGround;
+  - 110 / 111 / 112 Tilt / Hold / LiftOrcBoulder, 122 Ambient, 129+ QuickUse0…
+- `gEPhase` (tabela 0x103f7808): 0 Raise, 1 Hit, 2 Aim, 3 Recover, 4 Begin, 5 Loop, 6 End, 7 Full, 8 Walk, 9 Run,
+  10 Sprint, 11 Far, 12 Stand, 13 StrafeL, 14 StrafeR, 15 Turn90, 16 Ambient, 17 Proud.
+
+### Pętle i wyjście
+
+- **`OnInteract_Loop` 0x10070080 / `PS_Interact_WaitForExit` 0x1006f760:** pierwsze polecenie gracza (lista
+  `DAT_10118d54`) równe 0x66 ExitInteract → `FUN_100079a0`, `FullStop`, `PS_Interact_End`. W porcie ExitInteract to
+  przycisk akcji.
+- **`OnInteract_HUD_Loop` 0x10070150** (akcje 73 / 87 / 92 / 93 / 95): gdy nie jest otwarta żadna strona GUI →
+  `FUN_1000c150`, `FUN_10007a00`, `FullStop`, `PS_Interact_End`.
+- **`PS_Interact_Loop` 0x1006fde0:** każdy przebieg gra `GetAni(akcja, rnd(100) < 10 ? Ambient (16) : Loop (5))`.
+- **`PS_Interact_End` 0x1006f880:**
+  - `EnableCollisionWith(cel)`, `ChangeAction`;
+  - `HoldInventoryItems -1 -1` (chyba że `FUN_10002dd0` == 2);
+  - `MergeStacks`, `_AI_StandUp`, `ContinueRoutine`;
+  - przy ustawionym `DAT_10118b42` znów skradanie (0x4d).
+
+### Drzwi (Fix 832)
+
+- **`PS_Interact_Door` 0x10070970:** `_AI_Unlock`, potem `GetAni(OpenDoor 0x65, Begin)`, potem
+  `IsOpen ? Close(false) : Open(false)` i `eff_ani_door_open_01`. Dalej `GetAni(0x65, End)`, `UseFunc` jako zdarzenie gry
+  (tylko gracz) i `PS_Interact_End`.
+- **`gCDoor_PS`** dziedziczy po `gCMover_PS`:
+  - `PSDoor::Open` / `Close` wołają vtable +0x16c / +0x170;
+  - `IsOpen` czyta +0x118 == 0 (`gEDoorStatus`: 0 otwarte, 1 zamknięte).
+- **`gCMover_PS::Open` 0x101a7780** gra `OpenAni` (+0x104), **`Close` 0x101a7a70** gra `CloseAni` (+0x108):
+  - kierunek jest w +0x10c, `CreatePhysicsController` (kolizja idzie za animacją);
+  - `gEMoverState`: 0 OPEN, 1 OPENING, 2 CLOSED, 3 CLOSING;
+  - pusta nazwa animacji: nic się nie dzieje; brak ruchu: ostrzeżenie „C: could not trigger mover %s: animation %s not found”.
+- Port: `OpenAni` / `CloseAni` / `MoverState` / `Status` są czytane z encji. Model drzwi jest skórowany jak wieko skrzyni,
+  a na końcu zapisany w ostatniej pozie (rysowanie i kolizja). Stan drzwi jest w zapisie (`door.<id>`: 1 otwarte,
+  2 zamknięte, 4 otwarty zamek).
+
+### Siedziska, fajka, ognisko, stanowiska (Fix 833–835, 838)
+
+- **SitThrone 0x100745d0 / SitStool 0x100749e0 / SitBench 0x10074df0:** `_AI_HoldInventoryItems -1 -1`,
+  `_AI_AniStateAction` 0x52 / 0x50 / 0x51, `UseFunc` jako zdarzenie, potem `PS_Interact_WaitForExit`.
+- **UseWaterpipe 0x10075200:** ręce puste, AniState 0x4f SitGround, `ChangeAction` 0x56, `UseFunc`, potem `PS_Interact_Loop`.
+- **Campfire 0x10075760:** ręce puste, AniState 0x4f, `AssureItems(It_Stick,0,1)`, `AssureItems(It_Meat,0,1)`,
+  `HoldStacks`, `ChangeAction` Fry, `UseFunc`, `GUI2::OpenFry`, potem `PS_Interact_Loop`.
+  - **`OnPlayerFryStack` 0x1006a740** (stos, ilość): It_Meatbug_Raw → It_Meatbug_Fried, It_Meat_Raw → It_Meat_Fried
+    (`CreateItems` + `DeleteItems`).
+  - `PlayerOpenFry` 0x1006c980 otwiera stronę `PS_HUD` 0x11.
+- **`gCInventory_PS::AssureItems` 0x100b5cc0** (`Game.dll`; przedmiot, jakość, ilość): szuka stosów tej jakości;
+  gdy jest ich mniej niż ilość → `CreateItems` brakującej liczby.
+- **Anvil 0x10070e90:** `AssureItems(It_Hammer_Smith,0,1)`, `AssureItems(It_Sword,0,1)`, `HoldStacks(miecz, młot)`,
+  `ChangeAction`, `UseFunc`, `GUI2::OpenSmithing`, potem `PS_Interact_Loop`.
+- **Cauldron 0x10071970:** `_AI_HoldItems(It_Scoop, "")`, `OpenCooking`. **Alchemy 0x100721c0:**
+  `_AI_HoldItems(It_Potion, "")`, `OpenAlchemy`.
+- **PirateTreasure 0x100742a0:** `AssureItems(It_Shovel)` w ręce, `_AI_Action(DigGround 0x68, 10)`,
+  `GeneratePlunderInvFromTreasureSets`, `UseFunc`, `PlayerOpenLoot` 0x1006bfd0.
+- **Forge 0x100711f0:** zarejestrowany, ale nic go nie woła (`PS_Interact` nie ma dla niego `gEUseType`).
+
+### Głazy orków (Fix 839)
+
+- **Tilt 0x100765b0:** ręce puste, AniState 0x6e; pusta `UseFunc` staje się `OB_Light`; od razu `HoldOrcBoulder`.
+- **Hold:** `CallScriptFromScript(UseFunc, 0x6f)`; wynik 0 → `PS_Interact_End`, inaczej AniState 0x6f →
+  `LiftOrcBoulder`. **Lift:** to samo z 0x70 → `LiftOrcBoulder_Loop`.
+- **`LiftOrcBoulder_Loop` 0x10077490:** gdy `UsedByPlayer` == false:
+  - `FUN_10033f60(…, 5)`, czyli `PSPlayerMemory::AddBaseValue("STR", 5)` i `PrintAddValue("STR", 5)`;
+  - potem `UsedByPlayer = true`.
+- `TiltOrcBoulder_Loop` i `HoldOrcBoulder_Loop` są tylko rejestrowane.
+
+### Kradzież (Fix 836)
+
+- **`FUN_10060930` (`AddEnclaveTheftCount`)** (self = gracz, other, ilość):
+  - flaga ustawień silnika 0x1ea (alternatywny balans) i `Perk_MasterThief` → bez przestępstwa;
+  - other to NPC → jego enklawa;
+  - inaczej strefa SI przy bohaterze (`FUN_1000af20`) z `SecurityLevel` ≠ 0 → `GetAIZoneOwner` → enklawa;
+  - `CrimeCount(Theft 3) += ilość`, bez świadków.
+- **`PS_Normal_Take` 0x10082240:** przedmiot inny niż `It_Bradley_SlaveList` → `FUN_10060930(…, 1)`, potem
+  `SendPerceptionTakeItem`, potem `_AI_TakeItem`.
+- **`PS_Interact_Chest_Loop` 0x10070830:** po zamknięciu GUI liczba zabranych stosów =
+  `DAT_10118a94 − GetGeneratedStackCount`; gdy > 0 → `FUN_10060930(bohater, skrzynia, zabrane)`.
+- Zastępuje to naszą regułę „miasto liczy kradzież, gdy ktoś ją widział”.
+
+### Zdarzenia przedmiotów (Fix 837)
+
+- **`OnItemTouchesLevel` 0x100b5c20:**
+  - tylko grupy kolizji 6 / 7;
+  - nie od bohatera i odległość² > `DAT_101073d8` = 250000 (500 cm) → nic;
+  - strzała → `eff_col_arrow_<materiał>_01`, a gdy go nie ma, `eff_col_arrow_earth_01`;
+  - inne → `eff_col_weaponhitslevel_<mat>_<mat>_01` (walka portu).
+- **`OnItemTouchesCharacter` / `Interactable` / `Item`:** puste (zwracają 1).
+- **`OnItemReceived` 0x100b60b0:** silnik woła ją tylko dla nazw z `Book_CPT`:
+  - efekty `eff_event_druidheal_01` i `eff_magic_armyofdarkness_load_01`;
+  - `SetSectorStatus` true: It_Book_CPT_01..04 → CPT_Quest_NPC_01..04, It_Book_CPT_Teleport → CPT_Quest_NPC_05.
+- **`IsBasket` 0x100782e0:** woła ją tylko `Engine.dll` `UpdateFrameEffects` 0x1002eff0. Przy akcji 99, gdy nazwa celu ma
+  „ChestPod”, zamienia „Chest” na „Basket” w nazwach efektów klatek ruchu. Port nie ma efektów klatek, więc tylko log.
+- **`PS_Interact_CarryStone` / `_Loop` / `_End`:** tylko rejestrowane, nic ich nie woła.

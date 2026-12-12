@@ -444,7 +444,8 @@ std::vector<PlacedObject> g3::loadSectorObjects(const std::vector<uint8_t>& d, S
                  std::string useFunc; bool hasUseFunc = false, usedByPlayer = false, hasUsedByPlayer = false;
                  std::vector<std::string> treasure; int shapeMaterial = -1; WeatherZone zone;
                  bool navOffset = false; float offsetPos[3] = {}, offsetRot[4] = {0,0,0,1}; int aniDirection = -1;
-                 int offsetPoses = 0; };
+                 int offsetPoses = 0;
+                 std::string openAni, closeAni; int moverState = -1, doorStatus = -1; };
   static const char* hexd = "0123456789abcdef";
   auto guidAt = [&](const uint8_t* g) {
     std::string out;
@@ -539,6 +540,16 @@ std::vector<PlacedObject> g3::loadSectorObjects(const std::vector<uint8_t>& d, S
       if(pr.name=="Status" && pr.size==6 && pr.type.find("gELockStatus")!=std::string_view::npos) {
         e.lockStatus = int(pr.enumValue()); any = true;
         }
+      // Fix 832: the doors (gCDoor_PS on gCMover_PS, Game.dll): OpenAni / CloseAni (bCAnimationResourceString, the
+      // motions gCMover_PS::Open 0x101a7780 / Close 0x101a7a70 play on its eCVisualAnimation_PS), MoverState
+      // (gEMoverState 0 OPEN, 1 OPENING, 2 CLOSED, 3 CLOSING) and Status (gEDoorStatus: PSDoor::IsOpen is 0, IsClosed 1)
+      if((pr.name=="OpenAni" || pr.name=="CloseAni") && pr.u16(id) && id<S.size()) {
+        (pr.name=="OpenAni" ? e.openAni : e.closeAni) = S[id]; any = true;
+        }
+      if(pr.name=="MoverState" && pr.size==6) { e.moverState = int(pr.enumValue()); any = true; }
+      if(pr.name=="Status" && pr.size==6 && pr.type.find("gEDoorStatus")!=std::string_view::npos) {
+        e.doorStatus = int(pr.enumValue()); any = true;
+        }
       if(pr.name=="Difficulty" && pr.size==4) { int32_t v = 0; std::memcpy(&v,pr.data,4); e.lockDifficulty = v; any = true; }
       if(pr.name=="KeyAmount" && pr.size==4)  { int32_t v = 0; std::memcpy(&v,pr.data,4); e.keyAmount = v; any = true; }
       if(pr.name=="Key" && pr.type=="eCTemplateEntityProxy" && pr.size>=19) { e.key = guidAt(pr.data+3); any = true; }
@@ -593,6 +604,10 @@ std::vector<PlacedObject> g3::loadSectorObjects(const std::vector<uint8_t>& d, S
       if(x.lockDifficulty>=0) o.lockDifficulty = x.lockDifficulty;
       if(x.keyAmount>=0)      o.keyAmount = x.keyAmount;
       if(!x.key.empty())      o.key = x.key;
+      if(!x.openAni.empty())  o.openAni = x.openAni;
+      if(!x.closeAni.empty()) o.closeAni = x.closeAni;
+      if(x.moverState>=0)     o.moverState = x.moverState;
+      if(x.doorStatus>=0)     o.doorStatus = x.doorStatus;
       for(auto& t:x.treasure) o.treasure.push_back(t);
       has = true;
       }
