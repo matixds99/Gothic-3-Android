@@ -2628,11 +2628,10 @@ World::Focus World::focusItem(const Float3& feet, const Float3& dir) const {
         // gCNavOffset_PS; AniDirection 4 the motions _N_Right, else _N_Left (which number is which: a guess, the
         // engine swaps 3 and 4 for a mirrored pose)
         if(c.beds[i].nav) {
-          engineNavPose(c.beds[i].m,c.beds[i].navPos,c.beds[i].navRot,f.bedPos,f.bedYaw);
-          f.bedSide = c.beds[i].aniDir==4 ? 1 : 0;
-          f.bedPose = "its gCNavOffset_PS pose (local " + std::to_string(int(c.beds[i].navPos[0])) + "," +
-                      std::to_string(int(c.beds[i].navPos[1])) + "," + std::to_string(int(c.beds[i].navPos[2])) +
-                      ", AniDirection " + std::to_string(c.beds[i].aniDir) + ")";
+          int dir = -1; std::string why;
+          chooseNavPose(c.beds[i],&feet,f.bedPos,f.bedYaw,dir,why);
+          f.bedSide = dir==4 ? 1 : 0;
+          f.bedPose = "its gCNavOffset_PS pose (" + why + ")";
           }
         f.owner  = c.beds[i].mesh;
         // gEUseType names (Game.dll): SleepBed, SleepGround; the FO_ keys are a guess (as of the stations)
@@ -10019,6 +10018,7 @@ void World::addBookstand(Cell& c, const g3::PlacedObject& o) {
       std::memcpy(s.navPos,o.offsetPos,sizeof(s.navPos));
       std::memcpy(s.navRot,o.offsetRot,sizeof(s.navRot));
       s.aniDir = o.aniDirection;
+      s.poses = o.poses; s.poseDirs = o.poseDirs;
       }
   }
   if(onLog && bookstandLogged<20) {
@@ -10046,6 +10046,7 @@ void World::addBed(Cell& c, const g3::PlacedObject& o) {
     std::memcpy(b.navPos,o.offsetPos,sizeof(b.navPos));
     std::memcpy(b.navRot,o.offsetRot,sizeof(b.navRot));
     b.aniDir = o.aniDirection;
+    b.poses = o.poses; b.poseDirs = o.poseDirs;
     }
   }
 
@@ -10066,6 +10067,7 @@ void World::addUse(Cell& c, const g3::PlacedObject& o) {
     std::memcpy(s.navPos,o.offsetPos,sizeof(s.navPos));
     std::memcpy(s.navRot,o.offsetRot,sizeof(s.navRot));
     s.aniDir = o.aniDirection;
+    s.poses = o.poses; s.poseDirs = o.poseDirs;
     }
   if(o.useType==101) s.door = c.doors.size()-1;
   c.uses.push_back(std::move(s));
@@ -10153,6 +10155,7 @@ void World::loadCell(int64_t key, Cell& c) {
         }
       }
     std::vector<g3::PlacedObject>().swap(objects);
+    cellOwnerZones(data,key);                  // Fix 883
     if(onLog && (oddN>0 || scan.empty*4>scan.entities+4))
       onLog("cell " + std::to_string(c.x) + "," + std::to_string(c.z) + " check: " + std::to_string(scan.entities) + " entities, " +
             std::to_string(scan.empty) + " without anything, " + std::to_string(scan.meshBlocks) + " meshes, " + std::to_string(oddN) +
@@ -11037,4 +11040,55 @@ void World::setNpcLastFight(size_t i, int v) {
     static const char* names[6] = {"None","Lost","Won","Cancel","Running","Friendly"};
     onLog("fight: " + npcs[i].e.name + " LastFightAgainstPlayer " + (v>=0 && v<6 ? names[v] : "?") + " (" + std::to_string(v) + ")");
     }
+  }
+
+// Fix 883: the AI zones (gCAIZone_PS) kept in a cell of the world, not in a navigation or location file. Reddock has
+// none anywhere else (Fix 874 looked through 269 files of the locations: none), yet on the PC its people watch the
+// hero in their rooms and mind their chests (AssessPlayerZone 0x1002fca0, IsBotheredByPlayerTheftOf 0x10030840: an AI
+// zone with an owner and a SecurityLevel). Each loaded cell with gCAIZone_PS among its classes: its zones (any entity
+// with a Point array) to the log, the owned ones (SecurityLevel > 0, an owner: a person or a town by its GUID) kept
+void World::cellOwnerZones(const std::vector<uint8_t>& data, int64_t key) {
+  static const std::string cls = "gCAIZone_PS";
+  if(std::search(data.begin(),data.end(),cls.begin(),cls.end())==data.end()) return;
+  auto shapes = g3::loadNavigation(data,true);
+  size_t ai = 0, kept = 0;
+  std::string ex;
+  for(auto& sh:shapes) {
+    if(sh.path || !sh.aiZone) continue;
+    ++ai;
+    if(ex.size()<600) ex += " " + sh.name + "(security " + std::to_string(sh.security) + ", type " + std::to_string(sh.zoneType) +
+                            ", owner " + (sh.owner.empty() ? std::string("none") : sh.owner.substr(0,8)) + ", " + std::to_string(sh.pts.size()) + " points)";
+    if(sh.security<=0 || sh.owner.empty() || sh.pts.size()<3) continue;
+    bool twice = false;
+    for(auto& z:ownerZones) if(z.name==sh.name && !z.poly.empty() && std::fabs(z.poly[0].x-sh.pts[0][0])<1.f && std::fabs(z.poly[0].z-sh.pts[0][2])<1.f) twice = true;
+    if(twice) continue;
+    OwnerZone z;
+    for(auto& p:sh.pts) { z.poly.push_back(Float3{p[0],p[1],p[2]}); z.y += p[1]; }
+    z.y /= float(z.poly.size());
+    z.minX = z.maxX = z.poly[0].x; z.minZ = z.maxZ = z.poly[0].z;
+    for(size_t i=0; i<z.poly.size(); ++i) {
+      const auto& p = z.poly[i]; const auto& q = z.poly[(i+1)%z.poly.size()];
+      z.area += p.x*q.z-q.x*p.z;
+      z.minX = std::min(z.minX,p.x); z.maxX = std::max(z.maxX,p.x); z.minZ = std::min(z.minZ,p.z); z.maxZ = std::max(z.maxZ,p.z);
+      }
+    z.area = std::fabs(z.area)*0.5f;
+    z.security = sh.security; z.ownerGuid = sh.owner; z.name = sh.name; z.type = sh.zoneType;
+    // the owner: a town (the GUIDs of the enclaves) or a person (by its own ID in the files of the people)
+    if(auto it = enclaveByGuid_.find(sh.owner); it!=enclaveByGuid_.end()) z.owner = it->second;
+    else if(auto c = cellZoneOwners_.find(sh.owner); c!=cellZoneOwners_.end()) z.owner = c->second;
+    else {
+      for(int pass=0; pass<2 && z.owner.empty(); ++pass)
+        for(auto& f:vfs.find(pass==0 ? std::string("_npc_") : std::string("sysdyn_"))) {
+          if(!f.ends_with(".lrentdat")) continue;
+          auto r = g3::findEntities(vfs.read(f),{sh.owner});
+          if(!r.empty() && r[0].second.own) { z.owner = r[0].second.name; break; }
+          }
+      cellZoneOwners_[sh.owner] = z.owner;          // (also when not found: looked for once)
+      }
+    ownerZones.push_back(std::move(z));
+    ++kept;
+    }
+  if(onLog)
+    onLog("cell " + std::to_string(key) + ": AI zones (gCAIZone_PS) in the cell's own file: " + std::to_string(ai) + ", owned kept " +
+          std::to_string(kept) + " (Fix 883):" + ex);
   }

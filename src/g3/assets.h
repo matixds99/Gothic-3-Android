@@ -77,6 +77,9 @@ struct PlacedObject {
   float       offsetPos[3] = {};
   float       offsetRot[4] = {0,0,0,1};
   int         aniDirection = -1;
+  // Fix 880: every pose of OffsetPose (x y z, qx qy qz qw) and of AniDirection (-1 none) - the engine picks one
+  std::vector<std::array<float,7>> poses;
+  std::vector<int>                 poseDirs;
   // Fix 832: a door (gCMover_PS + gCDoor_PS): the motions of its opening and closing, MoverState (gEMoverState: 0 OPEN,
   // 1 OPENING, 2 CLOSED, 3 CLOSING; -1 none) and Status (gEDoorStatus: 0 open, 1 closed; -1 none)
   std::string openAni, closeAni;

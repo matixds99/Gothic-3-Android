@@ -4636,3 +4636,23 @@ Kiedy silnik woła zdarzenia (`Game.dll`):
 - **Fix 879:** wstanie po ogłuszeniu kończy walkę od razu w systemie walki (`onWokeUp`). Wcześniej robił to dopiero
   widok gry, a w trakcie rozmowy wcale.
 
+### Czwarty test z 12.12 (Fix 880–883)
+
+- **Łóżko i ławy** działają według Fix 878.
+- **Pulpit (Fix 880):** Sebastian stał w pozie z danych (lokalnie 0, 0, 88), patrząc na pulpit, ale po stronie bez
+  księgi. W tej pozie grunt jest 117 cm wyżej (log: `height 1175 -> 1058`), czyli poza leży na pulpicie. Silnik
+  (`DetectFinalTargetAsOffset`) bierze tylko pozę, której punkt leży w strefie nawigacji (`Test3DPointInZone`),
+  najbliższą postaci. Port czyta teraz wszystkie pozy i kierunki. Za odpowiednik strefy uznaje pozę z podłogą (grunt
+  w 35 cm od wysokości pozy) i bierze najbliższą. Gdy żadna z danych tego nie spełnia, bierze pozę obróconą o pół obrotu
+  wokół rzeczy (**nasze, zgadywane**). Log: `… N poses, took [the turned] #k …; #0 on the thing (ground N cm) …`.
+- **Bohater bity bez końca (Fix 881):** w `AssessHit` ograniczenie ciosu przy `CanBeKilled` = fałsz (najwyżej 30,
+  a cios ponad resztę życia nic nie zabiera) obowiązuje tylko, gdy trafiony to nie gracz (`victim != GetPlayer()`).
+  Gracz bierze cały cios i, skoro `IsDeadlyDamage` daje fałsz, pada nieprzytomny. Port stosował ograniczenie także do
+  bohatera, więc stał z 2 punktami życia.
+- **Fix 882:** po powaleniu bohatera walczący z nim kończą walkę (`ZS_Attack_End`: `AttackReason` 0, okrzyk
+  `StartSayAttackEnd`), chyba że `HasAttackReasonToKill` – wtedy gra by go dobiła (`FinishingAttack`, brak w porcie).
+- **Reddock bez stref (Fix 883):** Fix 874 przejrzał 269 plików lokacji i znalazł tylko `Faring_Arena_City`. Strefy SI
+  są teraz szukane także w plikach komórek świata przy ich wczytaniu (log `cell …: AI zones …`). Bez strefy z
+  właścicielem i `SecurityLevel` ani `AssessPlayerZone` (obserwowanie w domu), ani `IsBotheredByPlayerTheftOf`
+  (kradzież ze skrzyni) nie reagują – tak samo w grze.
+

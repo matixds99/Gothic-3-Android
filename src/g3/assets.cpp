@@ -445,7 +445,7 @@ std::vector<PlacedObject> g3::loadSectorObjects(const std::vector<uint8_t>& d, S
                  std::string useFunc; bool hasUseFunc = false, usedByPlayer = false, hasUsedByPlayer = false;
                  std::vector<std::string> treasure; int shapeMaterial = -1; WeatherZone zone;
                  bool navOffset = false; float offsetPos[3] = {}, offsetRot[4] = {0,0,0,1}; int aniDirection = -1;
-                 int offsetPoses = 0;
+                 int offsetPoses = 0; std::vector<std::array<float,7>> poses; std::vector<int> poseDirs;
                  std::string openAni, closeAni; int moverState = -1, doorStatus = -1; };
   static const char* hexd = "0123456789abcdef";
   auto guidAt = [&](const uint8_t* g) {
@@ -523,11 +523,15 @@ std::vector<PlacedObject> g3::loadSectorObjects(const std::vector<uint8_t>& d, S
           std::memcpy(e.offsetPos,pr.data+5,12);
           std::memcpy(e.offsetRot,pr.data+17,16);
           e.navOffset = true; e.offsetPoses = int(n); any = true;
+          e.poses.clear();
+          for(uint32_t k=0; k<n && k<16; ++k) { std::array<float,7> a; std::memcpy(a.data(),pr.data+5+28*size_t(k),28); e.poses.push_back(a); }
           }
         }
       if(pr.name=="AniDirection" && pr.type.find("gEDirection")!=std::string_view::npos && pr.size>=9) {
         uint32_t n = 0, v = 0; std::memcpy(&n,pr.data+1,4);
         if(n>0) { std::memcpy(&v,pr.data+5,4); e.aniDirection = int(v); any = true; }
+        e.poseDirs.clear();
+        for(uint32_t k=0; k<n && k<16 && pr.size>=5+4*size_t(k+1); ++k) { std::memcpy(&v,pr.data+5+4*size_t(k),4); e.poseDirs.push_back(int(v)); }
         }
       // chests and other things used: gCInteraction_PS, gCInventory_PS, gCLock_PS (the script of its use is called
       // ScriptUseFunc in the files of the game, in the templates and in the placed entities alike)
@@ -599,7 +603,9 @@ std::vector<PlacedObject> g3::loadSectorObjects(const std::vector<uint8_t>& d, S
       if(x.navOffset) {
         o.navOffset = true; o.offsetPoses = x.offsetPoses;
         std::memcpy(o.offsetPos,x.offsetPos,12); std::memcpy(o.offsetRot,x.offsetRot,16);
+        o.poses = x.poses;
         }
+      if(!x.poseDirs.empty())  o.poseDirs = x.poseDirs;
       if(x.aniDirection>=0)   o.aniDirection = x.aniDirection;
       if(x.lockStatus>=0)     o.lockStatus = x.lockStatus;
       if(x.lockDifficulty>=0) o.lockDifficulty = x.lockDifficulty;

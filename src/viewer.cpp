@@ -8137,6 +8137,16 @@ void Viewer::scriptSelfTest() {
       if(world->onLog) world->onLog("arena: " + world->npcEntity(f.npc) + " beat the hero: " + f.quest + " Lost (OnNPCDefeated 0x10159490), ZS_Attack_Arena_End");
       }
     };
+  // Fix 882: the people fighting the hero when he goes down (see World::wouldFinishHero)
+  world->wouldFinishHero = [this](size_t n) {
+    int kill = 0;
+    if(!scriptDll || !scriptDll->callFunction("HasAttackReasonToKill",ScriptDll::npcHandle(n),ScriptDll::kHero,0,kill)) return false;
+    return kill!=0;
+    };
+  world->onAttackEndHeroDown = [this](size_t n) {
+    attackReasons[n] = 0;
+    if(world->attackEnd) world->attackEnd(int(n),-1,false);
+    };
   world->knockedOutScript = [this](int a, int v) {
     if(!scriptDll || a<0) return;
     const uint32_t ha = ScriptDll::npcHandle(size_t(a)), hv = v<0 ? ScriptDll::kHero : ScriptDll::npcHandle(size_t(v));

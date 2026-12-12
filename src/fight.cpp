@@ -1403,6 +1403,22 @@ struct World::FightImpl : combat::ICombatWorldQuery, combat::ICombatEvents {
       }
     // Fix 809: ZS_Attack_End of the one who beat it (a person): StartSayAttackEnd (SendPerceptionDefeat: above)
     if(vi!=-2 && ai>=0 && w.attackEnd) w.attackEnd(ai,vi,false);
+    // Fix 882: the hero down (AIMode 8): ZS_Attack_Loop of everyone fighting him ends in ZS_Attack_End, unless its
+    // attack reason is one to kill (HasAttackReasonToKill: it would finish him - FinishingAttack, not in the port)
+    if(e.victim==hero) {
+      for(auto& sl:slots) {
+        if(cs->target(sl.id)!=hero) continue;
+        auto& n = w.npcs[sl.npc];
+        if(n.follow!=0) continue;
+        const bool kill = w.wouldFinishHero && w.wouldFinishHero(sl.npc);
+        if(kill) { if(w.onLog) w.onLog("fight: " + n.e.name + ": the hero down, HasAttackReasonToKill - it would finish him (FinishingAttack, not in the port)"); continue; }
+        n.hostile = false; n.fight = 0;
+        cs->setTarget(sl.id,combat::kNone);
+        cs->clearInput(sl.id);
+        if(w.onAttackEndHeroDown) w.onAttackEndHeroDown(sl.npc);
+        if(w.onLog) w.onLog("fight: " + n.e.name + ": the hero down (unconscious) - ZS_Attack_End, its fight is over (Fix 882)");
+        }
+      }
     }
   void onKill(const combat::HitEvent& e) override {
     shout(e.victim,"dead");

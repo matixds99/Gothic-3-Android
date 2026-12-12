@@ -1146,7 +1146,10 @@ Outcome CombatSystem::resolve(Fighter& att, Fighter& vic, const Vec3& point, boo
   bool unconsciousHit = false;
   auto takeDamage = [&](float amount) {
     if(vic.data.invulnerable) amount = 0.f;
-    if(!vic.data.canBeKilled && att.id!=vic.id) {
+    // Fix 881: AssessHit applies this only when the one struck is not the player (0x1002cb89: victim != GetPlayer).
+    // The player with CanBeKilled false (Easy / Medium below level 3) takes the whole blow and goes down unconscious
+    // (IsDeadlyDamage false) - before, he stood at 2 life taking blows of 0 and the fight never ended
+    if(!vic.data.canBeKilled && att.id!=vic.id && vic.id!=player_) {
       amount = std::min(amount,float(tuning_.cannotBeKilledDamageCap));
       if(vic.res.hp()<amount) amount = 0.f;
       }

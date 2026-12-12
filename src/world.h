@@ -528,6 +528,11 @@ class World {
     std::function<void(int, int, bool)> attackEnd;
     // Defeat (0x10027510) of every knock-out (attacker, victim; -1 the hero): gCQuest_PS::OnNPCDefeated - Fix 689
     std::function<void(int, int)> onDefeat;
+    // Fix 882: the hero knocked out (ZS_Unconscious): of a person fighting him, HasAttackReasonToKill (0x100103b0) -
+    // true: it would finish him (FinishingAttack, not in the port: it goes on); false: ZS_Attack_End, its fight is
+    // over (the viewer: its AttackReason 0, StartSayAttackEnd)
+    std::function<bool(size_t)>   wouldFinishHero;
+    std::function<void(size_t)>   onAttackEndHeroDown;
     bool           npcNonlethal(size_t i) const { return i<npcs.size() && npcs[i].nonlethal; }
     void           setFollow(size_t i, int mode, const Float3& to = Float3{});
     // a guide (mode 3) walks this way to its place, not one planned by us (the points measured in the game where
@@ -841,7 +846,7 @@ class World {
     static void engineNavPose(const float m[16], const float pos[3], const float rot[4], Float3& at, float& yaw);
     // the object with gCNavOffset_PS of a loaded cell standing at pos (within 30 cm; use -1: any): its user's pose
     // and AniDirection; false: none there or no gCNavOffset_PS
-    bool  interactPoseAt(const Float3& pos, int use, Float3& at, float& yaw, int& aniDir, std::string& why) const;
+    bool  interactPoseAt(const Float3& pos, int use, Float3& at, float& yaw, int& aniDir, std::string& why, const Float3* from = nullptr) const;
     // its place and the way its user faces it (the seats: the z axis of the object, as the beds)
     bool  useSeat(const Focus& f, Float3& at, float& yaw) const;
     // Fix 832: a door. PS_Interact (0x1006da40, UseType 0x65): CanOpen (0x1006cfe0, the lock as of the chests) and an
@@ -1390,6 +1395,7 @@ class World {
       };
     std::vector<Npc>                        npcs;
     std::vector<g3::EnclaveEntity>          enclaves_;          // the towns of the world files (enclaveData)
+    std::unordered_map<std::string,std::string> cellZoneOwners_;  // Fix 883: owner GUID -> name (cells)
     std::unordered_map<std::string,std::string> enclaveByGuid_;   // gCNPC_PS Enclave GUID -> the town entity's name
     std::unordered_map<std::string,Float3>  enclavePos_;        // the town entity's name (lower) -> where it stands
     bool                                    enclaveGuidsRead_ = false;
@@ -1923,6 +1929,7 @@ class World {
                      std::vector<std::string> treasure;    // TreasureSet1..5 of its gCInventory_PS (the ore veins)
                      float m[16] = {}; bool nav = false; float navPos[3] = {}, navRot[4] = {0,0,0,1};   // its matrix, gCNavOffset_PS
                      int aniDir = -1;                     // gCNavOffset_PS AniDirection[0] (gEDirection)
+                     std::vector<std::array<float,7>> poses; std::vector<int> poseDirs;   // Fix 880: all of them
                      size_t door = SIZE_MAX; };          // Fix 832: the door (Cell::doors)
       std::vector<Stand>               bookstands; // bookstands (gEUseType_Bookstand = 64), static and of the locations
       std::vector<Stand>               anvils;
@@ -2023,6 +2030,11 @@ class World {
     long             heroPrivateHouse() const;
     bool             npcInHouse(size_t i, long house) const;
     void             ownerZonesOutside();                               // Fix 622: those of no town's files
+    void             cellOwnerZones(const std::vector<uint8_t>& data, int64_t key);   // Fix 883: of a world cell
+    // Fix 880: of the poses of a thing the one its user can stand on (DetectFinalTargetAsOffset takes only a pose
+    // inside the navigation zone - here: the floor under it within 35 cm of its height, nothing of the thing there),
+    // the nearest to from; none of them: the pose turned round the thing (ours, GUESSED); still none: the first
+    bool  chooseNavPose(const Cell::Stand& b, const Float3* from, Float3& at, float& yaw, int& dir, std::string& why) const;
     // Fix 624: the navigation zones (gCNavZone_PS of all navigation files): by name, at a point (-1: none)
     long             navZoneNamed(const std::string& name);
     long             navZoneAt(const Float3& p);

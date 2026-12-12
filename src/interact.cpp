@@ -70,7 +70,50 @@ void World::engineNavPose(const float m[16], const float pos[3], const float rot
   yaw = std::atan2(-wx,-wz);          // RotateAxisY by a half turn
   }
 
-bool World::interactPoseAt(const Float3& pos, int use, Float3& at, float& yaw, int& aniDir, std::string& why) const {
+bool World::chooseNavPose(const Cell::Stand& b, const Float3* from, Float3& at, float& yaw, int& dir, std::string& why) const {
+  std::vector<std::array<float,7>> poses = b.poses;
+  if(poses.empty()) poses.push_back({b.navPos[0],b.navPos[1],b.navPos[2],b.navRot[0],b.navRot[1],b.navRot[2],b.navRot[3]});
+  auto standable = [&](const Float3& p, float& gyOut) {
+    float gy = 0;
+    if(!collisionReady() || !groundHeight(p.x,p.z,p.y+150.f,gy)) { gyOut = p.y; return true; }   // not known: as it is
+    gyOut = gy;
+    return std::fabs(gy-p.y)<35.f;
+    };
+  struct Cand { Float3 at; float yaw; int dir; size_t k; bool turned; float gy; bool ok; };
+  std::vector<Cand> cands;
+  for(int turned=0; turned<2; ++turned)
+    for(size_t k=0; k<poses.size(); ++k) {
+      float pos[3] = {poses[k][0],poses[k][1],poses[k][2]};
+      if(turned) { pos[0] = -pos[0]; pos[2] = -pos[2]; }
+      Cand c; c.k = k; c.turned = turned!=0;
+      engineNavPose(b.m,pos,poses[k].data()+3,c.at,c.yaw);
+      if(turned) c.yaw += 3.14159265f;
+      c.dir = k<b.poseDirs.size() ? b.poseDirs[k] : (k==0 ? b.aniDir : -1);
+      c.ok = standable(c.at,c.gy);
+      cands.push_back(c);
+      }
+  const Cand* best = nullptr;
+  for(int turned=0; turned<2 && best==nullptr; ++turned) {
+    float bd = 1e30f;
+    for(auto& c:cands) {
+      if(c.turned!=(turned!=0) || !c.ok) continue;
+      const float d = from ? (c.at.x-from->x)*(c.at.x-from->x)+(c.at.z-from->z)*(c.at.z-from->z) : float(c.k);
+      if(d<bd) { bd = d; best = &c; }
+      }
+    }
+  const bool none = best==nullptr;
+  if(none) best = &cands[0];
+  at = best->at; yaw = best->yaw; dir = best->dir;
+  std::string all;
+  for(auto& c:cands) all += " " + std::string(c.turned ? "turned " : "") + "#" + std::to_string(c.k) + (c.ok ? " floor" : " on the thing (ground " + std::to_string(int(c.gy-c.at.y)) + " cm)");
+  why = b.mesh + ", " + std::to_string(poses.size()) + " poses, took " + (best->turned ? "the turned " : "") + "#" + std::to_string(best->k) +
+        " (local " + std::to_string(int(poses[best->k][0])) + "," + std::to_string(int(poses[best->k][1])) + "," + std::to_string(int(poses[best->k][2])) +
+        ", AniDirection " + std::to_string(best->dir) + ")" + (none ? " - none standable, the first" : best->turned ? " - no pose of the data standable: turned round the thing (ours)" : "") +
+        ";" + all;
+  return true;
+  }
+
+bool World::interactPoseAt(const Float3& pos, int use, Float3& at, float& yaw, int& aniDir, std::string& why, const Float3* from) const {
   const Cell::Stand* best = nullptr;
   float bd = 30.f*30.f;
   for(auto& [k,c]:cells) {
@@ -85,11 +128,7 @@ bool World::interactPoseAt(const Float3& pos, int use, Float3& at, float& yaw, i
     }
   if(best==nullptr) { why = "no object of a loaded cell there"; return false; }
   if(!best->nav)    { why = best->mesh + " has no gCNavOffset_PS"; return false; }
-  engineNavPose(best->m,best->navPos,best->navRot,at,yaw);
-  aniDir = best->aniDir;
-  why = best->mesh + ", local " + std::to_string(int(best->navPos[0])) + "," + std::to_string(int(best->navPos[1])) + "," +
-        std::to_string(int(best->navPos[2])) + ", AniDirection " + std::to_string(best->aniDir);
-  return true;
+  return chooseNavPose(*best,from,at,yaw,aniDir,why);
   }
 
 bool World::bookstandPoseAt(const Float3& pos, Float3& at, float& yaw, std::string& why) const {

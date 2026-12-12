@@ -283,7 +283,7 @@ void World::routineGoto(Npc& n, int point, bool near) {
   // sat behind the bench). Points without gCNavOffset_PS as before
   {
     Float3 at; float yaw = 0; int side = -1; std::string why;
-    if(interactPoseAt(p.pos,p.use,at,yaw,side,why)) { n.target = at; n.targetYaw = yaw; }
+    if(interactPoseAt(p.pos,p.use,at,yaw,side,why,&n.pos)) { n.target = at; n.targetYaw = yaw; }
     if(near && onLog)
       onLog("routine: " + n.e.name + " to " + p.name + " (use " + std::to_string(p.use) + "): " +
             (n.target.x!=p.pos.x || n.target.z!=p.pos.z || n.target.y!=p.pos.y
@@ -317,7 +317,7 @@ void World::routineStart(Npc& n, const char* sub, int point, bool near) {
   if(n.rtnPoint>=0 && size_t(n.rtnPoint)<ipoints.size()) {
     const auto& ip = ipoints[size_t(n.rtnPoint)];
     Float3 at; float yaw = 0; int side = -1; std::string why;
-    if(interactPoseAt(ip.pos,ip.use,at,yaw,side,why)) {
+    if(interactPoseAt(ip.pos,ip.use,at,yaw,side,why,&n.target)) {
       const float dx = at.x-n.pos.x, dz = at.z-n.pos.z;
       if(dx*dx+dz*dz<80.f*80.f) {
         if(near && onLog && std::fabs(n.pos.y-at.y)>20.f)
