@@ -12,6 +12,12 @@
 9. Ogień i światła nocą, dźwięki świata, kroki bohatera
 
 ## Historia
+- Fix 861: Przenoszenie z okna łupu sprawdza `OnPlayerCanTransfer` (`Script_Game.dll` 0x1006b3f0): duch podróży duszy (status 0x80) niczego nie zabiera.
+- Fix 860: Okno przedmiotu pokazuje obrażenia z `OnPlayerGetDamage` (0x1006ae30): z premią jakości (uszkodzona połowa, +10 za 0x20, 0x40, 0x80), a wymagania – obniżone o premię `OnPlayerGetEquipBonus`.
+- Fix 859: `OnPlayerPotionQuickUse` (0x10064b50): szybkie wypicie mikstury życia, many lub wytrzymałości (na razie polecenie konsoli), z warunkami przemiany, skradania i parady.
+- Fix 858: Szybki slot według `OnPlayerUseQuickSlot` (0x10064450): broń z paska jest zakładana i dobywana (drugi raz chowana), łuk bez strzał – kwestia `MissingItem`, strzały i bełty tylko z łukiem / kuszą w ręku, runa tylko z nauczonym czarem, list otwiera dokumenty. Nic w przemianie, w skradaniu i w paradzie. Wcześniej broń z paska tylko pokazywała nazwę.
+- Fix 857: Na szybki slot trafiają tylko przedmioty dozwolone przez `OnPlayerAssignStackKey` (0x1006b900: broń, amunicja, tarcza, kostur, runy i zwoje, jedzenie i napoje, pochodnia, fajka, list, halabarda, topór); inne – efekt `eff_inv_deny_01`. Runa z czarem nienauczonym nie trafia na pasek.
+- Fix 856: Otwieranie ekwipunku według `OnHUDHandleInput` (0x100699d0) i `PS_HUD` (0x10068860): nie w przemianie, w upadku, w rzucaniu czaru, w wodzie, w trakcie jedzenia/picia ani przy stanowisku; przy otwarciu czar przerwany, a broń wraca na miejsce. Zakładanie sprawdza też umiejętności `RequiredSkill1..2` i premię `OnPlayerGetEquipBonus` (−10 do wymagań przy jakości 0x80), komunikaty `HUD_MissingSkill` / `HUD_MissingAttrib` jak `PrintMissingRequirements`.
 
 - Fix 855: `PSItem::GetCategory` w interpreterze (kategoria przedmiotu bohatera z szablonu, broń w ręce postaci – nie None): `IsDroppableWeapon` (0x10010970, z `HasDangerousWeapon`) działa wreszcie do końca.
 - Fix 854: przywołaniec po śmierci nie zostawia łupu (`CleanUpPlunderInv` 0x1001c380: łup tylko dla postaci, które nie są typu 5).

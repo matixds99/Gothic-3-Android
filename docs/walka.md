@@ -2319,6 +2319,116 @@ Port (Fix 843): `Viewer::talkAiCommand` – kroki skryptu po kolei (`talk.svm`),
 kwestie SVM z plików `SVM_<głos>_<klucz>`. Log: `talk: _AI_SayGuardNews …`, `talk svm: … says …`,
 `talk: _AI_Excuse … believed`, `talk: _AI_Bribe … taken / refused`, `talk: … AssessTarget (0x10031470) …`.
 
+### HUD, ekwipunek i szybkie sloty (`PS_HUD.cpp`, Fix 856–861)
+
+**Strony okna (`PS_HUD` 0x10068860).** `PlayerOpen<Strona>` ustawia numer strony (`DAT_10118a8c`), drugą encję
+(`DAT_101197d8`) i stan `PS_HUD`. Numery `PS_HUD` → `GUI2::Open…`:
+
+| Nr | Strona | Funkcja | | Nr | Strona | Funkcja |
+|---|---|---|---|---|---|---|
+| 0 | `ClosePage` | – | | 9 | Dialog | `PlayerOpenDialog` 0x1006bcf0 |
+| 1 | Map | `PlayerOpenMap` 0x1006c0c0 (aktywna 2 → 0) | | 10 | Loot | `PlayerOpenLoot` 0x1006bfd0 |
+| 2 | Book | `PlayerOpenBook` 0x1006bc00 | | 11 | Alchemy | `PlayerOpenAlchemy` 0x1006c5c0 |
+| 3 | Letter | `PlayerOpenLetter` 0x1006bee0 | | 12 | Cooking | – |
+| 4 | Skills | `PlayerOpenSkills` 0x1006c2c0 (aktywna 3 → 0) | | 13 | Smithing | `PlayerOpenSmithing` 0x1006c6b0 |
+| 5 | Spells | `PlayerOpenSpells` 0x1006c3c0 (aktywna 1 → 0) | | 14 | Bless | `PlayerOpenBless` 0x1006c890 |
+| 6 | Quests | `PlayerOpenQuests` 0x1006c1c0 (aktywna 4 → 0) | | 15 | Poison | `PlayerOpenPoison` 0x1006c7a0 |
+| 7 | Inventory | `PlayerOpenInventory` 0x1006bde0 | | 16 | Sharpen | – |
+| 8 | Trade | `PlayerOpenTrade` 0x1006c4c0 | | 17 | Fry | `PlayerOpenFry` 0x1006c980 |
+
+„Aktywna N → 0”: gdy `GUI2::GetActivePage` jest już tą stroną (`gEGamePage` N), strona się zamyka.
+
+Wejście do `PS_HUD`:
+- przemieniony (`IsTransformed`, status 0x10) → `ContinueRoutine`, okno się nie otwiera;
+- załadowany czar (`DAT_10118a6c`) → `StopEffect`, `ManaUsed` = 0;
+- `AIMode` 6, kamera w trybie 5 (Inventory);
+- w slocie 1 (`FindStackIndex(1)`) `UseType` 12 (Staff) → `_AI_TransferItem`;
+- tryb rąk (`FUN_10002dd0` → tabela `FUN_10002d30` po parze `UseType` prawej i lewej ręki) różny od 2 (`PS_Normal`) →
+  `_AI_HoldInventoryItems(-1, -1)`: broń wraca na miejsce;
+- `ArrangeStacks`, potem `GUI2::Open…`.
+
+`PS_HUD_Loop` (0x10069040): gdy żadna strona nie jest otwarta i w slocie 2 jest `UseType` 12 (Staff) lub 24 (Torch) –
+`FUN_1000c150`, potem `ContinueRoutine`.
+
+**Klawisze okien (`OnHUDHandleInput` 0x100699d0).** Klawisze sesji (`gESessionKey`):
+
+| Klawisz | Działanie |
+|---|---|
+| 31 InventoryMode | `PS_StopForMenu` (0x1006cdc0: `StopMovement`, czekanie 500 ms, aż prędkość = 0), potem `PlayerOpenInventory` |
+| 32 JournalModeLog | Quests |
+| 33 JournalModeCharScreen | Skills |
+| 34 JournalModeMagBook | Spells |
+| 35 JournalModeMap | Map |
+
+Okna się nie otwierają, gdy:
+- `IsFalling`;
+- trwa `PS_Magic` poza `PS_Magic_Loop`, z przedmiotem `Cast` w ręce;
+- `IsSwimming` albo `IsDiving`;
+- `IsConsumingItem`;
+- `IsFrozen`;
+- `AIMode` 6 bez otwartej strony;
+- zadanie `PS_Interact`.
+
+Na stronie łupu (strona aktywna 7) klawisz 44 robi `TransferAllTo` i `ClosePage`.
+
+**Wymagania (`OnPlayerGetEquipBonus` 0x1006b840).** Zwraca −10 przy bicie jakości 0x80, inaczej 0.
+
+`gCInventory_PS::CanEquip` (Game 0x100b7dc0):
+- każde z `ReqAttrib1..4` + premia, nie mniej niż 0, potem `CalcMissingValue`;
+- `RequiredSkill1..2` przez `IsSkillActive`.
+
+`PSInventory::PrintMissingRequirements` (Script.dll 0x10007280) wypisuje komunikaty (typ 13):
+- `HUD_MissingSkill` (`$(name)` = `FO_It_<umiejętność>`);
+- `HUD_MissingAttrib` (`$(name)` = `ATTRIB_<tag>`, `$(value)`).
+
+Widok przedmiotu (Game 0x100a3720) też pyta o premię.
+
+**Obrażenia w oknie (`OnPlayerGetDamage` 0x1006ae30, z Game 0x100a4270).** `DamageAmount`, przy 0x100 połowa, +10 za
+każdy z bitów 0x20, 0x40, 0x80 – ten sam wynik co `GetQualityBonus`.
+
+**Przenoszenie (`OnPlayerCanTransfer` 0x1006b3f0, z Game 0x100a0c70).** Fałsz, gdy:
+- gracz ma status 0x80 (duch, `MagicSoulTravel`);
+- skąd = gracz, a dokąd ma `PSNavigation` (postać).
+
+**Szybkie sloty – przypisanie (`OnPlayerAssignStackKey` 0x1006b900).**
+- Wolno tylko z `gEUseType`: 1H, 2H, Arrow, Bow, CrossBow, Bolt (2–7), Shield 9, Staff 12, Cast 15, Potion…Bowl
+  (16–23), Torch 24, Smoke 32, Letter 44, Halberd 51, Axe 52.
+- Inny typ: efekt `eff_inv_deny_01`, bez przypisania.
+- Runa (kategoria 9) z czarem: tylko po `HasLearnedSpell`.
+- Potem `AssignStackToQuickSlot`. Ze stosu wyposażenia (`FUN_100037d0`) do slotu idzie jedna sztuka (`SplitStack`).
+
+**Szybkie sloty – użycie (`OnPlayerUseQuickSlot` 0x10064450).** Klawisze `QuickUse0..9` dają akcje 0x83–0x8c
+(`OnPlayerGameKeyPressed` 0x10061640). Przebieg:
+- nic, gdy `IsTransformed` albo `AniState` 3 (Sneak) lub 4 (Parade);
+- typy 2–9, 12, 15, 24, 51, 52:
+  - najpierw `PrintMissingRequirements`;
+  - strzały tylko z łukiem (5) w ręce (albo w `PS_Ranged_Aim_Loop`), bełty tylko z kuszą (6);
+  - runa bez nauczonego czaru – nic;
+  - potem `FUN_10002550` (ręce, tryb) i zadanie według trybu: 2 `PS_Normal`, 4 `PS_Melee`, 5 `PS_Ranged` (bez amunicji
+    SVM `MissingItem`), 6 `PS_Magic`, 7 – `EquipStackToSlot(0xe)`;
+- Potion z czarem: `PS_MagicPotion`;
+- typy 16–23 i 32: `PS_QuickUse`;
+- Letter kategorii 3: stan `PS_QuickUse`;
+- reszta: nic.
+
+**Mikstury (`OnPlayerPotionQuickUse` 0x10064b50).** Klawisze 0x2d–0x2f dają akcje 0x8d–0x8f. Po kolei 0
+`It_Potion_Health`, 1 `It_Potion_Mana`, 2 `It_Potion_Stamina` (`FindStackIndex(szablon, -1, true)`) → `PS_QuickUse`.
+Te same warunki (przemiana, Sneak, Parade).
+
+**Inne.**
+- `OnToggleQuickSlots` (0x1006ca70): `GUI2::ToggleQuickSlots`, klawisz 0x2b.
+- `HasRecipes` (0x1006cb20): przepis `PSRecipe::Craft` danej kategorii w plecaku.
+- `HasBladeWeapon` (0x1006cc70): przedmiot o `DamageType` 2.
+- Oba sprawdza `PS_Interact` (Fix 832–839).
+- `OnPlayerFryStack` (0x1006a740): `It_Meatbug_Raw` → `_Fried`, `It_Meat_Raw` → `_Fried`.
+- `OnPlayerTransformStack` (0x1006a8d0): na stronie 0xe smażenie, inaczej `ApplyQuality` (0x10068040).
+- `PS_HUD_Equip` (0x100691a0): `_AI_EquipInventoryWeapons`, `LastWeaponConfig` po trybie rąk 4/5/6 → 0/1/2, `MergeStacks`.
+- `PS_HUD_UnEquip` (0x100694b0): przy zdjęciu przedmiotu z ręki `_AI_HoldInventoryItems(-1,-1)`.
+- `OnReturnFromMenu` (0x100b0070):
+  - bohater dostaje `StatePosition` −2;
+  - każda postać przelicza `Get/SetStaminaPointsMax` i `HitPointsMax`, zachowując procent;
+  - u postaci nie zależą od menu (`GetHitPointsMax`: 20 × poziom, min. 100), więc w porcie to nic nie zmienia.
+
 **Funkcje silnika** (port, `src/gamedll.cpp`): `PSEnclave::PropertyRaid` / `PropertyRevolution` (bool, zapisywane
 w grze), `PropertyPlayerFame`, `PSPlayerMemory::PropertyChapter`, `PSNpc::PropertyLastFightTimestamp` (float),
 `Entity::GetDirectionTo` (wektor jednostkowy).

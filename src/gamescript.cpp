@@ -467,7 +467,22 @@ void Viewer::bindScript() {
     const bool dead = !world->npcAlive(size_t(i));
     return ok(world->npcEntity(size_t(i)) + (dead ? " nie żyje / leży" : " żyje"),dead ? 1 : 0);
     },"[postać] (nasze: 1 nie żyje)");
-  script.bind("PlayerOpenInventory",[this,ok](const C&) { screen = Screen::Inventory; return ok("ekwipunek"); },"");
+  // Fix 856: PlayerOpen<Page> (Script_Game.dll 0x1006bc00...0x1006c980) through OnHUDHandleInput / PS_HUD: Viewer::hudOpen
+  for(auto [n,page] : {std::pair<const char*,int>{"PlayerOpenInventory",7},{"PlayerOpenMap",1},{"PlayerOpenBook",2},
+                       {"PlayerOpenLetter",3},{"PlayerOpenSkills",4},{"PlayerOpenSpells",5},{"PlayerOpenQuests",6}})
+    script.bind(n,[this,ok,fail,n,page](const C&) {
+      return hudOpen(page,n) ? ok(std::string(n) + ": PS_HUD strona " + std::to_string(page)) : fail(std::string(n) + ": nie teraz (log)");
+      },"");
+  // Fix 858-859: the quick slots and the potion keys (OnPlayerUseQuickSlot 0x10064450, OnPlayerPotionQuickUse 0x10064b50)
+  script.bind("OnPlayerUseQuickSlot",[this,ok](const C& c) {
+    const int k = std::atoi(c.arg(0).c_str());
+    useQuick((k+9)%10);
+    return ok("szybki slot " + std::to_string(k));
+    },"[1..10]");
+  script.bind("OnPlayerPotionQuickUse",[this,ok,fail](const C& c) {
+    const int k = std::atoi(c.arg(0).c_str());
+    return potionQuickUse(k) ? ok("mikstura " + std::to_string(k)) : fail("OnPlayerPotionQuickUse: nic (log)");
+    },"[0 życie, 1 mana, 2 wytrzymałość]");
 
   // --- the states of the routines (Script_Game.dll ZS_*): the person goes to its own point of that state (as
   // SelectRoutineTask would send it) or takes it where it stands; the others by what they lead to

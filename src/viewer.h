@@ -170,7 +170,16 @@ class Viewer final : public Tempest::Window {
     std::string              armour;               // template of the armour he wears (empty: none)
     std::string              shield;               // template of the shield he carries (empty: none)
     static bool              isShield(const g3::ItemTemplate& t);
-    bool                     canEquip(const g3::ItemTemplate& t);   // ReqAttrib met; else refused with a message
+    // gCInventory_PS::CanEquip (Game.dll 0x100b7dc0) with PrintMissingRequirements: RequiredSkill1..2 learned and
+    // ReqAttrib met, each requirement lowered by OnPlayerGetEquipBonus of the stack's quality; else refused with
+    // the messages (quiet: no message nor voice)
+    bool                     canEquip(const g3::ItemTemplate& t, uint32_t quality = 0, bool quiet = false);
+    static int               equipBonus(uint32_t quality);   // OnPlayerGetEquipBonus (Script_Game.dll 0x1006b840)
+    // Fix 856: OnHUDHandleInput (0x100699d0) and PS_HUD (0x10068860): the HUD page opened (page: the number of
+    // PS_HUD, 7 inventory, 4 skills, 5 spells, 6 quests); false when the hero may not open it now (the reason logged)
+    bool                     hudOpen(int page, const char* fn);
+    // Fix 859: OnPlayerPotionQuickUse (0x10064b50): 0 It_Potion_Health, 1 It_Potion_Mana, 2 It_Potion_Stamina
+    bool                     potionQuickUse(int kind);
     void                     equipShield(const std::string& name);
     void                     dropHeroHandItems(const char* why);
     std::array<std::string,3> jewels;              // worn: the amulet, two rings (their ModAttrib while worn)
@@ -667,6 +676,10 @@ class Viewer final : public Tempest::Window {
     // quality: gCInventoryStack quality flags (Script_Game.dll 0x10068040, 0x1006af10): 0x4 poisoned, 0x20 sharpened, 0x40
     // blessed, 0x100 damaged. In the port it belongs to the entry (the whole stack of that name), not to one copy.
     struct InvItem { g3::ItemTemplate tmpl; std::string title; int count = 0; uint32_t quality = 0; };
+    // Fix 857: OnPlayerAssignStackKey (0x1006b900): whether the stack may go on a quick slot; refused: eff_inv_deny_01
+    bool                     quickAssignOk(const InvItem& e);
+    // HasLearnedSpell of a rune (gEItemCategory 9) with a spell: the Spell_<name> of its Spl_<name> learned
+    bool                     spellOfItemLearned(const InvItem& e, std::string* name = nullptr);
     std::vector<InvItem>     inventory;
     int                      gold = 0;
     std::string              toast;

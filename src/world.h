@@ -793,6 +793,9 @@ class World {
     int  heroKneelPhase() const;     // 0 none, 1 going down, 2 in the middle (lying, kneeling), 3 getting up
     void holdBookstand(bool hold) { bookstandHeld = hold; }
     bool focusIsPlant(const Focus& f) const;
+    // PSPlayerMemory IsConsumingItem: the motion of eating or drinking (startHeroUse) plays
+    bool heroConsuming() const { return heroAnim && heroAnim->taking!=0 && heroAnim->takeBegin>=0 &&
+                                        (heroAnim->takeBegin==heroAnim->drinkBegin || heroAnim->takeBegin==heroAnim->eatBegin); }
     bool heroBusy() const { return (heroAnim && (heroAnim->taking!=0 || heroAnim->drawing!=0 || heroAnim->kneel!=0 ||
                                                  !heroAnim->seq.empty())) || dusk.active; }
     // swimming: how fast the motion of swimming (1) or wading (0) of the way is made (cm/s from the end of its

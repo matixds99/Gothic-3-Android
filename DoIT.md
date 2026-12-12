@@ -169,9 +169,27 @@ nie ma w ogóle albo są tylko w małej części. Szczegóły pojedynczych syste
   prawej ręki i tarcza z lewej spadają, leżą jako przedmioty do podniesienia i są w zapisie. **[zgad]** kształt upadku (nie PhysX).
   Brak: drugiej broni w lewej ręce NPC (port zna tylko prawą), upuszczania przy `_AI_UseInventoryItem` innych przedmiotów NPC,
   `FUN_100247f0` / `FUN_10024c20` są osobnymi funkcjami (Fix 799), ale zerują tylko to, co port ma (stan zamrożenia, narzędzie pracy).
-- **[brak] Ekwipunek i HUD (`PS_HUD`: z 36 funkcji wołanych 8):** port ma własne okna, bez `OnPlayerGetEquipBonus`,
-  `OnPlayerAssignStackKey`, `OnPlayerTransformStack`, `OnPlayerGetDamage`, `OnToggleQuickSlots`, `HasRecipes`.
-  Mapy świata na stronie zadań brak.
+- **Ekwipunek i HUD (Fix 856–861):** według DLL działają:
+  - bramka okien (`OnHUDHandleInput`, `PS_HUD`);
+  - wymagania z premią jakości i umiejętnościami (`OnPlayerGetEquipBonus`, `CanEquip`);
+  - obrażenia w oknie (`OnPlayerGetDamage`);
+  - szybkie sloty (`OnPlayerAssignStackKey`, `OnPlayerUseQuickSlot`), mikstury (`OnPlayerPotionQuickUse`);
+  - `OnPlayerCanTransfer`.
+
+  Zostało:
+  - **[brak]** Mapa świata na stronie zadań (`PlayerOpenMap`; strona 1 portu to dokumenty) – potrzebne zrzuty z PC.
+  - **[brak]** `OnToggleQuickSlots` (pokaż/ukryj pasek): port pokazuje pasek zawsze, brak przycisku.
+  - **[brak]** Klawisze mikstur 0x2d–0x2f: `potionQuickUse` jest tylko w konsoli (`OnPlayerPotionQuickUse 0..2`), bez
+    przycisku na ekranie.
+  - **[brak]** `IsFrozen` bohatera w bramce okien (port nie ma zamrożenia bohatera), `PS_StopForMenu` bez czekania
+    500 ms (ekran i tak zatrzymuje bohatera), kamera w trybie 5 i `AIMode` 6.
+  - **[brak]** `PS_HUD_Equip` / `PS_HUD_UnEquip` (`LastWeaponConfig`, `_AI_EquipInventoryWeapons`), kostur w slocie 1
+    (`_AI_TransferItem`), pochodnia i pięść na szybkim slocie, druga broń 1H (`Perk_1H1H_1`).
+  - **[brak]** `SplitStack` przy przypisaniu do slotu: port trzyma sloty po nazwie szablonu, nie po stosie.
+  - **[zgad]** Bit jakości 0x80 (premia −10 do wymagań, +10 obrażeń): nazwa nieodczytana.
+  - **[zgad]** Czar runy nauczony: `G3A_Skill_<Spell_X>` z nazwy `It_Spell_X` albo `Spl_X` (port nie ma listy
+    `HasLearnedSpell`); duch podróży duszy otwiera okna (czy ma status 0x10 – nieodczytane).
+  - **[zgad]** Upadek w bramce okien: `!onGround` bohatera (także w skoku).
 - **Rozmowy (Fix 841–846):** warunki 1, 23, 30, 34–39, 40–53 i polecenia strażnika/szefa (`_AI_SayGuardNews`,
   `_AI_SayCrimeInvestigation`, `_AI_SayBossNews`, `_AI_Excuse`, `_AI_Bribe`, `GetGuardAttackReason`) według DLL.
   - **[brak]** `Set{Sleeping,Working,Relaxing}Point` (29–31), `OpenDoor` (17), `DoLoot` (44): tylko w logu – port nie
@@ -202,8 +220,8 @@ nie ma w ogóle albo są tylko w małej części. Szczegóły pojedynczych syste
     nasza); `Respawn` bez `CanEvade` (wolne miejsce przyjęte) i bez sprawdzenia wody; czas śmierci nie jest zapisywany
     w stanie gry (po wczytaniu liczony od nowa); zadania typu 8 z celem, który nie jest strefą: dalej nasze 7 m.
 
-- **[nasze]** Sterowanie bohaterem: własne (ekran dotykowy), bez `OnPlayerGameKeyPressed` i jego 10 funkcji
-  (`OnPlayerAction`, `OnPlayerSneak`, `OnPlayerJump`, `OnPlayerUseQuickSlot`, `OnPlayerPotionQuickUse` …).
+- **[nasze]** Sterowanie bohaterem: własne (ekran dotykowy), bez `OnPlayerGameKeyPressed` i jego funkcji (`OnPlayerAction`,
+  `OnPlayerSneak`, `OnPlayerJump`, `OnPlayerSelectWeapon` …). `OnPlayerUseQuickSlot` i `OnPlayerPotionQuickUse` – Fix 858–859.
 
 ## Percepcja i skradanie (Fix 643–648)
 

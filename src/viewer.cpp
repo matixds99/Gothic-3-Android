@@ -2169,8 +2169,7 @@ void Viewer::pointer(const MouseEvent& e, bool down, bool up) {
           takeFocused();
         }
       } else if(t.button==BtnBag) {
-      screen = Screen::Inventory;
-      invSel = inventory.empty() ? -1 : 0;
+      hudOpen(7,"PlayerOpenInventory");
       for(auto& tt:touches) tt = Touch{};
       return;
       } else if(t.button==BtnPause) {
@@ -2532,8 +2531,16 @@ void Viewer::menuAction(int a) {
     return;
     }
   if(a==2800 || a==2801) {
-    // the window of a searched body: all into the bag, or closed (the things stay on it)
+    // the window of a searched body: all into the bag, or closed (the things stay on it). (The key "take all" of
+    // OnHUDHandleInput 0x100699d0 on the loot page: TransferAllTo and GUI2::ClosePage - the same.)
     int taken = 0;
+    // Fix 861: OnPlayerCanTransfer (Script_Game.dll 0x1006b3f0, asked by Game.dll 0x100a0c70 for each move of a stack):
+    // nothing moves while the player has the status effect 0x80 (the ghost of a soul travel, MagicSoulTravel
+    // 0x10056440); from the player into a character (an entity with PSNavigation) never - the port has no putting in
+    if(a==2800 && world!=nullptr && world->heroGhost()) {
+      if(world->onLog) world->onLog("loot: OnPlayerCanTransfer (0x1006b3f0) = false: the hero is a ghost (status 0x80), nothing taken");
+      a = 2801;
+      }
     if(a==2800 && world!=nullptr) {
       taken = int(lootList.size());
       std::string got;
@@ -2633,14 +2640,14 @@ void Viewer::menuAction(int a) {
     else if(a==1311) {
       if(invSel>=0 && size_t(invSel)<inventory.size()) {
         const auto& n = inventory[size_t(invSel)].tmpl.name;
-        if(weapon==n || canEquip(inventory[size_t(invSel)].tmpl))
+        if(weapon==n || canEquip(inventory[size_t(invSel)].tmpl,inventory[size_t(invSel)].quality))
           equipWeapon(weapon==n ? std::string() : n);
         }
       }
     else if(a==1315) {
       if(invSel>=0 && size_t(invSel)<inventory.size()) {
         const auto& n = inventory[size_t(invSel)].tmpl.name;
-        if(shield==n || canEquip(inventory[size_t(invSel)].tmpl))
+        if(shield==n || canEquip(inventory[size_t(invSel)].tmpl,inventory[size_t(invSel)].quality))
           equipShield(shield==n ? std::string() : n);
         }
       }
@@ -2656,7 +2663,7 @@ void Viewer::menuAction(int a) {
     else if(a==1312) {
       if(invSel>=0 && size_t(invSel)<inventory.size()) {
         const auto& n = inventory[size_t(invSel)].tmpl.name;
-        if(armour==n || canEquip(inventory[size_t(invSel)].tmpl))
+        if(armour==n || canEquip(inventory[size_t(invSel)].tmpl,inventory[size_t(invSel)].quality))
           equipArmour(armour==n ? std::string() : n);
         }
       }
@@ -2666,7 +2673,7 @@ void Viewer::menuAction(int a) {
         const std::string& n = inventory[size_t(invSel)].tmpl.name;
         bool was = false;
         for(auto& q:quick) if(q==n) { q.clear(); was = true; }
-        if(!was) {
+        if(!was && quickAssignOk(inventory[size_t(invSel)])) {
           bool put = false;
           for(auto& q:quick) if(q.empty()) { q = n; put = true; break; }
           if(!put) { toast = "Pasek jest pełny"; toastUntil = Application::tickCount()+1500; }
@@ -2681,7 +2688,7 @@ void Viewer::menuAction(int a) {
         const size_t i = size_t(a-1300);
         if(quick[i]==n)
           quick[i].clear();
-        else {
+        else if(quickAssignOk(inventory[size_t(invSel)])) {
           for(auto& q:quick) if(q==n) q.clear();
           quick[i] = n;
           }
@@ -3859,9 +3866,15 @@ void Viewer::paintInventory(Painter& p) {
       stat("Założone","",green);
     stat(text("HUD_GoldValue","Wartość w złocie"),thousands(e.tmpl.gold),goldC);
     // what it does: the damage of a weapon, the protection of armour, what eating or drinking gives
-    if(e.tmpl.damage>0) stat("Obrażenia",std::to_string(e.tmpl.damage),light);
-    // what it needs (gCItem_PS ReqAttrib): red while the hero has less
-    for(auto& [tag,v]:e.tmpl.reqAttribs) {
+    // Fix 860: the damage the item view shows is OnPlayerGetDamage (Script_Game.dll 0x1006ae30, called by Game.dll
+    // 0x100a4270 with the DamageAmount and the quality of the template | the stack): halved when damaged (0x100), +10 for
+    // each of 0x20, 0x40, 0x80 - the same sum as GetQualityBonus
+    if(e.tmpl.damage>0) stat("Obrażenia",std::to_string(e.tmpl.damage+qualityBonus(e.quality|uint32_t(e.tmpl.quality),e.tmpl.damage)),light);
+    // what it needs (gCItem_PS ReqAttrib): red while the hero has less; each lowered by OnPlayerGetEquipBonus of the
+    // quality as CanEquip lowers it (Game.dll 0x100a3720 asks it for the view too)
+    const int eqBonus = equipBonus(e.quality|uint32_t(e.tmpl.quality));
+    for(auto& [tag,v0]:e.tmpl.reqAttribs) {
+      const int v = std::max(0,v0+eqBonus);
       const std::string t = upperTag(tag);
       const int* have = attribByTag(tag);
       const int hv = have!=nullptr ? *have : t=="HP" ? int(stats.hpMax) : t=="MP" ? int(stats.manaMax) : t=="SP" ? int(stats.staMax) : v;
@@ -4587,30 +4600,60 @@ bool Viewer::loadGame(int i) {
   return true;
   }
 
-// The requirements of a thing to wear (gCItem_PS ReqAttrib1..4: Game.dll gCInventory_PS::CanEquip with its list of
-// SMissingAttrib, gCStats::HasRequiredAttributeValues). Refused: the message HUD_MissingAttrib with $(name) and
-// $(value) and StartSayDoesntWork, as the scripts refuse with the same message (Script_Game 0x10068040). That the
-// engine shows the same message on equipping is a guess
-bool Viewer::canEquip(const g3::ItemTemplate& t) {
+// The requirements of a thing to wear: gCInventory_PS::CanEquip (Game.dll 0x100b7dc0) fills its lists of
+// SMissingSkill (RequiredSkill1..2 not active: IsSkillActive) and SMissingAttrib (ReqAttrib1..4: each value plus
+// OnPlayerGetEquipBonus of the stack's quality - gCItem_PS Quality | the stack's own - not below 0, then
+// gCPlayerMemory_PS::CalcMissingValue); PSInventory::PrintMissingRequirements (Script.dll 0x10007280) prints
+// HUD_MissingSkill ($(name) = FO_It_<skill>) and HUD_MissingAttrib ($(name) = ATTRIB_<tag>, $(value)) as messages of
+// type 13. The voice (StartSayDoesntWork) as the scripts refuse with the same message (Script_Game 0x10068040); that
+// equipping from the inventory says it too is a guess
+int Viewer::equipBonus(uint32_t quality) {
+  // OnPlayerGetEquipBonus (Script_Game.dll 0x1006b840): -10 with the quality bit 0x80, else 0
+  return (quality&0x80)==0x80 ? -10 : 0;
+  }
+
+bool Viewer::canEquip(const g3::ItemTemplate& t, uint32_t quality, bool quiet) {
+  const uint32_t q = quality|uint32_t(t.quality);
+  const int bonus = equipBonus(q);
+  std::vector<std::string> missing;
+  std::string why;
+  for(auto& g:t.requiredSkills) {
+    if(g.empty() || (world!=nullptr && world->heroKnowsSkill && world->heroKnowsSkill(g))) continue;
+    const auto* sk = world!=nullptr ? world->skillByGuid(g) : nullptr;
+    const auto* it = sk==nullptr && world!=nullptr ? world->itemByGuid(g) : nullptr;
+    std::string n = sk!=nullptr ? sk->name : it!=nullptr ? it->name : g;
+    if(n.rfind("It_",0)==0) n = n.substr(3);
+    std::string msg = text("HUD_MissingSkill","Brak umiejętności: $(name)");
+    if(auto at = msg.find("$(name)"); at!=std::string::npos) msg.replace(at,7,text("FO_It_"+n,n.c_str()));
+    missing.push_back(msg);
+    why += " needs the skill " + n;
+    }
   for(auto& [tag,v]:t.reqAttribs) {
     const std::string T = upperTag(tag);
+    const int need = std::max(0,v+bonus);
     const int* have = attribByTag(tag);
-    const int hv = have!=nullptr ? *have : T=="HP" ? int(stats.hpMax) : T=="MP" ? int(stats.manaMax) : T=="SP" ? int(stats.staMax) : v;
-    if(hv>=v)
+    const int hv = have!=nullptr ? *have : T=="HP" ? int(stats.hpMax) : T=="MP" ? int(stats.manaMax) : T=="SP" ? int(stats.staMax) : need;
+    if(hv>=need)
       continue;
     std::string msg = text("HUD_MissingAttrib","$(name): $(value)");
-    if(auto at = msg.find("$(value)"); at!=std::string::npos) msg.replace(at,8,std::to_string(v));
+    if(auto at = msg.find("$(value)"); at!=std::string::npos) msg.replace(at,8,std::to_string(need));
     if(auto at = msg.find("$(name)"); at!=std::string::npos) msg.replace(at,7,text("ATTRIB_"+T,T.c_str()));
-    toast = msg;
-    toastUntil = Application::tickCount()+3000;
-    shoutPick = shoutPick*1664525u+1013904223u;
-    playShout("Player","doesntwork_0"+std::to_string((shoutPick>>8)%3),heroPos,-1);
-    if(world!=nullptr && world->onLog)
-      world->onLog("equip refused: " + t.name + " needs " + T + " " + std::to_string(v) + ", hero has " + std::to_string(hv) +
-                   " (HUD_MissingAttrib, hero says DoesntWork)");
-    return false;
+    missing.push_back(msg);
+    why += " needs " + T + " " + std::to_string(need) + (bonus!=0 ? " (" + std::to_string(v) + std::to_string(bonus) + ", OnPlayerGetEquipBonus)" : "") +
+           ", hero has " + std::to_string(hv);
     }
-  return true;
+  if(missing.empty())
+    return true;
+  if(quiet)
+    return false;
+  for(auto& m:missing) printGameMessage(m,13);
+  toast = missing.back();
+  toastUntil = Application::tickCount()+3000;
+  shoutPick = shoutPick*1664525u+1013904223u;
+  playShout("Player","doesntwork_0"+std::to_string((shoutPick>>8)%3),heroPos,-1);
+  if(world!=nullptr && world->onLog)
+    world->onLog("equip refused: " + t.name + ":" + why + " (CanEquip 0x100b7dc0, PrintMissingRequirements: HUD_MissingSkill/HUD_MissingAttrib, hero says DoesntWork)");
+  return false;
   }
 
 void Viewer::equipWeapon(const std::string& name) {
@@ -5056,20 +5099,208 @@ bool Viewer::castTeleport(size_t at) {
   return true;
   }
 
+// HasLearnedSpell (PSInventory, the hero) for a rune of gEItemCategory 9 with a spell (OnPlayerAssignStackKey 0x1006b900,
+// OnPlayerUseQuickSlot 0x10064450): the port keeps a learned spell as G3A_Skill_<skill> with the skill Spell_<name> of
+// the rune It_Spell_<name>; the spell template Spl_<name> of the item gives the same name
+bool Viewer::spellOfItemLearned(const InvItem& e, std::string* name) {
+  std::vector<std::string> cand;
+  std::string n = e.tmpl.name;
+  if(n.rfind("It_",0)==0) cand.push_back(g3::lowerName(n.substr(3)));
+  if(world!=nullptr && !e.tmpl.spell.empty()) {
+    const std::string spl = world->templateNameByGuid(e.tmpl.spell,"spell");
+    if(spl.size()>4 && g3::lowerName(spl.substr(0,4))=="spl_") { cand.push_back("spell_"+g3::lowerName(spl.substr(4))); n = spl; }
+    }
+  if(name) *name = n;
+  for(auto& c:cand)
+    if(talkState.known.count("G3A_Skill_"+c)) return true;
+  return cand.empty();
+  }
+
+// Fix 857: OnPlayerAssignStackKey (Script_Game.dll 0x1006b900) - a stack goes on a quick slot only with gEUseType 1H,
+// 2H, Arrow, Bow, CrossBow, Bolt (2-7), Shield (9), Staff (12), Cast (15), Potion ... Bowl (16-23), Torch (24), Smoke
+// (32), Letter (44), Halberd (51), Axe (52); any other: the effect eff_inv_deny_01 and not assigned. A rune (gEItemCategory
+// 9) with a spell only once its spell is learned (HasLearnedSpell; refused without the effect). (The game then splits
+// one item of an equipment stack off for the slot - the port keeps the slots by the name of the template.)
+bool Viewer::quickAssignOk(const InvItem& e) {
+  static const int okTypes[] = {2,3,4,5,6,7,9,12,15,16,17,18,19,20,21,22,23,24,32,44,51,52};
+  const int ut = e.tmpl.useType;
+  // (-1: the port read no gCInteraction_PS UseType of the template - let it be, as before)
+  const bool allowed = ut==-1 || std::find(std::begin(okTypes),std::end(okTypes),ut)!=std::end(okTypes);
+  std::string why, spell;
+  if(!allowed) {
+    why = "gEUseType " + std::to_string(ut) + " not for a quick slot, eff_inv_deny_01";
+    if(world!=nullptr) world->startEffect("eff_inv_deny_01",heroPos,"OnPlayerAssignStackKey",false);
+    }
+  else if(e.tmpl.category==9 && !e.tmpl.spell.empty() && !spellOfItemLearned(e,&spell))
+    why = "the spell " + spell + " not learned (HasLearnedSpell)";
+  if(why.empty())
+    return true;
+  if(world!=nullptr && world->onLog)
+    world->onLog("quick slot: " + e.tmpl.name + " refused: " + why + " (OnPlayerAssignStackKey 0x1006b900)");
+  return false;
+  }
+
+// Fix 858: OnPlayerUseQuickSlot (Script_Game.dll 0x10064450) - the key of a quick slot (the session keys QuickUse0..9 queue
+// the actions 0x83..0x8c, OnPlayerGameKeyPressed 0x10061640):
+//  - nothing while transformed (IsTransformed) or in the AniState Sneak (3) or Parade (4);
+//  - 1H, 2H, Arrow, Bow, CrossBow, Bolt, Fist, Shield, Staff, Cast, Torch, Halberd, Axe: PrintMissingRequirements (CanEquip)
+//    first; arrows only with a bow in the hand (UseType 5) and bolts with a crossbow (6) - else nothing; a rune with a
+//    spell not learned: nothing. Then FUN_10002550 takes the stack into the hands and the hero goes to PS_Melee (a
+//    weapon), PS_Ranged (a bow / crossbow; without ammunition: the SVM MissingItem instead), PS_Magic (a rune / scroll),
+//    PS_Normal (the stack was in the hand already: put away), or the ammunition goes into the slot 0xe;
+//  - Potion with a spell: PS_MagicPotion; Potion, Plant, Meat, Fruit, Bread, Bottle, Cup, Bowl, Smoke: PS_QuickUse;
+//  - Letter of gEItemCategory 3 (Artefact): PS_QuickUse (read);
+//  - anything else: nothing.
 void Viewer::useQuick(int i) {
   if(i<0 || i>=10 || quick[size_t(i)].empty())
     return;
-  for(size_t k=0; k<inventory.size(); ++k)
-    if(inventory[k].tmpl.name==quick[size_t(i)]) {
-      if(useItem(k))
-        return;
-      // not to be used (a weapon, a key...): named
-      const auto& e = inventory[k];
-      toast      = e.title + (e.count>1 ? " (" + std::to_string(e.count) + ")" : "");
-      toastUntil = Application::tickCount()+1500;
+  size_t k = inventory.size();
+  for(size_t j=0; j<inventory.size(); ++j)
+    if(inventory[j].tmpl.name==quick[size_t(i)]) { k = j; break; }
+  if(k==inventory.size()) {
+    quick[size_t(i)].clear();   // no more in the bag
+    return;
+    }
+  const std::string name = inventory[k].tmpl.name;
+  const int ut = inventory[k].tmpl.useType;
+  auto log = [&](const std::string& what) {
+    if(world!=nullptr && world->onLog)
+      world->onLog("quick slot " + std::to_string((i+1)%10) + ": " + name + " (gEUseType " + std::to_string(ut) + ") " + what + " (OnPlayerUseQuickSlot 0x10064450)");
+    };
+  if(world!=nullptr && world->heroTransformed() && !world->heroGhost()) { log("- nothing, IsTransformed"); return; }
+  if(sneakOn)                                                       { log("- nothing in the AniState Sneak"); return; }
+  if(world!=nullptr && world->heroFightBlocking())                  { log("- nothing in the AniState Parade"); return; }
+  if(ut==-1) {
+    // the port read no UseType of the template: used as before Fix 858
+    log("- UseType not read by the port, used as an item");
+    if(!useItem(k)) { toast = inventory[k].title; toastUntil = Application::tickCount()+1500; }
+    return;
+    }
+  static const int handTypes[] = {2,3,4,5,6,7,8,9,12,15,24,51,52};
+  if(std::find(std::begin(handTypes),std::end(handTypes),ut)!=std::end(handTypes)) {
+    const auto& e = inventory[k];
+    if(!canEquip(e.tmpl,e.quality)) { log("- PrintMissingRequirements refused it"); return; }
+    auto wpnType = [&]() { for(auto& x:inventory) if(!weapon.empty() && x.tmpl.name==weapon) return x.tmpl.useType; return -1; };
+    if(ut==4 || ut==7) {
+      const int need = ut==4 ? 5 : 6;
+      if(wpnType()!=need) { log("- nothing, no " + std::string(need==5 ? "bow" : "crossbow") + " in the hand"); return; }
+      ammoSlot = name;
+      log("-> EquipStackToSlot 0xe (the ammunition of the right hand)");
       return;
       }
-  quick[size_t(i)].clear();   // no more in the bag
+    if(ut==15) {
+      std::string spell;
+      if(e.tmpl.category==9 && !e.tmpl.spell.empty() && !spellOfItemLearned(e,&spell)) { log("- nothing, the spell " + spell + " not learned"); return; }
+      log("-> PS_Magic");
+      useItem(k);
+      return;
+      }
+    if(ut==8 || ut==24) { log("- the port has no " + std::string(ut==8 ? "fist item" : "torch in the hand") + " [brak]"); return; }
+    if(ut==9) {
+      if(shield!=name) equipShield(name);
+      log("-> the shield into the left hand");
+      return;
+      }
+    // a weapon (1H, 2H, Staff, Halberd, Axe, Bow, CrossBow)
+    if(world==nullptr) return;
+    if(weapon==name && world->heroArmed()) {
+      world->heroToggleWeapon();
+      log("-> PS_Normal (in the hand already: put away)");
+      return;
+      }
+    if(weapon!=name) {
+      if(world->heroArmed()) world->heroHolsterNow();
+      equipWeapon(name);
+      }
+    if(ut==5 || ut==6) {
+      bool ammo = false;
+      for(auto& x:inventory) if(x.tmpl.useType==(ut==5 ? 4 : 7) && x.count>0) ammo = true;
+      if(!ammo) {
+        playShout("Player","missingitem",heroPos,-1);
+        log("- no ammunition: the hero says MissingItem");
+        return;
+        }
+      }
+    if(!world->heroArmed()) world->heroToggleWeapon();
+    log(ut==5 || ut==6 ? "-> PS_Ranged" : "-> PS_Melee");
+    return;
+    }
+  if((ut>=16 && ut<=23) || ut==32) {
+    log(ut==16 && !inventory[k].tmpl.spell.empty() ? "-> PS_MagicPotion" : "-> PS_QuickUse");
+    if(!useItem(k)) log("- not used");
+    return;
+    }
+  if(ut==44 && inventory[k].tmpl.category==3) {
+    log("-> PS_QuickUse (read)");
+    hudOpen(3,"PlayerOpenLetter");
+    return;
+    }
+  log("- nothing for this gEUseType");
+  }
+
+// Fix 859: OnPlayerPotionQuickUse (Script_Game.dll 0x10064b50; the session keys 0x2d..0x2f queue the actions 0x8d..0x8f):
+// nothing while transformed or in Sneak / Parade; else the first stack of It_Potion_Health (0), It_Potion_Mana (1) or
+// It_Potion_Stamina (2) - FindStackIndex(template, -1, true) - goes to PS_QuickUse
+bool Viewer::potionQuickUse(int kind) {
+  static const char* names[3] = {"It_Potion_Health","It_Potion_Mana","It_Potion_Stamina"};
+  if(kind<0 || kind>2) return false;
+  auto log = [&](const std::string& what) {
+    if(world!=nullptr && world->onLog) world->onLog(std::string("OnPlayerPotionQuickUse ") + names[kind] + ": " + what + " (0x10064b50)");
+    };
+  if(world!=nullptr && world->heroTransformed() && !world->heroGhost()) { log("nothing, IsTransformed"); return false; }
+  if(sneakOn || (world!=nullptr && world->heroFightBlocking()))       { log("nothing in Sneak / Parade"); return false; }
+  for(size_t k=0; k<inventory.size(); ++k)
+    if(inventory[k].tmpl.name==names[kind]) {
+      log("-> PS_QuickUse");
+      return useItem(k);
+      }
+  log("none in the bag");
+  return false;
+  }
+
+// Fix 856: OnHUDHandleInput (Script_Game.dll 0x100699d0) - the keys of the HUD (InventoryMode -> PS_StopForMenu ->
+// PlayerOpenInventory; JournalModeLog -> PlayerOpenQuests, ...CharScreen -> PlayerOpenSkills, ...MagBook ->
+// PlayerOpenSpells, ...Map -> PlayerOpenMap) do nothing while the hero falls (IsFalling), casts with a Cast item in the
+// hand outside PS_Magic_Loop, swims or dives, is consuming an item (IsConsumingItem), is frozen (IsFrozen), or in the
+// task PS_Interact. PlayerOpen<Page> (0x1006bc00...0x1006c980) sets the page and the state PS_HUD; Map, Quests, Skills,
+// Spells close the page instead when it is the active one. PS_HUD (0x10068860): transformed -> ContinueRoutine (no
+// page); a cast loaded is stopped (StopEffect, ManaUsed 0); AIMode 6, camera mode 5 (Inventory); unless the hands hold
+// nothing to fight with (the hand mode of FUN_10002d30 is 2, PS_Normal) _AI_HoldInventoryItems(-1, -1): the weapon goes
+// back; then GUI2::Open<Page>.
+bool Viewer::hudOpen(int page, const char* fn) {
+  std::string why;
+  if(world!=nullptr) {
+    if(world->heroTransformed() && !world->heroGhost()) why = "IsTransformed (PS_HUD: ContinueRoutine)";
+    else if(placed && !onGround)                        why = "IsFalling";
+    else if(world->heroCasting())                       why = "PS_Magic with a Cast item, not in PS_Magic_Loop";
+    else if(world->heroSwimming)                        why = "IsSwimming / IsDiving";
+    else if(world->heroConsuming())                     why = "IsConsumingItem";
+    else if(heroUse.type!=0)                            why = "the task PS_Interact (gEUseType " + std::to_string(heroUse.type) + ")";
+    }
+  if(!why.empty()) {
+    if(world!=nullptr && world->onLog) world->onLog(std::string("HUD: ") + fn + " not opened: " + why + " (OnHUDHandleInput 0x100699d0)");
+    return false;
+    }
+  // the toggles: the same page again closes it (GUI2::ClosePage)
+  const int portPage = page==4 ? 1 : page==5 ? 2 : page==6 ? 4 : (page==1 || page==2 || page==3) ? 3 : 0;
+  if((page==1 || page==4 || page==5 || page==6) && screen==Screen::Inventory && invPage==portPage) {
+    screen = Screen::Game;
+    if(world!=nullptr && world->onLog) world->onLog(std::string("HUD: ") + fn + ": the page was open - GUI2::ClosePage (PS_HUD page 0)");
+    return true;
+    }
+  std::string done;
+  if(world!=nullptr) {
+    if(world->heroMagicActive()) { world->heroMagicLeave("PS_HUD"); done += ", the cast stopped (ManaUsed 0)"; }
+    if(world->heroHolsterNow())  done += ", _AI_HoldInventoryItems(-1, -1): the weapon put away";
+    }
+  if(screen!=Screen::Inventory) invSel = inventory.empty() ? -1 : 0;
+  screen  = Screen::Inventory;
+  invPage = portPage;
+  questSel = -1;
+  for(auto& tt:touches) tt = Touch{};
+  if(world!=nullptr && world->onLog)
+    world->onLog(std::string("HUD: ") + fn + " -> PS_HUD page " + std::to_string(page) + done + (page==7 ? " (PS_StopForMenu: the hero stopped)" : ""));
+  return true;
   }
 
 void Viewer::editPointer(const MouseEvent& e, bool down, bool up) {
