@@ -4525,9 +4525,9 @@ Kiedy silnik woła zdarzenia (`Game.dll`):
   `PSPlayerMemory PropertyXP` = doświadczenie bohatera.
 - Pokrycie (`x86check`, 874 skrypty na sucho): brakujących funkcji silnika 187 → 142, zatrzymanych skryptów 8 (bez zmian).
 
-## Do zbadania: śmierć orków w Ardei i pojedynek z Toporkiem (notatki z 12.12)
+## Śmierć orków w Ardei i pojedynek z Toporkiem (Fix 869–870, notatki z 12.12)
 
-**1. Orkowie z najazdu na Ardeę nie giną, tylko padają nieprzytomni.**
+**1. Orkowie z najazdu na Ardeę nie giną, tylko padają nieprzytomni (Fix 869).**
 
 - **Log:** `IsDeadlyDamage PC_Hero -> Orc_GameStartRaider_* = 0` (z DLL), podczas gdy port liczy 1 („attitude 4/0”).
 - **`IsDeadlyDamage`, gałąź ciosu bronią (0x1002dd23).** Cios jest śmiertelny, gdy:
@@ -4540,17 +4540,46 @@ Kiedy silnik woła zdarzenia (`Game.dll`):
 - **`GetAttitude` (0x1000e470):**
   - zwraca 6 (Panic), gdy postać ucieka (AIMode 4) przed swoim `CurrentTarget`;
   - dalej sprawdza kolejno 0x1000e900, `GetRevolutionAttitude` 0x1000ea50 i 0x1000ef00.
-- **`GetRevolutionAttitude` (0x1000ea50)** czyta enklawę NPC: `Switched`, `Raid`, `Revolution`, `Status` oraz jej `PoliticalAlignment` (ebx: gałęzie 1, 2, 4). Hostile (4) wychodzi w 0x1000ee71…0x1000ee94.
-- **Podejrzany błąd:** Fix 840 przypisał najeźdźcom (GUID enklawy `a5ddbeff…`) miasto **Vangard**, które ma alignment 3. Dla alignment 3 żadna gałąź nie pasuje i wychodzi Angry (3), a w logu jest `GetAttitude 3`. W oryginale ich enklawa ma prawdopodobnie alignment Orków (1) i flagi Raid/Revolution, więc postawa wychodzi 4.
-- **Do sprawdzenia:**
-  - prawdziwy GUID `a5ddbeff…` w plikach świata: osobna enklawa najazdu?
-  - pełne odczytanie 0x1000ea50 i 0x1000f620.
+- **`GetRevolutionAttitude` (0x1000ea50)** czyta enklawę NPC: `Switched`, `Raid`, `Revolution`, `Status` oraz jej
+  `PoliticalAlignment` (ebx: gałęzie 1, 2, 4). Hostile (4) wychodzi w 0x1000ee71…0x1000ee94.
+- **Przyczyna w porcie:** GUID enklawy najeźdźców (`a5ddbeff…`) był przypisany miastu **Vangard** (alignment 3). Dla
+  alignment 3 żadna gałąź nie pasuje i wychodzi Angry (3); w logu `GetAttitude 3`. Log z 12.12: `enclave GUIDs: 26
+  towns, 0 by the town's own ID` – wzór Fix 862 (własny GUID encji przed jej flagami i macierzami) nie trafił ani
+  razu. `g3::findEntities` brało pierwsze wystąpienie GUID-u w pliku, a to bywa odwołaniem innej encji (np.
+  `gCNPC_PS Enclave` postaci; tak samo 217 GUID-ów „found as entities that are no town”: Diego, Lukjan… to postacie,
+  które się do nich odwołują).
+- **Fix 869:**
+  - `findEntities` przegląda wszystkie wystąpienia (poza listami punktów rutyny). Pierwszeństwo ma to, przed którym
+    stoi `u16` wersji `eCEntity` (0x1f…0x53) i `u16` 1 (`eCNode::Read`), a macierze następnej encji są 24–56 bajtów
+    dalej. To jest własny identyfikator tej encji. Okno 24–56 jest **zgadywane**: odczytane flagi dają dla wersji 0x53
+    40 bajtów, ale dokładne porównanie nie trafiało.
+  - Każda encja ma jeden własny identyfikator. Jeśli miasto ma już własny GUID, inny GUID przypisany mu tylko przez
+    odwołanie zostaje odrzucony (`enclave GUIDs dropped, their town has another own ID: …`) i szukany jeszcze raz we
+    wszystkich plikach encji.
+  - Log: `enclave of Ardea_Orkboss: GUID … -> <miasto> [own ID | first reference in <plik>, N places, u16 before A B,
+    matrices G bytes on (flags read give S)]`. Gdy G ≠ S, odczyt flag `eCEntity::ReadV63` jest jeszcze błędny.
+- **Do sprawdzenia w następnym logu:** `-> Ardea [own ID …]`, `NotifyEnclave … reason 2 … = 1`,
+  `IsDeadlyDamage PC_Hero -> Orc_GameStartRaider_* = 1`. Jeśli dalej `first reference`, potrzebna jest dekompilacja
+  0x1000ea50 / 0x1000f620 i `eCEntity::ReadV63` (DLL do scratchpadu).
 
-**2. Pojedynek z Toporkiem (Reddock): inni dołączają do walki.**
+**2. Pojedynek z Toporkiem (Reddock): orkowie atakują bohatera po wygranej (Fix 870).**
 
-- **Log:** `Attack Duel` daje `AttackReason Topork 17`. Zaraz potem `Kliff joins` i `Reddock_Orc_Scout_02 joins` z logiki dołączania portu.
-- **W grze** świadkowie pytają `HasAttackReasonToWatch` (0x10010550: Duel, Arena, Kill). Przy pojedynku stoją i patrzą, a nie dołączają.
-- **Po przegranej** Topork ma `LastFightAgainstPlayer` = Lost. `ZS_Unconscious_End` go podnosi, a pojedynek nie wraca.
-- **Do zrobienia:**
-  - przy powodzie 17 (Duel) lub Arena żadna inna postać nie dołącza do walki z bohaterem (miejsce: logika „joins” w fight.cpp / combat_system.cpp);
-  - Topork po wstaniu nie atakuje ponownie (powód ataku wyczyszczony, jak w `ZS_Unconscious_End`).
+- **Odczyt logu:** linie `fight: Kliff joins` / `Reddock_Orc_Scout_02 joins` oznaczają tylko rejestrację postaci w
+  systemie walki portu (przy wejściu w zasięg), a nie dołączenie do pojedynku. W trakcie pojedynku świadkowie
+  zachowują się jak w grze: `ZS_WatchFight`, okrzyki `Ooh`/`Cheer`.
+- **Prawdziwy błąd** pojawia się po ogłuszeniu Toporka. Port wołał najpierw `Defeat` (0x10027510): `LastFightAgainstPlayer`
+  Lost, upuszczenie broni, `AttackReason` 17 → 0. Dopiero potem szło `SendPerceptionDefeat`. Skrypt percepcji widział
+  więc Toporka bez powodu pojedynku i orkowie-świadkowie dostawali `AssessTarget` z powodem 8 (StopFight):
+  `[AttackReason Reddock_Orc_Scout_02 8] [SetTask … ZS_Attack]`. Kliff stawał po stronie bohatera
+  (`ZS_Attack towards Reddock_Orc_Scout_02`). Topork po wstaniu (`ZS_Unconscious_End`, cel None) widział z percepcji
+  bohatera w walce i znowu atakował z powodem 8 (`WillYouStopFighting`).
+- **W grze** `DoLogicalDamage` (0x100b4f50) woła `SendPerceptionDefeat` zaraz po `AssessHit`, w tym samym wywołaniu.
+  `Defeat` jest częścią stanu `ZS_Unconscious` / `ZS_LieKnockDown` (0x10026cd0 / 0x10026a30), który `AssessHit`
+  tylko ustawia, więc wykonuje się później. Kolejność wynika z budowy tych funkcji; nie sprawdzono jej na loggerze z PC.
+- **Fix 870:** `onKnockedOut` (fight.cpp) najpierw woła `SendPerceptionDefeat`, a potem robi to, co należy do `Defeat`.
+  Port nie ma własnej reguły „przy pojedynku nikt nie dołącza”: o reakcji świadków decyduje skrypt z DLL (`AssessDefeat`
+  i, przez `ZS_WatchFight`, `HasAttackReasonToWatch` 0x10010550: Duel, Arena, Kill).
+- **Do sprawdzenia w następnym logu:** po `AssessHit: last life of Topork` najpierw `perception: Topork
+  SendPerceptionDefeat = …` bez `AttackReason … 8`, potem `Defeat (0x10027510): Topork AttackReason 17 -> 0`. Orkowie
+  nie atakują, a Topork po `ZS_Unconscious_End` wraca do rutyny. Jeśli orkowie dalej atakują, trzeba odczytać
+  `AssessDefeat` z dekompilacji.

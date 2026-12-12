@@ -10666,6 +10666,14 @@ void World::readEnclaveGuids() {
     for(auto& n:npcs) if(n.e.enclave && !n.e.enclave->empty() && seen.insert(*n.e.enclave).second) guids.push_back(*n.e.enclave);
   }
   size_t files = 0, ownIds = 0;
+  // Fix 869: how each GUID was found (the log), the towns found by their own ID, the GUIDs found only by a reference
+  std::map<std::string,std::string> how;
+  std::unordered_set<std::string> ownTown, byRef;
+  auto describe = [](const g3::GuidEntity& ge, const std::string& f) {
+    return std::string(ge.own ? "own ID" : "first reference") + " in " + f + ", " + std::to_string(ge.hits) + " places, u16 before " +
+           std::to_string(ge.pre[0]) + " " + std::to_string(ge.pre[1]) + ", matrices " + std::to_string(ge.nextGap) + " bytes on" +
+           (ge.own ? " (flags read give " + std::to_string(ge.ownSkip) + ")" : "");
+    };
   for(auto& f:vfs.find(".lrentdat")) {
     if(!f.ends_with(".lrentdat") || guids.empty()) continue;
     const auto data = vfs.read(f);
@@ -10677,6 +10685,9 @@ void World::readEnclaveGuids() {
       for(auto& t:towns) if(!t.name.empty() && g3::lowerName(t.name)==g3::lowerName(ge.name)) isTown = true;
       if(!isTown || enclaveByGuid_.count(g)) continue;
       if(ge.own) ++ownIds;
+      how[g] = describe(ge,f);
+      if(ge.own) ownTown.insert(g3::lowerName(ge.name));
+      else byRef.insert(g);
       enclaveByGuid_[g] = ge.name;
       enclavePos_[g3::lowerName(ge.name)] = Float3{ge.m[12],ge.m[13],ge.m[14]};
       }
@@ -10684,6 +10695,19 @@ void World::readEnclaveGuids() {
   if(onLog)
     onLog("enclave GUIDs: " + std::to_string(enclaveByGuid_.size()) + " towns, " + std::to_string(ownIds) +
           " by the town's own ID before its matrices (eCEntity::ReadV63 0x10225840 / eCNode::Read)");
+  // Fix 869: an entity has one own ID - a GUID found only by a reference that names a town whose own ID is another
+  // GUID is not that town (the raiders' a5ddbeff… came out as Vangard): dropped, and looked for again in every file
+  auto dropOthers = [&]() {
+    std::string dropped;
+    for(auto& g:byRef) {
+      auto it = enclaveByGuid_.find(g);
+      if(it==enclaveByGuid_.end() || !ownTown.count(g3::lowerName(it->second))) continue;
+      dropped += " " + g.substr(0,8) + " (not " + it->second + ")";
+      enclaveByGuid_.erase(it);
+      }
+    if(onLog && !dropped.empty()) onLog("enclave GUIDs dropped, their town has another own ID:" + dropped);
+    };
+  dropOthers();
   // Fix 828: the people of no sector's town (the story's own files: the raiders of Ardea) whose Enclave was not found
   // in the files of the towns: looked for in every entity file, an entity named as one of the towns
   {
@@ -10704,12 +10728,16 @@ void World::readEnclaveGuids() {
       for(auto& [g,ge]:g3::findEntities(data,left)) {
         if(!names.count(g3::lowerName(ge.name))) { if(!enclaveByGuid_.count(g)) other.emplace(g,ge.name + " (" + f + ")"); continue; }
         if(enclaveByGuid_.count(g)) continue;
+        if(!ge.own && ownTown.count(g3::lowerName(ge.name))) continue;    // that town has its own ID (Fix 869)
         enclaveByGuid_[g] = ge.name;
+        how[g] = describe(ge,f);
+        if(ge.own) { ++ownIds; ownTown.insert(g3::lowerName(ge.name)); } else byRef.insert(g);
         if(!enclavePos_.count(g3::lowerName(ge.name))) enclavePos_[g3::lowerName(ge.name)] = Float3{ge.m[12],ge.m[13],ge.m[14]};
         ++found;
         }
       left.erase(std::remove_if(left.begin(),left.end(),[&](const std::string& g) { return enclaveByGuid_.count(g)>0; }),left.end());
       }
+    dropOthers();
     if(onLog) {
       onLog("enclave members not found in the towns' files: " + std::to_string(found) + " towns found by their GUID in every entity file, " +
             std::to_string(left.size()) + " GUIDs still unknown");
@@ -10722,7 +10750,8 @@ void World::readEnclaveGuids() {
         if(n.e.name=="Ardea_Orkboss" || n.e.name=="Orc_GameStartRaider_Warrior_01")
           onLog("enclave of " + n.e.name + ": GUID " + (n.e.enclave ? *n.e.enclave : std::string("<none>")) + " -> " +
                 (n.e.enclave && enclaveByGuid_.count(*n.e.enclave) ? enclaveByGuid_[*n.e.enclave] :
-                 "not found (the town of its sector: " + (n.town.empty() ? std::string("<none>") : n.town) + ")"));
+                 "not found (the town of its sector: " + (n.town.empty() ? std::string("<none>") : n.town) + ")") +
+                (n.e.enclave && how.count(*n.e.enclave) ? " [" + how[*n.e.enclave] + "]" : std::string()));
       }
   }
   if(onLog) {

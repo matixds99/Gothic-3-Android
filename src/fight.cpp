@@ -1378,6 +1378,13 @@ struct World::FightImpl : combat::ICombatWorldQuery, combat::ICombatEvents {
     }
   void onKnockedOut(const combat::HitEvent& e) override {
     shout(e.victim,"down");
+    // Fix 870: DoLogicalDamage (0x100b4f50) sends SendPerceptionDefeat right after AssessHit, in the same call;
+    // Defeat (0x10027510) runs later, from ZS_Unconscious / ZS_LieKnockDown (0x10026cd0 / 0x10026a30), the task
+    // AssessHit set. So the onlookers still see the beaten one's AttackReason (the duel's 17) and its
+    // LastFightAgainstPlayer as they were - before, the port ran Defeat first and the orcs watching Topork's duel
+    // went for the hero with StopFight (8)
+    const int vi = whoOf(e.victim), ai = whoOf(e.attacker);
+    if(vi!=-2 && ai!=-2 && w.defeatPerception) w.defeatPerception(vi,ai);
     // Defeat (0x10027510): beaten by the player - LastFightAgainstPlayer Lost (1); the player beaten by it - Won (2)
     if(e.attacker==hero) { if(auto* v = slotOf(e.victim)) w.setNpcLastFight(v->npc,1); }
     else if(e.victim==hero) { if(auto* a = slotOf(e.attacker)) w.setNpcLastFight(a->npc,2); }
@@ -1394,13 +1401,8 @@ struct World::FightImpl : combat::ICombatWorldQuery, combat::ICombatEvents {
       if((a || e.attacker==hero) && (v || e.victim==hero))
         w.knockedOutScript(a ? int(a->npc) : -1,v ? int(v->npc) : -1);
       }
-    // Fix 809: DoLogicalDamage - the reaction LieKnockOut (33): SendPerceptionDefeat; ZS_Attack_End of the one who
-    // beat it (a person): StartSayAttackEnd
-    const int vi = whoOf(e.victim), ai = whoOf(e.attacker);
-    if(vi!=-2 && ai!=-2) {
-      if(w.defeatPerception) w.defeatPerception(vi,ai);
-      if(ai>=0 && w.attackEnd) w.attackEnd(ai,vi,false);
-      }
+    // Fix 809: ZS_Attack_End of the one who beat it (a person): StartSayAttackEnd (SendPerceptionDefeat: above)
+    if(vi!=-2 && ai>=0 && w.attackEnd) w.attackEnd(ai,vi,false);
     }
   void onKill(const combat::HitEvent& e) override {
     shout(e.victim,"dead");

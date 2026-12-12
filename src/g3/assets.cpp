@@ -4,6 +4,7 @@
 #include <algorithm>
 #include <cctype>
 #include <cmath>
+#include <cstdint>
 #include <cstring>
 #include <regex>
 #include <unordered_set>
@@ -1158,34 +1159,58 @@ std::vector<std::pair<std::string,g3::GuidEntity>> g3::findEntities(const std::v
     if(g.size()!=32) continue;
     uint8_t raw[16];
     unhex(g,raw);
-    auto from = d.begin();
-    auto it = d.begin()+std::ptrdiff_t(end);
-    while(true) {
-      it = std::search(from,d.begin()+std::ptrdiff_t(end),raw,raw+16);
-      if(it==d.begin()+std::ptrdiff_t(end) || lists.empty() || !inList(size_t(it-d.begin()))) break;
+    // every place the GUID stands (outside the lists of places of the people): the first is often a reference of
+    // another entity to it (gCNPC_PS Enclave of a person, a town naming another), which comes before the entity's
+    // own ID in the file - Fix 869: the occurrence that is the entity's own ID wins, the first one only without it
+    const auto stop = d.begin()+std::ptrdiff_t(end);
+    size_t first = SIZE_MAX, ownAt = SIZE_MAX;
+    int hits = 0, ownGap = 0, ownSkip = 0;
+    for(auto from = d.begin(); ; ) {
+      auto it = std::search(from,stop,raw,raw+16);
+      if(it==stop) break;
       from = it+1;
-      }
-    if(it==d.begin()+std::ptrdiff_t(end)) continue;
-    const size_t off = size_t(it-d.begin());
-    auto e = std::upper_bound(ents.begin(),ents.end(),off);
-    // the entity's own ID (Engine.dll eCEntity::ReadV63 0x10225840): u16 version of eCEntity (31..0x53), eCNode::Read
-    // u16 1 and the bCPropertyID (GUID, 4 bytes), the flags (bools, alpha float, u16, u8, by version), the name (u16)
-    // and then the two matrices: the GUID belongs to the entity whose matrices come right after it, not before
-    bool own = false;
-    if(off>=4) {
-      uint16_t nv = 0, ev = 0;
-      std::memcpy(&nv,d.data()+off-2,2);
-      std::memcpy(&ev,d.data()+off-4,2);
-      if(nv==1 && ev>=0x1f && ev<=0x53) {
-        const size_t skip = 16 + 4 + 5 + (ev<0x3f ? 1 : 0) + 3 + 4 + 2 + 1 + 1 + (ev>0x39 ? 1 : 0) + (ev>=0x28 ? 1 : 0) + 2;
-        if(e!=ents.end() && *e==off+skip) { ++e; own = true; }
+      const size_t o = size_t(it-d.begin());
+      if(!lists.empty() && inList(o)) continue;
+      ++hits;
+      if(first==SIZE_MAX) first = o;
+      // the entity's own ID (Engine.dll eCEntity::ReadV63 0x10225840): u16 version of eCEntity (31..0x53),
+      // eCNode::Read u16 1 and the bCPropertyID (GUID, 4 bytes), the flags (bools, alpha float, u16, u8, by
+      // version), the name (u16) and then the two matrices: the GUID belongs to the entity whose matrices come
+      // right after it, not before
+      if(o>=4) {
+        uint16_t nv = 0, ev = 0;
+        std::memcpy(&nv,d.data()+o-2,2);
+        std::memcpy(&ev,d.data()+o-4,2);
+        if(nv==1 && ev>=0x1f && ev<=0x53) {
+          const size_t skip = 16 + 4 + 5 + (ev<0x3f ? 1 : 0) + 3 + 4 + 2 + 1 + 1 + (ev>0x39 ? 1 : 0) + (ev>=0x28 ? 1 : 0) + 2;
+          // Fix 869: Fix 862 wanted the matrices exactly where the flags of that version end and found no town
+          // so (log: "0 by the town's own ID"). Now the next matrices 24..56 bytes after the ID (one entity's
+          // header; a reference property ends before another entity's whole header, further away) - the window is
+          // ours (guessed); the real gap and the expected skip go to the log to read the flags right later
+          auto n = std::upper_bound(ents.begin(),ents.end(),o);
+          if(n!=ents.end() && *n>=o+24 && *n<=o+56) { ownAt = o; ownGap = int(*n-o); ownSkip = int(skip); break; }
+          }
         }
       }
+    if(first==SIZE_MAX) continue;
+    const bool own = ownAt!=SIZE_MAX;
+    const size_t off = own ? ownAt : first;
+    // for the log: the two u16 before the place used (eCEntity version, eCNode 1) and the bytes on to the next matrices
+    uint16_t pre[2] = {0,0};
+    if(off>=4) { std::memcpy(&pre[0],d.data()+off-4,2); std::memcpy(&pre[1],d.data()+off-2,2); }
+    const auto nextM = std::upper_bound(ents.begin(),ents.end(),off);
+    auto e = std::upper_bound(ents.begin(),ents.end(),off);
+    if(own) ++e;
     if(e==ents.begin()) continue;
     const size_t at = *(e-1);
     const size_t nx = e!=ents.end() ? *e : end;
     GuidEntity ge;
     ge.own = own;
+    ge.hits = hits;
+    ge.ownGap = ownGap;
+    ge.ownSkip = ownSkip;
+    ge.pre[0] = pre[0]; ge.pre[1] = pre[1];
+    ge.nextGap = nextM!=ents.end() ? int(*nextM-off) : -1;
     std::memcpy(ge.m,d.data()+at+64,64);
     uint16_t x = 0;
     if(at>=2) std::memcpy(&x,d.data()+at-2,2);

@@ -12,6 +12,8 @@
 9. Ogień i światła nocą, dźwięki świata, kroki bohatera
 
 ## Historia
+- Fix 870: Po ogłuszeniu postaci `SendPerceptionDefeat` idzie przed `Defeat` (0x10027510), jak w `DoLogicalDamage` (0x100b4f50), gdzie percepcja leci zaraz po `AssessHit`, a `Defeat` wykonuje dopiero stan `ZS_Unconscious`. Wcześniej `Defeat` zerował najpierw pojedynkowy powód ataku Toporka (17), więc orkowie oglądający pojedynek atakowali bohatera z powodem StopFight (8), Kliff stawał przeciw nim, a Topork po wstaniu atakował od nowa.
+- Fix 869: GUID miasta (`gCNPC_PS Enclave`) szukany po własnym identyfikatorze encji we wszystkich jego wystąpieniach w pliku, a nie po pierwszym, które bywa odwołaniem innej encji. Log z 12.12 pokazał, że wzór Fix 862 nie trafił żadnego miasta, a najeźdźcy Ardei dalej mieli miasto „Vangard” (postawa 3, więc ogłuszenie zamiast śmierci). GUID przypisany miastu tylko przez odwołanie jest odrzucany, gdy to miasto ma już własny GUID. Okno odstępu do macierzy (24–56 bajtów) jest zgadywane; prawdziwy odstęp jest w logu `enclave of Ardea_Orkboss: … [own ID …]`.
 - Fix 868: Interpreter skryptów zna `Entity::IsDead` (tryb SI 9), `Entity::GetWorldTime` (godzina + minuta × 0,01, jak w Script.dll), doświadczenie bohatera (`PropertyXP`) i `bCMessageAdmin` – ostrzeżenia skryptów trafiają do logu jako `scriptdll: GE_MESSAGE`.
 - Fix 867: `PSCharacterMovement` / `Entity`: `GetMovementMode`, `IsFalling`, `IsSwimming`, `IsDiving` według wartości z `Game.dll` (spadanie 13, pływanie 7, nurkowanie 8, brodzenie 10, skradanie 2); na lądzie port zwraca 0.
 - Fix 866: U ludzi interpreter zeruje wskaźnik `gCPlayerMemory_PS` w `Entity` (+0x38), bo w grze ma go tylko gracz – skrypty jak `GetHitPointsMax` liczą wtedy wartości NPC (poziom × 20), a nie bohatera.

@@ -138,6 +138,11 @@ nie ma w ogóle albo są tylko w małej części. Szczegóły pojedynczych syste
     Sprawdzić w logu: `enclave GUIDs: … by the town's own ID before its matrices`, `enclave of Ardea_Orkboss: … -> Ardea`,
     `NotifyEnclave … reason 2 … = 1` i `IsDeadlyDamage PC_Hero -> Orc_GameStartRaider_* = 1`. Uwaga: zmienia też
     przypisanie wszystkich innych miast (liczby członków w linii `enclave members`).
+  - **[zgad]** Fix 869: test z 12.12 pokazał, że wzór Fix 862 nie trafił żadnego miasta („0 by the town's own ID”), a
+    GUID najeźdźców dalej szedł do „Vangard” (pierwsze wystąpienie GUID-u to odwołanie, nie własny identyfikator).
+    Teraz port sprawdza wszystkie wystąpienia i bierze to, po którym macierze encji stoją 24–56 bajtów dalej. Okno
+    jest nasze (zgadywane). Prawdziwy odstęp i odstęp z odczytanych flag są w logu (`enclave of Ardea_Orkboss: … [own ID
+    …, matrices N bytes on (flags read give M)]`). Gdy N ≠ M, poprawić odczyt flag `eCEntity::ReadV63` i zawęzić okno.
   - **[zgad]** Fix 864: `PSCharacterMovement::IsJumping` = bohater nad ziemią i poza wodą (port nie odróżnia skoku od
     spadania).
   - **[brak]** `Attack Revolution` przy bossie: `NotifyEnclave` z powodem 1 (Fix 831 nadaje tylko powód 19).

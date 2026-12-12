@@ -160,7 +160,10 @@ std::vector<NavShape> loadNavigation(const std::vector<uint8_t>& data);
 // An entity found by its GUID: where it stands, its name (Smalltalk, Guard, G3_Object_Interact_Bench_01), its
 // gCInteraction_PS UseType (-1: none)
 // own: the GUID found was the entity's own ID (eCNode::Read, before its name and matrices), not a reference to it
-struct GuidEntity { float m[16]; std::string name; int use = -1; bool own = false; };
+// own: found by the entity's own ID (eCEntity::ReadV63), not by a reference to it; hits: the places the GUID stands;
+// ownGap: bytes from the own ID to the entity's matrices, ownSkip: what the flags of its eCEntity version give
+struct GuidEntity { float m[16]; std::string name; int use = -1; bool own = false; int hits = 0, ownGap = 0, ownSkip = 0;
+                    uint16_t pre[2] = {0,0}; int nextGap = -1; };   // the u16 before the GUID, bytes to the next matrices
 std::vector<std::pair<std::string,GuidEntity>> findEntities(const std::vector<uint8_t>& data,
                                                             const std::vector<std::string>& guids);
 // all entities of a file whose interaction (gCInteraction_PS UseType) is one of uses: benches, stools, places to
