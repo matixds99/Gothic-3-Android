@@ -172,9 +172,21 @@ nie ma w ogóle albo są tylko w małej części. Szczegóły pojedynczych syste
 - **[brak] Ekwipunek i HUD (`PS_HUD`: z 36 funkcji wołanych 8):** port ma własne okna, bez `OnPlayerGetEquipBonus`,
   `OnPlayerAssignStackKey`, `OnPlayerTransformStack`, `OnPlayerGetDamage`, `OnToggleQuickSlots`, `HasRecipes`.
   Mapy świata na stronie zadań brak.
-- **[brak] Rozmowy:** `HasCrimeRefuse`, `HasHealInfo`, `HasLongTimeNoSeeInfo`, `HasMasterThiefInfo`,
-  `_AI_SayCrimeInvestigation`, `_AI_SayBossNews`, `_AI_Excuse`, `_AI_Bribe`, `GetGuardAttackReason`. Z poleceń
-  `Game.dll`: `SetSleepingPoint` / `SetWorkingPoint` / `SetRelaxingPoint`, `AddQuestLog`.
+- **Rozmowy (Fix 841–846):** warunki 1, 23, 30, 34–39, 40–53 i polecenia strażnika/szefa (`_AI_SayGuardNews`,
+  `_AI_SayCrimeInvestigation`, `_AI_SayBossNews`, `_AI_Excuse`, `_AI_Bribe`, `GetGuardAttackReason`) według DLL.
+  - **[brak]** `Set{Sleeping,Working,Relaxing}Point` (29–31), `OpenDoor` (17), `DoLoot` (44): tylko w logu – port nie
+    zna nazw encji drzwi ani punktów rutyny postaci, a okna łupu w rozmowie nie ma. `Wear` postaci (nie bohatera)
+    też tylko w logu.
+  - **[brak]** `PSInfoManager::ChildMode` (po udanej wymówce/łapówce false): port nie ma trybu rozmów podrzędnych,
+    po rozmowie i tak wraca do wszystkich wyborów.
+  - **[brak]** `AddQuestLog`: gra dopisuje wpis w `gCInfo_PS::OnEndInfo` (Game 0x101c1270; tekst z `#` dzielony na
+    części, nieodczytane do końca), port od razu przy poleceniu.
+  - **[zgad]** `CanAttack` bez DLL: przyjmowane true (warunek Animal 36 wtedy zamknięty, `EndDialogTimestamp`
+    zapisywany po każdej rozmowie). `HasGuardNews` bez DLL: Type 1 i poziom kradzieży lub morderstw > 0 (bez
+    `IsGuard` i bloku SVM `GuardAndBoss`).
+  - **[zgad]** Napisy kwestii SVM w rozmowie: klucz tekstu z nazwy próbki, potem `SVM_<głos>_<klucz>`,
+    `SVM_<klucz>`, sam klucz (`gCSVMManager::GetStringID` nieodczytane do końca); długość z `.xlip` albo z tekstu.
+  - **[zgad]** `FUN_1000ba50` (najwyższy poziom przestępstw strażnika) bez sprawdzenia bloku SVM `GuardAndBoss`.
 - **[brak] Atrybuty:** ochrona przed ogniem, lodem i błyskawicą (`Get/Set/AddProtectionFire/Ice/Lightning`) i
   `GetDiffToPlayerLevel` nie są w interpreterze. Ogień i lód liczy port sam (Fix 655–656).
 - **[brak] Bariera magiczna:** `OnEnterMagicBarrier`, `OnLeaveMagicBarrier`, `OnInMagicBarrier`, `OnToucheBarrier`.
@@ -413,7 +425,7 @@ nie ma w ogóle albo są tylko w małej części. Szczegóły pojedynczych syste
   (`HasStatusEffects`), jakość przedmiotu (`GetQuality`), upuszczanie przedmiotów (`IsDropped` zawsze false).
 - `AddEnclaveTheftCount` (0x10060930) liczy kradzież przy podniesieniu przedmiotu (`PS_Normal_Take`) i przy zamknięciu
   skrzyni (`PS_Interact_Chest_Loop`) według DLL, bez świadków (Fix 836). **[brak]** Wywołania z innych skryptów
-  (interpreter DLL) i `SetPoliticalPlayerCrime` są tylko w logu.
+  (interpreter DLL) są tylko w logu (`SetPoliticalPlayerCrime` działa od Fix 842).
 - **[brak]** Kradzież kieszonkowa: przy zrównoważeniu alternatywnym `GiveXP` po udanej kradzieży (ilość
   nieodczytana); `AddEnclaveTheftCount` przy przekazaniu przedmiotu tylko w opisie; komunikat `PSInfoManager::Give`
   – port daje przedmiot przez `giveItem`. Postać przemieniona (`IsTransformed`) – inna gałąź `GetTheft` pominięta.

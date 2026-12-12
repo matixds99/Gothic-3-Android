@@ -190,6 +190,11 @@ class ScriptDll {
       std::function<void(const std::string&, long)> setEnclaveFame;     // PSEnclave PlayerFame =
       std::function<long(int)>                politicalCrimeCount;      // PSPlayerMemory::GetPoliticalCrimeCount
       std::function<void(int, long)>          setPoliticalCrimeCount;
+      // Fix 842: PSPlayerMemory Get/SetPoliticalSuspectComment (what a boss has spoken of: _AI_SayBossNews) and
+      // SetPoliticalPlayerCrime (the side knows the player for it: _AI_SayBossNews level 3, DecreaseRevolCount false)
+      std::function<long(int)>                politicalComment;
+      std::function<void(int, long)>          setPoliticalComment;
+      std::function<void(int, bool)>          setPoliticalCrime;
       std::function<void(const std::string&)> enclaveStateChanged;      // PSQuestManager::OnEnclaveStateChanged
       std::function<void(size_t, int)>        revolutionAttack;  // ContinueRoutine: ZS_RevolutionAttack (attitude)
       std::function<bool(size_t)>             hasInfo;         // Entity::HasInfo(player): infos for the hero

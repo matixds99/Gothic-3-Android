@@ -4267,6 +4267,8 @@ std::string Viewer::partyScript(size_t npc, const std::string& name) {
       world->setFollow(npc,0);
       talkState.known.erase("G3A_Party_"+lo);
       talkState.nums["partytype."+lo] = 0;
+      // TimeStampTransformed = GetPlayingTime (hours; NotFriend 38 / NotFriendOrThief 39 wait for the next hour)
+      talkState.nums["transformed."+lo] = int((gameDay-1)*24 + int(std::floor(hour)));
       }
     r = name + " " + who + ": " + (join ? "follows the hero, PartyMemberType " + std::to_string(talkState.nums["partytype."+lo]) : std::string("leader None, PartyMemberType 0")) +
         ", " + key + " '" + msg + "'";
@@ -4501,6 +4503,11 @@ bool Viewer::loadGame(int i) {
   heroUse = HeroUse{};
   lootFry = false;
   if(world!=nullptr) world->doorsRefresh();      // the doors as this game has them (Fix 832)
+  // Humanize of the talks (Fix 844): Immortal as the saved game has it
+  if(world!=nullptr)
+    for(const auto& [k,v]:talkState.nums)
+      if(k.rfind("immortal.",0)==0)
+        if(const long n = world->npcByEntity(k.substr(9)); n>=0) world->setNpcImmortal(size_t(n),v!=0);
   if(const std::string added = startupSkills(); !added.empty() && world!=nullptr && world->onLog)
     world->onLog("loaded game: the start skills (InventoryAssureStartupItems, SetLearned) were missing, added:" + added);
   // the hero's own protection is not saved (it does not change in the game): from his player memory again
@@ -6630,7 +6637,43 @@ void Viewer::guardContext(size_t npc, const std::string& owner) {
   const bool news = crimeLevel(town,3)>0 || crimeLevel(town,4)>0;
   const int  type = world->npcType(npc);
   st.guardNews = news && type==1 && !town.empty();
-  st.bossNews  = news && type==2 && !town.empty();
+  // HasBossNews (0x100bd050): IsBoss (0x10010bd0: a town, Type 2 Political), the SVM block GuardAndBoss, and of the
+  // boss's PoliticalAlignment PoliticalCrimeCount > PoliticalSuspectComment and no PoliticalPlayerCrime yet
+  {
+    const std::string a = std::to_string(world->npcAlignment(npc));
+    auto num = [&](const std::string& k) { auto i = st.nums.find(k); return i==st.nums.end() ? 0 : i->second; };
+    st.bossNews = type==2 && !town.empty() && num("politicalcrime."+a)>num("polcomment."+a) && num("polplayercrime."+a)==0;
+    }
+  // Fix 841: the conditions 34-39 (Dialogs::open): the party of the person, the clock, its template's values
+  st.ctxPartyType   = world->npcPartyType(npc);
+  st.ctxLeaderHero  = world->npcPartyMember(npc);
+  st.ctxWaiting     = world->npcPartyWaiting(npc);
+  st.ctxNpcType     = type;
+  st.ctxSpecies     = world->npcSpecies(npc);
+  st.ctxTradeCat    = std::max(0,world->npcTradeCategory(npc));
+  st.ctxClock       = (gameDay-1)*24 + int(std::floor(hour));
+  st.ctxTransformed = st.nums.count("transformed."+lo) ? st.nums["transformed."+lo] : 0;
+  st.ctxEndDialog   = st.nums.count("enddialog."+lo) ? float(st.nums["enddialog."+lo]) : 0.f;
+  // HasHealInfo (0x100bd2c0): its party leader the player, the player has It_Potion_Health, FUN_10010f20 (Species 0
+  // or 5); CanAttack (0x10057ce0) - no reading of its own without the DLL: true (Animal 36 then stays closed)
+  st.ctxHeal      = st.ctxLeaderHero && itemCount("It_Potion_Health")>0 && (st.ctxSpecies==0 || st.ctxSpecies==5);
+  st.ctxCanAttack = true;
+  // the scripts themselves when Script_Game.dll is loaded (their answers used; the first of each in the log)
+  if(scriptDll) {
+    auto ask = [&](const char* fn, bool& v) {
+      int r = 0;
+      if(!scriptDll->callFunction(fn,ScriptDll::npcHandle(npc),ScriptDll::kHero,0,r)) return;
+      const bool used = scriptDll->missingInCall.empty();
+      if(crimeLogged.insert(std::string(fn)+"/"+lo+"/"+std::to_string(r)+"/"+std::to_string(v)+"/"+std::to_string(used)).second && world->onLog)
+        world->onLog("talk: " + std::string(fn) + " " + owner + " = " + std::to_string(r) + " (Script_Game.dll" +
+                     (used ? ", used; ours " : ", not used - missing " + scriptDll->missingInCall + "; ours ") + std::to_string(v) + ")");
+      if(used) v = r!=0;
+      };
+    ask("HasGuardNews",st.guardNews);
+    ask("HasBossNews",st.bossNews);
+    ask("HasHealInfo",st.ctxHeal);
+    ask("CanAttack",st.ctxCanAttack);
+    }
   }
 
 // The crimes of the hero (World::takeCrimes) counted for the town where they happened, when its people saw them
@@ -7129,9 +7172,25 @@ void Viewer::scriptSelfTest() {
     auto it = talkState.reput.find(key[a]);
     return it==talkState.reput.end() ? 0L : long(it->second);
     };
+  // Fix 842: GetPoliticalPlayerCrime is a flag of its own (gCPlayerMemory_PS PoliticalPlayerCrime): set only by
+  // _AI_SayBossNews (0x1003c490) at level 3 and cleared by DecreaseRevolCount - before: any PoliticalCrimeCount
+  // above 0 counted as it (ours), so one crime made the whole side hostile (GetAttitudeToPlayer 4)
   host.politicalCrime = [this](int a) {
-    auto it = talkState.nums.find("politicalcrime."+std::to_string(a));
+    auto it = talkState.nums.find("polplayercrime."+std::to_string(a));
     return it!=talkState.nums.end() && it->second!=0;
+    };
+  host.setPoliticalCrime = [this](int a, bool v) {
+    if(!scriptActs) return;
+    if(v) talkState.nums["polplayercrime."+std::to_string(a)] = 1; else talkState.nums.erase("polplayercrime."+std::to_string(a));
+    if(world->onLog) world->onLog("crime: PoliticalPlayerCrime of side " + std::to_string(a) + " = " + (v ? "true" : "false"));
+    };
+  host.politicalComment = [this](int a) {
+    auto it = talkState.nums.find("polcomment."+std::to_string(a));
+    return it==talkState.nums.end() ? 0L : long(it->second);
+    };
+  host.setPoliticalComment = [this](int a, long v) {
+    if(!scriptActs) return;
+    talkState.nums["polcomment."+std::to_string(a)] = int(v);
     };
   host.heroYaw       = [this]() { return heroYaw; };
   host.freeLos       = [this](ScriptDll::V3 a, ScriptDll::V3 b) {
@@ -8846,6 +8905,7 @@ void Viewer::talkStart(const g3::Info* in) {
   talk.info     = in;
   talk.line     = 0;
   talk.endAfter = false;
+  talk.svm.clear(); talk.endNow = talk.waitTrade = talk.endAfterTrade = false;
   talk.choices.clear();
   if(goldToPay>0)
     giveItem("It_Gold",-goldToPay);
@@ -9255,13 +9315,66 @@ bool Viewer::scriptCommand(const g3::InfoLine& l) {
   else if(c=="playmusic" || c=="setenclave" || c=="back") {
     // PlayMusic, SetEnclave, Back: the default of the switch of IS_Running_ProcessInfo - nothing happens in the game
     }
-  else if(c=="infowait" || c=="use" || c=="wear" || c=="opendoor" ||
-          c=="decreaserevolcount" || c=="pickpocket" || c=="humanize" ||
-          c=="fullstop" || c=="excuse" || c=="bribe") {
-    // not carried out yet: written (with their ids, to port them by what the story uses), the talk goes on; in the
-    // debug panel and the script report as missing (IS_Running_ProcessInfo 0x100b7f10 carries them out in the game:
-    // its pseudocode could not be made, the DLL itself is needed)
-    if(world->onLog) world->onLog("dialog command " + l.command + " " + l.id1 + " " + l.id2 + " [" + l.entity1 + "]: not done yet (ignored)");
+  else if(c=="wear") {
+    // Wear (14, IS_Running_ProcessInfo): FindStackIndex(ID1) in the inventory of Entity1, none -> CreateItems(ID1, 1)
+    // (the quality of its template), then EquipStack. The hero: given when he lacks it and worn by its kind (as his
+    // start equipment); a person: the port does not dress the people (only in the log)
+    const bool hero = lowerEq(l.entity1,"player") || lowerEq(l.entity1,"pc_hero");
+    std::string how = "not done (a person: the port does not change what the people wear)";
+    if(hero && !l.id1.empty()) {
+      if(itemCount(l.id1)<=0) giveItem(l.id1,1);
+      const g3::ItemTemplate* t = nullptr;
+      for(auto& e:inventory) if(g3::lowerName(e.tmpl.name)==g3::lowerName(l.id1)) t = &e.tmpl;
+      how = t==nullptr ? std::string("no such item") : "kept in the bag";
+      if(t!=nullptr) {
+        if(t->armor)          { equipArmour(t->name); how = "armour worn"; }
+        else if(isShield(*t)) { equipShield(t->name); how = "shield"; }
+        else if(t->damage>0)  { equipWeapon(t->name); how = "weapon"; }
+        else if(isJewel(*t))  { wearJewel(t->name);   how = "jewel worn"; }
+        }
+      }
+    if(world->onLog) world->onLog("dialog Wear " + l.id1 + " [" + l.entity1 + "]: " + how);
+    dbg::scriptCall(l.command,hero ? dbg::Via::Port : dbg::Via::Missing,"dialog " + talk.owner,l.id1);
+    }
+  else if(c=="humanize") {
+    // Humanize (62): Entity1 (a person) - Immortal = !bool1 (Humanize true: it can be killed from now on)
+    const std::string who = l.entity1.empty() || lowerEq(l.entity1,"npc") ? talk.owner : l.entity1;
+    const long n = world->npcByEntity(who);
+    const bool immortal = !argBool(l.id1);
+    if(n>=0) {
+      world->setNpcImmortal(size_t(n),immortal);
+      talkState.nums["immortal."+g3::lowerName(who)] = immortal ? 1 : 0;
+      }
+    if(world->onLog) world->onLog("dialog Humanize " + who + " " + l.id1 + ": Immortal " + (immortal ? "true" : "false") +
+                                  (n<0 ? " (no such person)" : ""));
+    }
+  else if(c=="decreaserevolcount") {
+    // DecreaseRevolCount (68): the side ID1 (Orc 1, Reb 3, Ass 5; others: nothing), GetInteger(ID2) above 0:
+    // PoliticalCrimeCount - ID2 (not below 0), PoliticalSuspectComment the same, PoliticalPlayerCrime false
+    const std::string sd = g3::lowerName(l.id1);
+    const int side = sd=="orc" ? 1 : sd=="reb" ? 3 : sd=="ass" ? 5 : 0;
+    const int by = std::atoi(l.id2.c_str());
+    if(side!=0 && by>0) {
+      const std::string a = std::to_string(side);
+      const int v = std::max(0,(talkState.nums.count("politicalcrime."+a) ? talkState.nums["politicalcrime."+a] : 0) - by);
+      talkState.nums["politicalcrime."+a] = v;
+      talkState.nums["polcomment."+a] = v;
+      talkState.nums.erase("polplayercrime."+a);
+      if(world->onLog) world->onLog("crime: DecreaseRevolCount " + l.id1 + " " + l.id2 + ": PoliticalCrimeCount of side " + a + " = " + std::to_string(v) +
+                                    ", SuspectComment the same, PoliticalPlayerCrime false");
+      }
+    else if(world->onLog) world->onLog("crime: DecreaseRevolCount " + l.id1 + " " + l.id2 + ": no side of Orc/Reb/Ass or no amount - nothing");
+    }
+  else if(c=="fullstop") {
+    // FullStop (32): PSRoutine::FullStop of Entity1 - it drops what it does; one in the talk stands already (the
+    // interpreter's FullStop does nothing either)
+    if(world->onLog) world->onLog("dialog FullStop " + l.entity1 + ": the person stops (stands in the talk already)");
+    }
+  else if(c=="infowait" || c=="opendoor" || c=="pickpocket" || c=="doloot") {
+    // not carried out here: InfoWait, PickPocket (Viewer::talkNext does them in a talk); OpenDoor (17: PSDoor::Open
+    // of the entity Entity1 - the port keeps no entity names of the doors, it cannot find it); DoLoot (44:
+    // FUN_1006bfd0 and IS_Idle_Trade - no loot window of a talk in the port). Written, the talk goes on
+    if(world->onLog) world->onLog("dialog command " + l.command + " " + l.id1 + " " + l.id2 + " [" + l.entity1 + "]: not done (ignored)");
     dbg::scriptCall(l.command,dbg::Via::Missing,"dialog " + talk.owner + ": " + l.id1 + " " + l.id2 + " [" + l.entity1 + " -> " + l.entity2 + "]",
                     "polecenie rozmowy (IS_Running_ProcessInfo 0x100b7f10)");
     }
@@ -9273,29 +9386,25 @@ bool Viewer::scriptCommand(const g3::InfoLine& l) {
     if(off || on) talkState.nums["guard."+g3::lowerName(who)] = off ? 3 : 0;
     if(world->onLog) world->onLog("guard " + who + ": status " + (off ? "Inactive" : on ? "Active" : "? (" + l.id1 + " " + l.id2 + ")"));
     }
-  else if(c=="resetcrime" || c=="sayguardnews" || c=="saybossnews") {
+  else if(c=="resetcrime") {
     // ResetCrime (67, Fix 614 as the game): the town ID1 (PSEnclave::GetEnclave): KnownPlayerCrime 0, CrimeCount and
     // SuspectComment of the crimes 4 and 3 to 0, Status (when not 2) 0, Revolution false; when it was attacking
     // (Status 1) its people forget the hero (LastPlayerAR, AttackReason, LastPlayerCrime, LastFightAgainstPlayer, the
-    // target, CombatState; AIMode 1 and ContinueRoutine). SayGuardNews / SayBossNews (_AI_SayGuardNews: the guard
-    // tells what it heard) count them as spoken of (SuspectComment = CrimeCount: the news is told once) - guessed
+    // target, CombatState; AIMode 1 and ContinueRoutine). (SayGuardNews / SayBossNews: Viewer::talkAiCommand, Fix 843)
     const std::string who  = l.entity1.empty() || lowerEq(l.entity1,"npc") ? talk.owner : l.entity1;
-    const std::string town = c=="resetcrime" && !l.id1.empty() ? g3::lowerName(l.id1) : world->cityAt(talkPos());
-    for(int t=1; t<=4 && !town.empty(); ++t) {
+    const std::string town = !l.id1.empty() ? g3::lowerName(l.id1) : world->cityAt(talkPos());
+    for(int t=3; t<=4 && !town.empty(); ++t) {
       const std::string k = "." + town + "." + std::to_string(t);
-      if(c=="resetcrime") { if(t>=3) { talkState.nums.erase("crime"+k); talkState.nums.erase("comment"+k); } }
-      else                talkState.nums["comment"+k] = talkState.nums["crime"+k];
+      talkState.nums.erase("crime"+k); talkState.nums.erase("comment"+k);
       }
-    if(c=="resetcrime") {
-      talkState.nums.erase("knowncrime."+town);
-      talkState.known.erase("G3A_Enclave_revolution_"+town);
-      auto st = talkState.nums.find("enclavestatus."+town);
-      const bool attacking = st!=talkState.nums.end() && st->second==1;
-      if(st!=talkState.nums.end() && st->second!=2) talkState.nums.erase(st);
-      if(attacking)
-        for(size_t i=0; i<world->npcCount(); ++i)
-          if(g3::lowerName(world->npcTown(i))==town && world->npcHostile(i)) world->npcCalm(i);
-      }
+    talkState.nums.erase("knowncrime."+town);
+    talkState.known.erase("G3A_Enclave_revolution_"+town);
+    auto st = talkState.nums.find("enclavestatus."+town);
+    const bool attacking = st!=talkState.nums.end() && st->second==1;
+    if(st!=talkState.nums.end() && st->second!=2) talkState.nums.erase(st);
+    if(attacking)
+      for(size_t i=0; i<world->npcCount(); ++i)
+        if(g3::lowerName(world->npcTown(i))==town && world->npcHostile(i)) world->npcCalm(i);
     if(world->onLog) world->onLog("crime: " + l.command + " by " + who + " in " + (town.empty() ? std::string("no town") : town));
     }
   else if(c=="modreputenc" || c=="modreput" || c=="modreputpol") {
@@ -9314,8 +9423,11 @@ bool Viewer::scriptCommand(const g3::InfoLine& l) {
     }
   else if(c=="showpicture" || c=="assesstarget" ||
           c=="setsleepingpoint" || c=="setworkingpoint" || c=="setrelaxingpoint") {
-    // carried out as nothing yet (pictures, effects, guards, single points): written, the talk goes on
-    if(world->onLog) world->onLog("dialog command " + l.command + " " + l.id1 + " " + l.id2 + ": not done yet (ignored)");
+    // Set{Sleeping,Working,Relaxing}Point (29-31): PSNavigation of Entity1 <- the entity Entity2 (gCNavigation_PS
+    // setters, Game 0x100024f0 / 0x10002530 / 0x10002570). The port's routines pick their interaction points round
+    // the destination of the routine and keep no such point of a person: written only, the talk goes on.
+    // (ShowPicture: Viewer::talkNext; AssessTarget is no command of the game's table)
+    if(world->onLog) world->onLog("dialog command " + l.command + " " + l.entity1 + " <- " + l.entity2 + " " + l.id1 + ": not done (ignored)");
     dbg::scriptCall(l.command,dbg::Via::Missing,"dialog " + talk.owner + ": " + l.id1 + " " + l.id2 + " [" + l.entity1 + " -> " + l.entity2 + "]",
                     "polecenie rozmowy (IS_Running_ProcessInfo 0x100b7f10)");
     }
@@ -9337,10 +9449,238 @@ bool Viewer::scriptCommand(const g3::InfoLine& l) {
   return true;
   }
 
+// One SVM line inside a talk (_AI_SaySVM of the _AI_ commands, Fix 843): SVM_<voice>_<key>[_NN]_<Language>.ogg of
+// the hero (Player) or of the person, its mouth from the .xlip beside it (playShout), the subtitle from the string
+// table (the name of the sample, else SVM_<voice>_<key>, SVM_<key>, the key); the talk waits for it
+bool Viewer::talkSvm(bool hero, const std::string& key) {
+  if(world==nullptr || key.empty()) return false;
+  const bool person = !hero && talk.npc!=SIZE_MAX && talk.npc<world->npcCount();
+  const std::string voice = hero ? std::string("Player") : person ? world->npcVoice(talk.npc) : std::string();
+  if(voice.empty()) {
+    if(world->onLog) world->onLog("talk svm: " + talk.owner + " " + key + ": no voice - not said");
+    return false;
+    }
+  std::string file;
+  const Float3 at = hero ? heroPos : world->npcPos(talk.npc);
+  const float lips = playShout(voice,key,at,hero ? -1L : long(talk.npc),&file);
+  const std::string tail = "_" + g3::lowerName(world->gameLanguage()) + ".ogg";
+  const std::string base = file.size()>tail.size() && file.ends_with(tail) ? file.substr(0,file.size()-tail.size()) : std::string();
+  std::string txt;
+  for(const std::string& k : {base,"svm_"+g3::lowerName(voice)+"_"+g3::lowerName(key),"svm_"+g3::lowerName(key),key})
+    if(!k.empty() && !(txt = world->gameText(k)).empty()) break;
+  if(world->onLog) world->onLog("talk svm: " + (hero ? std::string("hero") : talk.owner) + " says " + key + ": " +
+                                (file.empty() ? std::string("no sample") : file) + (txt.empty() ? ", no subtitle" : ""));
+  if(file.empty() && txt.empty()) return false;
+  talk.text    = txt;
+  talk.speaker = hero ? std::string("Ja") : talk.title;
+  talk.voice   = SoundEffect();          // (played by playFrom already)
+  talk.dur     = lips>0.f ? lips+0.3f : txt.empty() ? 2.f : std::clamp(float(txt.size())*0.065f,1.8f,9.f);
+  talk.focus   = hero ? -1 : 1;
+  talk.t       = 0;
+  talk.speaking = true;
+  return true;
+  }
+
+// GetGuardAttackReason (Script_Game 0x1003d050): from the globals _AI_SayGuardNews left - the level of the murders
+// (DAT_10118a74) is the highest (DAT_10118a7c) -> 19 Revolution; else that of the thefts (DAT_10118a78) -> 4 Theft;
+// else 0 (no attack)
+int Viewer::guardAttackReason() const {
+  if(guardNews[1]==guardNews[3]) return 19;
+  if(guardNews[2]==guardNews[3]) return 4;
+  return 0;
+  }
+
+// The end of _AI_Excuse / _AI_Bribe / _AI_SayBossNews: NotifyEnclave (0x1005ef70: the player, the person, 1) when
+// asked, AssessTarget (0x10031470) of the person on the player with the reason, PSInfoManager::End
+void Viewer::talkAssessTarget(size_t npc, int reason, bool notify, const std::string& why) {
+  if(world==nullptr || npc>=world->npcCount()) return;
+  if(notify) notifyEnclave(ScriptDll::kHero,ScriptDll::npcHandle(npc),1,why);
+  attackReasons[npc] = reason;
+  std::string d;
+  bool viaDll = false;
+  if(scriptDll) {
+    int r = 0;
+    scriptActs = true;
+    viaDll = scriptDll->callFunction("0x10031470",ScriptDll::npcHandle(npc),ScriptDll::kHero,reason,r);
+    scriptActs = false;
+    for(auto& x:scriptDll->did) d += " [" + x + "]";
+    sayAttackReasons();
+    }
+  // (without the DLL: the port's own attack, not for the reason 0)
+  if(!scriptDll && reason!=0) world->npcAttackHero(npc);
+  if(world->onLog) world->onLog("talk: " + why + ": AssessTarget (0x10031470) " + world->npcEntity(npc) + " -> hero reason " +
+                                std::to_string(reason) + (notify ? ", NotifyEnclave 1" : "") +
+                                (scriptDll ? (viaDll ? std::string(" (Script_Game.dll):") : std::string(" (stopped):")) + (d.empty() ? std::string(" nothing") : d)
+                                           : std::string(" (ours: npcAttackHero)")) + "; PSInfoManager::End");
+  talk.endNow = true;
+  }
+
+// The _AI_ commands of the talks (IS_Running_ProcessInfo 0x100b7f10 cases 4, 5, 8, 9: RunScriptFunction with
+// Entity1 as +4 and Entity2 as +0xac of their arguments). The steps of each as talk.svm, run one by one by talkNext;
+// a step reads the values at its own time, as the step counters of the scripts do (Fix 843)
+void Viewer::talkAiCommand(const g3::InfoLine& l) {
+  if(world==nullptr) return;
+  const std::string c = g3::lowerName(l.command);
+  const size_t npc = talk.npc;
+  if(npc==SIZE_MAX || npc>=world->npcCount()) {
+    if(world->onLog) world->onLog("talk: " + l.command + ": no person in the talk - not done");
+    return;
+    }
+  auto log = [this](const std::string& s) { if(world->onLog) world->onLog(s); };
+  const std::string who = world->npcEntity(npc);
+  const std::string town = world->cityAt(world->npcPos(npc));     // PSNpc::GetEnclave of the guard
+  // guardNews: a70 (said), a74 (murder), a78 (theft), a7c (max)
+  // FUN_1000b8b0: the level of a crime of the guard's town; FUN_1000ba50: the highest of the five (GuardAndBoss voices)
+  auto lvl  = [this,town](int t) { return crimeLevel(town,t); };
+  auto most = [this,town]() { int m = 0; for(int t=0; t<5; ++t) m = std::max(m,crimeLevel(town,t)); return m; };
+  // FUN_1000b840: SuspectComment = CrimeCount (spoken of)
+  auto said = [this,town](int t) {
+    if(town.empty()) return;
+    const std::string k = "." + town + "." + std::to_string(t);
+    talkState.nums["comment"+k] = talkState.nums.count("crime"+k) ? talkState.nums["crime"+k] : 0;
+    };
+  auto& q = talk.svm;
+  if(c=="sayguardnews") {
+    // _AI_SayGuardNews (0x1003a3c0), +4 the guard (Entity1), +0xac the player: the crimes of its town it tells,
+    // murder (4) before theft (3), level 3 (known), 2, 1; each told once (SuspectComment), each with
+    // _AI_SayCrimeInvestigation (0x1003be50: +0x154 how many were told, +0x158 the level)
+    auto investigate = [this,most](int n, int level) {
+      auto& Q = talk.svm;
+      Q.insert(Q.begin(),{
+        [n,level](bool& h, std::string& key) { h = false;
+          if(n==1) key = level==1 ? "DoYouKnowSomething" : level==2 ? "BetYouAreResponsible" : "";
+          if(n==2) key = level==1 ? "DoYouKnowSomethingOfThisThen" : level==2 ? "BetYouAreResponsibleForThatToo" : ""; },
+        [n,level,most](bool& h, std::string& key) { h = true;
+          if(most()<1 || n!=1) return;
+          key = level==1 ? "No" : level==2 ? "Interrupted" : ""; }});
+      };
+    q.push_back([this,log,who,town](bool& h, std::string& key) {
+      guardNews[0] = guardNews[1] = guardNews[2] = guardNews[3] = 0; h = false; key = "Halt";
+      log("talk: _AI_SayGuardNews " + who + " (" + (town.empty() ? std::string("no town") : town) + ")");
+      });
+    q.push_back([this,lvl,said](bool& h, std::string& key) {
+      h = false;
+      if(lvl(4)==3)      { ++guardNews[0]; guardNews[1] = 3; said(4); key = "KnownMurder"; }
+      else if(lvl(3)==3) { ++guardNews[0]; guardNews[2] = 3; said(3); key = "KnownTheft"; }
+      });
+    q.push_back([this,most](bool& h, std::string& key) { h = true; if(guardNews[0]==1 && most()>0) key = "Interrupted"; });
+    // (the order of the script: murder 2, theft 2, murder 1, theft 1)
+    for(const auto& [t,level] : {std::pair{4,2},std::pair{3,2},std::pair{4,1},std::pair{3,1}}) {
+      q.push_back([this,lvl,most,t,level](bool& h, std::string& key) { h = false; if(guardNews[0]==1 && most()>0 && lvl(t)==level) key = "ThereIsMore"; });
+      q.push_back([lvl,t,level](bool& h, std::string& key) {
+        h = false;
+        if(lvl(t)==level) key = t==4 ? (level==2 ? "SecondMurder" : "FirstMurder") : (level==2 ? "SecondTheft" : "FirstTheft");
+        });
+      q.push_back([this,lvl,said,investigate,t,level](bool&, std::string&) {
+        if(lvl(t)!=level) return;
+        guardNews[0] += 1; guardNews[t==4 ? 1 : 2] = level; said(t);
+        investigate(guardNews[0],level);
+        });
+      }
+    q.push_back([this](bool& h, std::string& key) { guardNews[3] = std::max(guardNews[1],guardNews[2]); h = true; if(guardNews[3]==1) key = "No"; });
+    q.push_back([this,log](bool& h, std::string& key) {
+      h = false;
+      for(const char* e:{"DIA_BRIBE","DIA_EXCUSE","DIA_PROVOKE"}) {
+        if(guardNews[3]==1) talkState.known.erase(e); else talkState.known.insert(e);
+        }
+      if(guardNews[3]==1) key = "WeObserveYou";
+      log("talk: _AI_SayGuardNews told " + std::to_string(guardNews[0]) + ": murder level " + std::to_string(guardNews[1]) + ", theft level " +
+          std::to_string(guardNews[2]) + ", highest " + std::to_string(guardNews[3]) + (guardNews[3]==1 ? " - DIA_BRIBE/EXCUSE/PROVOKE cleared" : " - DIA_BRIBE/EXCUSE/PROVOKE set"));
+      });
+    }
+  else if(c=="saybossnews") {
+    // _AI_SayBossNews (0x1003c490), +4 the boss, +0xac the player: by the PoliticalCrimeCount of the boss's side
+    // (DAT_10118a80: below 2 -> 1, 2 -> 2, more -> 3); SuspectComment = the count; level 3: PoliticalPlayerCrime,
+    // NotifyEnclave, AssessTarget 19 (Revolution), End
+    const std::string a = std::to_string(world->npcAlignment(npc));
+    auto lv = std::make_shared<int>(0);
+    q.push_back([this,lv,a,log,who](bool& h, std::string& key) {
+      const int n = talkState.nums.count("politicalcrime."+a) ? talkState.nums["politicalcrime."+a] : 0;
+      *lv = n<2 ? 1 : n==2 ? 2 : 3; h = false; key = "BadNews";
+      log("talk: _AI_SayBossNews " + who + " side " + a + ": PoliticalCrimeCount " + std::to_string(n) + " -> level " + std::to_string(*lv));
+      });
+    struct L { int lv; bool hero; const char* k; };
+    for(const L& x:{L{1,false,"FirstEnclaveCrime"},L{1,false,"WillKillSuspect"},L{2,false,"SecondEnclaveCrime"},
+                    L{2,false,"WillKillAllSuspects"},L{2,true,"WhatDoYouMean"},L{2,false,"YouKnowTheAnswer"},
+                    L{3,false,"WillTakeNoMoreRisks"},L{3,false,"KillAllSuspectsNow"}})
+      q.push_back([lv,x](bool& h, std::string& key) { h = x.hero; if(*lv==x.lv) key = x.k; });
+    q.push_back([this,lv,a,npc](bool&, std::string&) {
+      talkState.nums["polcomment."+a] = talkState.nums.count("politicalcrime."+a) ? talkState.nums["politicalcrime."+a] : 0;
+      if(*lv!=3) return;
+      talkState.nums["polplayercrime."+a] = 1;
+      if(world->onLog) world->onLog("crime: PoliticalPlayerCrime of side " + a + " = true (_AI_SayBossNews level 3)");
+      talkAssessTarget(npc,19,true,"_AI_SayBossNews");
+      });
+    }
+  else if(c=="excuse" || c=="bribe") {
+    // _AI_Excuse (0x1003d130) / _AI_Bribe (0x1003d7d0), +4 the player, +0xac the guard. Excuse: Perk_Excuse; at the
+    // highest level above 2 also GetRandomNumber(130) below 118 and not above GetTheft (0x100339f0). Bribe: the
+    // highest level below 3. Believed: the guard lets it go, ChildMode false (the talk goes on); else the guard
+    // attacks (GetGuardAttackReason; 19 with NotifyEnclave) and the talk ends
+    const bool excuse = c=="excuse";
+    auto ok = std::make_shared<bool>(false);
+    q.push_back([this,ok,excuse,log,who](bool& h, std::string& key) {
+      h = true;
+      if(excuse) {
+        *ok = itemCount("Perk_Excuse")>0;
+        std::string roll;
+        if(*ok && guardNews[3]>2) {
+          const int r = std::rand()%130;
+          *ok = r<118 && r<=attr.thief;
+          roll = ", roll " + std::to_string(r) + " (< 118 and <= Theft " + std::to_string(attr.thief) + ")";
+          }
+        key = "NoIdea";
+        log("talk: _AI_Excuse " + who + ": Perk_Excuse " + std::to_string(itemCount("Perk_Excuse")>0) + ", level " +
+            std::to_string(guardNews[3]) + roll + " -> " + (*ok ? "believed" : "not believed"));
+        }
+      else {
+        *ok = guardNews[3]<3;
+        key = "LetsForgetThis";
+        log("talk: _AI_Bribe " + who + ": level " + std::to_string(guardNews[3]) + " -> " + (*ok ? "taken" : "refused"));
+        }
+      });
+    if(excuse) {
+      q.push_back([ok](bool& h, std::string& key) { h = false; if(*ok) key = "GuardRefuse"; });
+      q.push_back([ok,this](bool& h, std::string& key) { h = false; if(*ok) key = guardNews[3]<3 ? "NextTimeYoureGuilty" : "WeObserveYou"; });
+      }
+    else {
+      q.push_back([ok](bool& h, std::string& key) { h = false; if(*ok) key = "ThisTimeYoureLucky"; });
+      q.push_back([ok](bool& h, std::string& key) { h = false; if(*ok) key = "NoMoreTroubleHere"; });
+      }
+    q.push_back([this,ok,excuse](bool& h, std::string& key) {
+      h = false;
+      if(*ok) { if(world->onLog) world->onLog(std::string("talk: ") + (excuse ? "_AI_Excuse" : "_AI_Bribe") + ": PSInfoManager ChildMode = false, the talk goes on"); return; }
+      key = excuse ? "IDontBelieveYou" : "No";
+      });
+    q.push_back([this,ok,excuse,npc](bool&, std::string&) {
+      if(*ok) return;
+      const int r = guardAttackReason();
+      talkAssessTarget(npc,r,r==19,excuse ? "_AI_Excuse" : "_AI_Bribe");
+      });
+    }
+  }
+
 void Viewer::talkNext() {
   talk.speaking = false;
   if(world!=nullptr)
     world->npcSpeak(talk.npc,{});     // silent until its next line
+  // the steps of an _AI_ command of the talk first (Fix 843)
+  while(!talk.svm.empty() && world!=nullptr) {
+    auto step = std::move(talk.svm.front());
+    talk.svm.erase(talk.svm.begin());
+    bool hero = false;
+    std::string key;
+    if(step) step(hero,key);
+    if(talk.endNow) talk.svm.clear();
+    if(!key.empty() && talkSvm(hero,key)) return;
+    }
+  if(talk.endNow) {
+    // PSInfoManager::End from the script: the rest of the info is not told
+    talk.endNow   = false;
+    talk.endAfter = true;
+    if(talk.info!=nullptr) talk.line = talk.info->lines.size();
+    else { talkEnd(); return; }
+    }
   if(talk.info==nullptr || world==nullptr) {
     talkChoices();
     return;
@@ -9350,6 +9690,22 @@ void Viewer::talkNext() {
   while(talk.line<in.lines.size()) {
     const auto& l = in.lines[talk.line++];
     const std::string c = g3::lowerName(l.command);
+    if(c=="dotrade" && talk.npc!=SIZE_MAX) {
+      // DoTrade (43): FUN_1006c4c0 (Entity1 with Entity2) opens the trade, the state IS_Idle_Trade waits until no page
+      // of GUI2 is open, then IS_Running_ProcessInfo again (OnCommandCompleted): the rest of the info after the window
+      if(world->onLog) world->onLog("info " + in.name + ": DoTrade [" + l.entity1 + " -> " + l.entity2 + "]: the trade window, IS_Idle_Trade");
+      dbg::scriptCall(l.command,dbg::Via::Port,"dialog " + talk.owner,"IS_Idle_Trade");
+      tradeAfter = false;
+      talk.waitTrade = true;
+      openTrade();
+      return;
+      }
+    if(c=="sayguardnews" || c=="saybossnews" || c=="excuse" || c=="bribe") {
+      dbg::scriptCall(l.command,dbg::Via::Port,"dialog " + talk.owner,l.entity1 + " -> " + l.entity2);
+      talkAiCommand(l);
+      talkNext();
+      return;
+      }
     if(c=="saykeepitup" && g3::lowerName(l.text).rfind("info_",0)!=0) {
       // SayKeepItUp (the 18 lessons of attributes, +1 and +5 of each): no line of the talk of its own - the
       // speaker (the teacher) says its SVM KeepItUp ("Dalej", "Tak trzymaj"...) in its voice, a random one of
@@ -9524,12 +9880,19 @@ void Viewer::talkNext() {
     questAfterInfo(in);
   }
   talk.info = nullptr;
+  // gCInfoManager_PS::OnInfoScriptFinished (Game 0x101cd5a0): after an info of the conditions End 51, NothingToSay
+  // 50, Trade 17 or MasterThief 23 (or of the type 0) EndInfoManager - the talk is over (Fix 845; before: the
+  // choices again)
+  const bool ends = in.cond==51 || in.cond==50 || in.cond==17 || in.cond==23 || in.type==0;
+  if(ends && world->onLog) world->onLog("talk: info " + in.name + " c" + std::to_string(in.cond) + " t" + std::to_string(in.type) +
+                                        ": OnInfoScriptFinished - EndInfoManager" + (tradeAfter ? " (after the trade window)" : ""));
   if(tradeAfter) {
     tradeAfter = false;
+    talk.endAfterTrade = ends;
     openTrade();
     return;
     }
-  if(talk.endAfter)
+  if(talk.endAfter || ends)
     talkEnd();
   else
     talkChoices();
@@ -9614,6 +9977,13 @@ void Viewer::talkEnd() {
     Dialogs::talkEnded(talk.owner,talkState);
     if(first && world!=nullptr && world->onLog)
       world->onLog("talk: " + talk.owner + " has talked to the player now (EndInfoManager), no more Hello infos");
+    // ZS_Talk_Loop (0x10025870): the talk over with one CanAttack allows - EndDialogTimestamp = GetPlayingTime
+    // (the condition Animal 36 waits 48 hours from it)
+    if(world!=nullptr && talk.npc!=SIZE_MAX && g3::lowerName(talkState.ctxOwner)==g3::lowerName(talk.owner) && talkState.ctxCanAttack) {
+      const int h = (gameDay-1)*24 + int(std::floor(hour));
+      talkState.nums["enddialog."+g3::lowerName(talk.owner)] = h;
+      if(world->onLog) world->onLog("talk: " + talk.owner + " EndDialogTimestamp = " + std::to_string(h) + " h (ZS_Talk_Loop, CanAttack)");
+      }
     }
   // the camera goes back behind the hero
   yaw   = heroYaw;
@@ -9622,6 +9992,7 @@ void Viewer::talkEnd() {
   talk.speaking = false;
   talk.choices.clear();
   talk.info     = nullptr;
+  talk.svm.clear(); talk.endNow = talk.waitTrade = talk.endAfterTrade = false;
   screen        = Screen::Game;
   focus         = World::Focus{};
   }
@@ -10676,7 +11047,7 @@ void Viewer::updateBookSpeech(float dt) {
 // speaker moves its mouth with the .xlip beside the .ogg (SVM_<voice>_<key>_NN_<Language>.xlip, as the lines of the
 // talks), as StartSaySVM / _AI_SaySVM of the game play the facial animation of the sample (gCSVMManager::
 // FormatSampleName gives the name of the sample, the same for the sound and the lips)
-float Viewer::playShout(const std::string& voice, const std::string& keyIn, const Float3& at, long who) {
+float Viewer::playShout(const std::string& voice, const std::string& keyIn, const Float3& at, long who, std::string* fileOut) {
   if(world==nullptr || voice.empty())
     return 0.f;
   const std::string key = g3::lowerName(keyIn);    // the names of the files are matched in lower case
@@ -10691,6 +11062,7 @@ float Viewer::playShout(const std::string& voice, const std::string& keyIn, cons
     }
   else
     file = playFrom(pre+key,tail,at,1.f,false,true);
+  if(fileOut!=nullptr) *fileOut = file;
   if(file.empty() || who==-2 || (who>=0 && size_t(who)>=world->npcCount()))
     return 0.f;
   const std::string lip = file.substr(0,file.size()-4) + ".xlip";
@@ -11221,7 +11593,16 @@ void Viewer::tradeAction(int a) {
   auto sum = [&](int side) { int v = 0; for(auto& o:tradeOffer[side]) v += tradePrice(o.first,side==0)*o.second; return v; };
   if(a==5400) {                     // close: the offers back, to the talk
     tradeOffer[0].clear(); tradeOffer[1].clear(); tradeGold = 0;
-    screen = Screen::Dialog; talkChoices(); return;
+    screen = Screen::Dialog;
+    if(talk.waitTrade) {
+      // IS_Idle_Trade (0x100b6320): no page open any more - IS_Running_ProcessInfo, OnCommandCompleted(false)
+      talk.waitTrade = false;
+      if(world->onLog) world->onLog("talk: IS_Idle_Trade: the trade window closed, the info goes on");
+      talkNext();
+      return;
+      }
+    if(talk.endAfterTrade) { talk.endAfterTrade = false; talkEnd(); return; }
+    talkChoices(); return;
     }
   if(a>=5401 && a<=5408) {
     const int g = (a-5401)/2;

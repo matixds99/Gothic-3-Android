@@ -2207,7 +2207,11 @@ i many. `CanSleep` (0x1000e060): gatunki 0, 5, 6, 9–20, 22, 33, 34, 39, 41, 51
 | 3 | SayKeepItUp | `KeepItUp_00..04` losowo; `_AI_SaySVM` (`Entity1` → `Entity2`) tylko gdy `Entity1` nie jest bohaterem i ma zestaw nawigacji (+0x30) |
 | 4 / 5 | SayBossNews / SayGuardNews | `_AI_SayBossNews` / `_AI_SayGuardNews` (`Entity1`, `Entity2`) |
 | 6 / 7 | SayConfirm / SayHoldingPosition | `StartSayConfirm` 0x10051680 / `StartSayHoldingPosition` 0x100517c0, czeka |
-| 8 / 9 | Excuse / Bribe | `_AI_Excuse` / `_AI_Bribe` |
+| 8 / 9 | Excuse / Bribe | `_AI_Excuse` / `_AI_Bribe` (Fix 843, niżej) |
+| 10 | PickPocket | `PickPocket` 0x1003dd70 (`Entity1`, `Entity2`) |
+| 11 | Attack | powód z `ID1`: Duel 17, Enemy 12, Guard `GetGuardAttackReason`, ReactToWeapon 6, Revolution (albo `IsBoss`) 19 z `NotifyEnclave`, inne 20; Xardas: `Type` 0; `AssessTarget` 0x10031470 |
+| 12 | GiveXP | `GiveXP` 0x1004e160 (gracz, `GetInteger(ID1)`) |
+| 14 | Wear | `FindStackIndex(ID1)` w `Entity1`, brak → `CreateItems(ID1, 1)` (jakość szablonu), `EquipStack` |
 | 13 | Give | `GetLargestStackForTransfer`, brak → `CreateItems`; `PSInfoManager::Give`; od nie-bohatera `PurgeItems` |
 | 15 | Use | `AssureItems(ID1, 1)` dla `Entity1`, `_AI_UseInventoryItem` |
 | 16 | Heal | życie `Entity2` do maksimum, ruch gEAction 0x31 |
@@ -2219,6 +2223,8 @@ i many. `CanSleep` (0x1000e060): gatunki 0, 5, 6, 9–20, 22, 33, 34, 39, 41, 51
 | 27 / 28 | SetRevolutionEnabled / SetRaidEnabled | `PSEnclave` `Entity1` (gdy nie None) = `bool1` |
 | 29–31 | Set{Sleeping,Working,Relaxing}Point | `PSNavigation` `Entity1` ← `Entity2` |
 | 32 | FullStop | `PSRoutine::FullStop` `Entity1` |
+| 33 | SetRoutine | `PSNavigation::SetRoutine(ID1)`; gdy `AIMode` ≠ 6 (Talk): `FullStop` i `ContinueRoutine` |
+| 43 / 44 | DoTrade / DoLoot | `FUN_1006c4c0` / `FUN_1006bfd0` (`Entity1`, `Entity2`), stan `IS_Idle_Trade` |
 | 42 | StartEffect | `EffectSystem::StartEffect(ID1, Entity1)` |
 | 45 | ShowPicture | `GUI2::ShowPicture(ID1)` → `gCGUIManager`: bitmapa o tej nazwie w widoku 0x10 |
 | 46 | ShowSubtitle | `GUI2::ShowSubtitle(Text)` |
@@ -2230,8 +2236,88 @@ i many. `CanSleep` (0x1000e060): gatunki 0, 5, 6, 9–20, 22, 33, 34, 39, 41, 51
 | 53 | SetChapter | `PSPlayerMemory::Chapter` = `GetInteger(ID1)` |
 | 54 | Erase | `GetInteger(ID2)` ≥ 1 → `PurgeItems(ID1, ID2)` z `Entity1` |
 | 55 | StartRevolution | miasto `Entity1` (`GetEnclave`): `Raid` = true, `Status` = 1 |
+| 58 | AddQuestLog | domyślna gałąź – wpis robi `gCInfo_PS::OnEndInfo` (Game 0x101c1270) |
+| 62 | Humanize | `Entity1` (gdy ma `PSNpc`): `Immortal` = nie `bool1` |
 | 67 | ResetCrime | miasto `ID1`: `KnownPlayerCrime` 0, `CrimeCount`/`SuspectComment` typów 4 i 3 = 0, `Status` (≠ 2) = 0, `Revolution` false; przy `Status` 1 ludzie miasta (`AIMode` ≠ 9): `LastPlayerAR`, `AttackReason`, `LastPlayerCrime`, `LastFightAgainstPlayer` = 0, cel None, `CombatState` 0, `AIMode` 1 i `ContinueRoutine` (gdy ≠ 8) |
 | 68 | DecreaseRevolCount | stronnictwo `ID1` (Orc, Reb, Ass): `PoliticalCrimeCount` − `ID2` (≥ 0), `SuspectComment` tyle samo, `PoliticalPlayerCrime` false |
+
+### Rozmowy: warunki, strażnik, szef, wymówka i łapówka (Fix 841–846)
+
+Nazwy poleceń (tablica od 0x100e27f5 `Script_Game.dll`, numery jak `switch`): 0 Say, 1 SaySVM, 2 SaySound,
+3 SayKeepItUp, 4 SayBossNews, 5 SayGuardNews, 6 SayConfirm, 7 SayHoldingPosition, 8 Excuse, 9 Bribe, 10 PickPocket,
+11 Attack, 12 GiveXP, 13 Give, 14 Wear, 15 Use, 16 Heal, 17 OpenDoor, 18 SetClass, 19 SetPAL, 20 SetEnclave, 21 Sleep,
+22–26 Set{Teach,Trade,Party,Mob,Slavery}Enabled, 27 SetRevolutionEnabled, 28 SetRaidEnabled, 29–31
+Set{Sleeping,Working,Relaxing}Point, 32 FullStop, 33 SetRoutine, 34 SetGuardStatus, 35 SetGameEvent, 36 ClearGameEvent,
+37 MoveTo, 38 SetSectorStatus, 39 RunQuest, 40 CloseQuest, 41 SucceedQuest, 42 StartEffect, 43 DoTrade, 44 DoLoot,
+45 ShowPicture, 46 ShowSubtitle, 47 PlayMusic, 48 InfoWait, 49 EndGame, 50 Back, 51 End, 52 BoostAttribs, 53 SetChapter,
+54 Erase, 55 StartRevolution, 56 Spawn, 57 ShowGameMessage, 58 AddQuestLog, 59 ModReputPol, 60 ModReputEnc, 61 Grant,
+62 Humanize, 63 JoinNPC, 64 GiveAll, 65 JoinPlayer, 66 FailQuest, 67 ResetCrime, 68 DecreaseRevolCount.
+Argumenty `_AI_*` poleceń 4, 5, 8, 9: `Entity1` → +4, `Entity2` → +0xac. W `_AI_SaySVM` (argumenty z `FUN_1003e480`)
+mówi encja +4 do encji +0xac.
+
+**Warunki** (`gCInfo_PS::AreConditionsFulfilled`, Game 0x101c3370): `ConditionType` > 0x35 albo odległość większa
+niż 500 cm (0x10308328, gdy `ConditionOwnerNearEntity`) → false. Tablica indeksów 0x101c5e74, adresy 0x101c5de0:
+- 3, 24, 25, 50 NothingToSay, 51 End, 52 Back, 53 StepBack → 0x101c50a2 (ogólne: przedmioty, wiedza);
+- 1 Fight, 30 LongTimeNoSee, 40–49 → 0x101c349f (`return false`);
+- 23 MasterThief: skrypt `HasMasterThiefInfo` (0x100bd420, zwraca 0; `HasLongTimeNoSeeInfo` to samo);
+- 34 Wait (0x101c471c): `gCParty_PS` rozmówcy, `Waiting` (+0x38) ≠ 1, `PartyMemberType` (+0x34) ≠ 4, przywódca
+  (+0x14) = gracz;
+- 35 Heal (0x101c475a): skrypt `HasHealInfo` (0x100bd2c0): przywódca drużyny = gracz, gracz ma `It_Potion_Health`
+  (`FindStackIndex`), `FUN_10010f20` (gatunek 0 albo 5);
+- 36 Animal (0x101c4d2f): skrypt `CanAttack` (0x10057ce0) = 0, `gCDialog_PS` `EndDialogTimestamp` (+0x18) ≤ 0 albo
+  zegar − on ≥ 48 h (0x10308568 = 48,0). Zegar `gCClock_PS`: (Year × 365 + Day) × 24 + Hour.
+  `EndDialogTimestamp` = `GetPlayingTime` w `ZS_Talk_Loop` (0x10025870), gdy rozmówca `CanAttack`;
+- 37 Companion (0x101c4e51): `PartyMemberType` 1–3, przywódca = gracz;
+- 38 NotFriend (0x101c4ea3): `gCNPC_PS` `Type` (+0x4c) ≠ 3, `Species` (+0x34) 0 albo 5, nie członek drużyny gracza
+  (typ ≠ 0 i przywódca gracz), `TimeStampTransformed` (+0x19c) ≠ bieżąca godzina zegara;
+- 39 NotFriendOrThief (0x101c4f99): jak 38 i `TradeCategory` (`gCDialog_PS` +0x24) ≠ 1.
+Przesunięcia z rejestracji właściwości (`bTPropertyContainer` enum: wartość = przesunięcie + 4): `gCNPC_PS` Gender
++0x2c, Species +0x34, PoliticalAlignment +0x3c, Class +0x44, Type +0x4c, LastPlayerCrime +0x70, TimeStampTransformed
++0x19c; `gCDialog_PS` EndDialogTimestamp +0x18, TradeCategory +0x24, PickedPocket +0x2c.
+
+**Lista wyborów i koniec** (`gCInfoManager_PS`): `GetInfoList` (0x101ce2f0) usuwa duplikaty 51, 17, 23, 50
+(`RemoveDuplicatedInfos`), NothingToSay zostaje tylko, gdy oprócz niego jest tylko End. `OnInfoScriptFinished`
+(0x101cd5a0): po rozmowie z warunkiem 51, 50, 17, 23 albo typu 0 → `EndInfoManager`.
+`IS_Idle_Trade` (0x100b6320): gdy `!GUI2::IsAnyPageOpen` → `IS_Running_ProcessInfo`, `OnCommandCompleted(false)`.
+`IS_Running_SelectInfo` (0x100bd4e0) i `IS_Idle_Closed` (0x100b6280): tylko pozycja stanu, bez logiki.
+`HasCrimeRefuse` (0x100bd1e0): rozmówca ma enklawę, `Type` 0 (Personal) i `LastPlayerCrime` ≠ 0 (port: `AssessTalk`, Fix 706).
+
+**Poziom przestępstwa** `FUN_1000b8b0` (typ w EAX: 3 Theft, 4 Murder; enklawa postaci): `SuspectComment` ≥
+`CrimeCount` → 0; `KnownPlayerCrime` ≥ typ → 3; liczba ≥ 3 (morderstwo) / 60 → 3; `SuspectComment` < 2 / 40 i liczba
+≥ 2 / 40 → 2; `SuspectComment` < 1 / 20 i liczba ≥ 1 / 20 → 1; inaczej 0. `FUN_1000ba50`: blok SVM `GuardAndBoss`,
+najwyższy poziom typów 0–4. `FUN_1000b840`: `SuspectComment` = `CrimeCount`.
+
+**`_AI_SayGuardNews`** (0x1003a3c0; +4 strażnik S, +0xac gracz G; globalne a70 liczba, a74 morderstwo, a78
+kradzież, a7c najwyższy – zerowane): S `Halt`; morderstwo poziom 3 → a70+1, a74 = 3, omówione, S `KnownMurder`, inaczej
+kradzież 3 → a78 = 3, S `KnownTheft`; a70 = 1 i `ba50` > 0 → G `Interrupted`; potem kolejno (morderstwo 2, kradzież 2,
+morderstwo 1, kradzież 1): a70 = 1 i `ba50` > 0 i ten poziom → S `ThereIsMore`; S `SecondMurder` / `SecondTheft` /
+`FirstMurder` / `FirstTheft`; a70+1, a74/a78 = poziom, omówione, `_AI_SayCrimeInvestigation(a70, poziom)`. Na końcu
+a7c = max(a74, a78); a7c = 1 → G `No`, zdarzenia `DIA_BRIBE`, `DIA_EXCUSE`, `DIA_PROVOKE` czyszczone, S `WeObserveYou`;
+inaczej te trzy zdarzenia ustawione.
+**`_AI_SayCrimeInvestigation`** (0x1003be50; +0x154 = a70, +0x158 = poziom): a70 1 → S `DoYouKnowSomething` (poziom 1)
+/ `BetYouAreResponsible` (2); a70 2 → `DoYouKnowSomethingOfThisThen` / `BetYouAreResponsibleForThatToo`; potem, gdy
+`ba50` ≥ 1 i a70 = 1: G `No` (1) / `Interrupted` (2).
+**`GetGuardAttackReason`** (0x1003d050): a74 = a7c → 19 (Revolution); a78 = a7c → 4 (Theft); inaczej 0.
+
+**`_AI_SayBossNews`** (0x1003c490; +4 szef B, +0xac gracz): n = `PoliticalCrimeCount` stronnictwa szefa; a80 = 1 (n < 2),
+2 (n = 2), 3 (n > 2). B `BadNews`; 1: B `FirstEnclaveCrime`, `WillKillSuspect`; 2: B `SecondEnclaveCrime`,
+`WillKillAllSuspects`, G `WhatDoYouMean`, B `YouKnowTheAnswer`; 3: B `WillTakeNoMoreRisks`, `KillAllSuspectsNow`.
+Na końcu `PoliticalSuspectComment` = n; przy 3: `PoliticalPlayerCrime` = true, `NotifyEnclave(gracz, szef, 1)`,
+`AssessTarget(szef, gracz, 19)`, `PSInfoManager::End`. `HasBossNews` (0x100bd050): `IsBoss`, blok `GuardAndBoss`,
+`PoliticalCrimeCount` > `PoliticalSuspectComment` i bez `PoliticalPlayerCrime`. `PoliticalPlayerCrime` ustawia
+w skryptach tylko to miejsce (i `DecreaseRevolCount` czyści); czyta je `GetAttitudeToPlayer` (0x1000ef00) → 4.
+
+**`_AI_Excuse`** (0x1003d130; +4 gracz, +0xac strażnik): wymówka = `IsSkillActive(Perk_Excuse)`; gdy a7c > 2:
+r = `GetRandomNumber(130)`, zostaje tylko przy r < 118 (0x76) i r ≤ `FUN_100339f0` (`GetTheft` gracza; przemieniony:
+10 − …). G `NoIdea`; udana: S `GuardRefuse`, S `NextTimeYoureGuilty` (a7c < 3) / `WeObserveYou`, `ChildMode` = false,
+koniec. Nieudana: S `IDontBelieveYou`, r = `GetGuardAttackReason`; r = 19 → `NotifyEnclave(gracz, strażnik, 1)`;
+`AssessTarget(strażnik, gracz, r)`, `PSInfoManager::End`.
+**`_AI_Bribe`** (0x1003d7d0): udana = a7c < 3. G `LetsForgetThis`; udana: S `ThisTimeYoureLucky`, `NoMoreTroubleHere`,
+`ChildMode` = false; inaczej S `No` i atak jak przy wymówce.
+
+Port (Fix 843): `Viewer::talkAiCommand` – kroki skryptu po kolei (`talk.svm`), każdy liczy poziomy w swojej chwili;
+kwestie SVM z plików `SVM_<głos>_<klucz>`. Log: `talk: _AI_SayGuardNews …`, `talk svm: … says …`,
+`talk: _AI_Excuse … believed`, `talk: _AI_Bribe … taken / refused`, `talk: … AssessTarget (0x10031470) …`.
 
 **Funkcje silnika** (port, `src/gamedll.cpp`): `PSEnclave::PropertyRaid` / `PropertyRevolution` (bool, zapisywane
 w grze), `PropertyPlayerFame`, `PSPlayerMemory::PropertyChapter`, `PSNpc::PropertyLastFightTimestamp` (float),

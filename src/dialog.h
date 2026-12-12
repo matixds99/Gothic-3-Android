@@ -40,6 +40,14 @@ class Dialogs {
       std::string ctxOwner;
       bool        guardPost = false, guardNews = false, bossNews = false;
       bool        pickPocket = false;   // PickPocket (18): Perk_PickPocket_1, not picked yet, a Pickpocket treasure set
+      // the person asked about for the conditions 34-39 (gCInfo_PS::AreConditionsFulfilled 0x101c3370, Fix 841):
+      // gCParty_PS (PartyMemberType -1: no party at all, its leader the hero, Waiting), the scripts HasHealInfo
+      // (0x100bd2c0) and CanAttack (0x10057ce0), gCNPC_PS Type (+0x4c) and Species (+0x34), TimeStampTransformed
+      // (+0x19c, hours: set by the dismissal), gCDialog_PS TradeCategory (+0x24) and EndDialogTimestamp (+0x18,
+      // hours), the hour of gCClock_PS ((Year x 365 + Day) x 24 + Hour)
+      int         ctxPartyType = -1, ctxNpcType = 0, ctxSpecies = -1, ctxTradeCat = 0, ctxTransformed = 0, ctxClock = 0;
+      bool        ctxLeaderHero = false, ctxWaiting = false, ctxHeal = false, ctxCanAttack = true;
+      float       ctxEndDialog = 0;
       int         guardStatus = 3, lastCrime = 0;
       float       guardHere = 0, guardLast = 0;
       int quest(const std::string& q) const { auto i = quests.find(q); return i==quests.end() ? NotStarted : i->second; }

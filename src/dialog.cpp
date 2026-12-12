@@ -207,6 +207,8 @@ bool Dialogs::open(const g3::Info& in, const State& st, const ItemCount& items) 
   // 34 Wait, 35 Heal, 36 Animal, 37 Companion, 38 NotFriend, 39 NotFriendOrThief, 50 NothingToSay, 51 End,
   // 52 Back, 53 StepBack (the names in the order of the strings of Game.dll)
   const bool ctx = lower(in.owner)==lower(st.ctxOwner);   // the person asked about (Viewer: guardContext)
+  // the infos of the hero (PC_Hero, shared by all: "wait here") ask the other side of the talk
+  const bool ctxP = ctx || (lower(in.owner)=="pc_hero" && !st.teachOwner.empty() && lower(st.teachOwner)==lower(st.ctxOwner));
   switch(in.cond) {
     case 4:                     // Overtime: running, and strictly past the quest's time limit
       return itemsOk && !in.quest.empty() && overtime(in.quest,st);
@@ -343,8 +345,35 @@ bool Dialogs::open(const g3::Info& in, const State& st, const ItemCount& items) 
       return itemsOk && st.known.count("G3A_Trade_"+lower(in.owner))>0;
     case 16:                    // Teach (AreConditionsFulfilled 0x101c47cf)
       return itemsOk && teachWhy(in,st).empty();
+    // Fix 841: the rest of the jump table of AreConditionsFulfilled (index bytes 0x101c5e74, addresses 0x101c5de0):
+    // 50 NothingToSay, 51 End, 53 StepBack go to the branch of General (0x101c50a2: the items, the knows, nothing
+    // more; GetInfoList keeps one End / NothingToSay, NothingToSay only without other choices - Dialogs::choices);
+    // 1 Fight, 30 LongTimeNoSee and 40-49 to 0x101c349f, the "return false" before the switch: never open.
+    // 23 MasterThief asks the script HasMasterThiefInfo (0x100bd420): it returns 0, never open either
+    case 50: case 51: case 53:
+      return itemsOk;
+    case 1: case 23: case 30:
+      return false;
+    case 34:                    // Wait (0x101c471c): a gCParty_PS, not Waiting, PartyMemberType not 4 (Controlled),
+                                // its leader the player
+      return itemsOk && ctxP && st.ctxPartyType>=0 && !st.ctxWaiting && st.ctxPartyType!=4 && st.ctxLeaderHero;
+    case 35:                    // Heal (0x101c475a): the script HasHealInfo of the person
+      return itemsOk && ctxP && st.ctxHeal;
+    case 36:                    // Animal (0x101c4d2f): the script CanAttack of the person is 0, and its
+                                // EndDialogTimestamp is 0 or 48 hours (Game 0x10308568) behind the clock
+      return itemsOk && ctxP && !st.ctxCanAttack && (st.ctxEndDialog<=0.f || float(st.ctxClock)-st.ctxEndDialog>=48.f);
+    case 37:                    // Companion (0x101c4e51): PartyMemberType 1-3 (not 0, 4, 5), its leader the player
+      return itemsOk && ctxP && st.ctxPartyType>=1 && st.ctxPartyType<=3 && st.ctxLeaderHero;
+    case 38: case 39: {         // NotFriend (0x101c4ea3) / NotFriendOrThief (0x101c4f99): Type not 3 (Friend),
+                                // Species 0 or 5, no party member of the player's, not dismissed in this very hour
+                                // (TimeStampTransformed); 39 also TradeCategory not 1
+      if(!itemsOk || !ctxP || st.ctxNpcType==3 || (st.ctxSpecies!=0 && st.ctxSpecies!=5)) return false;
+      if(st.ctxPartyType<0 || (st.ctxPartyType!=0 && st.ctxLeaderHero)) return false;
+      if(in.cond==39 && st.ctxTradeCat==1) return false;
+      return !(st.ctxTransformed!=0 && st.ctxTransformed==st.ctxClock);
+      }
     default:
-      return false;             // conditions not known yet (teaching, arena, trading, ...)
+      return false;             // (the values the game's enum does not have)
     }
   }
 
@@ -352,12 +381,17 @@ const g3::Info* Dialogs::important(const std::string& owner, const State& st, co
   auto it = byOwner.find(lower(owner));
   if(it==byOwner.end())
     return nullptr;
+  // (Fix 841: GetInfoList removes NothingToSay 50 when anything else but End 51 is open - those two only when
+  // nothing else is)
+  const g3::Info* last = nullptr;
   for(auto i:it->second) {
     const auto& in = infos[i];
-    if((in.type==1 || in.type==2) && open(in,st,items))
-      return &in;
+    if((in.type==1 || in.type==2) && open(in,st,items)) {
+      if(in.cond!=50 && in.cond!=51) return &in;
+      if(last==nullptr) last = &in;
+      }
     }
-  return nullptr;
+  return last;
   }
 
 std::vector<const g3::Info*> Dialogs::choices(const std::string& owner, const State& st, const ItemCount& items,
@@ -396,12 +430,15 @@ std::vector<const g3::Info*> Dialogs::choices(const std::string& owner, const St
         }
     }
   if(!key.empty() && key!="pc_hero" && key==lower(st.teachOwner)) {
-    // Join (14) and Dismiss (15) of the hero (PC_Hero): "come with me" / "wait here" with whoever he talks to
+    // Join (14) and Dismiss (15) of the hero (PC_Hero): "come with me" / "wait here" with whoever he talks to; also
+    // Wait, Heal, Animal, Companion, NotFriend, NotFriendOrThief (34-39, Fix 841): GetInfoList takes the player's
+    // infos with the person's
     auto h = byOwner.find("pc_hero");
     if(h!=byOwner.end())
       for(auto i:h->second) {
         const auto& in = infos[i];
-        if((in.cond==14 || in.cond==15) && (in.type==3 || in.type==4) && open(in,st,items) && !label(in).empty() &&
+        if(((in.cond>=14 && in.cond<=15) || (in.cond>=34 && in.cond<=39)) && (in.type==3 || in.type==4) && open(in,st,items) &&
+           !label(in).empty() &&
            std::find(out.begin(),out.end(),&in)==out.end())
           out.push_back(&in);
         }

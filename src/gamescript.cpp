@@ -312,10 +312,9 @@ void Viewer::bindScript() {
     if(i<0) return fail("Attack: nie ma takiej postaci");
     const std::string id = lower(c.self.empty() ? c.arg(1) : c.arg(0));
     int reason = id=="duel" ? 17 : id=="enemy" ? 12 : id=="reacttoweapon" ? 6 : id=="revolution" ? 19 : 20;
-    if(id=="guard" && scriptDll) {
-      int r = 0;
-      if(scriptDll->callFunction("GetGuardAttackReason",ScriptDll::npcHandle(size_t(i)),ScriptDll::kHero,0,r)) reason = r;
-      }
+    // (Fix 843: GetGuardAttackReason reads the globals _AI_SayGuardNews left - the port's own, Viewer::guardNews:
+    // the DLL's copy of them is never set, it always answered 19)
+    if(id=="guard") reason = guardAttackReason();
     attackReasons[size_t(i)] = reason;
     bool viaDll = false;
     if(scriptDll) {
@@ -536,6 +535,8 @@ void Viewer::bindScript() {
       "givexp","setgameevent","cleargameevent","setsectorstatus","runquest","succeedquest","closequest","failquest",
       "cancelquest","joinplayer","settradeenabled","setroutine","setteachenabled","modreputenc","modreput","addquestlog",
       "playsound","heal","setchapter","modreputpol","setguardstatus","resetcrime","sayguardnews","saybossnews","pickpocket",
+      // Fix 841-847
+      "excuse","bribe","wear","humanize","decreaserevolcount","fullstop","dotrade",
       // Fix 614 (IS_Running_ProcessInfo of Script_Game.dll)
       "infowait","showpicture","setslaveryenabled","setmobenabled","setpartyenabled","setpal","sleep","use","starteffect",
       "setrevolutionenabled","setraidenabled","setclass","boostattribs","saysound","erase","startrevolution","sayconfirm",

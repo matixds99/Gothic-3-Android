@@ -238,7 +238,21 @@ class Viewer final : public Tempest::Window {
       float                  focusW = 0;              // how close the camera is to the speaker (0..1, smooth)
       float                  camR = 0;                // the distance of the camera (smooth)
       size_t                 scroll = 0;              // first choice shown
+      // Fix 843: the lines of the _AI_ commands of a talk (_AI_SayGuardNews, _AI_SayBossNews, _AI_Excuse, _AI_Bribe):
+      // the steps of the script one after another: each does what the script does at that step (with the values of
+      // that moment) and names the SVM line said then (_AI_SaySVM: key, the hero or the person; empty key: none)
+      using Svm = std::function<void(bool& hero, std::string& key)>;
+      std::vector<Svm>       svm;
+      bool                   endNow = false;          // PSInfoManager::End from a script: the rest of the info not told
+      // DoTrade (43): the trade window in the middle of the info (IS_Idle_Trade 0x100b6320: the info goes on when no
+      // page of GUI2 is open any more); endAfterTrade: the trade info over, the talk ends when the window closes
+      bool                   waitTrade = false, endAfterTrade = false;
       } talk;
+    bool                     talkSvm(bool hero, const std::string& key);   // one SVM line of the talk (false: none)
+    void                     talkAiCommand(const g3::InfoLine& l);         // SayGuardNews, SayBossNews, Excuse, Bribe
+    int                      guardNews[4] = {0,0,0,0};  // DAT_10118a70 / a74 / a78 / a7c of _AI_SayGuardNews
+    int                      guardAttackReason() const;  // GetGuardAttackReason (0x1003d050) from them
+    void                     talkAssessTarget(size_t npc, int reason, bool notify, const std::string& why);
     void                     dialogCamera(float dt);
     void                     talkBegin(size_t npc, const std::string& title);
     void                     talkBegin(size_t npc, const std::string& title, const std::string& objOwner, const Float3& objPos);
@@ -568,7 +582,8 @@ class Viewer final : public Tempest::Window {
     std::unordered_map<std::string,std::unique_ptr<Tempest::Sound>> sfxCache;   // the short sounds, decoded once
     Tempest::SoundEffect     deathMusic;
     // who: the person whose mouth moves with the .xlip of the line (-1 the hero, -2 nobody; Fix 663)
-    float                    playShout(const std::string& voice, const std::string& key, const Float3& at, long who = -2);   // s of the lips (0 none)
+    float                    playShout(const std::string& voice, const std::string& key, const Float3& at, long who = -2,
+                                       std::string* fileOut = nullptr);   // s of the lips (0 none); fileOut: the sample played
     std::set<std::string>    svmLipLogged;
     std::string              scriptSaid;                       // the last key StartSaySVM of the DLL said (Fix 667)
     void                     playSfx(const std::string& prefix, const Float3& at);

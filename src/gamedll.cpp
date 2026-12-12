@@ -1349,6 +1349,14 @@ void ScriptDll::bindEngine() {
     });
   M.bind("?SetPoliticalPlayerCrime@PSPlayerMemory@@QAEXW4gEPoliticalAlignment@@_N@Z", [this](Machine& c) {
     change("SetPoliticalPlayerCrime " + std::to_string(c.arg(0)) + ((c.arg(1)&0xff) ? " true" : " false"));
+    if(!dry && host.setPoliticalCrime) host.setPoliticalCrime(int(c.arg(0)),(c.arg(1)&0xff)!=0);
+    });
+  M.bind("?GetPoliticalSuspectComment@PSPlayerMemory@@QAEJW4gEPoliticalAlignment@@@Z", [this](Machine& c) {
+    c.ret(host.politicalComment ? uint32_t(int32_t(host.politicalComment(int(c.arg(0))))) : 0u);
+    });
+  M.bind("?SetPoliticalSuspectComment@PSPlayerMemory@@QAEXW4gEPoliticalAlignment@@J@Z", [this](Machine& c) {
+    change("PoliticalSuspectComment " + std::to_string(c.arg(0)) + " " + std::to_string(int(c.arg(1))));
+    if(!dry && host.setPoliticalComment) host.setPoliticalComment(int(c.arg(0)),long(int32_t(c.arg(1))));
     });
   // gEAction of the routine (15 FinishingAttack: the blow that kills one lying down)
   M.bind("??BPropertyAction@PSRoutine@@QBE?AW4gEAction@@XZ", [this,self](Machine& c) {

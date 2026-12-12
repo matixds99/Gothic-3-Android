@@ -402,6 +402,7 @@ class World {
     enum class MusicSituation { Explore, Fight, Showdown, Dead };
     MusicSituation musicSituation(const Float3& hero) const;
     bool           npcPartyMember(size_t i) const { return i<npcs.size() && (npcs[i].follow==1 || npcs[i].partyWaiting); }
+    bool           npcPartyWaiting(size_t i) const { return i<npcs.size() && npcs[i].partyWaiting; }   // gCParty_PS Waiting
     // PSNavigation::IsInProcessingRange: loaded and within the ROI of ge3.ini (Entity.ROI) of the hero
     bool           npcInRange(size_t i) const {
       if(i>=npcs.size() || !npcs[i].ch) return false;
@@ -436,6 +437,11 @@ class World {
     // gETradeCategory of a trader's gCDialog_PS (its template): 0 None, 1 Valuable, 2 Trophy (Fix 674)
     int            npcTradeCategory(size_t i) { if(i<npcs.size() && !npcs[i].armed) armNpc(npcs[i]); return i<npcs.size() ? npcs[i].tradeCategory : -1; }
     bool           npcImmortal(size_t i) const { return i<npcs.size() && npcs[i].immortal; }
+    void           setNpcImmortal(size_t i, bool v) {   // Humanize (Fix 844; armed first: its template's value read)
+      if(i>=npcs.size()) return;
+      if(!npcs[i].armed) armNpc(npcs[i]);
+      npcs[i].immortal = v;
+      }
     // for the scripts of the game (src/gamedll): its town, life, level
     std::string    npcTown(size_t i) const { return i<npcs.size() ? npcs[i].town : std::string(); }
     // the town of the world files of this name (gCEnclave_PS: Status, PoliticalAlignment, Raid, Revolution,
