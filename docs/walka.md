@@ -4524,3 +4524,33 @@ Kiedy silnik woła zdarzenia (`Game.dll`):
   skryptów (np. „MagicSummon -> Could not find spawn pose.”) trafiają do logu jako `scriptdll: GE_MESSAGE`;
   `PSPlayerMemory PropertyXP` = doświadczenie bohatera.
 - Pokrycie (`x86check`, 874 skrypty na sucho): brakujących funkcji silnika 187 → 142, zatrzymanych skryptów 8 (bez zmian).
+
+## Do zbadania: śmierć orków w Ardei i pojedynek z Toporkiem (notatki z 12.12)
+
+**1. Orkowie z najazdu na Ardeę nie giną, tylko padają nieprzytomni.**
+
+- **Log:** `IsDeadlyDamage PC_Hero -> Orc_GameStartRaider_* = 0` (z DLL), podczas gdy port liczy 1 („attitude 4/0”).
+- **`IsDeadlyDamage`, gałąź ciosu bronią (0x1002dd23).** Cios jest śmiertelny, gdy:
+  - broń nie ma właściciela, albo
+  - bijący wykonuje akcję 15 (Finishing), albo
+  - bijący lub trafiony nie jest człekokształtny (0x10010f20), albo
+  - `GetAttitude(bijący→trafiony)` (0x1000e3b0) daje 4 Hostile lub 6 Panic, albo
+  - `GetAttitude(trafiony→bijący)` daje 4.
+- **Wartości gEAIMode zarejestrowane w Game.dll:** 0 Routine, 1 Reaction, 3 Combat, 4 Flee, 5 Arena, 6 Talk, 8 Down, 9 Dead.
+- **`GetAttitude` (0x1000e470):**
+  - zwraca 6 (Panic), gdy postać ucieka (AIMode 4) przed swoim `CurrentTarget`;
+  - dalej sprawdza kolejno 0x1000e900, `GetRevolutionAttitude` 0x1000ea50 i 0x1000ef00.
+- **`GetRevolutionAttitude` (0x1000ea50)** czyta enklawę NPC: `Switched`, `Raid`, `Revolution`, `Status` oraz jej `PoliticalAlignment` (ebx: gałęzie 1, 2, 4). Hostile (4) wychodzi w 0x1000ee71…0x1000ee94.
+- **Podejrzany błąd:** Fix 840 przypisał najeźdźcom (GUID enklawy `a5ddbeff…`) miasto **Vangard**, które ma alignment 3. Dla alignment 3 żadna gałąź nie pasuje i wychodzi Angry (3), a w logu jest `GetAttitude 3`. W oryginale ich enklawa ma prawdopodobnie alignment Orków (1) i flagi Raid/Revolution, więc postawa wychodzi 4.
+- **Do sprawdzenia:**
+  - prawdziwy GUID `a5ddbeff…` w plikach świata: osobna enklawa najazdu?
+  - pełne odczytanie 0x1000ea50 i 0x1000f620.
+
+**2. Pojedynek z Toporkiem (Reddock): inni dołączają do walki.**
+
+- **Log:** `Attack Duel` daje `AttackReason Topork 17`. Zaraz potem `Kliff joins` i `Reddock_Orc_Scout_02 joins` z logiki dołączania portu.
+- **W grze** świadkowie pytają `HasAttackReasonToWatch` (0x10010550: Duel, Arena, Kill). Przy pojedynku stoją i patrzą, a nie dołączają.
+- **Po przegranej** Topork ma `LastFightAgainstPlayer` = Lost. `ZS_Unconscious_End` go podnosi, a pojedynek nie wraca.
+- **Do zrobienia:**
+  - przy powodzie 17 (Duel) lub Arena żadna inna postać nie dołącza do walki z bohaterem (miejsce: logika „joins” w fight.cpp / combat_system.cpp);
+  - Topork po wstaniu nie atakuje ponownie (powód ataku wyczyszczony, jak w `ZS_Unconscious_End`).
