@@ -1700,7 +1700,6 @@ class World {
     void                      placementCheck(const Float3& p);
     std::unordered_set<int64_t> placementChecked;
     std::unordered_set<std::string> bonesLogged;   // the kinds whose bone capsules are in the log (Fix 491)
-    struct Cell;
     void                      addObject(Cell& cell, const std::string& mesh, const float* m, float maxDist = 0, int material = -1);
     void                      loadCell(int64_t key, Cell& cell);
     void                      addBookstand(Cell& cell, const g3::PlacedObject& o);
