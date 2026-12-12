@@ -78,6 +78,8 @@ class ScriptDll {
     void     setLastFightTimestamp(uint32_t h) { lastFight[h] = host.playingTime ? host.playingTime() : 0.f; }
     // who struck whom last (PSNpc::GetCurrentAttacker): set before SendPerceptionMurder (the victim: its killer)
     std::map<uint32_t,uint32_t> attackers;
+    // PSNpc TimeStampTransformed (the scripts write it when one is transformed; AssessActivePerception reads it)
+    std::map<uint32_t,uint32_t> transformedStamp;
     // the things the hero has on (gESlot: 1 RightHand, 2 LeftHand, 17 Body ...): handles of PSInventory::GetItemFromSlot
     static uint32_t heroSlotHandle(int slot) { return 0xB2000000u | uint32_t(slot&0xff); }
 
@@ -217,6 +219,8 @@ class ScriptDll {
       std::function<bool(const std::string&, const std::string&)> hasSvmBlock;
       std::function<bool(uint32_t)>           standing;
       std::function<int(uint32_t)>            swimming;
+      // PSCharacterMovement::IsJumping (AssessTalk): the hero off the ground after a jump (Fix 864)
+      std::function<bool(uint32_t)>           jumping;
       std::function<std::string(uint32_t)>    currentState;
       // Entity::StartSaySVM / StartSay: the speaker says a key of the SVM (the voice of the speaker), to a listener
       std::function<void(uint32_t, uint32_t, const std::string&)> say;

@@ -7540,6 +7540,8 @@ void Viewer::scriptSelfTest() {
     return !ScriptDll::isNpc(h,n) || !world || world->npcStanding(n);
     };
   host.swimming      = [this](uint32_t h) { return h==ScriptDll::kHero && heroWater==2 ? 1 : 0; };
+  // (the port does not tell a jump from a fall: the hero off the ground, not in water)
+  host.jumping       = [this](uint32_t h) { return h==ScriptDll::kHero && placed && !onGround && heroWater==0; };
   // the hero: PS_Normal (the port has no PS_Ranged: no bows yet); the people: the task of their routine
   host.currentState  = [this](uint32_t h) {
     size_t n;
@@ -8044,6 +8046,13 @@ void Viewer::scriptSelfTest() {
   // then ZS_Attack_End). A fighter beaten counts for the goal (the port's quest goals)
   world->onHeroDropHands = [this](const char* why) { dropHeroHandItems(why); };
   world->onDefeat = [this](int a, int v) {
+    // Defeat (0x10027510) ends with AttackReason 0 of the beaten one (Fix 862: the duel's 17 no longer stays)
+    if(v>=0) {
+      if(auto it = attackReasons.find(size_t(v)); it!=attackReasons.end() && it->second!=0) {
+        if(world->onLog) world->onLog("Defeat (0x10027510): " + world->npcEntity(size_t(v)) + " AttackReason " + std::to_string(it->second) + " -> 0");
+        it->second = 0;
+        }
+      }
     if(v>=0 || a<0) return;
     for(auto& f:arenas) {
       if(f.phase!=2 || f.npc!=size_t(a)) continue;
@@ -11432,8 +11441,24 @@ void Viewer::engineEventsTick() {
     playShout(world->npcVoice(n),g3::lowerName(key),world->npcPos(n),long(n));
     if(world->onLog) world->onLog("ZS_Unconscious_End (0x10027360): " + world->npcEntity(n) + " says " + key + " (roll " + std::to_string(roll) +
                                   ", GetAttitude " + std::to_string(att) + "), ZS_FetchWeapon");
+    if(std::find(wakeCalm.begin(),wakeCalm.end(),n)==wakeCalm.end()) wakeCalm.push_back(n);
     }
   world->wokeNow.clear();
+  // Fix 863: ZS_Unconscious_End sets AIMode 1 and SetCurrentTarget None, ZS_FetchWeapon picks the weapon up and ends
+  // with ContinueRoutine (0x1001fe70): the fight is over for it (Defeat 0x10027510 set its AttackReason 0 already).
+  // A new attack comes only from its perception again (AssessActivePerception -> ZS_Attack), as in the game
+  for(size_t k=wakeCalm.size(); k-->0;) {
+    const size_t n = wakeCalm[k];
+    if(n<world->npcCount() && world->npcKnocked(n)) continue;      // the get-up motion still plays
+    wakeCalm.erase(wakeCalm.begin()+std::ptrdiff_t(k));
+    if(n>=world->npcCount() || !world->npcAlive(n)) continue;
+    const bool was = world->npcHostile(n);
+    // (a party member's routine is to follow the hero: its following goes on as it was)
+    if(world->npcPartyType(n)==0) world->npcCalm(n);
+    attackReasons[n] = 0;
+    if(world->onLog) world->onLog("ZS_Unconscious_End (0x10027360): " + world->npcEntity(n) + " AIMode 1, target None" +
+                                  (was ? " (was hostile)" : "") + ", ZS_FetchWeapon -> ContinueRoutine (0x1001fe70): out of the fight");
+    }
   // OnEnterArea / OnLeaveArea: the hero and the people the scripts and the quests ask about (Lago_Slave_03, the first
   // DeliveryEntity of the quests of type 8 EnterArea that are open or running), four times a second
   if(Application::tickCount()>=areaCheckAt) {

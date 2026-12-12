@@ -4309,6 +4309,22 @@ rutyny (`walk==2`). Zastępuje nasze ruchy z `planDay` i losowe siadanie z `idle
 - **`ZS_SitKnockDown_Loop` (0x10023950).** Gracz: pierwsza akcja z kolejki poleceń gracza (0x10118d54, liczba 0x10118d58): 0x1e → `ZS_SitKnockDown_GetUpAttack`, 0x1f → `GetUpParade`, inaczej siedzi dalej. NPC: według akcji ciosu (2, 0xb, 0xe → parada, inaczej atak).
 - **Polecenie `Attack` z rozmów** (`IS_Running_ProcessInfo` 0x100b7f10, napisy 0x10106fd8…): `GetID1` Duel → 0x11, Enemy → 0xc, Guard → `GetGuardAttackReason` (0x1003d050), ReactToWeapon → 6, Revolution → 0x13 (przy bossie też `NotifyEnclave` z powodem 1), inaczej 0x14; potem `AssessTarget(Entity1, Entity2, powód)`.
 
+### Miasto herszta, koniec walki po ogłuszeniu (Fix 862–864)
+
+- **Własny GUID encji** (`Engine.dll` `eCEntity::ReadV63` 0x10225840): `u16` wersja `eCEntity` (31…0x53), `eCNode::Read`
+  (`u16` 1, `bCPropertyID`: GUID + 4 bajty), flagi (`Enable`, `EnableRendering`, `DisableProcessing`, 2 × bool, bool gdy
+  wersja < 0x3f, picking, kolizja, bool, `float` alfa, `u16`, `u8`, `Lock`, bool gdy wersja > 0x39, bool gdy ≥ 0x28),
+  nazwa (`u16`), potem dwie macierze. Przy wersji 0x53 macierze zaczynają się 40 bajtów za początkiem GUID.
+  `g3::findEntities` rozpoznaje ten wzór i przypisuje GUID encji za nim (`GuidEntity::own`). Dzięki temu
+  `PSNpc::GetEnclave(Ardea_Orkboss)` = Ardea i `NotifyEnclave(…, 2)` z `OnGameStartUp` ustawia status 1.
+- **`Defeat` (0x10027510)** na końcu: `AttackReason` pokonanego = 0 (wcześniej AIMode 8, `LastFightAgainstPlayer`,
+  `CombatState` 0).
+- **`ZS_Unconscious_End` (0x10027360):** AIMode 1, kolizja grupa 4, okrzyk (`NextTimeYoureInForIt` / `OhMyHead`),
+  `SetCurrentTarget None`, `SetAlternativeTarget`, `ZS_FetchWeapon`.
+- **`ZS_FetchWeapon` (0x1001fe70):** AIMode 1, `_AI_StandUp`, `_AI_Goto_Ext` do broni (gdy jest i niedaleko,
+  `DAT_10107480`), `RansackWeapon`, `_AI_TakeItem`, na końcu `ContinueRoutine`. Walka się kończy; port wywołuje
+  `npcCalm` po skończeniu ruchu wstawania (członków drużyny pomija – ich rutyną jest chodzenie za bohaterem).
+
 ## Interakcje bohatera `PS_Interact_*` (Fix 832–839)
 
 Źródło: `Script_Game.dll` (dekompilacja Ghidry), `Game.dll` (`gCDoor_PS`, `gCMover_PS`, `gCInventory_PS`),

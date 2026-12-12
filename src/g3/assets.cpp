@@ -1168,10 +1168,24 @@ std::vector<std::pair<std::string,g3::GuidEntity>> g3::findEntities(const std::v
     if(it==d.begin()+std::ptrdiff_t(end)) continue;
     const size_t off = size_t(it-d.begin());
     auto e = std::upper_bound(ents.begin(),ents.end(),off);
+    // the entity's own ID (Engine.dll eCEntity::ReadV63 0x10225840): u16 version of eCEntity (31..0x53), eCNode::Read
+    // u16 1 and the bCPropertyID (GUID, 4 bytes), the flags (bools, alpha float, u16, u8, by version), the name (u16)
+    // and then the two matrices: the GUID belongs to the entity whose matrices come right after it, not before
+    bool own = false;
+    if(off>=4) {
+      uint16_t nv = 0, ev = 0;
+      std::memcpy(&nv,d.data()+off-2,2);
+      std::memcpy(&ev,d.data()+off-4,2);
+      if(nv==1 && ev>=0x1f && ev<=0x53) {
+        const size_t skip = 16 + 4 + 5 + (ev<0x3f ? 1 : 0) + 3 + 4 + 2 + 1 + 1 + (ev>0x39 ? 1 : 0) + (ev>=0x28 ? 1 : 0) + 2;
+        if(e!=ents.end() && *e==off+skip) { ++e; own = true; }
+        }
+      }
     if(e==ents.begin()) continue;
     const size_t at = *(e-1);
     const size_t nx = e!=ents.end() ? *e : end;
     GuidEntity ge;
+    ge.own = own;
     std::memcpy(ge.m,d.data()+at+64,64);
     uint16_t x = 0;
     if(at>=2) std::memcpy(&x,d.data()+at-2,2);

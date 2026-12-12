@@ -411,6 +411,9 @@ class Viewer final : public Tempest::Window {
     void                     sayAttackReasons(uint32_t target = ScriptDll::kHero);
     std::map<size_t,uint64_t> attackSaidAt;      // when StartSayAttackReason ran for a person (one per start of a fight)
     std::map<size_t,int>     attackReasons;      // PSNpc AttackReason the scripts set (gEAttackReason)
+    // ZS_Unconscious_End (0x10027360) of these: no target, AIMode 1, ZS_FetchWeapon -> ContinueRoutine, carried out once
+    // the fight's get-up motion is over (Fix 863)
+    std::vector<size_t>      wakeCalm;
     std::set<std::string>    crimeLogged;        // GetPlayerCrime of the script: the answers already in the log
     bool                     scriptActs = false;
     // Fix 708: the timers MagicSpeedUp / MagicKeepStamina set on the hero (seconds; ticked down by the frame)

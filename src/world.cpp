@@ -10665,7 +10665,7 @@ void World::readEnclaveGuids() {
     std::unordered_set<std::string> seen;
     for(auto& n:npcs) if(n.e.enclave && !n.e.enclave->empty() && seen.insert(*n.e.enclave).second) guids.push_back(*n.e.enclave);
   }
-  size_t files = 0;
+  size_t files = 0, ownIds = 0;
   for(auto& f:vfs.find(".lrentdat")) {
     if(!f.ends_with(".lrentdat") || guids.empty()) continue;
     const auto data = vfs.read(f);
@@ -10676,10 +10676,14 @@ void World::readEnclaveGuids() {
       bool isTown = false;
       for(auto& t:towns) if(!t.name.empty() && g3::lowerName(t.name)==g3::lowerName(ge.name)) isTown = true;
       if(!isTown || enclaveByGuid_.count(g)) continue;
+      if(ge.own) ++ownIds;
       enclaveByGuid_[g] = ge.name;
       enclavePos_[g3::lowerName(ge.name)] = Float3{ge.m[12],ge.m[13],ge.m[14]};
       }
     }
+  if(onLog)
+    onLog("enclave GUIDs: " + std::to_string(enclaveByGuid_.size()) + " towns, " + std::to_string(ownIds) +
+          " by the town's own ID before its matrices (eCEntity::ReadV63 0x10225840 / eCNode::Read)");
   // Fix 828: the people of no sector's town (the story's own files: the raiders of Ardea) whose Enclave was not found
   // in the files of the towns: looked for in every entity file, an entity named as one of the towns
   {

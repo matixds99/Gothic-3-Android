@@ -12,6 +12,9 @@
 9. Ogień i światła nocą, dźwięki świata, kroki bohatera
 
 ## Historia
+- Fix 864: Trzy funkcje silnika, których brakowało skryptom (raport skryptów): `PSNpc::TimeStampTransformed` (zapis i odczyt dla każdej postaci, `AssessActivePerception`), `PSCharacterMovement::IsJumping` (`AssessTalk`; bohater w powietrzu poza wodą – port nie odróżnia skoku od spadania) i `GUI2::UpdatePlayer` (`OnPlayerChanged`; HUD portu i tak odświeża się co klatkę).
+- Fix 863: Po przebudzeniu z ogłuszenia postać kończy walkę jak w `ZS_Unconscious_End` (0x10027360: AIMode 1, cel None) i `ZS_FetchWeapon` (0x1001fe70: podniesienie broni, `ContinueRoutine`). Topork po przegranym pojedynku nie atakuje już bohatera; nowy atak może przyjść tylko z jego percepcji, jak w grze. `Defeat` (0x10027510) zeruje też `AttackReason` pokonanego (wcześniej pojedynkowe 17 zostawało).
+- Fix 862: Miasto (`gCNPC_PS Enclave`) przypisywane właściwej encji. Według `Engine.dll` (`eCEntity::ReadV63` 0x10225840, `eCNode::Read`) własny GUID encji stoi przed jej flagami, nazwą i macierzami, a port przypisywał go encji poprzedniej. Herszt orków z Ardei miał więc miasto „Vangard” i `NotifyEnclave` z `OnGameStartUp` nic nie robił: status Ardei nie zmieniał się na 1, a orków najazdu nie dało się zabić, tylko ogłuszyć.
 - Fix 861: Przenoszenie z okna łupu sprawdza `OnPlayerCanTransfer` (`Script_Game.dll` 0x1006b3f0): duch podróży duszy (status 0x80) niczego nie zabiera.
 - Fix 860: Okno przedmiotu pokazuje obrażenia z `OnPlayerGetDamage` (0x1006ae30): z premią jakości (uszkodzona połowa, +10 za 0x20, 0x40, 0x80), a wymagania – obniżone o premię `OnPlayerGetEquipBonus`.
 - Fix 859: `OnPlayerPotionQuickUse` (0x10064b50): szybkie wypicie mikstury życia, many lub wytrzymałości (na razie polecenie konsoli), z warunkami przemiany, skradania i parady.

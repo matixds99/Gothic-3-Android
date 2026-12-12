@@ -257,6 +257,7 @@ class World {
     // only marked hostile - there is no fight yet (the new one of src/combat is not wired in)
     // ZS_Flee: the person runs from its attacker (from -1: the hero); revolution: its town rises (RunRevolution)
     void           npcFlee(size_t i, int from, bool revolution);
+    bool           npcKnocked(size_t i) const { return i<npcs.size() && npcs[i].knocked; }
     bool           npcFleeing(size_t i) const { return i<npcs.size() && npcs[i].flee!=0; }
     // a creature at ZS_EatBody (its callback is OnEatBody_Perception, not AssessActivePerception)
     bool           npcEating(size_t i) const { return i<npcs.size() && (npcs[i].life==5 || npcs[i].life==6); }

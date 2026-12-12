@@ -500,7 +500,15 @@ void ScriptDll::bindEngine() {
   M.bind("??BPropertyLastPlayerCrime@PSNpc@@QBE?AW4gEPlayerCrime@@XZ", [this](Machine& c) {
     size_t n; c.ret(isNpc(entityOf(c.self()),n) && host.lastCrime ? uint32_t(host.lastCrime(n)) : 0u);
     });
-  M.bind("??4PropertyTimeStampTransformed@PSNpc@@QAEAAV01@ABK@Z", [](Machine& c) { c.ret(c.self()); });
+  // Fix 864: TimeStampTransformed kept per person (written by the scripts, read by AssessActivePerception; 0 until written)
+  M.bind("??4PropertyTimeStampTransformed@PSNpc@@QAEAAV01@ABK@Z", [this](Machine& c) {
+    transformedStamp[entityOf(c.self())] = m.mem.r32(c.arg(0));
+    c.ret(c.self());
+    });
+  M.bind("??BPropertyTimeStampTransformed@PSNpc@@QBEKXZ", [this](Machine& c) {
+    auto it = transformedStamp.find(entityOf(c.self()));
+    c.ret(it==transformedStamp.end() ? 0u : it->second);
+    });
 
   M.bind("??BPropertyType@PSNpc@@QBE?AW4gENPCType@@XZ", [this](Machine& c) {
     size_t n; c.ret(isNpc(entityOf(c.self()),n) && host.npcType ? uint32_t(host.npcType(n)) : 0u);
@@ -715,6 +723,11 @@ void ScriptDll::bindEngine() {
     c.ret(1);
     });
   M.bind("?SetGroundBias@PSCharacterMovement@@QAEXABVEntity@@@Z", [](Machine&) {});
+  M.bind("?IsJumping@PSCharacterMovement@@QBE_NXZ", [this](Machine& c) {
+    c.ret(host.jumping && host.jumping(entityOf(c.self())) ? 1u : 0u);
+    });
+  // GUI2::UpdatePlayer (OnPlayerChanged): the HUD of the port reads the hero every frame - nothing to do
+  M.bind("?UpdatePlayer@GUI2@@QAEXXZ", [](Machine&) {});
   // the stacks a person carries: their count, the template of one (a handle of the stack) and IsMissionItem
   // (gCItem_PS MissionItem: Script.dll 0x100081a0 reads the byte +0x20 of the item's property set)
   M.bind("?GetStackCount@PSInventory@@QBEHXZ", [this](Machine& c) {

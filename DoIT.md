@@ -133,9 +133,13 @@ nie ma w ogóle albo są tylko w małej części. Szczegóły pojedynczych syste
   - **[brak]** Muzyka `TriggerRevolution` przy członku miasta w statusie 1 (`HandleMusicSituation`): port gra utwór walki
     przy bitwie miasta (`battleAt`), zwycięstwo raz przy statusie 2 (bez sprawdzania odległości 30 m).
   - **[zgad]** Członkowie bez znalezionej encji miasta (GUID `Enclave` spoza plików z `gCEnclave_PS`): miasto ich sektora.
-  - **[dane]** Fix 828 / 840: czy linia `enclave of Ardea_Orkboss: GUID … ->` pokazuje „Ardea”, a `NotifyEnclave … reason 2`
-    daje 1 (status 1). Jeśli GUID dalej „not found”, to `enclave GUIDs found as entities that are no town` mówi, na jaką
-    encję wskazuje. Do tego czasu orkowie najazdu padają tylko ogłuszeni (`IsDeadlyDamage` z DLL = 0).
+  - **[dane]** Fix 862: GUID miasta to własny identyfikator encji (`eCEntity::ReadV63` → `eCNode::Read`), zapisany
+    przed jej nazwą i macierzami, więc należy do encji *za* nim (wcześniej port brał poprzednią: Ardea → „Vangard”).
+    Sprawdzić w logu: `enclave GUIDs: … by the town's own ID before its matrices`, `enclave of Ardea_Orkboss: … -> Ardea`,
+    `NotifyEnclave … reason 2 … = 1` i `IsDeadlyDamage PC_Hero -> Orc_GameStartRaider_* = 1`. Uwaga: zmienia też
+    przypisanie wszystkich innych miast (liczby członków w linii `enclave members`).
+  - **[zgad]** Fix 864: `PSCharacterMovement::IsJumping` = bohater nad ziemią i poza wodą (port nie odróżnia skoku od
+    spadania).
   - **[brak]** `Attack Revolution` przy bossie: `NotifyEnclave` z powodem 1 (Fix 831 nadaje tylko powód 19).
   - Najazd na Ardeę: status 2 z `NotifyEnclave` kończy najazd (`freedKnown`); zostaje też nasz warunek „wszyscy
     najeźdźcy leżą” jako zapas.
