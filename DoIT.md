@@ -392,6 +392,16 @@ nie ma w ogóle albo są tylko w małej części. Szczegóły pojedynczych syste
 - **[zgad]** Nieprzytomny ma 1 punkt życia (w porcie 0 = martwy; w grze 0).
 - **[zgad]** Po śmierci bohatera po 6 s otwiera się wybór zapisu – jak robi to oryginał, nie odczytano.
 - **[nasze]** Ochrona towarzyszy i pokojowych ludzi przed orkami (Fix 450) – ostatni cios orka ich tylko ogłusza.
+  Działa tylko bez `Script_Game.dll`; z DLL rozstrzyga `IsDeadlyDamage`.
+- **[nasze]** Napad na Ardeę (Fix 450): towarzysze i Hamlar dostają przydzielonych orków. Od Fix 871 niewolnicy i
+  inni mieszkańcy Ardei nie są już wysyłani do walki (na PC: `ZS_HangAround`); walczą tylko, gdy wyślą ich skrypty.
+- **[zgad]** Fix 872: czytelnik pulpitu staje w pozie `gCNavOffset_PS` pulpitu (`OffsetPose[0]`); obrót – ta sama
+  heurystyka co przy skrzyniach (`navPose`). Inne punkty rutyn (ławy, kowadła…) zostają na miejscu obiektu.
+- **[zgad]** Fix 873: bohater w łóżku leży na wysokości początku łóżka (jak postacie z rutyn); nie odczytano, czy
+  silnik podnosi go do pozy `gCNavOffset_PS` łóżka.
+- **[do sprawdzenia]** Fix 874: strefy SI z właścicielem szukane we wszystkich plikach lokacji (`.lrentdat`,
+  `_shyb.node` z `gCAIZone_PS`). Log: `owned zones outside the towns' files (… N files of the locations looked
+  through): …`. Jeśli Reddock dalej nie ma stref, trzeba ich szukać w komórkach świata (`_cstat.node`).
 - **[nasze]** Pierwsze trafienie pokojowego człowieka przez bohatera zgłasza `Attack` bez sprawdzania zasłonięcia.
 
 ## Walka – wartości zgadywane (`src/combat/data.h`, `Tuning`)
@@ -791,8 +801,8 @@ nie ma w ogóle albo są tylko w małej części. Szczegóły pojedynczych syste
 - Fix 509–510: linie `weather:` (wczytany plik, zmiana stanu, co godzinę kolory słońca i otoczenia); Reddock o 18.
 
 - **[brak]** Rzemiosło: ruchy przy stanowiskach grają tylko bez broni w ręku (kolejny ruch przy zamknięciu okna: brak `End`), brak dźwięku stołu alchemicznego (kocioł: `sfx_ani_couldron_stir_*`, kamień: `sfx_inv_sharpen_*` – wybór wariantu zgadywany). Jakość: zrobione tylko ostrzenie (kamień); trucizna: zgadywane tempo −5 życia/s (od Fix 654 warunki `CanBePoisoned` jak w grze); okno wyboru broni zastąpione bronią w ręku lub najsilniejszą z plecaka, jakość per wpis a nie per sztuka (rozdzielenie stosów wymaga zmian w kilkunastu miejscach liczących przedmioty po nazwie: handel, wyposażenie, pasek; log `quality: … is a stack of N` ostrzega), receptury z jakością ≠ 0 blokowane.
-- **[nasz dodatek]** Fix 671: reakcja na broń, obserwowanie i wyrzucanie z domu tylko w prywatnych domach (wybór
-  użytkownika); w `Script_Game.dll` (0x1002f780) reakcja na broń działa wszędzie do 700 cm.
+- **[nasz dodatek]** Fix 671: obserwowanie i wyrzucanie z domu tylko w prywatnych domach (wybór użytkownika). Reakcja
+  na broń od Fix 875 działa wszędzie do 700 cm, jak w `Script_Game.dll` (0x1002f780).
 
 ## Handel i używanie przedmiotów (Fix 674–677)
 

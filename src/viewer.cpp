@@ -963,7 +963,14 @@ void Viewer::tickWalk(float dt, float mx, float mz, bool run) {
     jumpReq = false;
     // on the ground: follows steps up and slopes down - down a step of stairs too (up to 65 cm, after a jump 40):
     // before, every step down over 40 cm was a little fall, he dropped, landed, and the camera shook going down
-    if(heroWater==2) {
+    if(sleepBedOn && sleepStep!=0) {
+      // Fix 873: in the bed the hero stays on the bed's own place (PS_Interact_SleepBed: the motions with SleepBed
+      // do not move their root, they lie the body down from the bed's origin as for the sleepers of the routines).
+      // Before, the ground below him was the top of the bed: he lay that much higher, about a metre over it
+      heroPos.y = sleepBedPos.y;
+      fallSpeed = 0; fallTime = 0; onGround = true;
+      }
+    else if(heroWater==2) {
       }
     else if(onGround && hasGround && g>=heroPos.y-(heroJumped ? 40.f : 65.f)) {
       heroPos.y = g;
@@ -7754,10 +7761,16 @@ void Viewer::scriptSelfTest() {
       world->npcFlee(n,-1,rev);
       log("scriptdll: " + world->npcEntity(n) + " ZS_Flee: runs from the hero");
       }
-    // Fix 671: the watching and the reactions to his weapon only while the hero is in a private house (an indoor
-    // owned zone with an owner) - the port's choice; ZS_ObserveSuspect / ZS_ReactToWeapon also only of the people in
-    // that house (ZS_ReactToZone may come in from outside to throw him out)
-    if(task=="ZS_ObserveSuspect" || task=="ZS_ReactToZone" || task=="ZS_ReactToWeapon") {
+    // Fix 876: one chain with the states above (a ZS_Flee carried out was also logged "not carried out"), and the
+    // watching is carried out once the house allows it - before, the check of Fix 671 took the branch and the
+    // `else if` that does it (npcZoneReact) was never reached: nobody watched the hero nor reacted to his weapon
+    // Fix 671: the watching (ZS_ObserveSuspect, ZS_ReactToZone) only while the hero is in a private house (an indoor
+    // owned zone with an owner) - the port's choice; ZS_ObserveSuspect also only of the people in that house
+    // (ZS_ReactToZone may come in from outside to throw him out)
+    // Fix 875: not ZS_ReactToWeapon any more - in the game its reaction (AssessActivePerception 0x1002f780: the hero
+    // with a dangerous weapon in his hands within 700 cm, DAT_101074c4) works everywhere, not only in houses; the
+    // port's limit kept the people of Reddock and the camps silent ("not in a private house", Topork, the rebels)
+    else if(task=="ZS_ObserveSuspect" || task=="ZS_ReactToZone") {
       const long house = world->heroPrivateHouse();
       const bool ok = house>=0 && (task=="ZS_ReactToZone" || world->npcInHouse(n,house));
       if(!ok) {
@@ -7767,8 +7780,6 @@ void Viewer::scriptSelfTest() {
               (house<0 ? std::string("the hero is not in a private house") : std::string("it is not in the house of the hero")) + ", Fix 671)");
         return;
         }
-      }
-    else if(task=="ZS_ObserveSuspect" || task=="ZS_ReactToZone") {
       world->npcZoneReact(n,task=="ZS_ObserveSuspect" ? 1 : 2);
       log("scriptdll: " + world->npcEntity(n) + " " + task + ": watches the hero");
       }
@@ -8299,22 +8310,11 @@ void Viewer::scriptSelfTest() {
     log("scriptdll: "+world->npcEntity(i)+": IsGateGuard "+std::to_string(gate)+" (ours "+std::to_string(oursGate)+
         "), GetPlayerCrime "+std::to_string(crime)+" (ours "+std::to_string(oursCrime)+")"+(eq ? "" : " DIFFERENT"));
     }
-  // all the script functions once, dry, on the people nearest to the hero: what they still need of the engine
-  {
-    std::vector<std::pair<float,size_t>> near;
-    for(size_t i=0; i<world->npcCount(); ++i) {
-      if(!world->npcAlive(i)) continue;
-      const Float3 p = world->npcPos(i);
-      const float dx = p.x-heroPos.x, dz = p.z-heroPos.z;
-      near.push_back({dx*dx+dz*dz,i});
-      }
-    std::sort(near.begin(),near.end());
-    std::vector<size_t> people;
-    for(size_t k=0; k<near.size() && k<8; ++k) people.push_back(near[k].second);
-    const uint64_t c0 = Application::tickCount();
-    scriptDll->coverageReport(people);
-    log("scriptdll: coverage took " + std::to_string(Application::tickCount()-c0) + " ms");
-  }
+  // Fix 877: the dry run of all the script functions (what they still need of the engine, the scripts' report) took
+  // 17 s of the first frame of the game (log: "slow frame: 18177 ms (game, 5 s)", "coverage took 16890 ms"): it runs
+  // now with the first report of a pause, when the game stands anyway
+  coveragePending = true;
+  log("scriptdll: coverage (the dry run of all the script functions) waits for the first pause (Fix 877)");
   std::string miss;
   for(auto& [name,count]:scriptDll->m.missing) miss += " "+name;
   log("scriptdll: test: "+std::to_string(same)+" same, "+std::to_string(diff)+" different, "+std::to_string(failed)+
@@ -8355,6 +8355,9 @@ void Viewer::heroSleep(const World::Focus& f) {
     sleepWhy = why;
     if(world->onLog) world->onLog("sleep: " + why + ": lies down first (PS_Interact_SleepBed, gEAction 83) at " +
                                   std::to_string(int(heroPos.x)) + "," + std::to_string(int(heroPos.y)) + "," + std::to_string(int(heroPos.z)) +
+                                  " (the bed's origin, held there while he lies; the ground under him " +
+                                  [&] { float gy = 0; return world->groundHeight(heroPos.x,heroPos.z,heroPos.y+300.f,gy)
+                                        ? std::to_string(int(gy-heroPos.y)) + " cm higher" : std::string("not found"); }() + ")" +
                                   (sleepTalk ? ", then the talk of the bed" : ", no infos of " + f.owner + " (AssessTalk false): PlayerSleep(8)"));
     return;
     }
@@ -8512,7 +8515,8 @@ void Viewer::zonesUpdate() {
   if(world->onLog && now>=perceptionReportAt) {
     perceptionReportAt = now+60000;
     world->onLog("perception: AssessActivePerception for " + std::to_string(asked) + " people near the hero (" + std::to_string(acted) +
-                 " did something), " + std::to_string(scriptDll->m.steps-s0) + " x86 instructions");
+                 " did something), " + std::to_string(scriptDll->m.steps-s0) + " x86 instructions; hero weapon " +
+                 (world->heroArmed() ? "drawn" : "away"));
     }
   }
 
@@ -12900,4 +12904,25 @@ void Viewer::paintLoot(Painter& p) {
     fontItem.setPixelSize(16*S);
     put(fontItem,16,g,LX(14+270)-textW(fontItem,g),Y(16+596),goldC);
   }
+  }
+
+// Fix 877: all the script functions once, dry, on the people nearest to the hero: what they still need of the engine
+// (section 4 of skrypty-raport.txt); once, with the first report of a pause
+void Viewer::runCoverage() {
+  coveragePending = false;
+  if(!scriptDll || world==nullptr) return;
+  auto log = [this](const std::string& s) { if(world && world->onLog) world->onLog(s); };
+  std::vector<std::pair<float,size_t>> near;
+  for(size_t i=0; i<world->npcCount(); ++i) {
+    if(!world->npcAlive(i)) continue;
+    const Float3 p = world->npcPos(i);
+    const float dx = p.x-heroPos.x, dz = p.z-heroPos.z;
+    near.push_back({dx*dx+dz*dz,i});
+    }
+  std::sort(near.begin(),near.end());
+  std::vector<size_t> people;
+  for(size_t k=0; k<near.size() && k<8; ++k) people.push_back(near[k].second);
+  const uint64_t c0 = Application::tickCount();
+  scriptDll->coverageReport(people);
+  log("scriptdll: coverage took " + std::to_string(Application::tickCount()-c0) + " ms (at the first pause, Fix 877)");
   }

@@ -344,10 +344,16 @@ są puste. Port podawał skryptowi slot prawej ręki zawsze (wyposażona broń, 
 `weapons[kHero]`), stąd ciągłe `WeaponDown` przy schowanej broni. Teraz sloty 1 i 2 są puste, gdy broń nie jest
 dobyta (`host.heroWeaponDrawn`).
 
-Wybór portu (nie z DLL): `ZS_ReactToWeapon`, `ZS_ObserveSuspect` i `ZS_ReactToZone` są wykonywane tylko, gdy bohater
-stoi w prywatnym domu (strefa wewnętrzna Type 1 z właścicielem), a pierwsze dwa tylko przez ludzi w tym samym domu.
-Wyjście bohatera z domu kończy obserwowanie i reakcję na broń (`ContinueRoutine`). W grze reakcja na broń działa
-wszędzie w promieniu 700 cm.
+Wybór portu (nie z DLL): `ZS_ObserveSuspect` i `ZS_ReactToZone` są wykonywane tylko, gdy bohater stoi w prywatnym
+domu (strefa wewnętrzna Type 1 z właścicielem), a `ZS_ObserveSuspect` tylko przez ludzi w tym samym domu. Wyjście
+bohatera z domu kończy obserwowanie (`ContinueRoutine`).
+
+**Fix 875–876.** `ZS_ReactToWeapon` działa wszędzie w promieniu 700 cm, jak w grze (wcześniej także tylko w domu;
+log z 12.12: `Topork ZS_ReactToWeapon: not carried out (the hero is not in a private house)`). Fix 671 miał też błąd:
+po przejściu sprawdzenia domu gałąź `else if`, która wykonuje reakcję (`npcZoneReact`), nie była osiągana, więc
+`ZS_ObserveSuspect`, `ZS_ReactToZone` i `ZS_ReactToWeapon` z percepcji nie robiły nic nawet w domu. Teraz jest jeden
+łańcuch stanów. Ślad: `scriptdll: <postać> ZS_ReactToWeapon: reacts to the hero` i w linii `perception:
+AssessActivePerception for N people …; hero weapon drawn/away`.
 
 ## Okrzyki ataku: `StartSayAttackReason` / `StartSayAttackEnd`
 
@@ -4583,3 +4589,31 @@ Kiedy silnik woła zdarzenia (`Game.dll`):
   SendPerceptionDefeat = …` bez `AttackReason … 8`, potem `Defeat (0x10027510): Topork AttackReason 17 -> 0`. Orkowie
   nie atakują, a Topork po `ZS_Unconscious_End` wraca do rutyny. Jeśli orkowie dalej atakują, trzeba odczytać
   `AssessDefeat` z dekompilacji.
+
+## Test z 12.12 (drugi): niewolnicy, pulpit, łóżko, kradzież, broń (Fix 871–877)
+
+- **Fix 869 zadziałał:** `enclave of Ardea_Orkboss: … -> Ardea [own ID …, matrices 39 bytes on (flags read give 40)]`,
+  `NotifyEnclave … reason 2 … = 1`, orkowie napadu giną. Odstęp 39 zamiast odczytanych 40 bajtów: odczyt flag
+  `eCEntity::ReadV63` jest o jeden bajt za długi (do poprawienia przy następnej pracy z `Engine.dll`).
+- **Fix 871, niewolnicy w Ardei:** `IsDeadlyDamage` z DLL daje teraz 1 dla ciosu orka w niewolnika. To wynik danych:
+  orkowie mają miasto Ardea (status 1, Raid, Revolution), a `CanBeKilled` (0x1002da00) chroni tylko typ 3 (Friend)
+  przy poziomie bohatera < 3, a niewolnicy nie mają typu 3 (port też nie widział u nich `CanBeKilled false`,
+  tylko własną ochronę „protected from orcs (ours)”). Według logu z PC niewolnicy przy napadzie dostają `ZS_HangAround` i nie walczą;
+  `NotifyEnclave(…, 2)` wysyła tylko orków. Do walki wysyłał ich nasz Fix 450 (`assigned to Ardea raider`). Teraz
+  nikt z Ardei oprócz Hamlara nie jest wysyłany przez port; log `raid roster: <postać> (PoliticalAlignment N) stays
+  out of the raid`.
+- **Fix 872, pulpit:** `ZS_Study_Bookstand` stawiał Sebastiana w początku obiektu pulpitu (log: `0 cm`, pozycja
+  Sebastiana = pozycja pulpitu). Ruchy gry nie przesuwają korzenia, więc ciało stało w pulpicie. Miejsce użytkownika
+  to `gCNavOffset_PS` (`Game.dll`: `OffsetPose` – `bTValArray<bCMotion>`, `AniDirection`, `OffsetCircle`). Pulpity
+  zapisują teraz tę pozę, a `routineGoto` dla punktu 64 stawia tam czytelnika. Log: `routine: <postać> to <punkt>
+  (use 64): its gCNavOffset_PS pose …` i `bookstand … gCNavOffset_PS` / `no gCNavOffset_PS`.
+- **Fix 873, łóżko bohatera:** bohater stał na początku łóżka, ale trzymanie stóp na podłożu stawiało go na wierzchu łóżka (kolizja),
+  a ruch leżenia dodawał swoją wysokość: około metra za wysoko. W łóżku wysokość bohatera to teraz wysokość początku
+  łóżka (jak u śpiących z rutyn). Log `sleep: … at x,y,z (the bed's origin, …; the ground under him N cm higher)`.
+- **Fix 874, kradzież w Reddock:** `IsBotheredByPlayerTheftOf` (0x10030840) dla skrzyni wymaga strefy SI przy
+  skrzyni z `SecurityLevel` ≠ 0 (albo właściciela strefy z postawą 1); bliskość punktu rutyny liczy się tylko dla
+  przedmiotów bez `gCInteraction_PS`. Port nie miał w Reddock żadnej strefy z właścicielem (`theft count: no AI zone
+  with a SecurityLevel here`), więc nikt nie reagował. Strefy są teraz szukane także w plikach lokacji.
+- **Fix 877:** suchy przebieg wszystkich funkcji skryptów (raport, sekcja 4) zajmował 17 s pierwszej klatki gry
+  (`slow frame: 18177 ms (game, 5 s)`); teraz idzie przy pierwszym raporcie pauzy albo przycisku raportu.
+

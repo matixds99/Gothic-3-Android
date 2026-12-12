@@ -965,6 +965,7 @@ void Viewer::paintScriptTicker(Painter& p) {
 // so one file after playing tells which functions of Script_Game.dll to read next
 void Viewer::writeScriptReport(const char* why) {
   namespace fs = std::filesystem;
+  if(coveragePending && (std::string(why)=="pause" || std::string(why)=="button")) runCoverage();   // Fix 877
   scriptReportSeq = dbg::scriptSeq();
   const fs::path dir  = !saveDir.empty() ? fs::path(saveDir) : settingsFile.empty() ? fs::path(".") : fs::path(settingsFile).parent_path();
   const fs::path file = dir/"skrypty-raport.txt";

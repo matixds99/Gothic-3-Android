@@ -1314,7 +1314,7 @@ std::vector<g3::GuidEntity> g3::findNamed(const std::vector<uint8_t>& d, const s
   return out;
   }
 
-std::vector<g3::NavShape> g3::loadNavigation(const std::vector<uint8_t>& d) {
+std::vector<g3::NavShape> g3::loadNavigation(const std::vector<uint8_t>& d, bool anyName) {
   std::vector<NavShape> out;
   std::vector<std::string> S;
   size_t end = 0;
@@ -1340,7 +1340,7 @@ std::vector<g3::NavShape> g3::loadNavigation(const std::vector<uint8_t>& d) {
     if(at>=2) std::memcpy(&x,d.data()+at-2,2);
     const std::string name = x<S.size() ? S[x] : std::string();
     const bool path = name.find("Nav_Path")!=std::string::npos;
-    if(!path && name.find("NavZone")==std::string::npos)
+    if(!path && !anyName && name.find("NavZone")==std::string::npos)
       continue;
     float m[16];
     std::memcpy(m,d.data()+at+64,64);

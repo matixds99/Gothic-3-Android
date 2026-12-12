@@ -322,6 +322,8 @@ class Viewer final : public Tempest::Window {
     // have, the engine functions Script_Game.dll needs, the scripts stopped on a fault; by the button of the
     // Skrypty tab, and with the option "Raport skryptów" every 2 minutes (when something new came) and at a save
     void                     writeScriptReport(const char* why);
+    void                     runCoverage();             // Fix 877: the dry run of the scripts, at the first pause
+    bool                     coveragePending = false;
     uint64_t                 scriptReportSeq = 0;        // dbg::scriptSeq at the last report
     void                     talkNext();                 // the next line of the info, its commands; then the choices
     void                     talkChoices();

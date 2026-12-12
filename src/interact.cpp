@@ -61,6 +61,21 @@ bool World::usePose(const Focus& f, Float3& at, float& yaw, std::string& why) co
   return true;
   }
 
+bool World::bookstandPoseAt(const Float3& pos, Float3& at, float& yaw, std::string& why) const {
+  for(auto& [k,c]:cells) {
+    if(!c.loaded) continue;
+    for(auto& b:c.bookstands) {
+      const float dx = b.pos.x-pos.x, dz = b.pos.z-pos.z;
+      if(dx*dx+dz*dz>30.f*30.f || std::fabs(b.pos.y-pos.y)>60.f) continue;
+      if(!b.nav) { why = "the bookstand " + b.mesh + " has no gCNavOffset_PS"; return false; }
+      navPose(b.m,b.navPos,b.navRot,at,yaw,why);
+      return true;
+      }
+    }
+  why = "no bookstand of a loaded cell there";
+  return false;
+  }
+
 bool World::useSeat(const Focus& f, Float3& at, float& yaw) const {
   auto ci = cells.find(f.cell);
   if(!f.valid || !f.use || ci==cells.end() || f.item>=ci->second.uses.size()) return false;

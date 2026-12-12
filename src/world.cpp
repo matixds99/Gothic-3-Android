@@ -4760,10 +4760,26 @@ void World::ownerZonesOutside() {
   const auto t0 = std::chrono::steady_clock::now();
   const size_t z0 = ownerZones.size();
   std::map<std::string,int> perFile;
-  for(auto& f:vfs.find("navzone")) {
-    if(!f.ends_with("_shyb.node") || zoneFilesRead.count(f)) continue;
+  // Fix 874: besides the navigation files, every file of the locations (.lrentdat, _shyb.node) whose classes have
+  // gCAIZone_PS, with any entity name: Reddock has no owned zone in its navzone file (the log: "navzones
+  // ..._outdoor_reddock_navzones_01: zones 1, SecurityLevel > 0: 0"), yet on the PC its people mind the hero in
+  // their rooms (Fix 622) and their chests (IsBotheredByPlayerTheftOf 0x10030840 needs the AI zone at the chest with
+  // a SecurityLevel). Where those zones lie in the files is not known: every such file is tried, the log names them
+  std::vector<std::pair<std::string,bool>> zoneFiles;
+  for(auto& f:vfs.find("navzone")) if(f.ends_with("_shyb.node")) zoneFiles.push_back({f,false});
+  for(auto& f:vfs.find(".lrentdat")) if(f.ends_with(".lrentdat")) zoneFiles.push_back({f,true});
+  for(auto& f:vfs.find("_shyb.node")) if(f.ends_with("_shyb.node") && f.find("navzone")==std::string::npos) zoneFiles.push_back({f,true});
+  static const std::string aiZoneClass = "gCAIZone_PS";
+  size_t scanned = 0;
+  for(auto& [f,other]:zoneFiles) {
+    if(zoneFilesRead.count(f)) continue;
+    const auto data = vfs.read(f);
+    if(other) {
+      ++scanned;
+      if(std::search(data.begin(),data.end(),aiZoneClass.begin(),aiZoneClass.end())==data.end()) continue;
+      }
     zoneFilesRead.insert(f);
-    for(auto& sh:g3::loadNavigation(vfs.read(f))) {
+    for(auto& sh:g3::loadNavigation(data,other)) {
       if(sh.path || !sh.aiZone || sh.security<=0 || sh.owner.empty() || sh.pts.size()<3) continue;
       OwnerZone z;
       for(auto& p:sh.pts) { z.poly.push_back(Float3{p[0],p[1],p[2]}); z.y += p[1]; }
@@ -4781,7 +4797,7 @@ void World::ownerZonesOutside() {
       }
     }
   if(ownerZones.size()==z0) {
-    if(onLog) onLog("owned zones outside the towns' files: none");
+    if(onLog) onLog("owned zones outside the towns' files: none (Fix 874: " + std::to_string(scanned) + " files of the locations looked through too)");
     return;
     }
   std::vector<std::string> want;
@@ -4810,7 +4826,7 @@ void World::ownerZonesOutside() {
     std::string files, types;
     for(auto& [f,n]:perFile) files += " " + f + ":" + std::to_string(n);
     for(auto& [k,n]:byType) types += " " + std::to_string(k) + ":" + std::to_string(n);
-    onLog("owned zones outside the towns' files (Fix 622, GetZone): " + std::to_string(ownerZones.size()-z0) + ", owners named " +
+    onLog("owned zones outside the towns' files (Fix 622, GetZone; Fix 874: " + std::to_string(scanned) + " files of the locations looked through): " + std::to_string(ownerZones.size()-z0) + ", owners named " +
           std::to_string(named) + ", Type" + types + ", " + std::to_string(std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now()-t0).count()) + " ms; files" + files + "; e.g." + ex);
     }
   }
@@ -6229,7 +6245,7 @@ bool World::zoneStep(Npc& n, float dt, const Float3& hero, bool near) {
   // Fix 671: the watching and the reaction to the weapon only in a private house (the port's choice): the hero
   // out of it, or the person not in the same one (ZS_ReactToZone may come in from outside), ends them. Fix 810:
   // not the watching the game starts elsewhere (ZS_Applaud, ZS_ObserveZonePlayer: zoneFree)
-  if((n.zone==1 && !n.zoneFree) || n.zone==5) {
+  if(n.zone==1 && !n.zoneFree) {          // (Fix 875: the reaction to the weapon, zone 5, everywhere as in the game)
     const long house = heroPrivateHouse();
     if(house<0) return end("the hero is not in a private house");
     if(!npcInHouse(size_t(&n-npcs.data()),house)) return end("not in the house of the hero");
@@ -7517,10 +7533,16 @@ bool World::ardeaFreed() {
           break;
           }
         }
-      if(n.alignment>=0 && n.alignment!=3 && n.alignment!=8) {
-        n.militia = false;
-        n.ally = false;
-        }
+      // Fix 871: nobody of Ardea but Hamlar rises against the raid by the port's own rule. The log of the PC
+      // (g3logger) at the start: the orcs ZS_RevolutionAttack, the slaves, Gorn, Milten, Diego ZS_HangAround, Hamlar
+      // ZS_Boss; NotifyEnclave(Ardea, Ardea_Orkboss, 2) sends only the orcs, and the slaves come out of it freed
+      // (StartGoto Sit_Campfire). Fix 450 (ours) sent the slaves at the orcs, whose blows were then deadly
+      // (IsDeadlyDamage of Script_Game.dll, right since Fix 869 gave the raiders their town). A person of Ardea
+      // fights now only when the scripts send it (perception, AssessTarget) or when it is struck
+      if(onLog) onLog("raid roster: " + n.e.name + " (PoliticalAlignment " + std::to_string(n.alignment) +
+                      ") stays out of the raid: ZS_HangAround as on the PC");
+      n.militia = false;
+      n.ally = false;
       }
     if(onLog) {
       std::string attackers, defenders, companions, peaceful;
@@ -9961,13 +9983,25 @@ void World::addBookstand(Cell& c, const g3::PlacedObject& o) {
   Float3 fwd{o.m[8],0,o.m[10]};
   const float l = fwd.length();
   fwd = l>1e-3f ? fwd*(1.f/l) : Float3{0,0,1};
-  c.bookstands.push_back({Float3{o.m[12],o.m[13],o.m[14]},fwd,o.useFunc,interactionId(o),o.usedByPlayer});
+  c.bookstands.push_back({Float3{o.m[12],o.m[13],o.m[14]},fwd,o.useFunc,interactionId(o),o.usedByPlayer,o.useType});
+  {
+    // Fix 872: its gCNavOffset_PS (OffsetPose: where its user stands and looks), for the readers of the routines
+    auto& s = c.bookstands.back();
+    s.mesh = o.mesh;
+    std::memcpy(s.m,o.m,sizeof(s.m));
+    s.yaw = std::atan2(o.m[8],o.m[10]);
+    if(o.navOffset) {
+      s.nav = true;
+      std::memcpy(s.navPos,o.offsetPos,sizeof(s.navPos));
+      std::memcpy(s.navRot,o.offsetRot,sizeof(s.navRot));
+      }
+  }
   if(onLog && bookstandLogged<20) {
     ++bookstandLogged;
     onLog("bookstand " + o.mesh + " at " + std::to_string(int(o.m[12])) + "," + std::to_string(int(o.m[13])) + "," +
           std::to_string(int(o.m[14])) + ", UseType " + std::to_string(o.useType) + ", ScriptUseFunc " +
           (o.useFunc ? (o.useFunc->empty() ? std::string("<empty>") : *o.useFunc) : std::string("<absent>")) +
-          (o.usedByPlayer ? ", UsedByPlayer" : ""));
+          (o.usedByPlayer ? ", UsedByPlayer" : "") + (o.navOffset ? ", gCNavOffset_PS" : ", no gCNavOffset_PS"));
     }
   }
 

@@ -156,7 +156,9 @@ struct NavShape {
   std::vector<std::array<float,3>> pts; bool path = false;
   bool aiZone = false; int zoneType = 0, security = 0; std::string owner, name;   // name: of its entity
   };
-std::vector<NavShape> loadNavigation(const std::vector<uint8_t>& data);
+// anyName (Fix 874): every entity with a Point array, not only those named NavZone / Nav_Path (the owned zones kept
+// in the files of the locations, Reddock)
+std::vector<NavShape> loadNavigation(const std::vector<uint8_t>& data, bool anyName = false);
 // An entity found by its GUID: where it stands, its name (Smalltalk, Guard, G3_Object_Interact_Bench_01), its
 // gCInteraction_PS UseType (-1: none)
 // own: the GUID found was the entity's own ID (eCNode::Read, before its name and matrices), not a reference to it

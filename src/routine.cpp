@@ -277,6 +277,18 @@ void World::routineGoto(Npc& n, int point, bool near) {
   ipoints[size_t(point)].user = self;
   n.rtnStage = 1;
   n.target = p.pos; n.targetYaw = p.yaw;
+  // Fix 872: a bookstand (gEUseType 64): its reader stands where its gCNavOffset_PS puts its user (OffsetPose[0]),
+  // not on the object's own place - the motions of the game do not move their root, so on the object's place the
+  // body stood inside the stand (Sebastian in Reddock). Other points as before (their place is the user's)
+  if(p.use==64) {
+    Float3 at; float yaw = 0; std::string why;
+    if(bookstandPoseAt(p.pos,at,yaw,why)) { n.target = at; n.targetYaw = yaw; }
+    if(near && onLog)
+      onLog("routine: " + n.e.name + " to " + p.name + " (use 64): " + (n.target.x!=p.pos.x || n.target.z!=p.pos.z
+            ? "its gCNavOffset_PS pose " + std::to_string(int(n.target.x)) + "," + std::to_string(int(n.target.y)) + "," +
+              std::to_string(int(n.target.z)) + " (" + why + ")"
+            : "its own place (" + why + ")"));
+    }
   n.action = 0;
   const float dx = n.target.x-n.pos.x, dz = n.target.z-n.pos.z;
   if(!near || dx*dx+dz*dz<40.f*40.f) {

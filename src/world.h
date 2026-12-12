@@ -828,6 +828,9 @@ class World {
       }
     // gCNavOffset_PS of a thing used (Cell::uses): where its user stands, the way he looks; false: none in its record
     bool  usePose(const Focus& f, Float3& at, float& yaw, std::string& why) const;
+    // Fix 872: the gCNavOffset_PS pose of the bookstand of a loaded cell standing at pos (within 30 cm): where the
+    // reader of a routine (ZS_Study_Bookstand, ZS_Trader_Bookstand, ZS_Alchemy_Bookstand) stands and looks
+    bool  bookstandPoseAt(const Float3& pos, Float3& at, float& yaw, std::string& why) const;
     // its place and the way its user faces it (the seats: the z axis of the object, as the beds)
     bool  useSeat(const Focus& f, Float3& at, float& yaw) const;
     // Fix 832: a door. PS_Interact (0x1006da40, UseType 0x65): CanOpen (0x1006cfe0, the lock as of the chests) and an
