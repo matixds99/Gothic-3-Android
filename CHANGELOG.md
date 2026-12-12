@@ -13,6 +13,7 @@
 
 ## Historia
 
+- Fix 840: orkowie najazdu na Ardeę dalej nie ginęli. Log pokazał, że port przypisywał hersztowi miasto „Vangard”: GUID jego enklawy nie był znaleziony, a w zastępstwie szło miasto jego sektora. Fix 828 szukał GUID-ów enklaw we wszystkich plikach encji tylko u postaci bez miasta sektora, więc orków najazdu pomijał. Teraz szukane są wszystkie nieznalezione GUID-y. Bez miasta Ardea `NotifyEnclave` z `OnGameStartUp` nic nie robi, a `IsDeadlyDamage` z DLL zwraca 0 (postawa orka do gracza 3, nie 4). Nowe linie w logu: `enclave of Ardea_Orkboss: GUID … -> …` i `enclave GUIDs found as entities that are no town`.
 - Fix 839: podniesienie głazu orków po raz pierwszy daje +5 siły i oznacza głaz jako użyty (`PS_Interact_LiftOrcBoulder_Loop` 0x10077490: `AddBaseValue STR 5`, `PrintAddValue`, `UsedByPlayer`). W logu: `LiftOrcBoulder_Loop: AddBaseValue STR +5`.
 - Fix 838: przy kowadle `PS_Interact_Anvil` (0x10070e90) tworzy brakujący `It_Sword` (`gCInventory_PS::AssureItems`: brak przedmiotu → `CreateItems` 1). Kocioł trzyma `It_Scoop`, alchemia `It_Potion`. W logu: `station 57: … created (AssureItems)`.
 - Fix 837: zdarzenia przedmiotów z DLL. Strzała wbita w świat pokazuje `eff_col_arrow_<materiał>_01` (zapasowo `eff_col_arrow_earth_01`; strzał innej postaci tylko do 500 cm od bohatera, `OnItemTouchesLevel` 0x100b5c20). Otrzymanie księgi `It_Book_CPT_*` gra dwa efekty i włącza sektor `CPT_Quest_NPC_01..05` (`OnItemReceived` 0x100b60b0). `IsBasket` jest tylko w logu.

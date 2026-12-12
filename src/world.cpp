@@ -10679,25 +10679,41 @@ void World::readEnclaveGuids() {
   {
     std::vector<std::string> left;
     std::unordered_set<std::string> seen;
+    // (Fix 840: every Enclave not found, not only of the people without a sector's town - the raiders of Ardea have
+    // the town of their sector, Vangard, and were never looked for; PSNpc::GetEnclave knows no sector)
     for(auto& n:npcs)
-      if(n.town.empty() && n.e.enclave && !n.e.enclave->empty() && !enclaveByGuid_.count(*n.e.enclave) && seen.insert(*n.e.enclave).second)
+      if(n.e.enclave && !n.e.enclave->empty() && !enclaveByGuid_.count(*n.e.enclave) && seen.insert(*n.e.enclave).second)
         left.push_back(*n.e.enclave);
     std::unordered_set<std::string> names;
     for(auto& t:enclaves_) if(!t.name.empty()) names.insert(g3::lowerName(t.name));
     size_t found = 0;
+    std::map<std::string,std::string> other;      // a GUID found, its entity not named as a town (the log)
     for(auto& f:vfs.find(".lrentdat")) {
       if(left.empty() || !f.ends_with(".lrentdat")) continue;
       const auto data = vfs.read(f);
       for(auto& [g,ge]:g3::findEntities(data,left)) {
-        if(!names.count(g3::lowerName(ge.name)) || enclaveByGuid_.count(g)) continue;
+        if(!names.count(g3::lowerName(ge.name))) { if(!enclaveByGuid_.count(g)) other.emplace(g,ge.name + " (" + f + ")"); continue; }
+        if(enclaveByGuid_.count(g)) continue;
         enclaveByGuid_[g] = ge.name;
         if(!enclavePos_.count(g3::lowerName(ge.name))) enclavePos_[g3::lowerName(ge.name)] = Float3{ge.m[12],ge.m[13],ge.m[14]};
         ++found;
         }
       left.erase(std::remove_if(left.begin(),left.end(),[&](const std::string& g) { return enclaveByGuid_.count(g)>0; }),left.end());
       }
-    if(onLog) onLog("enclave members of the story's files (no sector town): " + std::to_string(found) + " towns found by their GUID in every entity file, " +
-                    std::to_string(left.size()) + " GUIDs still unknown");
+    if(onLog) {
+      onLog("enclave members not found in the towns' files: " + std::to_string(found) + " towns found by their GUID in every entity file, " +
+            std::to_string(left.size()) + " GUIDs still unknown");
+      std::string o;
+      int k = 0;
+      for(auto& [g,nm]:other) if(!enclaveByGuid_.count(g) && k++<20) o += " " + g.substr(0,8) + "=" + nm;
+      if(!o.empty()) onLog("enclave GUIDs found as entities that are no town (" + std::to_string(other.size()) + "):" + o);
+      // the raiders of Ardea (OnGameStartUp needs the town of Ardea_Orkboss)
+      for(auto& n:npcs)
+        if(n.e.name=="Ardea_Orkboss" || n.e.name=="Orc_GameStartRaider_Warrior_01")
+          onLog("enclave of " + n.e.name + ": GUID " + (n.e.enclave ? *n.e.enclave : std::string("<none>")) + " -> " +
+                (n.e.enclave && enclaveByGuid_.count(*n.e.enclave) ? enclaveByGuid_[*n.e.enclave] :
+                 "not found (the town of its sector: " + (n.town.empty() ? std::string("<none>") : n.town) + ")"));
+      }
   }
   if(onLog) {
     std::map<std::string,int> count;

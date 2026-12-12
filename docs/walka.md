@@ -4108,7 +4108,8 @@ rutyny (`walk==2`). Zastępuje nasze ruchy z `planDay` i losowe siadanie z `idle
   - status 0 i Raid albo Revolution → 3 (Angry), czyli bez śmierci.
 
   Status 1 daje `NotifyEnclave` z `OnGameStartUp` (powód 2: Raid, status 0, `GetPoliticalAttitude(herszt, miasto)` = 1).
-- **Członkowie spoza sektorów** (pliki fabuły): GUID `Enclave` szukany we wszystkich plikach `.lrentdat`, encja nazwana jak miasto (`World::readEnclaveGuids`, log `enclave members of the story's files`).
+- **Członkowie spoza plików miast:** GUID `Enclave` szukany we wszystkich plikach `.lrentdat`, encja nazwana jak miasto (`World::readEnclaveGuids`). Od Fix 840 dotyczy to każdego nieznalezionego GUID-u, także postaci z miastem sektora (orkowie najazdu mieli „Vangard”).
+- **`IsDeadlyDamage` 0x1002db80** (self = trafiony, other = broń): `FUN_1002da00` (`Immortal` → 0; gracz lub typ Friend 3 na łatwym / normalnym poziomie przy poziomie gracza < 3 i bez przemiany → 0), potem `FUN_10010bd0` (enklawa i typ Political 2 → od razu 1), potem Xardas → 1, w końcu postawy (4 / 6 → 1, inaczej 0).
 - **`ZS_SitKnockDown_Loop` (0x10023950).** Gracz: pierwsza akcja z kolejki poleceń gracza (0x10118d54, liczba 0x10118d58): 0x1e → `ZS_SitKnockDown_GetUpAttack`, 0x1f → `GetUpParade`, inaczej siedzi dalej. NPC: według akcji ciosu (2, 0xb, 0xe → parada, inaczej atak).
 - **Polecenie `Attack` z rozmów** (`IS_Running_ProcessInfo` 0x100b7f10, napisy 0x10106fd8…): `GetID1` Duel → 0x11, Enemy → 0xc, Guard → `GetGuardAttackReason` (0x1003d050), ReactToWeapon → 6, Revolution → 0x13 (przy bossie też `NotifyEnclave` z powodem 1), inaczej 0x14; potem `AssessTarget(Entity1, Entity2, powód)`.
 
