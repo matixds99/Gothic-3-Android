@@ -89,17 +89,30 @@ nie ma w ogóle albo są tylko w małej części. Szczegóły pojedynczych syste
   promień i czas mgły dla NPC (1000 cm, 20 s bez bonusu `FUN_100580c0`), cel czaru obszarowego NPC (pozycja celu), czy łuk
   NPC ma te same przesunięcia chwytu co bohatera.
   **Do sprawdzenia w grze:** zwierzęta po pierwszym ciosie zawsze szarżują (`SprintAttack` → `PowerAttack`) – dosłownie z `FAI_Active`.
-- **[brak] Reakcje NPC (reszta):** `ZS_Listen` i `SendPerceptionPreach` (kazanie, paczka rutyn), `ZS_ReactToFootsteps`
-  (wołane z `OnSleep`, paczka rutyn). `SendPerceptionCmdAttack` / `CmdFollow` / `EnterZone`: żaden DLL ich nie woła po
+- **[brak] Reakcje NPC (reszta):** `SendPerceptionCmdAttack` / `CmdFollow` / `EnterZone`: żaden DLL ich nie woła po
   nazwie (tylko rejestracja) – nie wiadomo, kiedy silnik je wysyła.
 - **[zgad] Reakcje NPC (Fix 805–811):** `HasSVMBlock("Watchfight")` według próbek `SVM_<głos>_Cheer*` (bloki SVM nieczytane);
   punkt widza na arenie – najbliższy wolny `Spectator` w 3000 cm; `ZS_GotoPlayerZone` dochodzi na 300 cm; `CanEvade(2)` w
   `ZS_WatchFight_Loop` przyjęte jako prawda; tempo nakładki oklasków (0,9–1,1) nieużyte; oklaski dla zwycięzcy-NPC, potem
   rutyna; akcje parady 20 / 21 według siły ciosu (24 odczytane).
-- **[brak] Rutyny i zachowania z DLL:** przerwy `ZS_Break` (stołek, ława, ziemia, sikanie, skrzynia, beczka z wodą),
-  `ZS_HangAround_SitGround` / `Waterpipe` / `Stand` / `Pee`, `ZS_Idiot`, `ZS_Boss_Stand` / `Throne` / `Pace`,
-  `ZS_Smith_Forge` / `Cool` / `GrindStone`, `ZS_Trader_Stand` / `Bookstand` / `Bookshelf` / `Chest`, `ZS_FollowNPC`,
-  `ZS_Ambient_Sleep`, `ZS_NavEval`, `ZS_WaitForFreeDestination`. Port gra tu własne ruchy z `planDay`.
+- **[brak] Rutyny z DLL (reszta po Fix 820–827):**
+  - `ZS_Guard_Loop`: broń z szablonu `FUN_1000b120`, akcja 122;
+  - `ZS_FollowNPC`, `ZS_NavEval`, `ZS_Talk_Loop`, `Lee_Teleport`;
+  - Guide i `TravelToDestination_Loop`, `HandleControlledReturnHome`;
+  - `CanThreaten` / `CanEatGround` w rutynach;
+  - `ZS_CarryStones` (65/66);
+  - `GotoStatus` 15 → `ZS_Deadlock` (port wybiera inny punkt).
+- **[zgad] Rutyny dnia (Fix 820–827, `src/routine.cpp`):**
+  - kotwice nieczytane: szukanie zawsze w promieniu 1000 cm, `HaveABreak` zawsze daje przerwę;
+  - punkty: pas wysokości ± 300 cm; „bohater na punkcie” = 60 cm;
+  - punkt nieosiągalny → wybór innego (zamiast `ZS_Deadlock`);
+  - `SendPerceptionPreach`: zasięg 2000 cm; strażnik bramy = NPC z punktem straży;
+  - głaz orków: faza = długość ruchu albo 3 s;
+  - `_AI_EnjoyItems`: bez ruchu używania (tylko przedmiot w ręce);
+  - `HasSVMBlock("Speech")`: według próbek `svm_<głos>_speech*`;
+  - `OnSleep`: „strefa SI typu 1” = dom prywatny bohatera;
+  - akcja 122 Ambient = stanie;
+  - pliki ruchów według słowa akcji (pętla `hero_*`; u orków ruchy ich rodzaju, mogą brakować).
 - **[brak] Stworzenia – punkty:** `ZS_AnimalSleep` z `OnAnimalSleep`, `ZS_Monster`/`ZS_Monster_Roam`, `ZS_Herd`,
   `ZS_Goblin_*` wymagają punktów nawigacji stworzeń (`UseType` 75, 89–91, 103, 104, 109), których port poza miastami
   nie rozwiązuje – odczytane (`docs/walka.md`, „Stworzenia”), wszystkie stworzenia idą przez `ZS_Ambient`.
@@ -173,7 +186,6 @@ nie ma w ogóle albo są tylko w małej części. Szczegóły pojedynczych syste
   postaci w ROI. Strażnicy bram są pominięci (zostają w `guardsUpdate`).
 - **[brak]** Nieprzeniesione:
   - `HasImportantInfo` / `HasCommentInfo` / `StartComment` (zwracają 0);
-  - `ZS_ReactToFootsteps` (paczka rutyn);
   - stan bohatera `PS_Ranged` (gałąź `Perk_Sneak_2` u stworzeń);
   - efekty statusu 0x40/0x80;
   - percepcja między NPC (sloty 1–9 liczone tylko wobec gracza i postaci przy nim).
@@ -354,8 +366,7 @@ nie ma w ogóle albo są tylko w małej części. Szczegóły pojedynczych syste
 - **[brak]** Rutyny zwierząt: tabela godzin jest (`World::routineTime`, Fix 628), ale zwierzęta nie przechodzą przez
   `planDay` (brak ich punktów). Pełne wiązanie punktów według `RoutineNames`.
 - **[zgad]** Narzędzia pracy (Fix 626): siekiera drwala w prawej ręce (gra daje ją przez `_AI_HoldInventoryItems`,
-  slot nieodczytany); położenie przedmiotu w slocie bez przesunięć z szablonu. `ZS_Break` (skręt `It_Joint`) i
-  `_AI_Enjoy` nieprzeniesione.
+  slot nieodczytany); położenie przedmiotu w slocie bez przesunięć z szablonu. `ZS_Break` i `_AI_Enjoy` – Fix 820–827.
 - **[brak]** Pełne stany i animacje `CurrentTask` dla postaci z mniej niż dwoma punktami.
 - **[brak]** Picie mikstur przez NPC w walce (większe: stan SI z animacją): `ZS_Attack_Loop` 0x10014d70 – klasa NPC
   (`gEClass`) nie 1 ani 2, `GetHitPointsPercent` < 40, ma `It_Potion_Health`, cel bez groźnej broni

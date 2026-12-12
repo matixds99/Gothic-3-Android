@@ -286,6 +286,8 @@ class World {
       }
     // the pause of the SVM lines of a kind (ScriptDll::svmPause; true: say it now - it is marked)
     std::function<bool(int)> svmPause;
+    // Entity::HasSVMBlock(block) of a voice (ZS_Preach: "Speech") - the viewer's samples
+    std::function<bool(const std::string&, const std::string&)> svmBlock;
     // AssessPlayerZone (0x1002fca0) for a person at the hero's zone: 0 nothing else to do
     std::function<int(size_t)> assessPlayerZone;
     // gEAIMode of the hero for the watchers (8 Down, 9 Dead, else 0)
@@ -325,6 +327,7 @@ class World {
     bool           heroMagicActive() const { return heroMagic; }
     std::function<std::string(const std::string&)> itemMeshName;   // the mesh of an item template (the viewer's)
     void           heroMagicEvent(const char* what);   // "jump", "sneak" (PS_Magic_Jump / PS_Magic_Sneak)
+    bool           heroStill = true;       // the player stands (OnSleep: footsteps only of one walking)
     bool           heroSprinting = false;  // the player sprints (the viewer sets it): FUN_10010240 gives a wolf 15 s of chase instead of 20
     bool           heroSwimming = false;   // IsSwimming / IsDiving of the player (the viewer sets it) - Fix 686
     void           npcAttackHero(size_t i) {
@@ -1238,6 +1241,19 @@ class World {
       Float3                                startPos, lifeGoal;
       bool                                  attitudeSet = false;   // its attitude to the hero set from its species
       bool                                  zoneFree = false;
+      // Fix 820-827 (src/routine.cpp): the states of the routine of Script_Game.dll at and round its destination.
+      // rtnSub: the part of the state now (ZS_Smith_Anvil ...; empty: the main state picks one), rtnStage 0 to pick,
+      // 1 going to its point, 2 at its action, 3 ZS_WaitForFreeDestination; rtnAct the gEAction played (_AI_Action /
+      // _AI_AniStateAction), rtnT the seconds left of it, rtnStep PSRoutine TaskPosition (ZS_Smith) / the points of
+      // a field done / the line of a sermon, rtnPoint the interaction point (World::ipoints), rtnMain the state of
+      // its destination (ContinueRoutine goes back to it), rtnFirst the first run (StatePosition 0), the items in
+      // its hands (_AI_HoldItems / _AI_Enjoy), its destination (PSNavigation current destination point)
+      std::string                           rtnSub, rtnMain, rtnItemL, rtnItemR;
+      int                                   rtnStage = 0, rtnAct = 0, rtnStep = 0, rtnPoint = -1, rtnDestUse = -1, rtnMoves = 0, rtnBad = -1;
+      float                                 rtnT = 0, rtnStateT = 0;
+      bool                                  rtnFirst = true, rtnHasDest = false, rtnOn = false;
+      Float3                                rtnDest;
+      float                                 rtnDestYaw = 0;
       // ZS_WatchFight (Fix 809): the fighters it watches (PSNpc current / alternative target: -1 the hero, -2 none),
       // the part (0 _Loop, 1 _GoBack, 2 _Goto, 3 _Spectator going to its place, 4 _Spectator_Loop, 5 _WaitForFlee),
       // the walk of _Goto / _Spectator (1 walk, 2 run, 3 sprint), LastDistToTarget, the Spectator point
@@ -1848,6 +1864,24 @@ class World {
     // the kind of the person (empty: human, "orc", else a creature); sub: its part, act: our motion there
     static std::string routineTask(const std::string& kind, int use, std::string& sub, const char*& act);
     std::unordered_map<std::string,bool> placesDone;      // cities whose places were looked up
+    // Fix 820: the interaction points of the towns (gCInteraction_PS UseType 57..109: anvils, benches, bookstands,
+    // fields ...) with the one using it (PSInteraction::GetUser: an index of npcs, -1 none)
+    struct IPoint { Float3 pos; float yaw = 0; int use = -1; std::string name; long user = -1; };
+    std::vector<IPoint>               ipoints;
+    // the states of the routines (src/routine.cpp)
+    bool                              routineStep(Npc& n, float dt, bool near);
+    void                              routineReset(Npc& n, bool keepDest);
+    void                              routineDispatch(Npc& n, bool near);
+    void                              routineStart(Npc& n, const char* sub, int point, bool near);
+    void                              routineContinue(Npc& n, bool near, const char* why);
+    void                              routineGoto(Npc& n, int point, bool near);
+    void                              routineHold(Npc& n, const char* left, const char* right);
+    int                               routineNear(const Npc& n, int use) const;
+    int                               routineNext(const Npc& n, int use, int k) const;
+    int                               routineMotion(const Npc& n, int action) const;
+    const char*                       routineEnjoyItem(const Npc& n);
+    void                              routinePreach(Npc& n, bool start, bool near);
+    void                              routineFootsteps(Npc& n, const Float3& hero, bool near);
     // the places to sit of the towns (stools, benches, the ground by fires: gCInteraction_PS UseType 83, 84, 88-90)
     struct Seat { Float3 pos; float yaw = 0; int use = -1; std::string name; int user = -1; };
     std::vector<Seat>                 seats;
@@ -1856,6 +1890,7 @@ class World {
     bool                              idleOne(const Npc& n) const;
     int                               freeSeat(const Npc& n, float maxDist) const;
     void                              idleLife(Npc& n, float dt, bool near);
+    void                              smalltalkPair(Npc& n, bool near);
     void                              leaveSeat(Npc& n);
     void                              resolvePlaces(const std::string& city);
     void                              planDay(Npc& n, float dt, bool near);

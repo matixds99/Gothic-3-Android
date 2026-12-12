@@ -1323,6 +1323,7 @@ void Viewer::render() {
       if(walk) storyUpdate();
       world->heroSwimming = heroWater==2;
       world->heroSprinting = heroSprint && heroSpeed>1.f;
+      world->heroStill = heroSpeed<=1.f;          // Entity::IsStanding of the hero (OnSleep's FUN_10009100)
       if(!world->npcSpellScript) {
         // the effect scripts of the spells cast by a person (FuncOnTargetHit ...): self the caster, other the target
         world->npcSpellScript = [this](const std::string& func, int caster, int target) {
@@ -7076,6 +7077,17 @@ void Viewer::scriptSelfTest() {
   // Fix 807-811: the pause of the SVM lines (the table of the DLL), the hero's gEAIMode for the watchers, his arena,
   // AssessPlayerZone at the end of ZS_GotoPlayerZone, LastFightTimestamp of a watcher who saw him win
   world->svmPause   = [this](int kind) { return !scriptDll || scriptDll->svmPause(kind,true); };
+  // Fix 823: Entity::HasSVMBlock for ZS_Preach ("Speech": the samples svm_<voice>_speech*, guessed as for Watchfight)
+  world->svmBlock   = [this](const std::string& voice, const std::string& block) {
+    const std::string pre = "svm_" + g3::lowerName(voice) + "_" + g3::lowerName(block);
+    auto it = svmBlockSeen.find(pre);
+    if(it!=svmBlockSeen.end()) return it->second;
+    bool has = false;
+    for(auto& f:world->findFiles(pre)) if(f.starts_with(pre) && f.ends_with(".ogg")) { has = true; break; }
+    svmBlockSeen[pre] = has;
+    if(world->onLog) world->onLog("svm: HasSVMBlock " + block + " of the voice " + voice + ": " + (has ? "yes" : "no") + " (samples " + pre + "*, guessed)");
+    return has;
+    };
   world->heroAiMode = [this]() { return stats.hp<=0.f ? 9 : world->heroKnockedOut() ? 8 : 0; };
   world->heroInArena = [this]() {
     for(auto& ar:arenas) if(ar.phase>=1 && ar.phase<=2) return inArena(ar,heroPos);

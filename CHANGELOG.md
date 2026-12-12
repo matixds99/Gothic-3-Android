@@ -13,6 +13,20 @@
 
 ## Historia
 
+- Fix 827: postacie w rutynach trzymają przedmioty jak w grze. `_AI_HoldItems` daje narzędzia stanów, np. miecz i młot kowala, miotłę albo lutnię. `_AI_Enjoy` daje przedmiot według `FUN_1000b010` (inny dla orka, niewolnika i człowieka) i `It_Joint` w przerwie.
+- Fix 826: usunięte nasze losowe siadanie i rozmowy z `idleLife`. Rozmowy (Smalltalk) zaczynają się tylko w punktach 91 z `ZS_HangAround`. Prowadzący kończy po 120 s (wartość z DLL).
+- Fix 825: gdy bohater stoi na punkcie celu, NPC czeka w `ZS_WaitForFreeDestination`. Co 1 s sprawdza, czy bohater odszedł dalej niż 150 cm.
+- Fix 824: śpiący NPC (`ZS_Sleep`, łóżko albo ziemia) wstaje, gdy kończy się czas snu (co 60 s, SVM `Awake`). `OnSleep` budzi go krokami bohatera (500 cm, wolna linia wzroku, bez skradania) i przechodzi w `ZS_ReactToFootsteps`.
+- Fix 823: kazanie z DLL: `Preach_SVM` z `SendPerceptionPreach` i `ZS_Listen` na punktach słuchaczy, `AutoPreach` dla głosów bez bloku `Speech`. Do tego modlitwa przy kapliczce (`Pray_Shrine`).
+- Fix 822: przeniesione stany pracy z DLL, każdy z czasami i akcjami odczytanymi z DLL:
+  - kowal: palenisko, kowadło, chłodzenie;
+  - szlifierz, kucharz, grill, bard, drwal;
+  - nauka, kupiec, alchemik, stolarz;
+  - kopacz (rodzaj pracy według punktu celu), rolnik;
+  - niewolnice, święto orków, szef (tron, stanie, chodzenie);
+  - ZS_Idiot, gdy brak punktu.
+- Fix 821: `ZS_HangAround` (stołek, ława, fajka wodna, siedzenie na ziemi, smażenie mięsa, stanie, rozmowa) i `ZS_Break` (przerwy po pracy przez `HaveABreak`) z DLL, z losowaniem z listy punktów jak w grze.
+- Fix 820: punkty interakcji miast (`gEUseType` 57–109) czytane z plików świata. Nowy silnik rutyn (`src/routine.cpp`) wybiera stan według `SelectRoutineTask` i najbliższy wolny punkt w promieniu 1000 cm (`FUN_10007c90`). Czasy liczy jak gra: 120–240 s, 30–60 s, przerwa 10–20 s. Zastępuje to nasze ruchy z `planDay`.
 - Fix 819: Raid i Revolution miast z plików świata są wreszcie czytane: interpreter pytał o nie nazwą pisaną małymi literami („raid”), a port porównywał z „Raid”, więc zawsze wychodziło fałsz.
 - Fix 818: rozmowa zaczyna się od `AssessTalk` (0x10030d50) z DLL. Osoba typu Personal pamiętająca przestępstwo bohatera odmawia (`HasCrimeRefuse` → `StartSayCrimeRefuse`). W strefie politycznej należącej do jej strony odmawia `StartSayZoneRefuse` (`NoFriendOf…`). Bez informacji – `StartSayRefuseTalk`. Kwestia powiedziana przez skrypt = brak rozmowy.
 - Fix 817: zadania typu 10 FreeEnclave kończą się jak w grze: `ChangeEnclaveStatus` 2 → `gCQuestManager_PS::OnEnclaveStateChanged` (Game.dll 0x1015edc0) zwiększa licznik zadań, które wymieniają to miasto, a `CheckDeliveryEntitiesStatus` (0x10156bb0) daje Success, gdy wszystkie liczniki osiągną `DeliveryAmounts` (typ 12: Won). Usunięte nasze: zadanie `<Miasto>_Revolution` po nazwie, okrzyk „revolutionhero”, komunikat „X jest wolne!” i sprawdzanie celu FreeEnclave po nazwach.

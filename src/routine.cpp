@@ -1,0 +1,753 @@
+// The states of the routines of Script_Game.dll (Fix 820-827): what a person does at and round the destination of its
+// routine (the point SelectRoutineDestination gave it, World::planDay walks it there). Read from the decompiled
+// states (docs/walka.md, "Rutyny dnia: stany ZS_* z DLL"):
+//  - the main states (ZS_HangAround 0x10093de0, ZS_Smith 0x100a0a40, ZS_Trader 0x100a2bc0, ZS_Study 0x100a1ef0,
+//    ZS_Alchemy 0x10086ff0, ZS_Woodwork 0x100a4a40, ZS_SlaveBabe 0x1009cea0, ZS_OrcParty 0x100992f0, ZS_Boss
+//    0x1008ae40, ZS_Sleep 0x1009ea00, ZS_Break 0x1008c4c0 ...) pick a free interaction point of their uses round the
+//    destination (FUN_10007c90: the nearest free one of each use within 1000 cm, some uses put twice into the list
+//    of the random pick), go there (_AI_Goto_Ext) and run the part of the state by the use of that point;
+//  - the parts hold their items (_AI_HoldItems, _AI_HoldInventoryItems), sit down or kneel (_AI_AniStateAction),
+//    play their action (_AI_Action) or enjoy an item (_AI_Enjoy) for a time, then ContinueRoutine (the main state
+//    again, a new pick), HaveABreak (0x1008c390: ZS_Break) or back to the main state (ZS_Smith's TaskPosition);
+//  - without a point: ZS_Idiot (standing with a carrot - the game's sign of a missing point).
+// The times: FUN_100076b0 (GetRandomNumber(3) + 2) x 60 s, FUN_10007690 GetRandomNumber(31) + 30 s, the breaks
+// GetRandomNumber(11) + 10 s (10 s each in the test mode of the scripts, DAT_10118aaa).
+#include "world.h"
+
+#include <algorithm>
+#include <cmath>
+#include <cstring>
+
+namespace {
+
+// gEAction -> the word of its motion files (Game.dll's names of gEAction: hero_<state>_..._<word>_...)
+const char* actionWord(int a) {
+  switch(a) {
+    case 63:  return "lute";            // Use: the lute of the bard (its Use is the play)
+    case 73:  return "fry";
+    case 78:  return "kneel";
+    case 79:  return "sitground";
+    case 80:  return "sitstool";
+    case 81:  return "sitbench";
+    case 82:  return "sitthrone";
+    case 83:  return "sleepbed";
+    case 84:  return "sleepground";
+    case 85:  return "orcdrum";
+    case 86:  return "waterpipe";
+    case 87:  return "anvil";
+    case 89:  return "forge";
+    case 90:  return "coolweapon";
+    case 91:  return "drinkwaterbarrel";
+    case 92:  return "grindstone";
+    case 93:  return "cauldron";
+    case 94:  return "barbecue";
+    case 95:  return "alchemy";
+    case 96:  return "bookstand";
+    case 97:  return "stoneplate";
+    case 98:  return "pickore";
+    case 99:  return "openchest";
+    case 103: return "pickground";
+    case 104: return "digground";
+    case 105: return "repair";
+    case 106: return "sawlog";
+    case 107: return "lumberjack";
+    case 108: return "rakefield";
+    case 109: return "cleanfloor";
+    case 110: return "tiltorcboulder";
+    case 111: return "holdorcboulder";
+    case 112: return "liftorcboulder";
+    case 113: return "fan";
+    case 114: return "dance";
+    case 115: return "orcdance";
+    case 116: return "fieldwork";
+    case 119: return "armscrossed";
+    case 120: return "handsonhips";
+    case 123: return "think";
+    case 124: return "pee";
+    case 126: return "listen";
+    default:  return nullptr;         // 122 Ambient: the standing of the person (its idle motions)
+    }
+  }
+
+// The times of the actions (seconds): the formulas of the DLL
+enum Dur { DNone, DLong, DMid, DShort, D10, D5 };
+
+// A part of a state: what it holds (left, right; "enjoy": the item of FUN_1000b010), its _AI_AniStateAction (sits,
+// kneels: 0 stands up - _AI_StandUp), its _AI_Action and the time of it (or of _AI_Enjoy), the next points of the
+// same use it works at (the field, the floor: FUN_10008490 index 0, 1), and what comes after
+enum After { AContinue, ABreak, AParent, ALoop };
+struct RtnPart {
+  const char* name;
+  const char* left;
+  const char* right;
+  int         ani;       // _AI_AniStateAction (0: _AI_StandUp)
+  int         act;       // _AI_Action (0: _AI_Enjoy when enjoy, else none)
+  Dur         dur;
+  bool        enjoy;     // _AI_Enjoy: the item in the right hand (_AI_HoldItems("", item)), _AI_EnjoyItems
+  int         moves;     // more points of the use of its point (RakeField, FieldWork, SweepFloor, Repair: 2)
+  After       after;
+  };
+
+const RtnPart parts[] = {
+  // ZS_HangAround.cpp
+  {"ZS_HangAround_Stool",     nullptr, "enjoy",     80, 0,   DLong,  true,  0, AContinue},  // 0x100946e0
+  {"ZS_HangAround_Bench",     nullptr, "enjoy",     81, 0,   DLong,  true,  0, AContinue},  // 0x10094b70
+  {"ZS_HangAround_SitGround", nullptr, "enjoy",     79, 0,   DLong,  true,  0, AContinue},  // 0x10095000
+  {"ZS_HangAround_FryMeat",   "It_Meat", "It_Stick",79, 73,  DLong,  false, 0, AContinue},  // 0x10095490 (HoldStacks(meat, stick))
+  {"ZS_HangAround_Waterpipe", nullptr, nullptr,     79, 86,  DLong,  false, 0, AContinue},  // 0x10095970
+  {"ZS_HangAround_Stand",     nullptr, "enjoy",     0,  0,   DMid,   true,  0, AContinue},  // 0x10095df0
+  {"ZS_HangAround_Pee",       nullptr, nullptr,     0,  124, D10,    false, 0, AContinue},  // 0x10096270
+  {"ZS_HangAround_DoNothing", nullptr, nullptr,     0,  0,   DNone,  false, 0, AContinue},  // 0x10096f60 (200 ms)
+  {"ZS_Idiot",                nullptr, "It_Carrot", 0,  0,   DShort, true,  0, AContinue},  // 0x100966a0
+  {"ZS_Deadlock",             nullptr, "It_Carrot", 0,  0,   DShort, true,  0, ALoop},      // 0x10096b10
+  // ZS_Break.cpp
+  {"ZS_Break_Stool",          nullptr, "It_Joint",  80, 0,   DShort, true,  0, AContinue},  // 0x1008ca70
+  {"ZS_Break_Bench",          nullptr, "It_Joint",  81, 0,   DShort, true,  0, AContinue},  // 0x1008cdd0
+  {"ZS_Break_SitGround",      nullptr, "It_Joint",  79, 0,   DShort, true,  0, AContinue},  // 0x1008d140
+  {"ZS_Break_Stand",          nullptr, "It_Joint",  0,  0,   DShort, true,  0, AContinue},  // 0x1008d4b0
+  {"ZS_Break_Pee",            nullptr, nullptr,     0,  124, D10,    false, 0, AContinue},  // 0x1008d920
+  {"ZS_Break_Chest",          nullptr, nullptr,     78, 99,  DShort, false, 0, AContinue},  // 0x1008dd50
+  {"ZS_Break_WaterBarrel",    nullptr, nullptr,     0,  91,  DShort, false, 0, AContinue},  // 0x1008e450
+  // ZS_Boss.cpp (ZS_Boss_Stand: HandsOnHips or ArmsCrossed, see routineStart)
+  {"ZS_Boss_Stand",           nullptr, nullptr,     0,  120, DLong,  false, 0, AContinue},  // 0x1008b350
+  {"ZS_Boss_Throne",          nullptr, "enjoy",     82, 0,   DLong,  true,  0, AContinue},  // 0x1008b870
+  {"ZS_Boss_Pace",            nullptr, nullptr,     0,  123, D5,     false, 0, AContinue},  // 0x1008bd20
+  // ZS_Smith.cpp
+  {"ZS_Smith_Forge",          "It_Sword", "It_Hammer_Smith", 0, 89, DMid, false, 0, AParent}, // 0x100a0ec0
+  {"ZS_Smith_Anvil",          "It_Sword", "It_Hammer_Smith", 0, 87, DLong, false, 0, AParent},// 0x100a1250
+  {"ZS_Smith_Cool",           "It_Sword", "It_Hammer_Smith", 0, 90, D10, false, 0, AContinue},// 0x100a15f0
+  {"ZS_Smith_GrindStone",     "It_Sword", nullptr,  0,  92,  DLong,  false, 0, AContinue},  // 0x100a1a60
+  // ZS_Grind / ZS_Cook / ZS_Barbecue / ZS_Bard / ZS_Lumberjack (one point each)
+  {"ZS_Grind",                "It_Sword", nullptr,  0,  92,  DLong,  false, 0, ABreak},     // 0x10092fc0
+  {"ZS_Cook",                 nullptr, "It_Scoop",  0,  93,  DLong,  false, 0, ABreak},     // 0x1008eec0
+  {"ZS_Barbecue",             nullptr, nullptr,     0,  94,  DMid,   false, 0, ABreak},     // 0x1008a210
+  {"ZS_Bard",                 "It_Lute", nullptr,   0,  63,  DLong,  false, 0, ABreak},     // 0x1008a830
+  {"ZS_Lumberjack",           nullptr, "It_2H_Axe_Lumberjack", 0, 107, DLong, false, 0, ABreak}, // 0x100980e0
+  // ZS_Trader.cpp (ZS_Trader_Stand as ZS_Boss_Stand)
+  {"ZS_Trader_Stand",         nullptr, nullptr,     0,  120, DLong,  false, 0, AContinue},  // 0x100a30b0
+  {"ZS_Trader_Bookstand",     nullptr, nullptr,     0,  96,  DMid,   false, 0, AContinue},  // 0x100a35d0
+  {"ZS_Trader_Bookshelf",     nullptr, nullptr,     0,  120, DMid,   false, 0, AContinue},  // 0x100a3a40
+  {"ZS_Trader_Chest",         nullptr, nullptr,     78, 99,  DShort, false, 0, AContinue},  // 0x100a3eb0
+  {"ZS_Trader_SweepFloor",    "It_Broom", nullptr,  0,  109, DMid,   false, 0, AContinue},  // 0x100a45b0
+  // ZS_Study.cpp
+  {"ZS_Study_Bookstand",      nullptr, nullptr,     0,  96,  DLong,  false, 0, AContinue},  // 0x100a22e0
+  {"ZS_Study_Bookshelf",      nullptr, nullptr,     0,  120, DMid,   false, 0, AContinue},  // 0x100a2750
+  // ZS_Alchemy.cpp
+  {"ZS_Alchemy_Alchemy",      nullptr, "It_Potion", 0,  95,  DMid,   false, 0, AContinue},  // 0x10087410
+  {"ZS_Alchemy_Bookstand",    nullptr, nullptr,     0,  96,  DMid,   false, 0, AContinue},  // 0x100879e0
+  {"ZS_Alchemy_Cauldron",     nullptr, "It_Scoop",  0,  93,  DMid,   false, 0, AContinue},  // 0x10087e50
+  // ZS_Digger.cpp
+  {"ZS_Digger_PickOre",       "It_Pickaxe", nullptr, 0, 98,  DLong,  false, 0, ABreak},     // 0x1008f820
+  {"ZS_Digger_PickGround",    "It_Pickaxe", nullptr, 0, 103, DLong,  false, 0, ABreak},     // 0x1008fcc0
+  {"ZS_Digger_DigGround",     "It_Shovel", nullptr, 0,  104, DLong,  false, 0, ABreak},     // 0x10090160
+  {"ZS_Digger_WaterBarrel",   nullptr, nullptr,     0,  91,  DMid,   false, 0, AContinue},  // 0x10090600
+  // ZS_Farmer.cpp
+  {"ZS_Farmer_RakeField",     "It_Rake", nullptr,   0,  108, DMid,   false, 2, AContinue},  // 0x10090d50
+  {"ZS_Farmer_FieldWork",     nullptr, nullptr,     0,  116, DMid,   false, 2, AContinue},  // 0x10091720
+  // ZS_Woodwork.cpp
+  {"ZS_Woodwork_SawLog",      nullptr, "It_Saw",    0,  106, DLong,  false, 0, ABreak},     // 0x100a4e00
+  {"ZS_Woodwork_Repair",      nullptr, "It_Hammer", 0,  105, DMid,   false, 2, AContinue},  // 0x100a52a0
+  // ZS_Pray.cpp: kneels 10 s (sAIWaitInstr 10000)
+  {"ZS_Pray_Shrine",          nullptr, nullptr,     78, 0,   D10,    false, 0, AContinue},  // 0x1009aea0
+  // ZS_Preach.cpp (ZS_Preach_SVM: routinePreach)
+  {"ZS_Preach_AutoPreach",    nullptr, nullptr,     0,  120, DLong,  false, 0, AContinue},  // 0x1009b510
+  {"ZS_Preach_SVM",           nullptr, nullptr,     0,  0,   DNone,  false, 0, AContinue},  // 0x1009b980
+  // ZS_Listen.cpp (ZS_Listen_Loop: HandsOnHips or ArmsCrossed, 30..60 s, again)
+  {"ZS_Listen_Loop",          nullptr, nullptr,     0,  120, DMid,   false, 0, ALoop},      // 0x10097ec0
+  // ZS_SlaveBabe.cpp
+  {"ZS_SlaveBabe_CleanFloor", nullptr, "It_Brush",  78, 109, DMid,   false, 0, AContinue},  // 0x1009d2a0 (no main state picks it)
+  {"ZS_SlaveBabe_SweepFloor", "It_Broom", nullptr,  0,  109, DMid,   false, 2, AContinue},  // 0x1009d730
+  {"ZS_SlaveBabe_FanBoss",    "It_Fan", nullptr,    0,  113, DLong,  false, 0, AParent},    // 0x1009e100
+  {"ZS_SlaveBabe_Dance",      nullptr, nullptr,     0,  114, DLong,  false, 0, AParent},    // 0x1009e590
+  // ZS_OrcParty.cpp
+  {"ZS_OrcParty_OrcDrum",     "It_DrumStick", "It_DrumStick", 0, 85, DLong, false, 0, AContinue}, // 0x10099720
+  {"ZS_OrcParty_OrcDance",    nullptr, nullptr,     0,  114, DLong,  false, 0, AContinue},  // 0x10099bb0
+  {"ZS_OrcParty_OrcBoulder",  nullptr, nullptr,     110, 0,  DNone,  false, 0, AContinue},  // 0x1009a020 (110, 111, 112)
+  {"ZS_OrcParty_Spectator",   nullptr, nullptr,     0,  119, DMid,   false, 0, AContinue},  // 0x1009a740
+  // ZS_Sleep.cpp (ZS_Sleep_Loop: routineStep)
+  {"ZS_Sleep_Bed",            nullptr, nullptr,     83, 0,   DNone,  false, 0, ALoop},      // 0x1009eec0
+  {"ZS_Sleep_Ground",         nullptr, nullptr,     84, 0,   DNone,  false, 0, ALoop},      // 0x1009f1e0
+  };
+
+const RtnPart* partOf(const std::string& name) {
+  for(auto& p:parts) if(name==p.name) return &p;
+  return nullptr;
+  }
+
+}
+
+// FUN_10007c90 for one use: the nearest free interaction point of the use round the destination (its own point
+// first: that one is free for it). Free: no user, or itself (IsFreeDestination 0x100a9d00: PSInteraction::GetUser).
+// [guess] Without the anchors of the points (gCAnchor_PS is not read): within DAT_10107588 = 1000 cm of the
+// destination, as the game does for points without an anchor; the height within 300 cm (one floor)
+int World::routineNear(const Npc& n, int use) const {
+  const long self = long(&n-npcs.data());
+  const Float3 c = n.rtnHasDest ? n.rtnDest : n.home;
+  int best = -1;
+  float bd = 1000.f*1000.f;
+  for(size_t k=0; k<ipoints.size(); ++k) {
+    const auto& p = ipoints[k];
+    if(p.use!=use || (p.user>=0 && p.user!=self) || int(k)==n.rtnBad) continue;
+    const float dx = p.pos.x-c.x, dz = p.pos.z-c.z, d = dx*dx+dz*dz;
+    if(d>bd || std::fabs(p.pos.y-c.y)>300.f) continue;
+    if(heroVisible) {
+      // the hero standing on it: GotoStatus 6 - the engine's "occupied" (as a user)
+      const float hx = heroAt.x-p.pos.x, hz = heroAt.z-p.pos.z;
+      if(hx*hx+hz*hz<60.f*60.f && std::fabs(heroAt.y-p.pos.y)<150.f && d>1.f) continue;
+      }
+    bd = d; best = int(k);
+    }
+  return best;
+  }
+
+// FUN_10008230 / FUN_10008490: the free points of the same use as its point, its own left out, nearest first; the
+// k-th of them (the field: index 0, then 1)
+int World::routineNext(const Npc& n, int use, int k) const {
+  if(n.rtnPoint<0) return -1;
+  const long self = long(&n-npcs.data());
+  const Float3 c = ipoints[size_t(n.rtnPoint)].pos;
+  std::vector<std::pair<float,int>> list;
+  for(size_t i=0; i<ipoints.size(); ++i) {
+    const auto& p = ipoints[i];
+    if(int(i)==n.rtnPoint || int(i)==n.rtnBad || p.use!=use || (p.user>=0 && p.user!=self)) continue;
+    const float dx = p.pos.x-c.x, dz = p.pos.z-c.z, d = dx*dx+dz*dz;
+    if(d<=1000.f*1000.f && std::fabs(p.pos.y-c.y)<=300.f) list.push_back({d,int(i)});
+    }
+  std::sort(list.begin(),list.end());
+  return k<int(list.size()) ? list[size_t(k)].second : -1;
+  }
+
+int World::routineMotion(const Npc& n, int action) const {
+  const char* w = actionWord(action);
+  if(w==nullptr) return 0;
+  int m = taskMotion(n,w);
+  // the orcs' dance (gEAction 114 Dance of ZS_OrcParty_OrcDance): their files say orcdance
+  if(m<=0 && action==114) m = taskMotion(n,"orcdance");
+  return m;
+  }
+
+// FUN_1000b010: what a person enjoys (_AI_Enjoy): an orc GetRandomNumber(4) It_FakeWine / It_Meat /
+// It_FakeCup_Gold / It_FakeOrcPipe; a slave (gEPoliticalAlignment 8) It_FakeRice / It_FakeBread / It_FakeCup_Clay /
+// It_FakeJoint; another human GetRandomNumber(9): It_FakeWine, It_FakeRice, It_FakeJoint, It_FakeCup_Silver,
+// It_FakeJoint, It_Meat, It_FakeApple, It_FakeBread, It_FakeJoint; any other species It_Meat
+const char* World::routineEnjoyItem(const Npc& n) {
+  const bool orc = n.species==5 || n.e.kind=="orc";
+  if(orc) {
+    static const char* o[] = {"It_FakeWine","It_Meat","It_FakeCup_Gold","It_FakeOrcPipe"};
+    return o[int(lifeRnd()*4.f)&3];
+    }
+  if(n.species==0 || n.species<0) {
+    if(n.alignment==8) {
+      static const char* s[] = {"It_FakeRice","It_FakeBread","It_FakeCup_Clay","It_FakeJoint"};
+      return s[int(lifeRnd()*4.f)&3];
+      }
+    static const char* h[] = {"It_FakeWine","It_FakeRice","It_FakeJoint","It_FakeCup_Silver","It_FakeJoint","It_Meat",
+                              "It_FakeApple","It_FakeBread","It_FakeJoint"};
+    return h[std::min(8,int(lifeRnd()*9.f))];
+    }
+  return "It_Meat";
+  }
+
+void World::routineHold(Npc& n, const char* left, const char* right) {
+  n.rtnItemL = left ? left : "";
+  n.rtnItemR = right ? right : "";
+  }
+
+// A new destination of the routine (planDay) or the routine left (a reaction, a talk, the party): the point is
+// freed (PSInteraction::SetUser None), the items put away
+void World::routineReset(Npc& n, bool keepDest) {
+  const long self = long(&n-npcs.data());
+  if(n.rtnPoint>=0 && size_t(n.rtnPoint)<ipoints.size() && ipoints[size_t(n.rtnPoint)].user==self)
+    ipoints[size_t(n.rtnPoint)].user = -1;
+  n.rtnPoint = -1;
+  n.rtnSub.clear();
+  n.rtnStage = 0; n.rtnAct = 0; n.rtnT = 0; n.rtnStep = 0; n.rtnMoves = 0; n.rtnStateT = 0;
+  n.rtnItemL.clear(); n.rtnItemR.clear();
+  n.rtnFirst = true;
+  if(!keepDest) { n.rtnHasDest = false; n.rtnBad = -1; }
+  }
+
+// _AI_Goto_Ext to a point (OnGoto): it is its user from now on
+void World::routineGoto(Npc& n, int point, bool near) {
+  const long self = long(&n-npcs.data());
+  if(n.rtnPoint>=0 && n.rtnPoint!=point && size_t(n.rtnPoint)<ipoints.size() && ipoints[size_t(n.rtnPoint)].user==self)
+    ipoints[size_t(n.rtnPoint)].user = -1;
+  n.rtnPoint = point;
+  const auto& p = ipoints[size_t(point)];
+  ipoints[size_t(point)].user = self;
+  n.rtnStage = 1;
+  n.target = p.pos; n.targetYaw = p.yaw;
+  n.action = 0;
+  const float dx = n.target.x-n.pos.x, dz = n.target.z-n.pos.z;
+  if(!near || dx*dx+dz*dz<40.f*40.f) {
+    n.pos = n.target; n.yaw = n.yawTarget = n.targetYaw; n.turning = false;
+    placeNpc(n);
+    }
+  else {
+    n.walk = 1;
+    n.route = navRoute(n.pos,n.target);
+    n.routeAt = 0;
+    }
+  }
+
+// The part of a state begins at its point: its items, its sitting / kneeling, its action and the time of it
+void World::routineStart(Npc& n, const char* sub, int point, bool near) {
+  const RtnPart* p = partOf(sub);
+  if(p==nullptr) return;
+  n.rtnSub = sub;
+  n.rtnStage = 2;
+  n.rtnStateT = 0;
+  if(point>=0) n.rtnPoint = point;
+  const bool test = false;   // DAT_10118aaa: the test mode of the scripts (off in the game)
+  auto dur = [&](Dur d) -> float {
+    switch(d) {
+      case DLong:  return test ? 10.f : float((int(lifeRnd()*3.f)%3+2)*60);   // FUN_100076b0
+      case DMid:   return test ? 10.f : float(int(lifeRnd()*31.f)%31+30);     // FUN_10007690
+      case DShort: return test ? 10.f : float(int(lifeRnd()*11.f)%11+10);
+      case D10:    return 10.f;
+      case D5:     return 5.f;
+      default:     return 0.2f;                                                // sAIWaitInstr 200 ms
+      }
+    };
+  n.rtnT = dur(p->dur);
+  int act = p->act;
+  // ZS_Boss_Stand / ZS_Trader_Stand (0x1008b350, 0x100a30b0): GetRandomNumber(2) < 1 -> 120 HandsOnHips, else 119
+  // ArmsCrossed; ZS_Listen_Loop (0x10097ec0): GetRandomNumber(100) < 50 -> 120, else 119
+  if(n.rtnSub=="ZS_Boss_Stand" || n.rtnSub=="ZS_Trader_Stand")
+    act = int(lifeRnd()*2.f)<1 ? 120 : 119;
+  else if(n.rtnSub=="ZS_Listen_Loop")
+    act = int(lifeRnd()*100.f)<50 ? 120 : 119;
+  n.rtnAct = act ? act : p->ani;
+  const char* item = p->right && std::strcmp(p->right,"enjoy")==0 ? routineEnjoyItem(n) : p->right;
+  // _AI_HoldInventoryItems(-1, -1) of the most: empty hands, then its own
+  routineHold(n,p->left,item);
+  int m = act ? routineMotion(n,act) : 0;
+  if(m<=0 && p->ani) m = routineMotion(n,p->ani);
+  n.action = m>0 ? m : 0;
+  n.task = n.task.empty() ? n.rtnMain : n.task;
+  const std::string s = sub;
+  const auto us = s.find('_',3);
+  n.taskSub = us==std::string::npos ? std::string() : s.substr(us+1);
+  if(near && onLog)
+    onLog("routine: " + n.e.name + " " + s + (n.rtnPoint>=0 ? " at " + ipoints[size_t(n.rtnPoint)].name + " (use " +
+          std::to_string(ipoints[size_t(n.rtnPoint)].use) + ")" : std::string(" (no point)")) +
+          (p->ani ? ", _AI_AniStateAction " + std::to_string(p->ani) : std::string()) +
+          (act ? ", _AI_Action " + std::to_string(act) : std::string()) +
+          (p->enjoy ? ", _AI_Enjoy " + std::string(item ? item : "") : std::string()) +
+          (p->left && !p->enjoy ? std::string(", holds ") + p->left : std::string()) +
+          (p->right && !p->enjoy ? std::string(", holds ") + p->right : std::string()) +
+          ", " + std::to_string(int(n.rtnT)) + " s, motion " + std::to_string(n.action) +
+          (m<=0 && (act || p->ani) ? " (no motion file: stands)" : ""));
+  }
+
+// PSRoutine::ContinueRoutine: SelectRoutineTask again - the state of its destination, a new pick
+void World::routineContinue(Npc& n, bool near, const char* why) {
+  // (its point stays its own until it picks again: routineGoto frees it when it goes elsewhere)
+  if(near && onLog && why) onLog("routine: " + n.e.name + " " + n.rtnSub + " ends (" + why + "): ContinueRoutine -> " + n.rtnMain);
+  n.task = n.rtnMain;
+  n.rtnSub.clear();
+  n.rtnStage = 0;
+  n.rtnAct = 0;
+  n.rtnItemL.clear(); n.rtnItemR.clear();
+  n.rtnFirst = false;
+  n.rtnStep = n.task=="ZS_Smith" && n.rtnStep>=5 ? 0 : n.rtnStep;
+  }
+
+// The main states: which part, at which point
+void World::routineDispatch(Npc& n, bool near) {
+  const bool human = n.species==0 || (n.species<0 && n.e.kind.empty());
+  const std::string& t = n.task;
+  // a random one of the points found (the list of the DLL: some uses twice)
+  auto pick = [&](std::initializer_list<int> uses) -> int {
+    std::vector<int> list;
+    for(int u:uses) { const int k = routineNear(n,u); if(k>=0) list.push_back(k); }
+    if(list.empty()) return -1;
+    return list[std::min(list.size()-1,size_t(lifeRnd()*float(list.size())))];
+    };
+  auto idiot = [&](const std::string& why) {
+    if(near && onLog) onLog("routine: " + n.e.name + " " + t + ": " + why + " - ZS_Idiot");
+    routineStart(n,"ZS_Idiot",-1,near);
+    };
+  // the point of its destination (Digger, Farmer, Grind ... work at it)
+  auto destPoint = [&]() -> int {
+    if(!n.rtnHasDest) return -1;
+    int best = -1; float bd = 60.f*60.f;
+    for(size_t k=0; k<ipoints.size(); ++k) {
+      const auto& p = ipoints[k];
+      const float dx = p.pos.x-n.rtnDest.x, dz = p.pos.z-n.rtnDest.z, d = dx*dx+dz*dz;
+      if(d<bd && std::fabs(p.pos.y-n.rtnDest.y)<100.f && (n.rtnDestUse<0 || p.use==n.rtnDestUse)) { bd = d; best = int(k); }
+      }
+    return best;
+    };
+  auto useOf = [&](int k) { return k>=0 ? ipoints[size_t(k)].use : -1; };
+  std::string sub;
+  int point = -1;
+  if(t=="ZS_HangAround") {
+    // ZS_HangAround (0x10093de0): a human first 83 Stool and 85 Waterpipe, then 84 Bench, 90 SitGround, 89
+    // SitCampfire, 94 Stand, and on its first run 91 Smalltalk; none: its destination point (free: there, taken:
+    // ZS_HangAround_DoNothing), no destination: ZS_HangAround_Stand where it is
+    std::vector<int> list;
+    auto add = [&](int u) { const int k = routineNear(n,u); if(k>=0) list.push_back(k); };
+    if(human) { add(83); add(85); }
+    add(84); add(90); add(89); add(94);
+    if(n.rtnFirst) add(91);
+    if(!list.empty()) point = list[std::min(list.size()-1,size_t(lifeRnd()*float(list.size())))];
+    else {
+      const int d = destPoint();
+      if(d<0) { routineStart(n,"ZS_HangAround_Stand",-1,near); return; }
+      if(ipoints[size_t(d)].user>=0 && ipoints[size_t(d)].user!=long(&n-npcs.data())) { routineStart(n,"ZS_HangAround_DoNothing",-1,near); return; }
+      point = d;
+      }
+    const int u = useOf(point);
+    sub = u==83 ? "ZS_HangAround_Stool" : u==84 ? "ZS_HangAround_Bench" : u==85 ? "ZS_HangAround_Waterpipe" :
+          u==89 ? (int(lifeRnd()*2.f)==0 && n.species==0 ? "ZS_HangAround_FryMeat" : "ZS_HangAround_SitGround") :
+          u==90 ? "ZS_HangAround_SitGround" : "ZS_HangAround_Stand";
+    }
+  else if(t=="ZS_Break") {
+    // ZS_Break (0x1008c4c0): 83 Stool twice (humans), 84 Bench twice, 90 SitGround, 94 Stand twice, 105 Pee, 106
+    // Chest, 86 WaterBarrel twice; none: ContinueRoutine
+    std::vector<int> list;
+    auto add = [&](int u, int times) { const int k = routineNear(n,u); if(k>=0) for(int i=0; i<times; ++i) list.push_back(k); };
+    if(human) add(83,2);
+    add(84,2); add(90,1); add(94,2); add(105,1); add(106,1); add(86,2);
+    if(list.empty()) { routineContinue(n,near,"ZS_Break: no free point round its work"); n.task = n.rtnMain; return; }
+    point = list[std::min(list.size()-1,size_t(lifeRnd()*float(list.size())))];
+    const int u = useOf(point);
+    sub = u==83 ? "ZS_Break_Stool" : u==84 ? "ZS_Break_Bench" : u==86 ? "ZS_Break_WaterBarrel" : u==90 ? "ZS_Break_SitGround" :
+          u==94 ? "ZS_Break_Stand" : u==105 ? "ZS_Break_Pee" : "ZS_Break_Chest";
+    }
+  else if(t=="ZS_Smith") {
+    // ZS_Smith (0x100a0a40): PSRoutine TaskPosition + 1 each run: 1 58 Forge, 2 57 Anvil, 3 Forge, 4 Anvil, 5 86
+    // WaterBarrel (ZS_Smith_Cool, then ContinueRoutine); no anvil at 2 / 4: ZS_Idiot
+    static const int seq[5] = {58,57,58,57,86};
+    n.rtnStep = n.rtnStep%5+1;
+    point = routineNear(n,seq[n.rtnStep-1]);
+    if(point<0) {
+      if(n.rtnStep==2 || n.rtnStep==4) { idiot("no free anvil (TaskPosition " + std::to_string(n.rtnStep) + ")"); return; }
+      return;   // the next run takes the next step
+      }
+    const int u = useOf(point);
+    sub = u==57 ? "ZS_Smith_Anvil" : u==58 ? "ZS_Smith_Forge" : "ZS_Smith_Cool";
+    }
+  else if(t=="ZS_Study") {
+    point = pick({64,64,63});                               // ZS_Study (0x100a1ef0)
+    if(point<0) { idiot("no bookstand or bookshelf"); return; }
+    sub = useOf(point)==63 ? "ZS_Study_Bookshelf" : "ZS_Study_Bookstand";
+    }
+  else if(t=="ZS_Trader") {
+    // ZS_Trader (0x100a2bc0): 96 Trader three times, 64 Bookstand, 63 Bookshelf, 106 Chest, a human 76 CleanFloor
+    std::vector<int> list;
+    auto add = [&](int u, int times) { const int k = routineNear(n,u); if(k>=0) for(int i=0; i<times; ++i) list.push_back(k); };
+    add(96,3); add(64,1); add(63,1); add(106,1);
+    if(n.species==0 || human) add(76,1);
+    if(list.empty()) { idiot("no point of a trader"); return; }
+    point = list[std::min(list.size()-1,size_t(lifeRnd()*float(list.size())))];
+    const int u = useOf(point);
+    sub = u==63 ? "ZS_Trader_Bookshelf" : u==64 ? "ZS_Trader_Bookstand" : u==76 ? "ZS_Trader_SweepFloor" :
+          u==106 ? "ZS_Trader_Chest" : "ZS_Trader_Stand";
+    }
+  else if(t=="ZS_Alchemy") {
+    point = pick({62,62,64,60});                            // ZS_Alchemy (0x10086ff0)
+    if(point<0) { idiot("no point of an alchemist"); return; }
+    const int u = useOf(point);
+    sub = u==60 ? "ZS_Alchemy_Cauldron" : u==64 ? "ZS_Alchemy_Bookstand" : "ZS_Alchemy_Alchemy";
+    }
+  else if(t=="ZS_Woodwork") {
+    point = pick({72,71});                                  // ZS_Woodwork (0x100a4a40)
+    if(point<0) { idiot("no sawing horse or repair point"); return; }
+    sub = useOf(point)==71 ? "ZS_Woodwork_Repair" : "ZS_Woodwork_SawLog";
+    }
+  else if(t=="ZS_SlaveBabe") {
+    point = pick({76,78,77});                               // ZS_SlaveBabe (0x1009cea0)
+    if(point<0) { idiot("no point of a slave"); return; }
+    const int u = useOf(point);
+    sub = u==76 ? "ZS_SlaveBabe_SweepFloor" : u==77 ? "ZS_SlaveBabe_Dance" : "ZS_SlaveBabe_FanBoss";
+    }
+  else if(t=="ZS_OrcParty") {
+    point = pick({100,98,102,93});                          // ZS_OrcParty (0x100992f0)
+    if(point<0) { idiot("no point of the party"); return; }
+    const int u = useOf(point);
+    sub = u==93 ? "ZS_OrcParty_Spectator" : u==98 ? "ZS_OrcParty_OrcDance" : u==102 ? "ZS_OrcParty_OrcBoulder" : "ZS_OrcParty_OrcDrum";
+    }
+  else if(t=="ZS_Boss") {
+    point = pick({80,79,81});                               // ZS_Boss (0x1008ae40)
+    if(point<0) { idiot("no point of a boss"); return; }
+    const int u = useOf(point);
+    sub = u==80 ? "ZS_Boss_Throne" : u==81 ? "ZS_Boss_Pace" : "ZS_Boss_Stand";
+    }
+  else if(t=="ZS_Sleep") {
+    // ZS_Sleep (0x1009ea00): 74 Bed, 75 SleepGround round the destination, the nearer (FUN_10008110)
+    const int a = routineNear(n,74), b = routineNear(n,75);
+    auto dist = [&](int k) { if(k<0) return 1e30f; const float dx = ipoints[size_t(k)].pos.x-n.pos.x, dz = ipoints[size_t(k)].pos.z-n.pos.z; return dx*dx+dz*dz; };
+    point = dist(a)<=dist(b) ? a : b;
+    if(point<0) { idiot("no bed and no sleeping place"); return; }
+    sub = useOf(point)==74 ? "ZS_Sleep_Bed" : "ZS_Sleep_Ground";
+    }
+  else if(t=="ZS_Digger" || t=="ZS_Farmer" || t=="ZS_Grind" || t=="ZS_Cook" || t=="ZS_Barbecue" || t=="ZS_Bard" ||
+          t=="ZS_Lumberjack" || t=="ZS_Pray" || t=="ZS_Preach") {
+    // the states of one point: at the point of the destination (_AI_Goto_Ext, EndGoto)
+    point = destPoint();
+    if(point<0) { idiot("no point at its destination"); return; }
+    const int u = useOf(point);
+    if(t=="ZS_Digger")
+      sub = u==67 ? "ZS_Digger_PickOre" : u==68 ? "ZS_Digger_PickGround" : u==69 ? "ZS_Digger_DigGround" : u==86 ? "ZS_Digger_WaterBarrel" : "";
+    else if(t=="ZS_Farmer") sub = int(lifeRnd()*2.f)==0 ? "ZS_Farmer_RakeField" : "ZS_Farmer_FieldWork";   // GetRandomNumber(2)
+    else if(t=="ZS_Pray")   sub = "ZS_Pray_Shrine";
+    else if(t=="ZS_Preach") {
+      // ZS_Preach (0x1009b220): HasSVMBlock("Speech") -> ZS_Preach_SVM, else ZS_Preach_AutoPreach
+      const bool speech = !n.voice.empty() && svmBlock && svmBlock(n.voice,"Speech");
+      sub = speech ? "ZS_Preach_SVM" : "ZS_Preach_AutoPreach";
+      }
+    else sub = t;
+    if(sub.empty()) { idiot("its point is not of a digger"); return; }
+    }
+  else return;
+  n.rtnMoves = 0;
+  n.rtnSub = sub;                          // what it does when it is there (OnGoto -> the part, EndGoto)
+  routineGoto(n,point,near);
+  if(near && onLog)
+    onLog("routine: " + n.e.name + " " + t + " -> " + sub + " at " + ipoints[size_t(point)].name + " (use " +
+          std::to_string(ipoints[size_t(point)].use) + "), " +
+          std::to_string(int(std::sqrt((n.target.x-n.pos.x)*(n.target.x-n.pos.x)+(n.target.z-n.pos.z)*(n.target.z-n.pos.z)))) + " cm");
+  }
+
+// ZS_Preach_SVM (0x1009b980): SendPerceptionPreach (0x10032cf0) with 1 before Speech_00, Speech_05 and Speech_08,
+// with 0 after Speech_09 (the listeners in ZS_Listen go back to their routine); then ContinueRoutine.
+// SendPerceptionPreach: the free Listener points (gEUseType 97) get the people who receive the perception
+// (FUN_10031c80), in AIMode 0 (their routine), not in ZS_Listen, not gate guards (IsGateGuard), not slaves (IsSlave):
+// FullStop, their destination the point, ZS_Listen (0x100979b0: _AI_Goto_Ext there, ZS_Listen_Loop)
+void World::routinePreach(Npc& n, bool start, bool near) {
+  const long self = long(&n-npcs.data());
+  int moved = 0, ended = 0;
+  if(!start) {
+    for(auto& o:npcs)
+      if(o.task=="ZS_Listen" && o.rtnStateT>=0 && &o!=&n) {
+        routineReset(o,true);
+        o.task = o.rtnMain = (o.rtnMain=="ZS_Listen" ? "ZS_HangAround" : o.rtnMain);
+        o.phase = -1;                 // ContinueRoutine: its routine again
+        ++ended;
+        }
+    if(near && onLog) onLog("routine: " + n.e.name + " SendPerceptionPreach(0): " + std::to_string(ended) + " listeners back to their routine");
+    return;
+    }
+  for(size_t k=0; k<ipoints.size(); ++k) {
+    auto& p = ipoints[k];
+    if(p.use!=97 || p.user>=0) continue;
+    const float px = p.pos.x-n.pos.x, pz = p.pos.z-n.pos.z;
+    if(px*px+pz*pz>2000.f*2000.f) continue;
+    // the nearest one who hears it ([guess] FUN_10031c80 as within 2000 cm of the preacher: the perception range of
+    // the scripts' sounds; the gate guards are those with a guard point, the slaves the alignment 8)
+    long best = -1; float bd = 2000.f*2000.f;
+    for(size_t i=0; i<npcs.size(); ++i) {
+      auto& o = npcs[i];
+      if(long(i)==self || !o.e.kind.empty() || o.task=="ZS_Listen" || o.hostile || o.fight!=0 || o.down() || o.zone!=0 ||
+         o.follow!=0 || o.flee!=0 || o.hasGuardPt || o.alignment==8 || o.walk==1 || int(i)==talkNpc) continue;
+      const float dx = o.pos.x-n.pos.x, dz = o.pos.z-n.pos.z, d = dx*dx+dz*dz;
+      if(d<bd) { bd = d; best = long(i); }
+      }
+    if(best<0) break;
+    auto& o = npcs[size_t(best)];
+    leaveSeat(o); o.chatWith = -1;
+    routineReset(o,true);
+    if(o.rtnMain.empty()) o.rtnMain = o.task;
+    o.task = "ZS_Listen";
+    o.rtnSub = "ZS_Listen_Loop";
+    routineGoto(o,int(k),o.ch!=nullptr);
+    ++moved;
+    if(near && onLog) onLog("routine: " + o.e.name + " SendPerceptionPreach of " + n.e.name + ": ZS_Listen at " + p.name);
+    }
+  if(near && onLog && moved==0) onLog("routine: " + n.e.name + " SendPerceptionPreach(1): no free listener point or nobody near");
+  }
+
+// OnSleep (Routine_Callback 0x10086dc0): the hero not its enemy (FUN_1000e3b0 != 1), in its free sight, within
+// DAT_10107588 = 1000 cm, heard (FUN_10009100: not sneaking, not in a parade, not standing still): in a room (AI zone
+// type 1) only if the sleeper is in the same one, else within DAT_10107420 = 500 cm -> FullStop, SetCurrentTarget the
+// hero, ZS_ReactToFootsteps (0x1001f570: AIMode 1, YouDisturbedMySlumber, _AI_StandUp, ZS_ObserveSuspect)
+void World::routineFootsteps(Npc& n, const Float3& hero, bool near) {
+  if(!heroVisible || n.hostile || heroSneaking || heroStill) return;
+  const float dx = hero.x-n.pos.x, dz = hero.z-n.pos.z, d = std::sqrt(dx*dx+dz*dz);
+  if(d>1000.f || std::fabs(hero.y-n.pos.y)>300.f) return;
+  const long house = heroPrivateHouse();
+  bool wake;
+  if(house>=0) wake = npcInHouse(size_t(&n-npcs.data()),house);
+  else         wake = d<=500.f;
+  if(!wake) return;
+  if(onLog) onLog("routine: " + n.e.name + " OnSleep: the hero's footsteps " + std::to_string(int(d)) + " cm away" +
+                  (house>=0 ? " in its room" : "") + " - ZS_ReactToFootsteps");
+  routineReset(n,true);
+  n.action = 0;
+  npcZoneReact(size_t(&n-npcs.data()),9);
+  (void)near;
+  }
+
+// The routine of a person at its destination (planDay has it there, walk 2): true when one of the states of the
+// DLL runs it (else World::idleLife, the Smalltalk of the points)
+bool World::routineStep(Npc& n, float dt, bool near) {
+  if(!n.e.kind.empty() && n.e.kind!="orc") return false;
+  if(n.follow!=0 || n.stayed || n.hostile || n.fight!=0 || n.down() || int(&n-npcs.data())==talkNpc || n.puppet) return false;
+  if(n.chatWith>=0) return false;
+  if(n.rtnMain.empty()) n.rtnMain = n.task;
+  static const char* mains[] = {"ZS_HangAround","ZS_Break","ZS_Smith","ZS_Study","ZS_Trader","ZS_Alchemy","ZS_Woodwork",
+                                "ZS_SlaveBabe","ZS_OrcParty","ZS_Boss","ZS_Sleep","ZS_Digger","ZS_Farmer","ZS_Grind",
+                                "ZS_Cook","ZS_Barbecue","ZS_Bard","ZS_Lumberjack","ZS_Pray","ZS_Preach","ZS_Listen","ZS_Idiot"};
+  bool known = false;
+  for(const char* m:mains) known = known || n.task==m;
+  if(!known) { if(n.rtnOn) { routineReset(n,true); n.rtnOn = false; } return false; }
+  if(!n.rtnOn && near && onLog) onLog("routine: " + n.e.name + " " + n.task + " runs the states of Script_Game.dll (Fix 820)");
+  n.rtnOn = true;
+  n.rtnStateT += dt;
+  // 1: arrived at its point (EndGoto 0x10042880)
+  if(n.rtnStage==1) {
+    if(n.rtnPoint<0) { n.rtnStage = 0; return true; }
+    const auto& p = ipoints[size_t(n.rtnPoint)];
+    const float dx = p.pos.x-n.pos.x, dz = p.pos.z-n.pos.z;
+    if(dx*dx+dz*dz>150.f*150.f) {
+      // [ours] not reached (the port's paths: the engine would say GotoStatus 15 -> ZS_Deadlock, its routine
+      // points set where it stands, a carrot in the hand): it picks again
+      if(near && onLog) onLog("routine: " + n.e.name + " cannot reach " + p.name + " (" + std::to_string(int(std::sqrt(dx*dx+dz*dz))) +
+                              " cm), picks again (the engine: ZS_Deadlock)");
+      ipoints[size_t(n.rtnPoint)].user = -1;
+      n.rtnBad = n.rtnPoint;                      // not again until its next destination
+      n.rtnPoint = -1;
+      routineContinue(n,false,nullptr);
+      return true;
+      }
+    // GotoStatus 6: the hero on its point -> ZS_WaitForFreeDestination (0x10042ce0): every second, the hero
+    // farther than DAT_10107560 = 150 cm from it -> ContinueRoutine
+    if(heroVisible) {
+      const float hx = heroAt.x-p.pos.x, hz = heroAt.z-p.pos.z;
+      if(hx*hx+hz*hz<60.f*60.f && std::fabs(heroAt.y-p.pos.y)<150.f) {
+        n.rtnStage = 3; n.rtnT = 1.f; n.action = 0;
+        if(near && onLog) onLog("routine: " + n.e.name + " the hero stands on " + p.name + ": ZS_WaitForFreeDestination");
+        return true;
+        }
+      }
+    n.yawTarget = p.yaw; n.turning = true;
+    std::string sub = n.rtnSub;
+    routineStart(n,sub.c_str(),n.rtnPoint,near);
+    if(n.rtnSub=="ZS_Preach_SVM") { n.rtnStep = 0; n.rtnT = 0.f; }
+    return true;
+    }
+  if(n.rtnStage==3) {
+    n.rtnT -= dt;
+    if(n.rtnT>0.f) return true;
+    n.rtnT = 1.f;
+    const auto& p = ipoints[size_t(std::max(0,n.rtnPoint))];
+    const float hx = heroAt.x-p.pos.x, hz = heroAt.z-p.pos.z;
+    if(!heroVisible || hx*hx+hz*hz>150.f*150.f) {
+      if(near && onLog) onLog("routine: " + n.e.name + " ZS_WaitForFreeDestination_Loop: the hero left the point - ContinueRoutine");
+      n.rtnStage = 1;                      // EndGoto again: there now
+      }
+    return true;
+    }
+  if(n.rtnStage==0) {
+    if(n.task=="ZS_Idiot") n.task = n.rtnMain;
+    if(n.task=="ZS_Listen") {
+      // ZS_Listen without its point (taken meanwhile): ZS_Idiot as the DLL
+      routineStart(n,"ZS_Idiot",-1,near);
+      return true;
+      }
+    routineDispatch(n,near);
+    return true;
+    }
+  // 2: its action. At a Smalltalk point (ZS_HangAround picked one): another standing at one within 500 cm
+  if(n.rtnSub=="ZS_HangAround_Stand") { smalltalkPair(n,near); if(n.chatWith>=0) return true; }
+  const RtnPart* part = partOf(n.rtnSub);
+  if(part==nullptr) { n.rtnStage = 0; return true; }
+  // the sermon: the lines one after another (_AI_SaySVM Speech_00 .. Speech_09), the perception before 0, 5, 8
+  if(n.rtnSub=="ZS_Preach_SVM") {
+    if(n.ch && n.ch->talkLeft>0.f) return true;
+    n.rtnT -= dt;
+    if(n.rtnT>0.f) return true;
+    if(n.rtnStep>=10) {
+      routinePreach(n,false,near);
+      routineContinue(n,near,"Speech_09 said");
+      return true;
+      }
+    if(n.rtnStep==0 || n.rtnStep==5 || n.rtnStep==8) routinePreach(n,true,near);
+    if(near && !n.voice.empty()) shouts.push_back({n.voice,"speech_0" + std::to_string(n.rtnStep),n.pos,long(&n-npcs.data())});
+    if(n.ch) n.ch->talkLeft = 4.f;
+    n.rtnT = 0.5f;
+    ++n.rtnStep;
+    return true;
+    }
+  // ZS_OrcParty_OrcBoulder: _AI_AniStateAction 110 TiltOrcBoulder, 111 HoldOrcBoulder, 112 LiftOrcBoulder, then
+  // _AI_StandUp ([guess] each for the length of its motion, else 3 s)
+  if(n.rtnSub=="ZS_OrcParty_OrcBoulder") {
+    n.rtnT -= dt;
+    if(n.rtnT>0.f) return true;
+    if(n.rtnAct>=110 && n.rtnAct<112) {
+      ++n.rtnAct;
+      const int m = routineMotion(n,n.rtnAct);
+      n.action = m>0 ? m : 0;
+      n.rtnT = 3.f;
+      if(m>0 && size_t(m)<npcMotions.size() && npcMotions[size_t(m)] && npcMotions[size_t(m)]->duration>0.f) n.rtnT = npcMotions[size_t(m)]->duration;
+      return true;
+      }
+    if(n.rtnAct==110) { n.rtnAct = 111; n.rtnT = 3.f; return true; }
+    routineContinue(n,near,"the boulder lifted");
+    return true;
+    }
+  // ZS_Sleep_Loop (0x1009f500): every DAT_101074f0 = 60 s of its state: GetRoutineTime not 0 any more -> "Awake"
+  // (its SVM line), ContinueRoutine; meanwhile OnSleep listens for the hero's footsteps
+  if(n.rtnSub=="ZS_Sleep_Bed" || n.rtnSub=="ZS_Sleep_Ground") {
+    routineFootsteps(n,heroAt,near);
+    if(n.zone!=0) return false;
+    if(n.rtnStateT<60.f) return true;
+    n.rtnStateT = 0.f;
+    const int rt = routineTime(n.species<0 ? (n.e.kind=="orc" ? 5 : 0) : n.species,hourNow);
+    if(rt!=0) {
+      if(near && !n.voice.empty() && (!svmPause || svmPause(1))) shouts.push_back({n.voice,"awake",n.pos,long(&n-npcs.data())});
+      routineContinue(n,near,"GetRoutineTime not 0: Awake");
+      }
+    return true;
+    }
+  n.rtnT -= dt;
+  if(n.rtnT>0.f) return true;
+  // ZS_Boss_Pace (0x1008bd20): Think 5 s, then the next Pace point (FUN_10008490), until its state is older than
+  // FUN_100076b0 (120..240 s)
+  if(n.rtnSub=="ZS_Boss_Pace") {
+    if(n.rtnStep==0) n.rtnStep = (int(lifeRnd()*3.f)%3+2)*60;
+    if(n.rtnStateT<float(n.rtnStep)) {
+      const int nx = routineNext(n,81,0);
+      if(nx>=0) { routineGoto(n,nx,near); n.rtnSub = "ZS_Boss_Pace"; return true; }
+      n.rtnT = 5.f;
+      return true;
+      }
+    n.rtnStep = 0;
+    routineContinue(n,near,"paced long enough");
+    return true;
+    }
+  // the field, the floor, the repairs: the next points of the same use (FUN_10008490 index 0, then 1)
+  if(part->moves>0 && n.rtnMoves<part->moves && n.rtnPoint>=0) {
+    const int nx = routineNext(n,ipoints[size_t(n.rtnPoint)].use,n.rtnMoves);
+    ++n.rtnMoves;
+    if(nx>=0) {
+      const std::string keep = n.rtnSub;
+      const int moves = n.rtnMoves;
+      routineGoto(n,nx,near);
+      n.rtnSub = keep; n.rtnMoves = moves;
+      return true;
+      }
+    }
+  switch(part->after) {
+    case ALoop:
+      routineStart(n,n.rtnSub.c_str(),n.rtnPoint,false);
+      break;
+    case AParent:
+      // back to the main state (ZS_Smith: its next TaskPosition; ZS_SlaveBabe: a new pick)
+      n.rtnSub.clear(); n.rtnStage = 0; n.rtnItemL.clear(); n.rtnItemR.clear();
+      break;
+    case ABreak: {
+      // HaveABreak (0x1008c390): the point of its destination has no anchor -> ZS_Break ([guess] the anchors are not
+      // read: always a break, the game: no break at points of an anchor)
+      if(near && onLog) onLog("routine: " + n.e.name + " " + n.rtnSub + " done: HaveABreak -> ZS_Break");
+      n.task = "ZS_Break";
+      n.rtnSub.clear(); n.rtnStage = 0; n.rtnItemL.clear(); n.rtnItemR.clear();
+      break;
+      }
+    default:
+      routineContinue(n,near,"its time is over");
+    }
+  return true;
+  }

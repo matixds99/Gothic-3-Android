@@ -3915,3 +3915,188 @@ i postawa 1 lub 4 → `ZS_RevolutionAttack`; status 2 i postawa 1 → `ZS_Flee`.
 - Bitwy portu: `World::enclaveStatusChanged` (status 1 – bitwa trwa, 2/0 – koniec), `npcRevolutionAttack` (strona po postawie).
 - Ślady w logu: `enclave members:`, `enclave: NotifyEnclave …`, `enclave: <miasto> Status a -> b`, `ZS_RevolutionAttack`, `ZS_RevolutionSuccess`, `taken out of the world`, `OnEnclaveStateChanged`, `CheckDeliveryEntitiesStatus`, `talk: AssessTalk`.
 - Zgadywane – patrz `DoIT.md` („Miasta i powstania”).
+
+## Rutyny dnia: stany `ZS_*` z DLL (Fix 820–827)
+
+Kod: `src/routine.cpp` (`World::routineStep` / `routineDispatch`), wołany z `planDay`, gdy NPC stoi u celu
+rutyny (`walk==2`). Zastępuje nasze ruchy z `planDay` i losowe siadanie z `idleLife`.
+
+### Punkty interakcji
+
+- Punkty miast: `gCInteraction_PS` z `UseType` 57–109. Pominięte: 87 (bez znaczenia w rutynach), 101 i 108 (punkt
+  ataku). Duplikaty jednego typu w promieniu 20 cm są łączone. W logu: `seats of …, interaction points N`.
+- `FUN_10007c90` buduje tablicę (`DAT_10118acc`, krok 0xa8 na typ użycia): najbliższy wolny (`IsFreeDestination`)
+  punkt każdego typu. Bez kotwicy szuka w tej samej strefie, w promieniu `DAT_10107588` = **1000 cm** od celu.
+- `FUN_1000cce0` / `FUN_10008090` dodają punkt do listy losowania, `FUN_10008190` zwraca wpis tablicy.
+- `FUN_10008490`: k-ty najbliższy wolny punkt tego samego typu (rolnik, stolarz, zamiatanie).
+
+### Czasy
+
+| funkcja | czas |
+|---|---|
+| `FUN_100076b0` (długi) | (rnd(3)+2)·60 s = 120–240 s |
+| `FUN_10007690` (średni) | rnd(31)+30 s = 30–60 s |
+| przerwa | rnd(11)+10 s = 10–20 s |
+| tryb testowy (`DAT_10118aaa`) | wszystkie 10 s |
+
+- `_AI_Action` (0x100375d0) powtarza akcję do upływu `StateTime`.
+- `_AI_Enjoy`: `_AI_HoldItems("", przedmiot)` (prawa ręka), potem `_AI_EnjoyItems` (`GetAni` Use 63, fazy 4 i 6).
+- Przedmiot (`FUN_1000b010`):
+  - ork, rnd(4): FakeWine / Meat / FakeCup_Gold / FakeOrcPipe;
+  - niewolnik (`gEPoliticalAlignment` 8), rnd(4): FakeRice / FakeBread / FakeCup_Clay / FakeJoint;
+  - inny człowiek, rnd(9): FakeWine, FakeRice, FakeJoint, FakeCup_Silver, FakeJoint, Meat, FakeApple, FakeBread,
+    FakeJoint;
+  - w pozostałych przypadkach Meat.
+
+### Wybór stanu (`SelectRoutineTask`)
+
+- Człowiek, według `gEUseType` celu:
+
+  | typ użycia | stan |
+  |---|---|
+  | 57/58 | Smith |
+  | 59 | Grind |
+  | 60 | Cook |
+  | 61 | Barbecue |
+  | 62 | Alchemy |
+  | 63/64 | Study |
+  | 65/66 | CarryStones |
+  | 67–69 | Digger |
+  | 70 | Farmer |
+  | 71/72 | Woodwork |
+  | 73 | Lumberjack |
+  | 74/75 | Sleep |
+  | 76–78 | SlaveBabe |
+  | 79–81 | Boss |
+  | 82 | Bard |
+  | 92 | Preach |
+  | 95 | Guard |
+  | 96 | Trader |
+  | 107 | Pray |
+  | reszta | HangAround |
+
+- Ork: tylko 57–64, 74/75, 79–81, 92, 95, 96 i 107, plus 98/100/102 → OrcParty.
+
+### Stany
+
+- **ZS_HangAround:**
+  - kandydaci: (człowiek) 83 i 85, potem 84, 90, 89, 94; przy pierwszym wejściu też 91;
+  - wybór:
+    - 83 → Stool;
+    - 84 → Bench;
+    - 85 → Waterpipe;
+    - 89 → FryMeat (rnd(2)==0, człowiek), inaczej SitGround;
+    - 90 → SitGround;
+    - reszta → Stand;
+  - brak kandydata → punkt celu: brak punktu → Stand, wolny → idzie, zajęty → DoNothing 200 ms i `ContinueRoutine`;
+  - 91 → szukanie partnera (`FUN_10009790`). Rozmowa prowadzącego kończy się po `StateTime` > `0x10107668` = **120 s**.
+- **ZS_Break:**
+  - lista: 83×2 (człowiek), 84×2, 90, 94×2, 105, 106, 86×2; pusta → `ContinueRoutine`;
+  - Stool, Bench i SitGround: `AniState` 80 / 81 / 79 i `_AI_Enjoy(It_Joint)`, 10–20 s;
+  - Stand: `_AI_Enjoy(It_Joint)`;
+  - Pee: akcja 124, 10 s;
+  - Chest: Kneel 78 i akcja 99, 10–20 s;
+  - WaterBarrel: akcja 91, 10–20 s.
+- **HaveABreak** (0x1008c390): punkt celu z kotwicą → `ContinueRoutine`, inaczej `ZS_Break`. Wołają go Barbecue, Bard,
+  Cook, Grind, Lumberjack, Digger (PickOre, PickGround, DigGround) i Woodwork_SawLog.
+- **ZS_Smith:** `TaskPosition`++ przy każdym wejściu:
+  1. Forge (89, 30–60 s);
+  2. Anvil (87, 120–240 s);
+  3. Forge;
+  4. Anvil;
+  5. WaterBarrel Cool (90, 10 s), potem `ContinueRoutine`.
+
+  Brak kowadła → `ZS_Idiot`. Przedmioty `It_Sword` i `It_Hammer_Smith`.
+- **Study:** 64×2, 63 → Bookstand (96, 120–240 s) albo Bookshelf (120, 30–60 s).
+- **Trader:** 96×3, 64, 63, 106, (człowiek) 76:
+  - Stand: rnd(2)<1 → 120, inaczej 119; 120–240 s;
+  - Bookstand: 96, 30–60 s;
+  - Bookshelf: 120, 30–60 s;
+  - Chest: 78 i 99, 10–20 s;
+  - SweepFloor: miotła, 109, 30–60 s.
+- **Alchemy:** 62×2, 64, 60 → mikstura 95 / pulpit 96 / chochla 93; każde 30–60 s.
+- **Woodwork:**
+  - 72 SawLog: piła, 106, 120–240 s, potem przerwa;
+  - 71 Repair: młotek, 105, 30–60 s w 3 punktach.
+- **SlaveBabe:**
+  - 76 SweepFloor: 3 punkty;
+  - 77 Dance: 114, 120–240 s;
+  - 78 FanBoss: wachlarz, 113, 120–240 s.
+
+  Dance i FanBoss wracają do stanu nadrzędnego.
+- **OrcParty:**
+  - 100 Drum: 85, 120–240 s, pałki;
+  - 98 OrcDance: 114, 120–240 s;
+  - 102 Boulder: `AniState` 110, potem 111, potem 112, potem StandUp;
+  - 93 Spectator: 119, 30–60 s.
+- **Boss:**
+  - 80 Throne: 82 i `_AI_Enjoy`, 120–240 s;
+  - 79 Stand;
+  - 81 Pace: Think 123 przez 5 s, potem następny punkt, aż do 120–240 s.
+- **Sleep:**
+  - 74/75: bliższy punkt, `AniState` 83 / 84;
+  - `Sleep_Loop` co `0x101074f0` = **60 s**: gdy `GetRoutineTime` ≠ 0 → SVM `Awake` i `ContinueRoutine`.
+- **Digger**, według typu użycia celu:
+  - 67: kilof, 98, 120–240 s, potem przerwa;
+  - 68: kilof, 103, 120–240 s, potem przerwa;
+  - 69: łopata, 104, 120–240 s, potem przerwa;
+  - 86: beczka, 91, 30–60 s.
+- **Farmer:** rnd(2) → RakeField (grabie, 108) albo FieldWork (116), po 30–60 s w 3 punktach.
+- **Grind, Cook, Bard, Lumberjack, Barbecue:**
+  - Grind: 92, miecz;
+  - Cook: 93, chochla;
+  - Bard: 63, lutnia;
+  - Lumberjack: 107, siekiera;
+
+  te cztery trwają 120–240 s, potem przerwa. Barbecue: 94, 30–60 s, potem przerwa.
+- **Pray_Shrine:** Kneel 78, czekanie 10 s.
+- **Preach:**
+  - `HasSVMBlock("Speech")` → `Preach_SVM`, inaczej `AutoPreach` (120 przez 120–240 s);
+  - `Preach_SVM`: `SendPerceptionPreach(1)` przed Speech_00, Speech_05 i Speech_08, `SendPerceptionPreach(0)` po
+    Speech_09, potem `ContinueRoutine`;
+  - `SendPerceptionPreach`: wolne punkty Listener (97) dostają NPC, którzy spełniają wszystkie warunki:
+    - `AIMode` 0;
+    - nie są w `ZS_Listen`;
+    - nie są strażnikami bram;
+    - nie są niewolnikami.
+
+    Ci przechodzą w `ZS_Listen`. Z argumentem 0 słuchacze dostają `ContinueRoutine`;
+  - `Listen_Loop`: rnd(100)<50 → 120, inaczej 119, 30–60 s, w kółko.
+- **ZS_Idiot:** `_AI_Enjoy(It_Carrot)` 10–20 s, potem `ContinueRoutine`. **ZS_Deadlock:** to samo bez `ContinueRoutine`.
+- **OnSleep:** budzi śpiącego, gdy spełnione są wszystkie warunki:
+  - `FUN_1000e3b0` ≠ 1;
+  - jest wolna linia wzroku;
+  - odległość ≤ 1000;
+  - `FUN_10009100`: bohater nie jest w `AniState` 4/3 i nie stoi (`IsStanding`);
+  - strefa:
+    - bohater w strefie SI typu 1 → tylko gdy śpiący jest w tej samej strefie;
+    - inaczej odległość ≤ `0x10107420` = **500**.
+
+  Pobudka: `FullStop`, cel = bohater, `ZS_ReactToFootsteps` (`AIMode` 1, SVM `YouDisturbedMySlumber`).
+- **EndGoto:**
+  - `GotoStatus` 6 → `ZS_WaitForFreeDestination`: co 1 s; gdy bohater jest dalej niż `0x10107560` = **150 cm** od celu
+    → `ContinueRoutine`;
+  - status 15 → `ZS_Deadlock`.
+- **NavEval:** kończy się po `0x101073f4` = **5 s** bez celu.
+
+### Zgadywane w porcie
+
+- Kotwic (`gCAnchor_PS`) nie czytamy:
+  - szukanie zawsze w promieniu 1000 cm;
+  - `HaveABreak` zawsze daje przerwę.
+- Pas wysokości punktów ± 300 cm.
+- „Bohater na punkcie” = 60 cm.
+- Punkt nieosiągalny → wybór innego zamiast `ZS_Deadlock`.
+- Zasięg `SendPerceptionPreach` 2000 cm; strażnik bramy = NPC z punktem straży.
+- Długość faz głazu orków = długość ruchu albo 3 s.
+- `_AI_EnjoyItems` bez ruchu używania (tylko przedmiot w ręce).
+- `HasSVMBlock("Speech")` według próbek `svm_<głos>_speech*`.
+- „Strefa SI typu 1” = dom prywatny bohatera.
+- Akcja 122 Ambient = zwykłe stanie.
+
+### Nieprzeniesione
+
+- Guard_Loop: broń z szablonu `FUN_1000b120` i akcja 122, 120–240 s.
+- FollowNPC, Talk_Loop, Lee_Teleport, Guide i TravelToDestination_Loop, HandleControlledReturnHome, CanThreaten i
+  CanEatGround (w rutynach).
+- `ZS_HangAround_Pee` i `SlaveBabe_CleanFloor` są w DLL, ale dyspozytory ich nie wołają.

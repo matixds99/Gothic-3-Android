@@ -3780,7 +3780,8 @@ void World::loadNpcs() {
                                  "bookstand","fieldwork","rakefield","digground","pickore","pickground","sawlog",
                                  "repair","lumberjack","cleanfloor","fan","dance","waterpipe","drinkwaterbarrel",
                                  "pee","stoneplate","orcdrum","orcdance","listen","handsonhips","armscrossed","think",
-                                 "lute","openchest","sitstool","sitthrone","kneel","warn","applaud"};
+                                 "lute","openchest","sitstool","sitthrone","kneel","warn","applaud",
+                                 "tiltorcboulder","holdorcboulder","liftorcboulder"};
     std::string got, miss;
     for(const char* a:acts) {
       const std::string w = std::string("_")+a+"_";
@@ -4375,6 +4376,7 @@ void World::resolvePlaces(const std::string& city) {
   guids.erase(std::unique(guids.begin(),guids.end()),guids.end());
   std::unordered_map<std::string,g3::GuidEntity> found;
   size_t seats0 = seats.size();
+  const size_t ipoints0 = ipoints.size();
   size_t spectators = 0;
   int seatKinds[3] = {};
   // its static files (_shyb.node) and its dynamic entities (.lrentdat: G3_Myrtana_01_<Town>_Dynamic_Objects ...).
@@ -4406,6 +4408,23 @@ void World::resolvePlaces(const std::string& city) {
       ++seatKinds[e.use==83 ? 0 : e.use==84 ? 1 : 2];
       seats.push_back(std::move(st));
       }
+    // Fix 820: every interaction point of the town (gEUseType 57 Anvil .. 109 Roam): what the states of the
+    // routines look for round their destination (FUN_10007c90: the nearest free one of each use)
+    {
+      static const std::vector<int> uses = [] { std::vector<int> u; for(int k=57; k<=109; ++k) if(k!=87 && k!=101 && k!=108) u.push_back(k); return u; }();
+      for(auto& e:g3::findUsables(data,uses)) {
+        IPoint ip;
+        ip.pos = Float3{e.m[12],e.m[13],e.m[14]};
+        ip.yaw = std::atan2(e.m[8],e.m[10]);
+        ip.use = e.use; ip.name = e.name;
+        bool twice = false;
+        for(size_t k=ipoints0; k<ipoints.size() && !twice; ++k) {
+          const float dx = ipoints[k].pos.x-ip.pos.x, dz = ipoints[k].pos.z-ip.pos.z;
+          twice = ipoints[k].use==ip.use && dx*dx+dz*dz<20.f*20.f && std::fabs(ipoints[k].pos.y-ip.pos.y)<50.f;
+          }
+        if(!twice) ipoints.push_back(std::move(ip));
+        }
+    }
     // Fix 809: the places of the spectators (gEUseType 93 Spectator), where ZS_WatchFight_Spectator of an arena
     // fight goes (FUN_10008190(0x5d) of the game: among the interact points of its routine's anchor)
     for(auto& e:g3::findUsables(data,{93})) {
@@ -4446,7 +4465,8 @@ void World::resolvePlaces(const std::string& city) {
   if(onLog)
     onLog("seats of " + city + ": " + std::to_string(seats.size()-seats0) + " (stool " + std::to_string(seatKinds[0]) +
           ", bench " + std::to_string(seatKinds[1]) + ", ground by a fire " + std::to_string(seatKinds[2]) + "), places of spectators " +
-          std::to_string(spectators) + " (gEUseType 93)");
+          std::to_string(spectators) + " (gEUseType 93), interaction points " + std::to_string(ipoints.size()-ipoints0) +
+          " (Fix 820: gEUseType 57..109)");
   // the navigation of the city: rooms (small zones) and the paths between them
   {
     const size_t r0 = navRooms.size();
@@ -5026,6 +5046,7 @@ void World::planDay(Npc& n, float dt, bool near) {
   if(ph!=n.phase && (n.phase<0 || settled)) {
     n.phase = ph;
     leaveSeat(n);
+    routineReset(n,false);
     n.chatWith = -1;
     const Npc::Place* p = nullptr;
     if(points>=2) {
@@ -5055,6 +5076,12 @@ void World::planDay(Npc& n, float dt, bool near) {
       n.taskSub.clear();
       }
     if(n.action<0) n.action = 0;
+    // Fix 820: the destination of the states of the routine (PSNavigation::GetCurrentDestinationPoint); with none
+    // they look round where the person stands (FUN_10007c90: the person itself)
+    n.rtnMain = n.task;
+    n.rtnHasDest = p!=nullptr;
+    if(p) { n.rtnDest = p->pos; n.rtnDestYaw = p->yaw; n.rtnDestUse = p->use; }
+    n.rtnFirst = true;
     if(n.task!=was && near && onLog)
       onLog("task: " + n.e.name + " " + n.task + (n.taskSub.empty() ? "" : " (" + n.taskSub + ")") +
             (p ? " at its " + std::string(ph==0 ? "working" : ph==1 ? "relaxing" : "sleeping") + " point, use " + std::to_string(p->use) : " (world file)") +
@@ -5100,7 +5127,7 @@ void World::planDay(Npc& n, float dt, bool near) {
         n.walk = 2; n.yawTarget = n.targetYaw; n.turning = true; n.dayStuckN = 0;
         n.arrivedHour = h;
         // not on its seat or bed: standing (not sitting in the air beside it)
-        if(td>40.f) { n.action = 0; leaveSeat(n); }
+        if(td>40.f) { n.action = 0; if(n.rtnStage!=1) leaveSeat(n); }
         placeNpc(n);
         return;
         }
@@ -5116,7 +5143,8 @@ void World::planDay(Npc& n, float dt, bool near) {
     placeNpc(n);
     return;
     }
-  if(n.walk==2) idleLife(n,dt,near);
+  // Fix 820: the states of the routine of the DLL at its destination; the rest (Smalltalk of the points) idleLife
+  if(n.walk==2 && !routineStep(n,dt,near)) idleLife(n,dt,near);
   }
 
 // Those standing about with nothing to do (no task at a point, or ZS_HangAround standing): who may sit down or chat
@@ -5158,42 +5186,43 @@ void World::leaveSeat(Npc& n) {
   if(n.seat>=0 && size_t(n.seat)<seats.size() && seats[size_t(n.seat)].user==int(&n-npcs.data()))
     seats[size_t(n.seat)].user = -1;
   n.seat = -1;
+  // Fix 820: its interaction point freed too (the routine picks again when it comes back to it)
+  if(n.rtnOn || n.rtnPoint>=0) { routineReset(n,true); n.rtnOn = false; }
   }
 
-// Ours (the scripts do not send anyone to a seat that is not its point: ZS_HangAround sits only on the point of its
-// routine, and at a point taken by another it goes into ZS_Smalltalk or ZS_HangAround_DoNothing): a person
-// standing about now and then sits down on a free stool, bench or by a fire within 20 m of its place for a minute
-// or three, then goes back; two standing within 3 m of each other chat (they face each other, the gestures of
-// talks in turn). Not at night (0-6: the hours of sleep) and never with the hero looking at a jump.
+// The Smalltalk of ZS_HangAround (Script_Game.dll 0x10093de0): one standing at a point of the use Smalltalk
+// (gEUseType 91) with another standing at such a point within 500 cm (FUN_10009790, DAT_10107420): ZS_Smalltalk for
+// both, the first the leader (ZS_Smalltalk_Leader_Loop 0x100a02e0: its lines, after StateTime > DAT_10107668 = 120 s
+// ContinueRoutine), the other the partner (ZS_Smalltalk_Partner_Loop 0x1009fe30: ends with the leader). Fix 826:
+// the people sitting down on any free seat now and then and chatting with anyone standing within 3 m (ours, the
+// game has neither) are gone - the states of the routine (src/routine.cpp) sit them on the points of their state.
+void World::smalltalkPair(Npc& n, bool near) {
+  const size_t self = size_t(&n-npcs.data());
+  if(n.chatWith>=0 || !near || n.seat>=0 || n.rtnPoint<0 || ipoints[size_t(n.rtnPoint)].use!=91) return;
+  for(size_t k=0; k<npcs.size(); ++k) {
+    auto& o = npcs[k];
+    if(k==self || o.chatWith>=0 || o.walk!=2 || o.seat>=0 || !o.ch || o.task!="ZS_HangAround" || o.rtnPoint<0 ||
+       ipoints[size_t(o.rtnPoint)].use!=91 || o.rtnStage!=2) continue;
+    const float dx = o.pos.x-n.pos.x, dz = o.pos.z-n.pos.z;
+    if(dx*dx+dz*dz>500.f*500.f || std::fabs(o.pos.y-n.pos.y)>150.f) continue;
+    n.chatWith = int(k); o.chatWith = int(self);
+    n.chatLeader = true; o.chatLeader = false;
+    n.chatT = o.chatT = 120.f;
+    n.chatTurnT = 0.5f; o.chatTurnT = 3.5f;
+    n.action = o.action = 0;
+    if(onLog) onLog("smalltalk: " + n.e.name + " (leader, ZS_Smalltalk_Leader) and " + o.e.name + " (ZS_Smalltalk_Partner) at their Smalltalk points, " +
+                    std::to_string(int(std::sqrt(dx*dx+dz*dz))) + " cm apart (ZS_HangAround -> ZS_Smalltalk)");
+    break;
+    }
+  }
+
 void World::idleLife(Npc& n, float dt, bool near) {
   const size_t self = size_t(&n-npcs.data());
-  if(!idleOne(n)) {
-    if(n.seat>=0 && n.follow!=0) leaveSeat(n);
+  (void)near;
+  if(n.chatWith<0) return;
+  if(!idleOne(n) && n.task!="ZS_HangAround") {
     n.chatWith = -1;
     return;
-    }
-  // ZS_HangAround of Script_Game.dll (0x10093de0) at a point of the use Smalltalk (gEUseType 91): one standing in
-  // ZS_HangAround at another Smalltalk point within 5 m (0x10009790, the distance 500 at 0x10107420) is its partner:
-  // ZS_Smalltalk for both, the first the leader (ZS_Smalltalk_Leader), the other the partner; without one,
-  // ZS_HangAround_DoNothing (it stands). At once, not after a while: before, a chat began only now and then (20 to
-  // 60 s, within 3 m) and many stood side by side in silence
-  const int myUse = n.phase>=0 && n.phase<3 ? n.place[n.phase].use : -1;
-  if(n.chatWith<0 && myUse==91 && near && n.seat<0) {
-    for(size_t k=0; k<npcs.size(); ++k) {
-      auto& o = npcs[k];
-      if(k==self || o.chatWith>=0 || o.walk!=2 || o.seat>=0 || !o.ch || !idleOne(o)) continue;
-      const int oUse = o.phase>=0 && o.phase<3 ? o.place[o.phase].use : -1;
-      if(oUse!=91) continue;
-      const float dx = o.pos.x-n.pos.x, dz = o.pos.z-n.pos.z;
-      if(dx*dx+dz*dz>500.f*500.f || std::fabs(o.pos.y-n.pos.y)>150.f) continue;
-      n.chatWith = int(k); o.chatWith = int(self);
-      n.chatLeader = true; o.chatLeader = false;
-      n.chatT = o.chatT = 90.f+lifeRnd()*90.f;
-      n.chatTurnT = 0.5f; o.chatTurnT = 3.5f;
-      if(onLog) onLog("smalltalk: " + n.e.name + " (leader) and " + o.e.name + " at their Smalltalk points, " +
-                      std::to_string(int(std::sqrt(dx*dx+dz*dz))) + " cm apart (ZS_HangAround -> ZS_Smalltalk)");
-      break;
-      }
     }
   // chatting: facing the other, now one now the other moves the hands
   if(n.chatWith>=0) {
@@ -5225,69 +5254,6 @@ void World::idleLife(Npc& n, float dt, bool near) {
         }
       }
     return;
-    }
-  if(n.idleT<0) n.idleT = 5.f+lifeRnd()*40.f;          // the first choice at different times for each
-  n.idleT -= dt;
-  if(n.idleT>0) return;
-  n.idleT = 20.f+lifeRnd()*40.f;
-  const float h = hourNow;
-  if(n.seat>=0) {
-    // sat long enough: back to where it stood
-    n.seatT -= 20.f;
-    if(n.seatT>0 && h>=6.f) return;
-    leaveSeat(n);
-    n.action = 0;
-    n.task = "ZS_HangAround"; n.taskSub = "Stand";
-    n.target = n.idleBack; n.targetYaw = n.idleBackYaw;
-    const float dx = n.target.x-n.pos.x, dz = n.target.z-n.pos.z;
-    if(!near || dx*dx+dz*dz<60.f*60.f) {
-      if(!near) { n.pos = n.target; n.yaw = n.yawTarget = n.targetYaw; }
-      n.arrivedHour = h;
-      placeNpc(n);
-      }
-    else { n.walk = 1; n.route = navRoute(n.pos,n.target); n.routeAt = 0; }
-    if(near && onLog) onLog("life: " + n.e.name + " gets up");
-    return;
-    }
-  if(h<6.f) return;
-  const float pick = lifeRnd();
-  if(pick<0.45f) {
-    const int k = freeSeat(n,2000.f);
-    if(k<0) return;                                   // none free: it stays standing
-    auto& st = seats[size_t(k)];
-    st.user = int(self);
-    n.seat = k;
-    n.seatT = 60.f+lifeRnd()*120.f;
-    n.idleBack = n.pos; n.idleBackYaw = n.yaw;
-    n.task = "ZS_HangAround";
-    n.taskSub = st.use==83 ? "Stool" : st.use==84 ? "Bench" : "SitGround";
-    n.action = taskMotion(st.use==83 ? "sitstool" : st.use==84 ? "sitbench" : "sitground");
-    if(n.action<=0) n.action = taskMotion("sitbench");
-    n.target = st.pos; n.targetYaw = st.yaw;
-    const float dx = n.target.x-n.pos.x, dz = n.target.z-n.pos.z;
-    if(!near || dx*dx+dz*dz<60.f*60.f) {
-      n.pos = n.target; n.yaw = n.yawTarget = n.targetYaw; n.turning = false;
-      n.arrivedHour = h;
-      placeNpc(n);
-      }
-    else { n.walk = 1; n.route = navRoute(n.pos,n.target); n.routeAt = 0; }
-    if(near && onLog)
-      onLog("life: " + n.e.name + " to the " + n.taskSub + " " + st.name + ", " + std::to_string(int(std::sqrt(dx*dx+dz*dz))) + " cm");
-    return;
-    }
-  if(pick<0.8f && near) {
-    // one standing about near it: a chat (ZS_Smalltalk)
-    for(size_t k=0; k<npcs.size(); ++k) {
-      auto& o = npcs[k];
-      if(k==self || o.chatWith>=0 || o.walk!=2 || o.seat>=0 || o.action>0 || !o.ch || !idleOne(o)) continue;
-      const float dx = o.pos.x-n.pos.x, dz = o.pos.z-n.pos.z;
-      if(dx*dx+dz*dz>300.f*300.f || std::fabs(o.pos.y-n.pos.y)>100.f) continue;
-      n.chatWith = int(k); o.chatWith = int(self);
-      n.chatT = o.chatT = 20.f+lifeRnd()*30.f;
-      n.chatTurnT = 0.5f; o.chatTurnT = 3.f;
-      if(onLog) onLog("life: " + n.e.name + " and " + o.e.name + " chat (ZS_Smalltalk)");
-      return;
-      }
     }
   }
 
@@ -5361,17 +5327,21 @@ void World::workTools(const std::string& task, const std::string& sub, const cha
 // The tools in the hands of a person at its work: while it stands at its point playing the motion of the work
 // (not walking there, not fighting, not talking with the hero, not down); put away when it leaves
 void World::npcTools(Npc& n) {
-  const bool work = n.walk!=1 && n.action>0 && !n.weaponInHand() && !n.down() && !n.knocked && n.fight==0 &&
-                    int(&n-npcs.data())!=talkNpc && n.flee==0;
-  if(work==n.toolOn && (!work || (n.task==n.toolTask && n.taskSub==n.toolSub)))
+  // Fix 827: the states of the routine hold their own items (_AI_HoldItems, _AI_Enjoy: also standing, no motion)
+  const bool rtn = n.rtnOn && n.rtnStage==2 && (!n.rtnItemL.empty() || !n.rtnItemR.empty());
+  const bool work = n.walk!=1 && (n.action>0 || rtn) && !n.weaponInHand() && !n.down() && !n.knocked && n.fight==0 &&
+                    int(&n-npcs.data())!=talkNpc && n.flee==0 && n.zone==0;
+  const std::string sub = rtn ? n.rtnItemL + "|" + n.rtnItemR : n.taskSub;
+  if(work==n.toolOn && (!work || (n.task==n.toolTask && sub==n.toolSub)))
     return;
-  n.toolOn = work; n.toolTask = n.task; n.toolSub = n.taskSub;
+  n.toolOn = work; n.toolTask = n.task; n.toolSub = sub;
   n.toolL = n.toolR = nullptr;
   if(!work)
     return;
   const char* l = nullptr;
   const char* r = nullptr;
-  workTools(n.task,n.taskSub,l,r);
+  if(rtn) { l = n.rtnItemL.empty() ? nullptr : n.rtnItemL.c_str(); r = n.rtnItemR.empty() ? nullptr : n.rtnItemR.c_str(); }
+  else if(!n.rtnOn) workTools(n.task,n.taskSub,l,r);
   if(l==nullptr && r==nullptr)
     return;
   std::string why;
@@ -5798,6 +5768,17 @@ void World::npcZoneReact(size_t i, int kind) {
   auto& n = npcs[i];
   if(n.down() || n.knocked || n.off || n.hostile || n.flee!=0) return;
   if(n.zone==kind) return;
+  if(kind==9) {
+    // Fix 824: ZS_ReactToFootsteps (0x1001f570, from OnSleep): AIMode 1, StartSaySVM YouDisturbedMySlumber (kind 4),
+    // _AI_StandUp, ZS_ObserveSuspect (watching the hero, also outside a house)
+    leaveSeat(n); n.chatWith = -1; n.action = 0; n.walk = 2; n.path.clear();
+    n.zone = 1; n.zonePos = 0; n.zoneTaskT = 0; n.zoneStateT = 0; n.zoneFree = true;
+    n.task = "ZS_ReactToFootsteps"; n.taskSub.clear();
+    const bool say = !n.voice.empty() && (!svmPause || svmPause(4));
+    if(say) shouts.push_back({n.voice,"youdisturbedmyslumber",n.pos,long(i)});
+    if(onLog) onLog("zone: " + n.e.name + " ZS_ReactToFootsteps: wakes up" + (say ? ", says YouDisturbedMySlumber" : "") + ", ZS_ObserveSuspect");
+    return;
+    }
   // _AI_StandUp: up from a seat (ZS_ObserveSuspect stays seated when it sees him: AniState 6..9 and IsInFOV - the
   // port stands it up either way)
   leaveSeat(n); n.chatWith = -1; n.action = 0; n.walk = 2; n.path.clear();
