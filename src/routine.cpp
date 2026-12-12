@@ -277,18 +277,20 @@ void World::routineGoto(Npc& n, int point, bool near) {
   ipoints[size_t(point)].user = self;
   n.rtnStage = 1;
   n.target = p.pos; n.targetYaw = p.yaw;
-  // Fix 872: a bookstand (gEUseType 64): its reader stands where its gCNavOffset_PS puts its user (OffsetPose[0]),
-  // not on the object's own place - the motions of the game do not move their root, so on the object's place the
-  // body stood inside the stand (Sebastian in Reddock). Other points as before (their place is the user's)
-  if(p.use==64) {
-    Float3 at; float yaw = 0; std::string why;
-    if(bookstandPoseAt(p.pos,at,yaw,why)) { n.target = at; n.targetYaw = yaw; }
+  // Fix 872 / 878: a thing used (bookstand, bench, stool, bed ...): its user stands where its gCNavOffset_PS puts
+  // him (gCNavigationMap::DetectFinalTargetAsOffset), not on the object's own place - the motions of the game do
+  // not move their root, they sit / lie / read from that pose (on the object's place the body stood in the stand,
+  // sat behind the bench). Points without gCNavOffset_PS as before
+  {
+    Float3 at; float yaw = 0; int side = -1; std::string why;
+    if(interactPoseAt(p.pos,p.use,at,yaw,side,why)) { n.target = at; n.targetYaw = yaw; }
     if(near && onLog)
-      onLog("routine: " + n.e.name + " to " + p.name + " (use 64): " + (n.target.x!=p.pos.x || n.target.z!=p.pos.z
-            ? "its gCNavOffset_PS pose " + std::to_string(int(n.target.x)) + "," + std::to_string(int(n.target.y)) + "," +
-              std::to_string(int(n.target.z)) + " (" + why + ")"
-            : "its own place (" + why + ")"));
-    }
+      onLog("routine: " + n.e.name + " to " + p.name + " (use " + std::to_string(p.use) + "): " +
+            (n.target.x!=p.pos.x || n.target.z!=p.pos.z || n.target.y!=p.pos.y
+             ? "its gCNavOffset_PS pose " + std::to_string(int(n.target.x)) + "," + std::to_string(int(n.target.y)) + "," +
+               std::to_string(int(n.target.z)) + ", yaw " + std::to_string(int(yaw*57.2958f)) + " deg (" + why + ")"
+             : "its own place (" + why + ")"));
+  }
   n.action = 0;
   const float dx = n.target.x-n.pos.x, dz = n.target.z-n.pos.z;
   if(!near || dx*dx+dz*dz<40.f*40.f) {
@@ -310,6 +312,22 @@ void World::routineStart(Npc& n, const char* sub, int point, bool near) {
   n.rtnStage = 2;
   n.rtnStateT = 0;
   if(point>=0) n.rtnPoint = point;
+  // Fix 878: at its gCNavOffset_PS pose the user stands exactly there, at the pose's own height: the ground below
+  // the way in (the walk follows the highest surface up to 160 cm) had put Sebastian on top of the bookstand
+  if(n.rtnPoint>=0 && size_t(n.rtnPoint)<ipoints.size()) {
+    const auto& ip = ipoints[size_t(n.rtnPoint)];
+    Float3 at; float yaw = 0; int side = -1; std::string why;
+    if(interactPoseAt(ip.pos,ip.use,at,yaw,side,why)) {
+      const float dx = at.x-n.pos.x, dz = at.z-n.pos.z;
+      if(dx*dx+dz*dz<80.f*80.f) {
+        if(near && onLog && std::fabs(n.pos.y-at.y)>20.f)
+          onLog("routine: " + n.e.name + " " + sub + ": at its pose, height " + std::to_string(int(n.pos.y)) + " -> " +
+                std::to_string(int(at.y)) + " (the pose's own, Fix 878)");
+        n.pos = at; n.yaw = n.yawTarget = yaw; n.turning = false;
+        placeNpc(n);
+        }
+      }
+    }
   const bool test = false;   // DAT_10118aaa: the test mode of the scripts (off in the game)
   auto dur = [&](Dur d) -> float {
     switch(d) {

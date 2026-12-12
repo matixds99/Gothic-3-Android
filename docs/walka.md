@@ -4617,3 +4617,22 @@ Kiedy silnik woła zdarzenia (`Game.dll`):
 - **Fix 877:** suchy przebieg wszystkich funkcji skryptów (raport, sekcja 4) zajmował 17 s pierwszej klatki gry
   (`slow frame: 18177 ms (game, 5 s)`); teraz idzie przy pierwszym raporcie pauzy albo przycisku raportu.
 
+### Poza użytkownika i wstawanie (Fix 878–879, trzeci test z 12.12)
+
+- **Fix 872 nie wystarczył:** Sebastian stał na pulpicie. Poza `gCNavOffset_PS` (88 cm od pulpitu) była dobra, ale
+  chodzenie wchodzi na powierzchnie do 160 cm wyżej, więc postać stanęła na wierzchu pulpitu. Łóżko (Fix 873): bohater
+  na początku łóżka, a ruch leżenia przesuwa ciało w bok, więc leżał obok łóżka.
+- **Silnik** (`gCNavigationMap::DetectFinalTargetAsOffset`, `Game.dll` 0x101375f0): wybiera pozę `OffsetPose` w strefie
+  nawigacji najbliższą postaci; pozycja = macierz świata obiektu × pozycja pozy; obrót = obrót obiektu × kwaternion
+  pozy, potem `bCMatrix::RotateAxisY(DAT_10308578)`. Stałej nie odczytano. Przyjęto pół obrotu, bo wtedy każda poza
+  skrzyń i pulpitów patrzy na swój obiekt (sam kwaternion patrzy od niego: cos −1). `AniDirection[i]` trafia do
+  `gCNavigation_PS` (+0x20c); bez wpisu – 1, a przy pozie lustrzanej 3 i 4 są zamieniane (para lewo/prawo; które jest
+  które – **zgadywane**: 4 = `_N_Right`).
+- **Port:** `World::engineNavPose`, `World::interactPoseAt` (pulpity, rzeczy `Cell::uses`, łóżka z wczytanych komórek).
+  `routineGoto` prowadzi każdy punkt rutyny z taką pozą na nią, a `routineStart` stawia tam postać na wysokości pozy.
+  Bohater w łóżku: poza łóżka, wysokość pozy trzymana, ruchy z lewej lub prawej strony według `AniDirection`.
+  Log: `routine: <postać> to <punkt> (use N): its gCNavOffset_PS pose …, yaw … (…, AniDirection …)`, `… at its pose,
+  height a -> b` i `sleep: … (its gCNavOffset_PS pose (…), side left/right, yaw …)`.
+- **Fix 879:** wstanie po ogłuszeniu kończy walkę od razu w systemie walki (`onWokeUp`). Wcześniej robił to dopiero
+  widok gry, a w trakcie rozmowy wcale.
+

@@ -61,6 +61,37 @@ bool World::usePose(const Focus& f, Float3& at, float& yaw, std::string& why) co
   return true;
   }
 
+void World::engineNavPose(const float m[16], const float pos[3], const float rot[4], Float3& at, float& yaw) {
+  at = Float3{pos[0]*m[0]+pos[1]*m[4]+pos[2]*m[8]+m[12], pos[0]*m[1]+pos[1]*m[5]+pos[2]*m[9]+m[13],
+              pos[0]*m[2]+pos[1]*m[6]+pos[2]*m[10]+m[14]};
+  const float qx = rot[0], qy = rot[1], qz = rot[2], qw = rot[3];
+  const float f[3] = {2.f*(qx*qz+qw*qy), 2.f*(qy*qz-qw*qx), 1.f-2.f*(qx*qx+qy*qy)};
+  const float wx = f[0]*m[0]+f[1]*m[4]+f[2]*m[8], wz = f[0]*m[2]+f[1]*m[6]+f[2]*m[10];
+  yaw = std::atan2(-wx,-wz);          // RotateAxisY by a half turn
+  }
+
+bool World::interactPoseAt(const Float3& pos, int use, Float3& at, float& yaw, int& aniDir, std::string& why) const {
+  const Cell::Stand* best = nullptr;
+  float bd = 30.f*30.f;
+  for(auto& [k,c]:cells) {
+    if(!c.loaded) continue;
+    for(auto* list:{&c.bookstands,&c.uses,&c.beds})
+      for(auto& b:*list) {
+        if(use>=0 && b.use!=use) continue;
+        const float dx = b.pos.x-pos.x, dz = b.pos.z-pos.z, d = dx*dx+dz*dz;
+        if(d>bd || std::fabs(b.pos.y-pos.y)>60.f) continue;
+        bd = d; best = &b;
+        }
+    }
+  if(best==nullptr) { why = "no object of a loaded cell there"; return false; }
+  if(!best->nav)    { why = best->mesh + " has no gCNavOffset_PS"; return false; }
+  engineNavPose(best->m,best->navPos,best->navRot,at,yaw);
+  aniDir = best->aniDir;
+  why = best->mesh + ", local " + std::to_string(int(best->navPos[0])) + "," + std::to_string(int(best->navPos[1])) + "," +
+        std::to_string(int(best->navPos[2])) + ", AniDirection " + std::to_string(best->aniDir);
+  return true;
+  }
+
 bool World::bookstandPoseAt(const Float3& pos, Float3& at, float& yaw, std::string& why) const {
   for(auto& [k,c]:cells) {
     if(!c.loaded) continue;

@@ -12,6 +12,8 @@
 9. Ogień i światła nocą, dźwięki świata, kroki bohatera
 
 ## Historia
+- Fix 879: Postać, która wstaje po ogłuszeniu, od razu wychodzi z walki (`ZS_Unconscious_End` 0x10027360: AIMode 1, brak celu). Wcześniej robił to dopiero widok gry, a w trakcie rozmowy wcale. Topork wstał podczas rozmowy z Kliffem, uderzył bohatera, a orkowie dołączyli z powodem 12 (Enemy).
+- Fix 878: Miejsce i kierunek użytkownika rzeczy liczone jak w silniku (`gCNavigationMap::DetectFinalTargetAsOffset`, `Game.dll` 0x101375f0): macierz obiektu × pozycja `OffsetPose`, obrót obiektu × obrót pozy i pół obrotu. Dotyczy wszystkich punktów rutyn z `gCNavOffset_PS` (pulpit, ławy, stołki, łóżka), a nie tylko pulpitów. Na miejscu użytkownik stoi na wysokości pozy, więc Sebastian nie wchodzi już na pulpit, a siedzący nie siedzą za ławą. Bohater kładzie się do łóżka z jego pozy, a ruch `_N_Left` / `_N_Right` wybiera `AniDirection`.
 - Fix 877: Sprawdzenie wszystkich funkcji skryptów na sucho (sekcja 4 raportu skryptów) nie zatrzymuje już gry na 17 s przy starcie. Wykonuje się przy pierwszym raporcie w pauzie albo po naciśnięciu przycisku raportu.
 - Fix 876: Reakcje z percepcji `ZS_ObserveSuspect`, `ZS_ReactToZone` i `ZS_ReactToWeapon` są wykonywane. Od Fix 671 sprawdzenie domu przejmowało gałąź i właściwa reakcja nigdy się nie uruchamiała. Wykonana ucieczka (`ZS_Flee`) nie trafia też już do logu jako „not carried out”.
 - Fix 875: Reakcja na dobytą broń (`ZS_ReactToWeapon`, okrzyk o schowanie broni, potem atak) działa wszędzie w promieniu 700 cm, jak w `Script_Game.dll` (`AssessActivePerception` 0x1002f780), a nie tylko w prywatnych domach. Linia percepcji w logu podaje, czy broń bohatera jest dobyta.

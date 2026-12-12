@@ -1450,6 +1450,14 @@ struct World::FightImpl : combat::ICombatWorldQuery, combat::ICombatEvents {
     if(attacker==hero) a = -1;
     else if(auto* as = slotOf(attacker)) a = int(as->npc);
     w.wokeNow.emplace_back(s->npc,a);
+    // Fix 879: ZS_Unconscious_End (0x10027360) sets AIMode 1 and SetCurrentTarget None at once, as it stands up:
+    // out of the fight now, not when the viewer gets to it (during a talk it does not - Topork got up while the hero
+    // talked with Kliff, struck him, and the orcs around joined in with AttackReason 12)
+    auto& n = w.npcs[s->npc];
+    if(n.follow==0 && (n.hostile || n.fight!=0)) {
+      n.hostile = false; n.fight = 0;
+      if(w.onLog) w.onLog("fight: " + n.e.name + " gets up: out of the fight at once (ZS_Unconscious_End: AIMode 1, target None)");
+      }
     }
   void onEnemyKilled(combat::FighterId victim, int xp) override {
     w.killXpPending += xp;

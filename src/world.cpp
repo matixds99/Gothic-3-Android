@@ -841,6 +841,14 @@ void World::loadHeroMotions() {
         if(!f.starts_with("hero_") || !f.ends_with(".xmot")) continue;
         all += " " + f;
         const bool inBed = f.starts_with("hero_sleepbed_");
+        const bool right = f.find("_n_right_")!=std::string::npos;   // Fix 878: both sides
+        if(right) {
+          if(!inBed && f.find("_sleepbed_begin_")!=std::string::npos && a.sleepBeginR<0) a.sleepBeginR = motion(prefixOf(f),true);
+          else if(inBed && f.find("_ambient_loop_")!=std::string::npos && a.sleepLoopR<0) a.sleepLoopR = motion(prefixOf(f),false);
+          else if(inBed && f.find("_ambient_")==std::string::npos && (f.find("_begin_")!=std::string::npos || f.find("_end_")!=std::string::npos) && a.sleepEndR<0)
+            a.sleepEndR = motion(prefixOf(f),true);
+          continue;
+          }
         if(!inBed && f.find("_sleepbed_begin_")!=std::string::npos && a.sleepBegin<0)
           a.sleepBegin = motion(prefixOf(f),true);
         else if(inBed && f.find("_ambient_loop_")!=std::string::npos && a.sleepLoop<0)
@@ -1133,7 +1141,11 @@ bool World::startHeroKneel(int kind) {
   if(kind==2) { b = a.bookBegin; l = a.bookLoop; e = a.bookEnd; }
   if(kind==3 && a.prayBegin>=0) b = a.prayBegin;
   if(kind>=4 && kind<=6) { b = a.craftBegin[kind-4]; l = a.craftLoop[kind-4]; e = -1; }
-  if(kind==7) { b = a.sleepBegin; l = a.sleepLoop; e = a.sleepEnd; if(b<0) b = l; }
+  if(kind==7) {
+    b = a.sleepBegin; l = a.sleepLoop; e = a.sleepEnd;
+    if(heroBedSide==1 && a.sleepBeginR>=0 && a.sleepLoopR>=0) { b = a.sleepBeginR; l = a.sleepLoopR; e = a.sleepEndR>=0 ? a.sleepEndR : a.sleepEnd; }
+    if(b<0) b = l;
+    }
   // (not with the weapon in his hand: a guess, the game puts it away first)
   if(b<0 || l<0 || (e<0 && kind!=2 && kind<4) || (kind!=7 && (a.stance!=0 || a.inHand)) || a.taking!=0 || a.drawing!=0 ||
      a.kneel!=0)
@@ -2610,6 +2622,18 @@ World::Focus World::focusItem(const Float3& feet, const Float3& dir) const {
         f.bedUse = c.beds[i].use;
         f.bedPos = c.beds[i].pos;
         f.bedYaw = c.beds[i].yaw;
+        f.bedSide = 0;
+        f.bedPose = "the bed's origin (no gCNavOffset_PS)";
+        // Fix 878: as the engine (DetectFinalTargetAsOffset): the sleeper's place and way from the bed's
+        // gCNavOffset_PS; AniDirection 4 the motions _N_Right, else _N_Left (which number is which: a guess, the
+        // engine swaps 3 and 4 for a mirrored pose)
+        if(c.beds[i].nav) {
+          engineNavPose(c.beds[i].m,c.beds[i].navPos,c.beds[i].navRot,f.bedPos,f.bedYaw);
+          f.bedSide = c.beds[i].aniDir==4 ? 1 : 0;
+          f.bedPose = "its gCNavOffset_PS pose (local " + std::to_string(int(c.beds[i].navPos[0])) + "," +
+                      std::to_string(int(c.beds[i].navPos[1])) + "," + std::to_string(int(c.beds[i].navPos[2])) +
+                      ", AniDirection " + std::to_string(c.beds[i].aniDir) + ")";
+          }
         f.owner  = c.beds[i].mesh;
         // gEUseType names (Game.dll): SleepBed, SleepGround; the FO_ keys are a guess (as of the stations)
         f.title = strings.get(f.bedUse==74 ? "FO_Bed" : "FO_SleepGround");
@@ -9994,6 +10018,7 @@ void World::addBookstand(Cell& c, const g3::PlacedObject& o) {
       s.nav = true;
       std::memcpy(s.navPos,o.offsetPos,sizeof(s.navPos));
       std::memcpy(s.navRot,o.offsetRot,sizeof(s.navRot));
+      s.aniDir = o.aniDirection;
       }
   }
   if(onLog && bookstandLogged<20) {
@@ -10013,6 +10038,15 @@ void World::addBed(Cell& c, const g3::PlacedObject& o) {
   // the infos with Sleep)
   c.beds.push_back({Float3{o.m[12],o.m[13],o.m[14]},Float3{},o.useFunc,interactionId(o),o.usedByPlayer,o.useType,
                     o.mesh.substr(0,o.mesh.rfind('.')),std::atan2(o.m[8],o.m[10])});
+  // Fix 878: its gCNavOffset_PS - where its sleeper stands before lying down, and to which side (AniDirection)
+  auto& b = c.beds.back();
+  std::memcpy(b.m,o.m,sizeof(b.m));
+  if(o.navOffset) {
+    b.nav = true;
+    std::memcpy(b.navPos,o.offsetPos,sizeof(b.navPos));
+    std::memcpy(b.navRot,o.offsetRot,sizeof(b.navRot));
+    b.aniDir = o.aniDirection;
+    }
   }
 
 void World::addAnvil(Cell& c, const g3::PlacedObject& o) {
@@ -10031,6 +10065,7 @@ void World::addUse(Cell& c, const g3::PlacedObject& o) {
     s.nav = true;
     std::memcpy(s.navPos,o.offsetPos,sizeof(s.navPos));
     std::memcpy(s.navRot,o.offsetRot,sizeof(s.navRot));
+    s.aniDir = o.aniDirection;
     }
   if(o.useType==101) s.door = c.doors.size()-1;
   c.uses.push_back(std::move(s));

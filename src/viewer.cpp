@@ -964,7 +964,8 @@ void Viewer::tickWalk(float dt, float mx, float mz, bool run) {
     // on the ground: follows steps up and slopes down - down a step of stairs too (up to 65 cm, after a jump 40):
     // before, every step down over 40 cm was a little fall, he dropped, landed, and the camera shook going down
     if(sleepBedOn && sleepStep!=0) {
-      // Fix 873: in the bed the hero stays on the bed's own place (PS_Interact_SleepBed: the motions with SleepBed
+      // Fix 873 / 878: in the bed the hero stays at the height of his place (the pose of the bed's gCNavOffset_PS,
+      // else its origin) (PS_Interact_SleepBed: the motions with SleepBed
       // do not move their root, they lie the body down from the bed's origin as for the sleepers of the routines).
       // Before, the ground below him was the top of the bed: he lay that much higher, about a metre over it
       heroPos.y = sleepBedPos.y;
@@ -8338,6 +8339,7 @@ void Viewer::heroSleep(const World::Focus& f) {
   sleepBedOwner = f.owner;
   sleepBedPos = f.bedPos;
   sleepBedYaw = f.bedYaw;
+  world->heroBedSide = f.bedSide;       // Fix 878: the _N_Left / _N_Right motions by AniDirection
   const std::string why = std::string(f.bedUse==74 ? "PS_Interact_SleepBed" : "PS_Interact_SleepGround") + " (" + f.owner + ", UseType " +
                           std::to_string(f.bedUse) + ")";
   // AssessTalk (0x10030d50) of the hero with the bed: when it has infos (HasInfo), the talk with it - its choices
@@ -8355,7 +8357,8 @@ void Viewer::heroSleep(const World::Focus& f) {
     sleepWhy = why;
     if(world->onLog) world->onLog("sleep: " + why + ": lies down first (PS_Interact_SleepBed, gEAction 83) at " +
                                   std::to_string(int(heroPos.x)) + "," + std::to_string(int(heroPos.y)) + "," + std::to_string(int(heroPos.z)) +
-                                  " (the bed's origin, held there while he lies; the ground under him " +
+                                  " (" + f.bedPose + ", side " + (f.bedSide==1 ? "right" : "left") + ", yaw " +
+                                  std::to_string(int(f.bedYaw*57.2958f)) + " deg; held at that height while he lies; the ground under him " +
                                   [&] { float gy = 0; return world->groundHeight(heroPos.x,heroPos.z,heroPos.y+300.f,gy)
                                         ? std::to_string(int(gy-heroPos.y)) + " cm higher" : std::string("not found"); }() + ")" +
                                   (sleepTalk ? ", then the talk of the bed" : ", no infos of " + f.owner + " (AssessTalk false): PlayerSleep(8)"));

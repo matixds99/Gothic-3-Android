@@ -395,10 +395,10 @@ nie ma w ogóle albo są tylko w małej części. Szczegóły pojedynczych syste
   Działa tylko bez `Script_Game.dll`; z DLL rozstrzyga `IsDeadlyDamage`.
 - **[nasze]** Napad na Ardeę (Fix 450): towarzysze i Hamlar dostają przydzielonych orków. Od Fix 871 niewolnicy i
   inni mieszkańcy Ardei nie są już wysyłani do walki (na PC: `ZS_HangAround`); walczą tylko, gdy wyślą ich skrypty.
-- **[zgad]** Fix 872: czytelnik pulpitu staje w pozie `gCNavOffset_PS` pulpitu (`OffsetPose[0]`); obrót – ta sama
-  heurystyka co przy skrzyniach (`navPose`). Inne punkty rutyn (ławy, kowadła…) zostają na miejscu obiektu.
-- **[zgad]** Fix 873: bohater w łóżku leży na wysokości początku łóżka (jak postacie z rutyn); nie odczytano, czy
-  silnik podnosi go do pozy `gCNavOffset_PS` łóżka.
+- **[zgad]** Fix 878: poza użytkownika jak w `DetectFinalTargetAsOffset`. Nieodczytane są: stała obrotu
+  `DAT_10308578` (przyjęto pół obrotu), numeracja `gEDirection` (4 = prawo) i wybór jednej z kilku póz (port bierze
+  pierwszą; silnik – najbliższą w strefie nawigacji). Kowadła i inne stanowiska (`Cell::anvils`) nie mają jeszcze
+  zapisanej pozy.
 - **[do sprawdzenia]** Fix 874: strefy SI z właścicielem szukane we wszystkich plikach lokacji (`.lrentdat`,
   `_shyb.node` z `gCAIZone_PS`). Log: `owned zones outside the towns' files (… N files of the locations looked
   through): …`. Jeśli Reddock dalej nie ma stref, trzeba ich szukać w komórkach świata (`_cstat.node`).

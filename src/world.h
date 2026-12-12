@@ -148,6 +148,8 @@ class World {
       int         bedUse = 74;
       Float3      bedPos;            // its place and the way one lies in it (the z axis of the object, as the seats)
       float       bedYaw = 0;
+      int         bedSide = 0;       // Fix 878: 0 left, 1 right (gCNavOffset_PS AniDirection of the bed)
+      std::string bedPose;           // Fix 878: how its place was found (the log)
       std::string owner;
       std::optional<std::string> useFunc;
       std::string useId;
@@ -781,6 +783,7 @@ class World {
     // kneeling (or standing) at a use: 0 chest, 1 a body searched, 2 a bookstand, 3 a statue, 4 anvil, 5 alchemy table, 6 cauldron (kept while the window is open); a bookstand ends by itself
     // unless held while its lines are spoken
     bool startHeroKneel(int kind);
+    int  heroBedSide = 0;                     // Fix 878: 0 the _N_Left motions of the bed, 1 _N_Right (AniDirection)
     void endHeroKneel(int onlyKind = -1);
     // Fix 833: an interaction of PS_Interact by its action word (kind 8 kept until endHeroKneel, 9 the door: Begin,
     // End); false when its motions are missing or a weapon is in the hand. why: the motions taken (the log)
@@ -831,6 +834,14 @@ class World {
     // Fix 872: the gCNavOffset_PS pose of the bookstand of a loaded cell standing at pos (within 30 cm): where the
     // reader of a routine (ZS_Study_Bookstand, ZS_Trader_Bookstand, ZS_Alchemy_Bookstand) stands and looks
     bool  bookstandPoseAt(const Float3& pos, Float3& at, float& yaw, std::string& why) const;
+    // Fix 878: the pose of the user of an interactive object as the engine takes it (gCNavigationMap::
+    // DetectFinalTargetAsOffset, Game.dll 0x101375f0): position = the object's world matrix x OffsetPose position;
+    // rotation = the object's rotation x OffsetPose rotation, then RotateAxisY(DAT_10308578) - here a half turn
+    // (the constant is not read: pi, which makes every pose of the chests and bookstands look at its object)
+    static void engineNavPose(const float m[16], const float pos[3], const float rot[4], Float3& at, float& yaw);
+    // the object with gCNavOffset_PS of a loaded cell standing at pos (within 30 cm; use -1: any): its user's pose
+    // and AniDirection; false: none there or no gCNavOffset_PS
+    bool  interactPoseAt(const Float3& pos, int use, Float3& at, float& yaw, int& aniDir, std::string& why) const;
     // its place and the way its user faces it (the seats: the z axis of the object, as the beds)
     bool  useSeat(const Focus& f, Float3& at, float& yaw) const;
     // Fix 832: a door. PS_Interact (0x1006da40, UseType 0x65): CanOpen (0x1006cfe0, the lock as of the chests) and an
@@ -1037,6 +1048,7 @@ class World {
       int                                   craftBegin[3] = {-1,-1,-1}, craftLoop[3] = {-1,-1,-1};   // anvil, alchemy, cauldron (kneelKind 4..6)
       int                                   pickBegin = -1, pickEnd = -1;   // a plant from the ground (_PickGround_)
       int                                   sleepBegin = -1, sleepLoop = -1, sleepEnd = -1;   // a bed (kneelKind 7, Fix 615)
+      int                                   sleepBeginR = -1, sleepLoopR = -1, sleepEndR = -1; // Fix 878: the _N_Right ones
       // Fix 833: the interactions by their action (gEAction word: opendoor, sitthrone, sitstool, sitbench, sitground,
       // waterpipe, fry, anvil ...): Begin, Loop, End, Ambient (-1 none). kneelKind 8: Begin, Loop with now and then
       // the Ambient one (PS_Interact_Loop 0x1006fde0: GetRandomNumber(100) < 10), End when it is left; 9: Begin, End
@@ -1910,6 +1922,7 @@ class World {
                      std::string mesh; float yaw = 0;    // mesh, yaw: the beds (the owner of their talks, the way one lies)
                      std::vector<std::string> treasure;    // TreasureSet1..5 of its gCInventory_PS (the ore veins)
                      float m[16] = {}; bool nav = false; float navPos[3] = {}, navRot[4] = {0,0,0,1};   // its matrix, gCNavOffset_PS
+                     int aniDir = -1;                     // gCNavOffset_PS AniDirection[0] (gEDirection)
                      size_t door = SIZE_MAX; };          // Fix 832: the door (Cell::doors)
       std::vector<Stand>               bookstands; // bookstands (gEUseType_Bookstand = 64), static and of the locations
       std::vector<Stand>               anvils;
