@@ -4499,3 +4499,28 @@ Kiedy silnik woła zdarzenia (`Game.dll`):
 - `Viewer::engineEventsTick` co klatkę: czas gry, `OnInit…` po rozpoczęciu/wczytaniu (interpreter), `World::processingRangeTick` (ROI), `ZS_Unconscious_End`, `World::areaTick` co 250 ms dla bohatera, `Lago_Slave_03` i pierwszych `DeliveryEntities` zadań typu 8.
 - `World::respawnCheck`, `npcProjectileTouchesLevel` (`ranged.cpp`), `areaChanged`.
 - Interpreter: `PSNavigation::GetCurrentZone`/`GetLastZone`, `PSItem::GetCategory`.
+
+## Interpreter: atrybuty `PSPlayerMemory`, tryb ruchu, czas świata (Fix 865–868)
+
+- **Atrybuty (Script.dll, metody `PSPlayerMemory`):** każda metoda podaje znacznik `gCPlayerMemory_PS` i jedną
+  operację. `Get*` = `GetValue` (baza + modyfikator), `Set*` = `SetBaseValue`, `Add*` = `AddBaseValue`, `*Max` =
+  `GetMaximum` / `SetMaximum` / `AddMaximum` (`AddMaximum` podnosi maksimum i wartość), `Get*Percent` = wartość /
+  maksimum × 100 (stała 0x10036b50 = 100.0). Znaczniki: `HP`, `MP`, `SP`, `STR`, `DEX`, `INT`, `ALC`, `SMT`, `THF`,
+  `PROT_BLADE`, `PROT_IMPACT`, `PROT_MISSILE`, `PROT_FIRE`, `PROT_ICE`, `PROT_LIGHTNING`. Postać ogólna:
+  `GetValue/GetMaximum/GetModifier/GetBaseValue/SetValue/SetMaximum/SetModifier/SetBaseValue/AddValue/AddModifier/
+  AddMaximum/AddBaseValue(bCString tag)`. W porcie: atrybuty = `attr.*`, ochrony = `heroProtTotal` (wartość) i
+  `attr.prot` (baza), HP/MP/SP = `stats`.
+- **`gCPlayerMemory_PS` tylko u gracza (Fix 866):** zestaw typu 0x3c leży w `Entity` +0x38 (`Entity::AttachTo`
+  0x10013e80). U ludzi interpreter zeruje ten wskaźnik, więc skrypt `GetHitPointsMax` (0x10035660) idzie gałęzią NPC
+  (poziom × 20, co najmniej 100), jak w grze.
+- **`GetDiffToPlayerLevel` (Script_Game 0x10036eb0):** 0 dla gracza, inaczej poziom postaci (`FUN_10036b40`) minus
+  `PropertyLevel` gracza; działa w interpreterze na już podpiętych importach.
+- **Tryb ruchu (Fix 867):** `gCCharacterMovement_PS` +0x100 (Game.dll): `IsSneaking` == 2, `IsSwimming` == 7,
+  `IsDiving` == 8, `IsFalling` == 13 (0x100e82e0–0x100e8310); brodzenie 10. Opakowania w Script.dll
+  (`PSCharacterMovement` 0x10002f80, 0x10003330–0x10003350; `Entity` 0x10019320, 0x100193a0) zwracają 0 / false bez
+  zestawu.
+- **Fix 868:** `Entity::IsDead` (0x10019210) = `AIMode` == 9; `Entity::GetWorldTime` (0x10019dc0) = godzina + minuta ×
+  0,01 (0x10036b40) + stała 0x10036b38, czyli czas gry bez dni i lat; `bCMessageAdmin::OnMessage` – ostrzeżenia
+  skryptów (np. „MagicSummon -> Could not find spawn pose.”) trafiają do logu jako `scriptdll: GE_MESSAGE`;
+  `PSPlayerMemory PropertyXP` = doświadczenie bohatera.
+- Pokrycie (`x86check`, 874 skrypty na sucho): brakujących funkcji silnika 187 → 142, zatrzymanych skryptów 8 (bez zmian).

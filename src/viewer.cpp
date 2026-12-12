@@ -7539,6 +7539,13 @@ void Viewer::scriptSelfTest() {
     if(h==ScriptDll::kHero) return heroSpeed<10.f;
     return !ScriptDll::isNpc(h,n) || !world || world->npcStanding(n);
     };
+  // Fix 867: gECharMovementMode (Game.dll gCCharacterMovement_PS +0x100): 13 falling, 7 swimming, 10 wading,
+  // 2 sneaking; the modes on land the port does not tell apart (0)
+  host.moveMode      = [this](uint32_t h) -> int {
+    // (the people: the port keeps no mode of their movement, 0)
+    if(h==ScriptDll::kHero) return fallTime>0 ? 13 : heroWater==2 ? 7 : heroWater==1 ? 10 : sneakOn ? 2 : 0;
+    return 0;
+    };
   host.swimming      = [this](uint32_t h) { return h==ScriptDll::kHero && heroWater==2 ? 1 : 0; };
   // (the port does not tell a jump from a fall: the hero off the ground, not in water)
   host.jumping       = [this](uint32_t h) { return h==ScriptDll::kHero && placed && !onGround && heroWater==0; };
@@ -7551,6 +7558,61 @@ void Viewer::scriptSelfTest() {
   host.attackReason  = [this](uint32_t h) { size_t n; if(!ScriptDll::isNpc(h,n)) return 0; auto it = attackReasons.find(n); return it==attackReasons.end() ? 0 : it->second; };
   host.setAttackReason = [this](size_t n, int v) { attackReasons[n] = v; };
   host.heroFocus     = [this]() -> long { return focus.valid && (focus.talk || focus.corpse) ? long(focus.npc) : -1; };
+  // Fix 865: the hero's gCPlayerMemory_PS for PSPlayerMemory of the scripts. The attributes keep the worn jewels'
+  // ModAttrib in them (jewelMods): their modifier is that, the base the rest; the protections: attr.prot the base,
+  // heroProtTotal the value (armour, shield, jewels added); HP / MP / SP the points and their maxima
+  host.heroAttr = [this](const char* tagC, int op, int v) -> int {
+    const std::string tag = tagC ? tagC : "";
+    static const char* protTags[6] = {"PROT_BLADE","PROT_IMPACT","PROT_MISSILE","PROT_FIRE","PROT_ICE","PROT_LIGHTNING"};
+    int* at = tag=="STR" ? &attr.str : tag=="DEX" ? &attr.dex : tag=="INT" ? &attr.intel : tag=="SMT" ? &attr.smith :
+              tag=="THF" ? &attr.thief : tag=="ALC" ? &attr.alchemy : nullptr;
+    int prot = -1;
+    for(int k=0; k<6; ++k) if(tag==protTags[k]) prot = k;
+    if(tag=="XP") return op==0 ? attr.xp : 0;
+    float* cur = tag=="HP" ? &stats.hp : tag=="MP" ? &stats.mana : tag=="SP" ? &stats.sta : nullptr;
+    float* mx  = tag=="HP" ? &stats.hpMax : tag=="MP" ? &stats.manaMax : tag=="SP" ? &stats.staMax : nullptr;
+    auto jewelMod = [&]() {
+      int m = 0;
+      for(auto& j:jewels) for(auto& e:inventory) if(!j.empty() && e.tmpl.name==j) for(auto& md:e.tmpl.mods) if(md.tag==tag) m += md.value;
+      return m;
+      };
+    if(at!=nullptr) {
+      const int mod = jewelMod();
+      switch(op) {
+        case 0: return *at;
+        case 2: return *at-mod;
+        case 3: return mod;
+        case 4: case 6: *at = (op==6 ? v+mod : v); return 0;
+        case 8: case 10: *at += v; return 0;
+        default: return 0;
+        }
+      }
+    if(prot>=0) {
+      const int total = heroProtTotal(prot);
+      switch(op) {
+        case 0: return total;
+        case 2: return attr.prot[prot];
+        case 3: return total-attr.prot[prot];
+        case 4: attr.prot[prot] = v-(total-attr.prot[prot]); return 0;
+        case 6: attr.prot[prot] = v; return 0;
+        case 8: case 10: attr.prot[prot] += v; return 0;
+        default: return 0;
+        }
+      }
+    if(cur!=nullptr) {
+      switch(op) {
+        case 0: case 2: return int(*cur);
+        case 1: return int(*mx);
+        case 4: case 6: *cur = std::clamp(float(v),0.f,*mx); return 0;
+        case 8: case 10: *cur = std::clamp(*cur+float(v),0.f,*mx); return 0;
+        case 5: *mx = std::max(1.f,float(v)); *cur = std::min(*cur,*mx); return 0;
+        case 9: *mx = std::max(1.f,*mx+float(v)); *cur = std::clamp(*cur+float(v),0.f,*mx); return 0;
+        default: return 0;
+        }
+      }
+    if(world && world->onLog && op>=4) world->onLog("scriptdll: PSPlayerMemory: attribute '" + tag + "' not kept by the port");
+    return 0;
+    };
   host.heroSlotCategory = [this](int slot) {
     const std::string& name = slot==2 ? shield : slot==17 ? armour : slot==1 ? weapon : std::string();
     for(auto& e:inventory) if(!name.empty() && e.tmpl.name==name) return int(e.tmpl.category);

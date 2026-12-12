@@ -120,6 +120,10 @@ class ScriptDll {
       // hit points and stamina (PSPlayerMemory: the hero's own; on a person, its life): which 0 hp, 1 hp max,
       // 2 stamina, 3 stamina max, 4 mana, 5 mana max, 6 level
       std::function<int(uint32_t, int)>       stat;
+      // Fix 865: an attribute of the hero's gCPlayerMemory_PS by its tag (STR, DEX, INT, ALC, SMT, THF, HP, MP, SP,
+      // PROT_BLADE ... PROT_LIGHTNING): op 0 GetValue, 1 GetMaximum, 2 GetBaseValue, 3 GetModifier, 4 SetValue,
+      // 5 SetMaximum, 6 SetBaseValue, 7 SetModifier, 8 AddValue, 9 AddMaximum, 10 AddBaseValue, 11 AddModifier
+      std::function<int(const char*, int, int)> heroAttr;
       std::function<std::string(const std::string&)> locText; // the text of a key of the game's tables ("" none)
       // fight and crimes (Fix 558): Immortal, the difficulty (EDifficulty 0 Easy, 1 Medium, 2 Hard), the weapon in
       // the hand (false: none), gEAction of the routine (15 FinishingAttack), gELastFightAgainstPlayer,
@@ -221,6 +225,7 @@ class ScriptDll {
       std::function<int(uint32_t)>            swimming;
       // PSCharacterMovement::IsJumping (AssessTalk): the hero off the ground after a jump (Fix 864)
       std::function<bool(uint32_t)>           jumping;
+      std::function<int(uint32_t)>            moveMode;        // gECharMovementMode the port knows (0 the rest)
       std::function<std::string(uint32_t)>    currentState;
       // Entity::StartSaySVM / StartSay: the speaker says a key of the SVM (the voice of the speaker), to a listener
       std::function<void(uint32_t, uint32_t, const std::string&)> say;
@@ -312,6 +317,7 @@ class ScriptDll {
     bool     ok = false;
     Host     host;
     uint32_t app = 0;                                      // the application object (eCApplication::GetInstance)
+    uint32_t msgAdmin = 0;                                 // bCMessageAdmin::GetInstance (Fix 868)
     uint32_t spu = 0;                                      // the gCScriptProcessingUnit the scripts get (zeroed)
     uint32_t selfNow = 0, otherNow = 0;
     int      nested = 0;

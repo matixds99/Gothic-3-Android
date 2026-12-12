@@ -237,6 +237,10 @@ void ScriptDll::fillEntity(uint32_t addr, uint32_t handle) {
   for(uint32_t k=0; k<0xa8; k+=4) m.mem.w32(addr+k,0);
   m.mem.w32(addr,handle);
   for(size_t k=0; k<count; ++k) m.mem.w32(addr+sets[k],handle);
+  // Fix 866: gCPlayerMemory_PS (property set type 0x3c, Entity +0x38 - Script.dll Entity::AttachTo 0x10013e80) is the
+  // player's only: the scripts of the attributes (GetHitPointsMax 0x10035660 ...) look at that pointer and take the
+  // branch of a person (its level, PSDamageReceiver) when it is 0
+  if(handle!=kHero && sets==person) m.mem.w32(addr+0x38,0);
   }
 
 bool ScriptDll::weaponOf(uint32_t owner, WeaponInfo& w) const {
@@ -1254,15 +1258,77 @@ void ScriptDll::bindEngine() {
       if(!dry && host.setStat) host.setStat(h,which,v);
       };
     };
-  M.bind("?GetHitPoints@PSPlayerMemory@@QBEHXZ",        statGet(0));
-  M.bind("?GetHitPointsMax@PSPlayerMemory@@QBEHXZ",     statGet(1));
-  M.bind("?GetStaminaPoints@PSPlayerMemory@@QBEHXZ",    statGet(2));
-  M.bind("?GetStaminaPointsMax@PSPlayerMemory@@QBEHXZ", statGet(3));
-  M.bind("?GetManaPoints@PSPlayerMemory@@QBEHXZ",       statGet(4));
-  M.bind("?GetManaPointsMax@PSPlayerMemory@@QBEHXZ",    statGet(5));
-  M.bind("?SetHitPoints@PSPlayerMemory@@QAEXH@Z",       statSet(0,"SetHitPoints"));
-  M.bind("?SetStaminaPoints@PSPlayerMemory@@QAEXH@Z",   statSet(2,"SetStaminaPoints"));
-  M.bind("?SetManaPoints@PSPlayerMemory@@QAEXH@Z",      statSet(4,"SetManaPoints"));
+  (void)statGet; (void)statSet;
+  // Fix 865: PSPlayerMemory of Script.dll - each attribute method names a tag of gCPlayerMemory_PS and one of its
+  // operations (Game.dll 0x1014e9d0 ...): GetValue (base and modifier), GetMaximum, Set/AddBaseValue, SetMaximum,
+  // AddMaximum (the maximum and the value up by as much); the Percent ones: value / maximum x 100 (0x10036b50).
+  // The player's only (no gCPlayerMemory_PS: 0, nothing done); host.heroAttr keeps them
+  enum AttrOp { opGet=0, opMax=1, opBase=2, opMod=3, opSetValue=4, opSetMax=5, opSetBase=6, opSetMod=7, opAddValue=8,
+                opAddMax=9, opAddBase=10, opAddMod=11 };
+  auto attrGet = [this](const char* tag, int op) {
+    return [this,tag,op](Machine& c) {
+      const bool hero = entityOf(c.self())==kHero;
+      c.ret(hero && host.heroAttr ? uint32_t(host.heroAttr(tag,op,0)) : 0u);
+      };
+    };
+  auto attrSet = [this](const char* tag, int op, const char* what) {
+    return [this,tag,op,what](Machine& c) {
+      if(entityOf(c.self())!=kHero) return;
+      const int v = int(c.arg(0));
+      change(std::string(what) + " " + std::to_string(v));
+      if(!dry && host.heroAttr) host.heroAttr(tag,op,v);
+      };
+    };
+  struct AttrName { const char* name; const char* tag; };
+  static const AttrName vals[] = {{"HitPoints","HP"},{"ManaPoints","MP"},{"StaminaPoints","SP"}};
+  for(auto& a:vals) {
+    const std::string n = a.name;
+    M.bind("?Get"+n+"@PSPlayerMemory@@QBEHXZ",         attrGet(a.tag,opGet));
+    M.bind("?Get"+n+"Max@PSPlayerMemory@@QBEHXZ",      attrGet(a.tag,opMax));
+    M.bind("?Set"+n+"@PSPlayerMemory@@QAEXH@Z",        attrSet(a.tag,opSetBase,a.name));
+    M.bind("?Set"+n+"Max@PSPlayerMemory@@QAEXH@Z",     attrSet(a.tag,opSetMax,a.name));
+    M.bind("?Add"+n+"@PSPlayerMemory@@QAEXH@Z",        attrSet(a.tag,opAddBase,a.name));
+    M.bind("?Add"+n+"Max@PSPlayerMemory@@QAEXH@Z",     attrSet(a.tag,opAddMax,a.name));
+    const char* tag = a.tag;
+    M.bind("?Get"+n+"Percent@PSPlayerMemory@@QBEMXZ", [this,tag](Machine& c) {
+      if(entityOf(c.self())!=kHero || !host.heroAttr) { c.retF(0.0); return; }
+      const int v = host.heroAttr(tag,0,0), mx = host.heroAttr(tag,1,0);
+      c.retF(mx!=0 ? double(float(v)/float(mx))*100.0 : 0.0);
+      });
+    }
+  static const AttrName attrs[] = {{"Strength","STR"},{"Dexterity","DEX"},{"Intelligence","INT"},{"Alchemy","ALC"},
+                                   {"Smithing","SMT"},{"Theft","THF"},{"ProtectionBlades","PROT_BLADE"},
+                                   {"ProtectionImpact","PROT_IMPACT"},{"ProtectionMissile","PROT_MISSILE"},
+                                   {"ProtectionFire","PROT_FIRE"},{"ProtectionIce","PROT_ICE"},
+                                   {"ProtectionLightning","PROT_LIGHTNING"}};
+  for(auto& a:attrs) {
+    const std::string n = a.name;
+    M.bind("?Get"+n+"@PSPlayerMemory@@QBEHXZ",  attrGet(a.tag,opGet));
+    M.bind("?Set"+n+"@PSPlayerMemory@@QAEXH@Z", attrSet(a.tag,opSetBase,a.name));
+    M.bind("?Add"+n+"@PSPlayerMemory@@QAEXH@Z", attrSet(a.tag,opAddBase,a.name));
+    }
+  // the generic ones: the tag as a bCString
+  struct AttrGen { const char* fn; int op; bool set; };
+  static const AttrGen gen[] = {{"GetValue",opGet,false},{"GetMaximum",opMax,false},{"GetModifier",opMod,false},
+                                {"GetBaseValue",opBase,false},{"SetValue",opSetValue,true},{"SetMaximum",opSetMax,true},
+                                {"SetModifier",opSetMod,true},{"SetBaseValue",opSetBase,true},{"AddValue",opAddValue,true},
+                                {"AddModifier",opAddMod,true},{"AddMaximum",opAddMax,true},{"AddBaseValue",opAddBase,true}};
+  for(auto& g:gen) {
+    const int op = g.op; const std::string fn = g.fn;
+    if(!g.set)
+      M.bind("?"+fn+"@PSPlayerMemory@@QBEHABVbCString@@@Z", [this,op](Machine& c) {
+        const std::string tag = str(c.arg(0));
+        c.ret(entityOf(c.self())==kHero && host.heroAttr ? uint32_t(host.heroAttr(tag.c_str(),op,0)) : 0u);
+        });
+    else
+      M.bind("?"+fn+"@PSPlayerMemory@@QAEXABVbCString@@H@Z", [this,op,fn](Machine& c) {
+        if(entityOf(c.self())!=kHero) return;
+        const std::string tag = str(c.arg(0));
+        const int v = int(c.arg(1));
+        change(fn + " " + tag + " " + std::to_string(v));
+        if(!dry && host.heroAttr) host.heroAttr(tag.c_str(),op,v);
+        });
+    }
   M.bind("?PrintAddValue@PSPlayerMemory@@QAEXABVbCString@@H@Z", [this](Machine& c) {
     change("PrintAddValue " + str(c.arg(0)) + " " + std::to_string(int(c.arg(1))));
     });
@@ -1547,6 +1613,48 @@ void ScriptDll::bindEngine() {
   // in water: swimming (gECharMovementMode 7) and diving (the port has no diving)
   M.bind("?IsSwimming@Entity@@QBE_NXZ", [this,self](Machine& c) { c.ret(host.swimming && host.swimming(self(c))==1); });
   M.bind("?IsDiving@Entity@@QBE_NXZ",   [this,self](Machine& c) { c.ret(host.swimming && host.swimming(self(c))==2); });
+
+  // ==== Fix 867: PSCharacterMovement (Script.dll 0x10002f80 / 0x10003330-0x10003350): gCCharacterMovement_PS mode
+  // at +0x100 (Game.dll 0x100e82e0 IsFalling == 13, 0x100e8300 IsSwimming == 7, 0x100e8310 IsDiving == 8; Sneaking 2)
+  M.bind("?GetMovementMode@PSCharacterMovement@@QBE?AW4gECharMovementMode@@XZ", [this,self](Machine& c) {
+    c.ret(host.moveMode ? uint32_t(host.moveMode(self(c))) : 0u);
+    });
+  M.bind("?IsFalling@PSCharacterMovement@@QBE_NXZ",  [this,self](Machine& c) { c.ret(host.moveMode && host.moveMode(self(c))==13); });
+  M.bind("?IsSwimming@PSCharacterMovement@@QBE_NXZ", [this,self](Machine& c) { c.ret(host.moveMode && host.moveMode(self(c))==7); });
+  M.bind("?IsDiving@PSCharacterMovement@@QBE_NXZ",   [this,self](Machine& c) { c.ret(host.moveMode && host.moveMode(self(c))==8); });
+  M.bind("?IsFalling@Entity@@QBE_NXZ",               [this,self](Machine& c) { c.ret(host.moveMode && host.moveMode(self(c))==13); });
+  M.bind("?GetMovementMode@Entity@@QBE?AW4gECharMovementMode@@XZ", [this,self](Machine& c) {
+    c.ret(host.moveMode ? uint32_t(host.moveMode(self(c))) : 0u);
+    });
+  // Fix 868: Entity::IsDead (Script.dll 0x10019210): gCScriptRoutine_PS AIMode == 9 (Dead), the AIMode as PropertyAIMode gives it
+  M.bind("?IsDead@Entity@@QBE_NXZ", [this](Machine& c) {
+    const uint32_t h = entityOf(c.self());
+    int ai = host.aiMode ? host.aiMode(h) : 0;
+    if(auto it = aiModeHint.find(h); it!=aiModeHint.end()) ai = it->second;
+    if(auto it = aiModeSet.find(h);  it!=aiModeSet.end())  ai = it->second;
+    c.ret(ai==9);
+    });
+  // Entity::GetWorldTime (Script.dll 0x10019dc0): gCClock_PS Hour + Minute x 0.01 (0x10036b40) + 0x10036b38 - the
+  // playing time without its days and years (GetPlayingTime adds Year x 365 x 24 + Day x 24 to the same sum)
+  M.bind("?GetWorldTime@Entity@@SGMXZ", [this](Machine& c) {
+    const double t = host.playingTime ? host.playingTime() : 0.0;
+    c.retF(t - std::floor(t/24.0)*24.0);
+    });
+  // PSPlayerMemory XP (gCPlayerMemory_PS property): the hero's experience
+  M.bind("??BPropertyXP@PSPlayerMemory@@QBEJXZ", [this](Machine& c) {
+    c.ret(entityOf(c.self())==kHero && host.heroAttr ? uint32_t(host.heroAttr("XP",0,0)) : 0u);
+    });
+  // bCMessageAdmin (the engine's GE_MESSAGE): the scripts' own warnings ("MagicSummon -> Could not find spawn pose.")
+  // go to the port's log; OnMessage(bEMessageTypes, text, file, function, line, priority)
+  M.bind("?GetInstance@bCMessageAdmin@@SGAAV1@XZ", [this](Machine& c) {
+    if(msgAdmin==0) msgAdmin = m.alloc(16,16);
+    c.ret(msgAdmin);
+    });
+  M.bind("?OnMessage@bCMessageAdmin@@QAE_NW4bEMessageTypes@@PBD11HH@Z", [this](Machine& c) {
+    const std::string text = c.arg(1) ? m.mem.cstr(c.arg(1),512) : "";
+    if(!dry && host.log) host.log("scriptdll: GE_MESSAGE type " + std::to_string(c.arg(0)&0xff) + ": " + text);
+    c.ret(1);
+    });
   // standing still (FUN_10009100, the hearing: one not standing is heard within 1000 cm unless it sneaks)
   M.bind("?IsStanding@Entity@@QBE_NXZ", [this,self](Machine& c) { c.ret(!host.standing || host.standing(self(c))); });
   // the state of its routine (PS_Ranged of the hero with Perk_Sneak_2: unheard by creatures; the people: their task)
@@ -1674,9 +1782,7 @@ void ScriptDll::bindEngine() {
   for(const char* cls:{"PSPlayerMemory","PSDamageReceiver","PSNavigation","PSItem","PSMover","PSMagic","PSLock","PSDamage","PSEnclave"})
     M.bind(std::string("?IsValid@") + cls + "@@QBE_NXZ", [this](Machine& c) { c.ret(entityOf(c.self())!=0 ? 1u : 0u); });
   // GetIntelligence (the hero's INT: CanControl asks 200, MagicCallAnimals 200 / 300, MagicSummonArmyOfCuteness 250 / 300)
-  M.bind("?GetIntelligence@PSPlayerMemory@@QBEHXZ", [this](Machine& c) {
-    c.ret(host.stat ? uint32_t(std::max(host.stat(entityOf(c.self()),7),0)) : 0u);
-    });
+  // (GetIntelligence: the attribute table of PSPlayerMemory above, Fix 865)
   M.bind("??BPropertyLevelMax@PSNpc@@QBEKXZ", [this](Machine& c) {
     c.ret(host.stat ? uint32_t(std::max(host.stat(entityOf(c.self()),8),1)) : 1u);
     });
@@ -1695,12 +1801,7 @@ void ScriptDll::bindEngine() {
     if(!dry && host.setStat) host.setStat(h,0,v);
     c.ret(c.self());
     });
-  M.bind("?AddManaPoints@PSPlayerMemory@@QAEXH@Z", [this](Machine& c) {
-    const uint32_t h = entityOf(c.self());
-    const int d = int(c.arg(0));
-    change("AddManaPoints " + who(h) + " " + std::to_string(d));
-    if(!dry && host.setStat && host.stat) host.setStat(h,4,host.stat(h,4)+d);
-    });
+  // (AddManaPoints: the attribute table of PSPlayerMemory above, Fix 865)
   M.bind("?IsCheatGodEnabled@Entity@@SG_NXZ", [](Machine& c) { c.ret(0); });
   M.bind("?HasCopyCheckFailed@Entity@@SG_NXZ", [](Machine& c) { c.ret(0); });
   // GetEntitiesByDistance (Script.dll 0x10014d90, nearest first): the interactions in the region of interest of the engine

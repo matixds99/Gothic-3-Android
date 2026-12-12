@@ -209,8 +209,15 @@ nie ma w ogóle albo są tylko w małej części. Szczegóły pojedynczych syste
   - **[zgad]** Napisy kwestii SVM w rozmowie: klucz tekstu z nazwy próbki, potem `SVM_<głos>_<klucz>`,
     `SVM_<klucz>`, sam klucz (`gCSVMManager::GetStringID` nieodczytane do końca); długość z `.xlip` albo z tekstu.
   - **[zgad]** `FUN_1000ba50` (najwyższy poziom przestępstw strażnika) bez sprawdzenia bloku SVM `GuardAndBoss`.
-- **[brak] Atrybuty:** ochrona przed ogniem, lodem i błyskawicą (`Get/Set/AddProtectionFire/Ice/Lightning`) i
-  `GetDiffToPlayerLevel` nie są w interpreterze. Ogień i lód liczy port sam (Fix 655–656).
+- **[brak] Interpreter – importy silnika (Fix 865–868):** po atrybutach `PSPlayerMemory` brakuje 142 funkcji silnika
+  (wcześniej 187; `x86check`). Najczęstsze: `PSRoutine::GetStateTime` / `StatePosition` (port nie prowadzi stanów
+  `ZS_*` w interpreterze), `gCScriptAdmin::RunScriptFunction`, `Entity::Spawn` / `FindSpawnPose` / `PSInteraction::SetOwner`
+  (przywołania liczy port sam), `GUI2::GetActivePage`, `PSCharacterMovement::GetLastMovementMode` (port nie pamięta
+  poprzedniego trybu ruchu), `PSPlayerMemory IsConsumingItem`, `PSNpc DefeatedByPlayer`, `PSItem::IsRobe`.
+- **[zgad] Tryb ruchu (Fix 867):** port zna tylko tryby bohatera: spadanie 13, pływanie 7, brodzenie 10, skradanie 2;
+  na lądzie zwraca 0 (wartości chodu i biegu w `gECharMovementMode` nieodczytane), u ludzi zawsze 0.
+- **[zgad] Modyfikator atrybutów (Fix 865):** `GetModifier` atrybutu = suma ModAttrib noszonej biżuterii (port wlicza je
+  do `attr.*`); modyfikatory z mikstur i perków port wlicza wprost do wartości bazowej.
 - **[dane] Bariera magiczna:** skrypty odczytane (Fix 847–855, `docs/walka.md`), ale port nie czyta encji
   `gCMagicBarrier_PS` (`Shape`, `Thickness`, `OnEnterScript`, `OnLeaveScript`, `OnInScript`, `OnToucheBarrier`) ani granic
   ich modeli. Potrzebne: w `skan.txt` (`python skan.py`) klasa `gCMagicBarrier_PS` – w jakich plikach i z jakimi wartościami.
