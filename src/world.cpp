@@ -8437,6 +8437,47 @@ std::unique_ptr<World::ColBuild> World::collisionSnapshot(const Float3& p) {
       b->src.push_back(s);
       }
     }
+  // (Fix 1321) the campfires (the interactive ones, UseType 88, and the fires of the effects): their meshes hold no
+  // solid part, so the hero and the people walked into the flames (Milten stopped 95 cm from the middle of the fire
+  // of Hamlar, roasting the air). A wall round each, 100 cm [zgad: the shape the game takes is not read] - the pose of
+  // the one roasting is 203 cm from the middle (gCNavOffset_PS of G3_Object_Interact_Campfire_01, local 10,0,203).
+  // Walls only (no top): the ground below the fire stays the ground
+  {
+    std::vector<Float3> fires;
+    auto add = [&](const Float3& f) {
+      if(f.x<c0.x0-200.f || f.x>c0.x0+2*kColHalf+200.f || f.z<c0.z0-200.f || f.z>c0.z0+2*kColHalf+200.f) return;
+      for(auto& o:fires) if(std::fabs(o.x-f.x)<60.f && std::fabs(o.z-f.z)<60.f) return;
+      fires.push_back(f);
+      };
+    for(auto& [k,c]:cells) {
+      if(!c.loaded) continue;
+      for(auto& u:c.uses) if(u.use==88) add(u.pos);
+      for(auto& f:c.fires) if(f.campfire) add(f.pos);
+      }
+    if(!fires.empty()) {
+      auto m = std::make_unique<ColMeshCopy>();
+      constexpr int kSides = 12;
+      constexpr float kR = 100.f, kLow = -40.f, kHigh = 140.f;
+      for(auto& f:fires) {
+        const uint32_t base = uint32_t(m->pos.size());
+        for(int k=0; k<kSides; ++k) {
+          const float a = 6.2831853f*float(k)/float(kSides);
+          m->pos.push_back(Float3{f.x+std::sin(a)*kR,f.y+kLow,f.z+std::cos(a)*kR});
+          m->pos.push_back(Float3{f.x+std::sin(a)*kR,f.y+kHigh,f.z+std::cos(a)*kR});
+          }
+        for(int k=0; k<kSides; ++k) {
+          const uint32_t a0 = base+uint32_t(2*k), a1 = a0+1;
+          const uint32_t b0 = base+uint32_t(2*((k+1)%kSides)), b1 = b0+1;
+          for(uint32_t v:{a0,b0,a1, a1,b0,b1}) m->solid.push_back(v);
+          }
+        }
+      ColSource s;
+      s.model = Mat4(); s.material = 0; s.useMasked = false; s.meshId = m.get();
+      s.pos = &m->pos; s.solid = &m->solid; s.masked = &m->masked; s.water = &m->water;
+      b->src.push_back(s);
+      b->copies.push_back(std::move(m));
+      }
+  }
   b->snapshotUs = std::chrono::duration_cast<std::chrono::microseconds>(std::chrono::steady_clock::now()-t0).count();
   return b;
   }

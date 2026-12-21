@@ -296,6 +296,9 @@ Spis sekcji: Walka: śmierć, ogłuszenie, ciosy, wartości · Statusy i ochrony
 
 ## SI, rutyny, stworzenia, nawigacja
 
+- **[zgad]** (Fix 1321) Ogniska mają kolizję: ścianę o promieniu 100 cm wokół środka, od −40 do +140 cm. Siatki ognisk nie mają
+  części stałej, a jakiego kształtu używa gra, nie odczytano. Bohater piecze z odległości 203 cm (gCNavOffset_PS).
+- **[nasze]** (Fix 1321) Gorn przy ognisku Hamlara siedzi na ziemi, tak jak chciał użytkownik. Na PC stał (`ZS_HangAround_Stand`) i rozmawiał z FreeSlave_05.
 - **[zgad]** (Fix 1311) Przyjaciele przy ognisku Hamlara po bitwie o Ardeę: co 240 s zamieniają się miejscami, a co 90 s ten,
   który stoi, rozmawia 120 s z najbliższym uwolnionym niewolnikiem (`FreeSlave_xx`, do 7 m). Z loggera PC wiadomo tylko,
   że zamiana jest (między 40 s a 320 s po bitwie) i że Gorn i Milten rozmawiali z FreeSlave_05. Odstępy czasu zgadnięte.

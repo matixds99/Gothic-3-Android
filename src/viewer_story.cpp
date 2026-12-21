@@ -458,9 +458,27 @@ void Viewer::storyUpdate() {
       // they change places and talk with the freed slaves). Those places and states when this is that fire
       const char* origAct = nullptr;
       if(std::hypot(gather.x-88130.f,gather.z-(-11172.f))<500.f) {
-        if(w=="Gorn")   { to = Float3{88306.f,5116.f,-11120.f}; origAct = "stand"; }
+        // (Fix 1321) Gorn sits on the ground there as Diego (the user: better than standing still; on the PC he
+        // stood, ZS_HangAround_Stand, talking with FreeSlave_05) [nasze]
+        if(w=="Gorn")   { to = Float3{88306.f,5116.f,-11120.f}; origAct = "sitground"; }
         if(w=="Diego")  { to = Float3{88311.f,5092.f,-11387.f}; origAct = "sitground"; }
         if(w=="Milten") { to = Float3{87997.f,5089.f,-11297.f}; origAct = "fry"; }
+        }
+      // (Fix 1321) roasting: at the pose of the fire itself (gCNavOffset_PS of the campfire, UseType 88 - the pose the
+      // hero roasts from, 203 cm from the middle, turned to the fire), on the side of its place on the PC. Before: that
+      // place and facing the middle - the stick held the meat beside the fire
+      Float3 firePose;
+      float firePoseYaw = 0;
+      bool atFirePose = false;
+      if(origAct!=nullptr && std::string(origAct)=="fry") {
+        int side = -1;
+        std::string why;
+        Float3 fp;
+        if(world->nearestUse(88,gather,300.f,fp) && world->interactPoseAt(fp,88,firePose,firePoseYaw,side,why,&to)) {
+          to = firePose; atFirePose = true;
+          if(world->onLog) world->onLog("story: Milten roasts at the pose of the fire " + std::to_string(int(to.x)) + "," + std::to_string(int(to.z)) +
+                                        ", yaw " + std::to_string(int(firePoseYaw*57.2958f)) + " deg (" + why + "; Fix 1321)");
+          }
         }
       const bool orig = origAct!=nullptr;
       if(orig) atFireSeat = false;
@@ -470,6 +488,7 @@ void Viewer::storyUpdate() {
       float face = std::atan2(gather.x-to.x,gather.z-to.z);     // facing the fire
       if(onBench && benchYaw!=0.f && !orig) face = benchYaw;     // the seat's own way (the z axis of its object)
       if(atFireSeat) face = fireYaw;
+      if(atFirePose) face = firePoseYaw;
       const char* act = orig ? origAct : atFireSeat ? "sitground" : w=="Milten" ? "fry" : onBench ? "sitbench" : "sitground";
       world->setFollowPose(size_t(i),act,face);
       friendSpots.push_back({w,act,to,face,act});   // (Fix 1306) kept: back to it after a fight or the robbing of bodies
