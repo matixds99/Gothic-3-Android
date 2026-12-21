@@ -82,12 +82,11 @@ def vegetation(d, S, end):
                     after = q
         p = q
     info = dict(meshes=len(meshes), rows=0, strict=0, skipped=0, counted=None, sums=collections.defaultdict(lambda: [0, 0.0, 0.0, 0.0]),
-                why=collections.Counter())
+                why=collections.Counter(), blocks=0, gaps=0, loose=0, tail=0)
     if not meshes:
         return info
     # (Fix 1356) the plants are not one table: they come in blocks (grid nodes of eCVegetation_PS), each a u32 count
     # and that many records. Every block after the mesh list is read: a u32 N followed by N records in a row
-    info.update(blocks=0, gaps=0, loose=0)
     q = after
     nm = len(meshes)
     while q + 4 + REC <= end:
@@ -161,7 +160,7 @@ def main():
     cells = sorted(k for k in arch if re.fullmatch(r"g3_world_01_x-?\d+y-?\d+z-?\d+_cstat\.node", k) and (not only or only.search(k)))
     port_files, port_rows, port_missing = read_content(content) if content else ({}, {}, {})
 
-    L = [f"Gothic 3 Android: sprawdzenie zawartości świata (Fix 1355), {time.strftime('%Y-%m-%d %H:%M')}",
+    L = [f"Gothic 3 Android: sprawdzenie zawartości świata (Fix 1355-1357), {time.strftime('%Y-%m-%d %H:%M')}",
          f"Data: {data_dir}", f"content.txt: {content or 'brak (tylko własny odczyt plików)'}", f"plików komórek: {len(cells)}", ""]
     diff = collections.defaultdict(list)
     tot = collections.Counter()
