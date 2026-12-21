@@ -468,10 +468,14 @@ void World::setFollowPose(size_t i, const char* act, float yaw) {
       std::string l = item;
       for(auto& ch:l) ch = char(std::tolower(static_cast<unsigned char>(ch)));
       std::vector<const char*> want;
-      if(l.find("rice")!=std::string::npos || l.find("bread")!=std::string::npos || l.find("apple")!=std::string::npos ||
-         l.find("meat")!=std::string::npos) want = {"bowl","food","meat","cup"};
-      else if(l.find("joint")!=std::string::npos) want = {"joint","pipe","cup","bowl"};
-      else want = {"cup","bottle","mug","bowl"};
+      // (Fix 1323) the thing's own word first (It_FakeWine -> wine ...), then the kind of the motion
+      if(l.find("rice")!=std::string::npos)       want = {"rice","bowl","food"};
+      else if(l.find("bread")!=std::string::npos) want = {"bread","food","bowl"};
+      else if(l.find("apple")!=std::string::npos) want = {"apple","food","bowl"};
+      else if(l.find("meat")!=std::string::npos)  want = {"meat","food","bowl"};
+      else if(l.find("joint")!=std::string::npos) want = {"joint","pipe","cup"};
+      else if(l.find("wine")!=std::string::npos)  want = {"wine","bottle","cup","mug"};
+      else                                        want = {"cup","mug","bottle","wine"};
       for(const char* w:want) {
         auto it = npcTaskMotion.find(std::string("sitground_")+w);
         if(it!=npcTaskMotion.end() && it->second>0) { npcs[i].followAct = it->second; break; }
