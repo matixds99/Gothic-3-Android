@@ -10,8 +10,8 @@ w interpreterze kodu x86 z oryginalnej biblioteki.
 
 ## Stan prac
 
-*Stan na 17 grudnia 2026, po Fix 1127 (szczegóły w [CHANGELOG.md](CHANGELOG.md), braki i wartości zgadywane
-w [DoIT.md](DoIT.md)).*
+*Stan na 21 grudnia 2026, po Fix 1301 (szczegóły w [CHANGELOG.md](CHANGELOG.md), braki i wartości zgadywane
+w [DoIT.md](DoIT.md)). Optymalizacja i ustawienia graficzne zakończone – dalej fabuła.*
 
 ### Formaty danych gry
 
@@ -27,7 +27,7 @@ w [DoIT.md](DoIT.md)).*
 | Świat / sektory | `.node`, `.sec`, `.lrent`, `.lrentdat` | ✅ obiekty, postacie, skrzynie, światła, warstwy fabularne |
 | Postacie | `.xact` | ✅ szkielety, skórowanie (na karcie graficznej), głowy z mimiką, warianty strojów |
 | Animacje | `.xmot` | ✅ ruchy postaci, przedmiotów i drzwi, ruch ust w rozmowach |
-| Filmy | `.bik` (Bink) | ✅ loga i intro (dekoder z OpenGothic) |
+| Filmy | `.bik` (Bink) | ✅ dekoder z OpenGothic; filmy startowe i napisy końcowe wyłączone (sterowniki części telefonów padały na nich) |
 | Logika gry | `Script_Game.dll` | ⏳ odtwarzana ze wzorów i interpretowana ([docs/walka.md](docs/walka.md)) |
 
 ### Rozgrywka
@@ -45,18 +45,32 @@ w [DoIT.md](DoIT.md)).*
 | Skrzynie, drzwi, zamki | ✅ łup losowany jak w `Game.dll`, klucze, wytrychy, drzwi z animacją, przeszukiwanie ciał |
 | Rozwój postaci | ✅ doświadczenie, poziomy, atrybuty, perki, rzemiosło (kowadło, alchemia), odnawianie życia i many jak w skryptach |
 | Zapis gry | ✅ miejsca z miniaturami; ⏳ import zapisu z PC (pierwszy etap: bohater) |
-| Interfejs | ✅ HUD i menu z grafik gry, sterowanie dotykowe z edytorem układu, profile jakości z `ge3.ini` |
+| Interfejs | ✅ HUD i menu z grafik gry, sterowanie dotykowe z edytorem układu, dziennik z mapą, zadaniami miast i przewijaniem, profile jakości z `ge3.ini` + „Ultra” |
 
-### Wydajność
+### Wydajność i grafika
 
-Na Snapdragonie 8 Elite (ekran 120 Hz) poza miastem do ok. 100+ fps, w dużych miastach mniej (dużo postaci).
-Świat jest rysowany instancyjnie z poziomami szczegółów drzew, trawy i modeli; animacja postaci liczona na karcie
-graficznej; postacie poza zasięgiem `Entity.ROI` usypiane jak w silniku. Plan dalszych kroków:
-[docs/plan_rysowania_swiata.md](docs/plan_rysowania_swiata.md).
+- **Start:** świat wczytuje się za menu na osobnym wątku (menu nie zacina się); wynik jednorazowych odczytów (enklawy,
+  miejsca stworzeń, punkty ucieczki) zapisywany w `Gothic3Android/cache-*.txt` – od drugiego startu świat gotowy w ok. 5 s
+  zamiast ok. 27 s.
+- **Rysowanie:** instancje z poziomami szczegółów drzew, trawy i modeli, trawa w dwóch przejściach i przerzedzana
+  z odległością, cienie przycięte dla drobnych i dalekich obiektów, animacja postaci na karcie graficznej, postacie poza
+  `Entity.ROI` usypiane jak w silniku.
+- **Profile „Jakości grafiki”:** niska / średnia / wysoka / bardzo wysoka – wartości z `ge3.ini` gry (odległość, szczegóły
+  obiektów, trawa, tekstury, cienie, efekty), dobrane testem wydajności na telefonie; **ultra** – dodatek portu ponad
+  oryginał (2 km, rozdzielczość 3D 100 %, trawa 100 m, pełne korony drzew 3× dalej, mapa cieni 4096). Większe ekrany
+  dostają rozdzielczość 3D przeliczaną po liczbie pikseli.
+- **Pomiary (Snapdragon 8 Elite Gen 5, Adreno 840, 120 Hz):** ze sterownikiem telefonu ok. 55–80 fps na „bardzo
+  wysokich”; ze sterownikiem **Turnip** (wczytywanym przez launcher OpenGothic-Android, „Sterownik GPU”) 112–120 fps,
+  także na „ultra”. Dłuższa gra na „ultra” mocno grzeje telefon – na co dzień zalecane „wysokie”.
+- **Testy w grze** (Opcje → Testy i logi): „Test wydajności” (wszystkie profile i opcje, plik `test-wydajnosci.txt`)
+  i „Test renderowania” (kroki rysowania, wykrywa błędy sterownika, `test-renderowania.txt`); po crashu w rysowaniu gra
+  sama włącza poziomy bezpiecznego rysowania.
+
+Szczegóły i dalsze pomysły: [docs/plan_rysowania_swiata.md](docs/plan_rysowania_swiata.md).
 
 ## Aplikacja na Androida
 
-Gra wczytuje dane prosto z archiwów `.pak` gry (i modów `.mod`), po filmach startowych pokazuje menu główne.
+Gra wczytuje dane prosto z archiwów `.pak` gry (i modów `.mod`) i od razu pokazuje menu główne (świat dochodzi w tle, z paskiem postępu przy wejściu do gry).
 
 **Sterowanie:** gałka ruchu po lewej, rozglądanie przesunięciem palca, przyciski akcji (atak, parada, skok, sprint,
 broń, ekwipunek, pasek szybkiego wyboru) – układ do zmiany w opcjach. Na PC mysz i klawiatura.
@@ -73,7 +87,8 @@ i konfiguruje CMake tym samym toolchainem co `~/OpenGothic-Android/build/android
 **Wbudowane w OpenGothic-Android:** ten sam silnik jest też trzecią grą w jednej aplikacji
 [OpenGothic-Android](https://github.com/borsuczyna/OpenGothic-Android) (kafelek „Gothic 3” obok Gothic 1 i 2). Repozytorium jest tam
 podmodułem `g3/` i buduje się jako osobny projekt CMake do biblioteki `libgothic3.so` (cel `gothic3`), uruchamianej w osobnym
-procesie. Tempest bierze wtedy z OpenGothic-Android (ten sam commit, już załatany jego nowszą łatką), więc CMake dostaje
+procesie. Launcher gospodarza pozwala wybrać własny sterownik Vulkan (Turnip, paczka `.zip` z `meta.json`); linia `GPU:` w logu
+gry mówi, o jaki sterownik prosił launcher i który faktycznie działa. Tempest bierze wtedy z OpenGothic-Android (ten sam commit, już załatany jego nowszą łatką), więc CMake dostaje
 `-DG3_TEMPEST_DIR=<lib/Tempest gospodarza> -DG3_TEMPEST_PATCHED=ON` i nie nakłada `patches/tempest-opengothic.patch`. Folder gry silnik
 dostaje tak samo jak tutaj: w `g3path.txt` w folderze aplikacji (`getExternalFilesDir`), zapisuje go launcher gospodarza. Samodzielny
 APK (`build-g3.sh`) działa jak dotąd.
@@ -100,8 +115,10 @@ python tools/g3world.py --meshes meshout --materials mat --images img --out geld
 1. ✅ Loader świata, renderer Vulkan, sterowanie dotykowe.
 2. ✅ Postacie, animacje, rozmowy, zadania.
 3. ✅ Walka (wręcz, łuk, kusza), magia, handel, rzemiosło, drzwi i zamki.
-4. ⏳ Dopracowanie: brakujące stany SI i efekty czarów, wartości zgadywane zastępowane odczytanymi z DLL ([DoIT.md](DoIT.md)).
-5. ⏳ Wydajność w miastach, import zapisu z PC (dalsze etapy).
+4. ✅ Wydajność, szybki start i ustawienia graficzne (profile z `ge3.ini` + „Ultra”).
+5. ⏳ Fabuła: przejście głównego wątku i zadań miast od początku do końca, jak w oryginale.
+6. ⏳ Dopracowanie: brakujące stany SI i efekty czarów, wartości zgadywane zastępowane odczytanymi z DLL ([DoIT.md](DoIT.md)).
+7. ⏳ Import zapisu z PC (dalsze etapy).
 
 ## Licencja
 
