@@ -9466,6 +9466,7 @@ void World::followHero(Npc& n, const Float3& hero, float dt, bool near) {
     placeNpc(n);
     };
   auto go = [&](float gx, float gz, float dist) {
+    if(n.ghostT>0) n.ghostT -= dt;   // (Fix 1305)
     const bool run = dist>600.f && personFight.run>=0;
     n.walk = run ? 3 : 1;
     const float step = std::min((run ? 400.f : 150.f)*dt,dist);
@@ -9667,6 +9668,7 @@ void World::followHero(Npc& n, const Float3& hero, float dt, bool near) {
 // Query loaded solid geometry only; the bucket bounds include the NPC's full radius.
 bool World::npcWall(const Npc& n, const Float3& from, const Float3& step, Float3& normal, Float3* point) const {
   if(!col.valid) return false;
+  if(n.ghostT>0.f) return false;     // (Fix 1305) walking out of a thing it was caught in
   const float radius = personRadius(n);
   const Float3 end = from+step;
   const float x0 = std::min(from.x,end.x)-radius, x1 = std::max(from.x,end.x)+radius;
@@ -9819,6 +9821,7 @@ void World::poseHitCapsules(Npc& n, NpcChar& c) {
   }
 
 Float3 World::slideNpc(Npc& n, float dx, float dz) {
+  if(n.ghostT>0) n.ghostT -= frameDt;   // (Fix 1305) the fight moves it here, not by moveTo
   Float3 step{dx,0,dz};
   float len = step.length();
   if(len<1e-3f) return {};
@@ -10766,6 +10769,19 @@ void World::startDetour(Npc& n, const Float3& goal) {
   bool ok[2];
   for(int k=0; k<2; ++k)
     ok[k] = clearLine(n.pos,Float3{n.pos.x+side[k].x*180.f,n.pos.y,n.pos.z+side[k].z*180.f});
+  // (Fix 1305) round again from where it was before (Hamlar in the woodpile of Ardea: not a step for minutes) - it is
+  // inside a thing: sweepWallSegment lets an overlap move only away from each wall, and inside a closed thing every way
+  // goes toward one of them. For 2.5 s the walls do not stop it; the ground checks still do
+  {
+    const float sx = n.pos.x-n.detourFrom.x, sz = n.pos.z-n.detourFrom.z;
+    n.detourSameN = sx*sx+sz*sz<30.f*30.f ? n.detourSameN+1 : 0;
+    n.detourFrom = n.pos;
+    if(n.detourSameN>=3 && n.ghostT<=0) {
+      n.ghostT = 2.5f; n.detourSameN = 0;
+      if(onLog) onLog("npc: " + n.e.name + " caught inside a thing at " + std::to_string(int(n.pos.x)) + "," + std::to_string(int(n.pos.z)) +
+                      ": walks out of it, the walls off for 2.5 s (Fix 1305)");
+      }
+  }
   int pick = n.detourSide;
   if(ok[0]!=ok[1]) pick = ok[0] ? 0 : 1;
   n.detourSide = 1-pick;
@@ -10775,6 +10791,7 @@ void World::startDetour(Npc& n, const Float3& goal) {
   }
 
 void World::moveTo(Npc& n, const Float3& goal, float step, bool useNav) {
+  if(n.ghostT>0) n.ghostT -= frameDt;   // (Fix 1305)
   if(n.detourT>0) {
     n.detourT -= frameDt;
     stepNpc(n,n.detourDir.x,n.detourDir.z,step);

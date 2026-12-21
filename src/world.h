@@ -1776,6 +1776,11 @@ class World {
       float                                 giveUpT = 0;        // how long it does not take that one up again (s) - ours
       Float3                                detourDir;
       int                                   detourSide = 0;
+      // (Fix 1305) caught inside a thing (every way out of it shut: the walls of its inside face it): three times round
+      // from the very same spot - for this long the walls do not stop it, it walks out of the thing on its way
+      float                                 ghostT = 0;
+      Float3                                detourFrom;
+      int                                   detourSameN = 0;
       // Fix 1144: the person it walks round (gCNavigationMap::DetectEvades with the DCC circles), and on which side
       long                                  evadeWho = -1;
       int                                   evadeSide = 0;
