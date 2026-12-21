@@ -1245,6 +1245,7 @@ class World {
       Float3                              center;
       float                             radius = 0;
       float                             top = 0;   // highest point (model space)
+      std::vector<Float3>               torchTips; // (Fix 1339) the tips of the torches modelled into it (model space)
       std::vector<Float3>               cpuPos;    // collision: positions and the indices of the solid parts
       std::vector<uint32_t>             solidIdx;
       // the alpha-tested parts (not plants, water or blended): solid only when the entity has a collision shape
@@ -2686,7 +2687,7 @@ class World {
       std::vector<WaterSoundZone>      waterSoundZones;
       // the effects of the entities (gCEffect_PS): at the matrix of the entity moved by Offset; started while near
       // (OnEnterProcessingRange), killed when far (OnExitProcessingRange) - Game.dll 0x10061210
-      struct Fx { Float3 pos; std::string effect; std::vector<uint32_t> ids; bool on = false; };
+      struct Fx { Float3 pos; std::string effect; std::vector<uint32_t> ids; bool on = false; bool night = false; };
       std::vector<Fx>                  effects;
       // (Fix 1336) models of torches / fires with no gCEffect_PS (no flame drawn): logged when the hero comes near
       struct Unlit { Float3 pos; std::string mesh; bool light = false; bool logged = false; };

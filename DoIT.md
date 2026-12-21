@@ -399,6 +399,8 @@ Spis sekcji: Walka: śmierć, ogłuszenie, ciosy, wartości · Statusy i ochrony
   portu. Od Fix 1140 bez drugiego liczenia, gdy strefy startu i celu leżą w różnych sieciach (status 9).
 
 ## Prawo i porządek: przestępstwa, kradzież, pokoje, miasta
+- **[zgad]** (Fix 1340) Blok SVM `GuardAndBoss` (`HasSVMBlock`, potrzebny `HasGuardNews`) = głos ma nagrania `KnownTheft`/`FirstTheft`/`KnownMurder`/`FirstMurder`. Bloków SVM port nie czyta.
+- **[zgad]** (Fix 915) Reakcja na intruza (minięcie strażnika bramy bez reputacji 75): reaguje cała strona strażników w 30 m (też król i niewolnicy w zamku Vengardu). Kto naprawdę reaguje w `ZS_ReactToZone` – do sprawdzenia z nagraniem z PC.
 - **[nasze]** (Fix 1260) Przyjaciele bohatera (Gorn, Milten, Lester, Lares, Lee, Diego, po nazwie encji) mają go za neutralnego: nie atakują za przestępstwo (kradzież, skrzynia, morderstwo, powalenie, strefa); tylko pojedynek (17) i arena (18). Na prośbę gracza – w żadnym trybie gry się na niego nie rzucali; reguły z DLL nie odczytano.
 
 - **[brak]** `FinishingAttack` (`Action` 15), `LastFightAgainstPlayer`, efekty stanu
@@ -955,6 +957,7 @@ Spis sekcji: Walka: śmierć, ogłuszenie, ciosy, wartości · Statusy i ochrony
 
 ## Świat: oświetlenie, pogoda, efekty
 
+- **[nasze]** (Fix 1339) Pochodnie wmodelowane w siatki budynków (materiał `prop_torch`) dostają płomień `eff_item_torch_01` na czubku wyliczonym z siatki, tylko od 20:00 do 6:00 (życzenie użytkownika). Skąd gra bierze ogień tych pochodni i czy pali je cały czas – nieodczytane.
 - **[brak]** Światło wypalone w wierzchołkach siatek świata (`vCol1.rgb × 4`, `XFX_VERTEXLIGHTMAP`) i światła statyczne
   obiektów z AO wierzchołka – port liczy światła statyczne jak dynamiczne (spadek z `ge_default.fx`, AO = 1).
   Do sprawdzenia, który strumień koloru siatki to `vCol1`.

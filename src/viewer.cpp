@@ -10639,14 +10639,26 @@ void Viewer::scriptSelfTest() {
   // when it has the samples of CheerFight (SVM_<voice>_Cheer_*); another block: any sample of the block's name
   host.hasSvmBlock = [this](const std::string& voice, const std::string& block) {
     if(!world) return false;
-    const std::string key = g3::lowerName(block)=="watchfight" ? "cheer" : g3::lowerName(block);
-    const std::string pre = "svm_" + g3::lowerName(voice) + "_" + key;
-    auto it = svmBlockSeen.find(pre);
+    // Fix 1340: [guess] no file carries the name GuardAndBoss; the block is what _AI_SayGuardNews / SayBossNews say,
+    // so a voice has it when it has those samples (SVM_<voice>_KnownTheft / FirstTheft / KnownMurder / FirstMurder)
+    const std::string lb = g3::lowerName(block);
+    std::vector<std::string> keys;
+    if(lb=="watchfight")        keys = {"cheer"};
+    else if(lb=="guardandboss") keys = {"knowntheft","firsttheft","knownmurder","firstmurder"};
+    else                        keys = {lb};
+    const std::string cacheKey = "svm_" + g3::lowerName(voice) + "_" + lb;
+    auto it = svmBlockSeen.find(cacheKey);
     if(it!=svmBlockSeen.end()) return it->second;
     bool has = false;
-    for(auto& f:world->findFiles(pre)) if(f.starts_with(pre) && f.ends_with(".ogg")) { has = true; break; }
-    svmBlockSeen[pre] = has;
-    if(world->onLog) world->onLog("svm: HasSVMBlock " + block + " of the voice " + voice + ": " + (has ? "yes" : "no") + " (samples " + pre + "*, guessed)");
+    std::string pre;
+    for(const auto& key:keys) {
+      pre = "svm_" + g3::lowerName(voice) + "_" + key;
+      for(auto& f:world->findFiles(pre)) if(f.starts_with(pre) && f.ends_with(".ogg")) { has = true; break; }
+      if(has) break;
+      }
+    svmBlockSeen[cacheKey] = has;
+    if(world->onLog) world->onLog("svm: HasSVMBlock " + block + " of the voice " + voice + ": " + (has ? "yes" : "no") + " (samples " + pre + "*, guessed" +
+                                  (lb=="guardandboss" ? ", Fix 1340)" : ")"));
     return has;
     };
   // gCInfoManager_PS: the infos of the person (the conditions asked for it: its place, guardContext)

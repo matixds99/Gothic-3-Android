@@ -2700,7 +2700,8 @@ void World::updateWorldEffects(const Float3& at) {
     if(!c.loaded)
       continue;
     for(auto& f:c.effects) {
-      const float d = (f.pos-at).length();
+      // (Fix 1339) the torches of the buildings: only at night (20:00 - 6:00) - out of range by day
+      const float d = f.night && !(hourNow>=20.f || hourNow<6.f) ? 1e9f : (f.pos-at).length();
       if(!f.on && d<kWorldFxIn) {
         f.on = true;
         startEffect(f.effect,f.pos,"gCEffect_PS, entity in range",false,&f.ids);
@@ -10210,6 +10211,56 @@ const World::GpuMesh* World::mesh(const std::string& name) {
         for(size_t i=0; i<vbo.size(); ++i)
           gm->cpuPos[i] = Float3{vbo[i].pos[0],vbo[i].pos[1],vbo[i].pos[2]};
         }
+      // (Fix 1339) the torches modelled into the buildings (the parts of material g3_architecture_prop_torch*: no entity,
+      // no gCEffect_PS of their own): each torch a group of touching triangles; its tip (the top of the group) where the
+      // flame of eff_item_torch_01 burns at night (World::addEntityExtras)
+      for(auto& sm:m.subMeshes) {
+        if(g3::lowerName(sm.material).find("prop_torch")==std::string::npos || sm.vertices.empty()) continue;
+        const size_t nv = sm.vertices.size();
+        std::vector<uint32_t> up(nv);
+        for(size_t i=0; i<nv; ++i) up[i] = uint32_t(i);
+        auto root = [&](uint32_t a) { while(up[a]!=a) { up[a] = up[up[a]]; a = up[a]; } return a; };
+        auto join = [&](uint32_t a, uint32_t b) { a = root(a); b = root(b); if(a!=b) up[a] = b; };
+        for(size_t t=0; t+2<sm.indices.size(); t+=3)
+          if(sm.indices[t]<nv && sm.indices[t+1]<nv && sm.indices[t+2]<nv) { join(sm.indices[t],sm.indices[t+1]); join(sm.indices[t],sm.indices[t+2]); }
+        // the same place: one (vertices split by their normals or uv)
+        std::map<std::array<int,3>,uint32_t> at;
+        for(size_t i=0; i<nv; ++i) {
+          const auto& v = sm.vertices[i].pos;
+          const std::array<int,3> q{int(std::floor(v[0])),int(std::floor(v[1])),int(std::floor(v[2]))};
+          auto [it,fresh] = at.emplace(q,uint32_t(i));
+          if(!fresh) join(uint32_t(i),it->second);
+          }
+        struct Box { Float3 mn, mx; };
+        std::map<uint32_t,Box> boxes;
+        for(size_t i=0; i<nv; ++i) {
+          const auto& v = sm.vertices[i].pos;
+          const Float3 p{v[0],v[1],v[2]};
+          auto [it,fresh] = boxes.emplace(root(uint32_t(i)),Box{p,p});
+          if(!fresh) {
+            it->second.mn = Float3{std::min(it->second.mn.x,p.x),std::min(it->second.mn.y,p.y),std::min(it->second.mn.z,p.z)};
+            it->second.mx = Float3{std::max(it->second.mx.x,p.x),std::max(it->second.mx.y,p.y),std::max(it->second.mx.z,p.z)};
+            }
+          }
+        // the pieces of one torch (holder, stick, head) within 40 cm of each other: one torch, its highest point
+        std::vector<Box> torches;
+        for(auto& [r,b]:boxes) {
+          bool merged = false;
+          for(auto& t:torches) {
+            const Float3 c1 = (t.mn+t.mx)*0.5f, c2 = (b.mn+b.mx)*0.5f;
+            if((c1-c2).length()<40.f) {
+              t.mn = Float3{std::min(t.mn.x,b.mn.x),std::min(t.mn.y,b.mn.y),std::min(t.mn.z,b.mn.z)};
+              t.mx = Float3{std::max(t.mx.x,b.mx.x),std::max(t.mx.y,b.mx.y),std::max(t.mx.z,b.mx.z)};
+              merged = true; break;
+              }
+            }
+          if(!merged) torches.push_back(b);
+          }
+        for(auto& t:torches)
+          if(t.mx.y-t.mn.y>10.f) gm->torchTips.push_back(Float3{(t.mn.x+t.mx.x)*0.5f,t.mx.y,(t.mn.z+t.mx.z)*0.5f});
+        }
+      if(onLog && !gm->torchTips.empty())
+        onLog("mesh " + key + ": " + std::to_string(gm->torchTips.size()) + " torch(es) modelled into it (material prop_torch), lit at night (Fix 1339)");
       if(vbo.empty() || ibo.empty()) {
         gm.reset();
         } else {
@@ -10307,6 +10358,20 @@ void World::addEntityExtras(Cell& c, const g3::PlacedObject& o) {
     if(lm.find("torch")!=std::string::npos || lm.find("_fire_")!=std::string::npos)
       c.unlit.push_back({Mat4::fromRaw(o.m).transformPoint(Float3{0,0,0}),o.mesh,o.light});
     }
+  // (Fix 1339) the torches modelled into its mesh (GpuMesh::torchTips): the flame of eff_item_torch_01 (the effect of
+  // the game's wall torches, g3_object_torch_01.tple) from 20:00 to 6:00 - the hours are the user's choice [nasze: the
+  // game draws no flame on them, what lights them on the PC (if anything) is not read]
+  if(!o.mesh.empty())
+    if(auto mi = meshes.find(g3::lowerName(o.mesh)); mi!=meshes.end() && mi->second && !mi->second->torchTips.empty()) {
+      const Mat4 w = Mat4::fromRaw(o.m);
+      for(const Float3& t:mi->second->torchTips) {
+        Cell::Fx f;
+        f.pos = w.transformPoint(t);
+        f.effect = "eff_item_torch_01";
+        f.night = true;
+        c.effects.push_back(std::move(f));
+        }
+      }
   if(!o.effect.empty()) {
     Cell::Fx f;
     f.pos    = Mat4::fromRaw(o.m).transformPoint(Float3{o.effectOffset[0],o.effectOffset[1],o.effectOffset[2]});
