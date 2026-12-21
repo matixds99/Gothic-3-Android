@@ -12907,12 +12907,13 @@ void Viewer::talkAiCommand(const g3::InfoLine& l) {
     q.push_back([this,ok,excuse](bool& h, std::string& key) {
       h = false;
       if(*ok) {
-        // Fix 1350: ChildMode false - the menu is no longer the answers to the news (the children of the news info): the
-        // other answers go away and End comes back. The port shows those answers by the events DIA_BRIBE / EXCUSE /
-        // PROVOKE, so they are cleared here [guess: what the game clears is not read - its menu leaves the children]
+        // Fix 1350/1351: believed - the answers to the news (DIA_BRIBE / EXCUSE / PROVOKE) put away and the talk ends,
+        // back to the game: so the PC (the user's test with the game; the script itself sets only ChildMode false, what
+        // closes the window there is not read)
         for(const char* e:{"DIA_BRIBE","DIA_EXCUSE","DIA_PROVOKE"}) talkState.known.erase(e);
+        talk.endNow = true;
         if(world->onLog) world->onLog(std::string("talk: ") + (excuse ? "_AI_Excuse" : "_AI_Bribe") +
-                                      ": PSInfoManager ChildMode = false, the talk goes on; the answers to the news put away, End back (Fix 1350)");
+                                      ": PSInfoManager ChildMode = false; the answers to the news put away, the talk ends as on the PC (Fix 1351)");
         return;
         }
       key = excuse ? "IDontBelieveYou" : "No";
