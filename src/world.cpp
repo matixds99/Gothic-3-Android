@@ -4245,6 +4245,8 @@ void World::loadNpcs() {
     if(!skip) files.push_back(f);
     }
   size_t fromSys = 0, hidden = 0, creatures = 0, noBody = 0;
+  size_t storyWithParts = 0, storyNoParts = 0, storyPartsFar = 0;   // (Fix 1368)
+  std::string storyPartsNames;
   size_t noNpcPs = 0, byNameKept = 0, byNameLost = 0;     // (Fix 1362, 1363)
   std::string noNpcPsNames, byNameLostNames;
   std::map<std::string,int> offSectors, gothaBodies;
@@ -4369,6 +4371,14 @@ void World::loadNpcs() {
       if(e.m[13]<-30000.f || e.m[13]>60000.f || std::fabs(e.m[12])>400000.f || std::fabs(e.m[14])>400000.f)
         continue;
       if(sys) ++fromSys;
+      // (Fix 1368) the parts of the people of the story, by their world matrix (g3::loadNpcEntities)
+      if(sys && e.body.size()>0 && e.kind.empty()) {
+        if(e.storyParts>0) ++storyWithParts; else ++storyNoParts;
+        if(e.storyPartsFar>0) ++storyPartsFar;
+        if(storyPartsNames.size()<900)
+          storyPartsNames += " " + e.name + "(" + std::to_string(std::max(0,e.storyParts)) + (e.headFromPart ? " head" : "") +
+                             (e.hair.empty() ? "" : " hair") + (e.beard.empty() ? "" : " beard") + (e.storyPartsFar>0 ? " far" : "") + ")";
+        }
       Npc n;
       n.e     = e;
       n.model = Mat4::fromRaw(e.m);
@@ -4778,6 +4788,10 @@ void World::loadNpcs() {
     for(auto& [t,c]:tasks) l += " " + t + " " + std::to_string(c);
     onLog(l);
     }
+  if(onLog)
+    onLog("people of the story (sysdyn): " + std::to_string(storyWithParts) + " with their parts by the world matrix, " +
+          std::to_string(storyNoParts) + " without, " + std::to_string(storyPartsFar) + " ranges ended by an entity standing elsewhere:" +
+          storyPartsNames + " (Fix 1368)");
   if(onLog)
     onLog("undead on the human skeleton (enemies): " + std::to_string(undeadN) + ", the dead lying from the start: " + std::to_string(corpsesN));
   if(onLog && !notPeople.empty()) {
@@ -5293,6 +5307,7 @@ std::unique_ptr<World::NpcChar> World::buildNpc(const g3::NpcEntry& e) {
           }
         if(!m.material.empty()) { const auto md = vfs.read(g3::lowerName(m.material)+".xshmat"); if(!md.empty()) headMat = g3::loadMaterial(md); }
         }
+      std::string usedTex = headTex;      // (Fix 1368) the picture drawn (log)
       auto repeatOf = [&](const std::string& img) {
         auto it = headMat.switchRepeat.find(g3::lowerName(img));
         return it==headMat.switchRepeat.end() ? 0u : it->second;      // the default of the sampler: Repeat (0)
@@ -5324,7 +5339,7 @@ std::unique_ptr<World::NpcChar> World::buildNpc(const g3::NpcEntry& e) {
             }
           if(!it->second) { v = &white; rejected = true; }
           }
-        if(v!=&white) part.tex = v;
+        if(v!=&white) { part.tex = v; usedTex = name; }
         else if(!rejected && onLog && faceMissLogged.insert(g3::lowerName(e.headVariant)).second && faceMissLogged.size()<=30)
           onLog("face variant " + e.headVariant + " from " + m.texture + ": no such picture, the head keeps its own");
         }
@@ -5354,6 +5369,44 @@ std::unique_ptr<World::NpcChar> World::buildNpc(const g3::NpcEntry& e) {
               ", texture " + m.texture + (part.tex==&white ? " NOT FOUND (white)" : "") + ", " + (eyes ? "eyes" : "face/other") +
               ", " + mode + " (cutoff " + std::to_string(part.cutoff) + "), eye mesh in head " + (hasEyeMesh ? "yes" : "no") +
               ", normal map " + (part.normal ? "yes" : "no"));
+        }
+      // (Fix 1368) the eyes of the people came out as grey ovals with no iris (screenshots of Ardea): once per picture,
+      // what the eye part samples (its uv rectangle, the darkest and brightest texels there, the iris found) and, for
+      // the face, the share of transparent texels of its picture with the BlendMode / MaskReference of its material -
+      // whether the face is drawn over the eyes with eye openings it does not cut
+      if(head && onLog && headPixelLogged.size()<60 && headPixelLogged.insert(g3::lowerName(f) + "|" + g3::lowerName(usedTex)).second) {
+        g3::Image img;
+        const auto id = vfs.read(g3::lowerName(usedTex)+".ximg");
+        if(id.empty() || !g3::loadImage(id,img))
+          onLog("head pixels " + f + ": picture " + usedTex + " not read (Fix 1368)");
+        else if(eyes || ballPart.count>0) {
+          float u0 = 1e9f, u1 = -1e9f, v0 = 1e9f, v1 = -1e9f;
+          for(auto& vx:m.vertices) { u0 = std::min(u0,vx.uv[0]); u1 = std::max(u1,vx.uv[0]); v0 = std::min(v0,vx.uv[1]); v1 = std::max(v1,vx.uv[1]); }
+          float lo = 1, hi = 0, sum = 0; int n = 0;
+          const uint32_t W = img.width, H = img.height;
+          for(int yy=0; yy<32; ++yy)
+            for(int xx=0; xx<32; ++xx) {
+              float uu = u0+(u1-u0)*(float(xx)+0.5f)/32.f, vv = v0+(v1-v0)*(float(yy)+0.5f)/32.f;
+              uu -= std::floor(uu); vv -= std::floor(vv);
+              const float l = dxtLuma(img,std::min(W-1,uint32_t(uu*float(W))),std::min(H-1,uint32_t(vv*float(H))));
+              lo = std::min(lo,l); hi = std::max(hi,l); sum += l; ++n;
+              }
+          float iu = 0, iv = 0;
+          const bool iris = irisCenter(img,std::clamp(u0,0.f,1.f),std::clamp(u1,0.f,1.f),std::clamp(v0,0.f,1.f),std::clamp(v1,0.f,1.f),iu,iv);
+          onLog("head pixels " + f + " eyes: picture " + usedTex + " " + std::to_string(W) + "x" + std::to_string(H) + " " + img.fourcc +
+                ", uv " + std::to_string(u0) + ".." + std::to_string(u1) + " x " + std::to_string(v0) + ".." + std::to_string(v1) +
+                ", luma " + std::to_string(lo) + ".." + std::to_string(hi) + " mean " + std::to_string(n ? sum/float(n) : 0.f) +
+                ", iris " + (iris ? "at " + std::to_string(iu) + "," + std::to_string(iv) : std::string("NOT FOUND")) +
+                ", " + std::to_string(m.vertices.size()) + " vertices (Fix 1368)");
+          }
+        else {
+          g3::MaterialInfo mi;
+          if(!m.material.empty()) if(const auto md = vfs.read(g3::lowerName(m.material)+".xshmat"); !md.empty()) mi = g3::loadMaterial(md);
+          onLog("head pixels " + f + " " + m.material + ": picture " + usedTex + " " + img.fourcc + ", transparent texels " +
+                std::to_string(int(transparentShare(img,0.5f)*1000.f)/10.f) + "%, BlendMode " + std::to_string(mi.blendMode) +
+                ", MaskReference " + std::to_string(mi.mask) + ", drawn " + (part.cutoff>2.f ? "with eye openings cut" :
+                part.cutoff>1.f ? "as strands" : part.cutoff>0.f ? "cut out" : "opaque") + " (Fix 1368)");
+          }
         }
       parts.push_back(part);
       }

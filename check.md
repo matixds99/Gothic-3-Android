@@ -11,6 +11,10 @@ Zasady:
 
 ## Postacie i walka
 
+- Fix 1368, części postaci fabularnych: w logu `people of the story (sysdyn): N with their parts …` – Lares, Marius, Hamlar,
+  Harek… z `head`/`hair`/`beard`; zrzut ich twarzy z bliska; czy nikt nie dostał cudzych włosów (tak było w Fix 104).
+- Szare oczy bez tęczówki: linie `head pixels … eyes: … iris …` i `head pixels … transparent texels …, BlendMode …` z logu,
+  zrzut twarzy z bliska w dzień.
 - Po jednym `Orc_Scout_03` i `Orc_Warrior_11` nie ma w świecie – log: linia `people: … left out … (Fix 1363)`.
 - Stworzenia z ciałem po nazwie (Fix 1363): czy wyglądają jak w grze – zrzut chrząszczy z `SysDyn`.
 - Broń i HP demona, trolla, golema i smoka w porównaniu z PC (demon i troll: broń dobierana po nazwie).

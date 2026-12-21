@@ -9,7 +9,8 @@ Zasady:
 
 ## Zgłoszenia z gry (otwarte)
 
-- Wygląd NPC: twarze i włosy (zgłoszenie przerwane, do powtórzenia ze zrzutem).
+- ~~Wygląd NPC: twarze i włosy~~ (Fix 1368: postacie fabularne z `sysdyn` dostają swoje części – wariant twarzy, włosy, brodę; test w `check.md`).
+- Oczy NPC jako szare owale bez tęczówki (zrzuty z Ardei) – przyczyna nieznana, pomiar w logu od Fix 1368 (`head pixels`).
 - NPC atakują dalej po powaleniu bohatera – gra po ogłuszeniu odpuszcza (`Defeat` niżej).
 - Obrażenia od dotknięcia pochodni i ognia (`OnTouchDamage` przedmiotów).
 

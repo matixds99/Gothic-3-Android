@@ -189,6 +189,10 @@ struct NpcEntry {
   // (Fix 1363) a character (gCNPC_PS) whose body files were not found in its record: kept without a body, World::loadNpcs
   // gives it the body of its kind by its name (Meatbug_12 -> G3_Meatbug_Body_01) or leaves it out
   bool bodyByName = false;
+  // (Fix 1368) a person of sysdyn_*.lrentdat: its parts taken by their world matrix (-1: a file of a sector), and
+  // whether an entity near the origin standing elsewhere ended its range
+  int  storyParts = -1;
+  int  storyPartsFar = 0;
   bool teach = false;
   bool trade = false;        // gCDialog_PS TradeEnabled: trades from the start
   std::vector<std::string> teachAttribs, teachSkills;

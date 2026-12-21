@@ -1034,8 +1034,29 @@ std::vector<g3::NpcEntry> g3::loadNpcEntities(const std::vector<uint8_t>& d, boo
     size_t nx = i+1;
     while(parts && nx<ents.size() && isPart(ents[nx].second))
       ++nx;
+    // (Fix 1368) the people of the story (sysdyn_*.lrentdat) had no parts read at all (Fix 104: the range over the
+    // entities near the origin gave them the hair and beards of others) - Lares, Marius, Hamlar, Milten... came with the
+    // bare head of their type: no variant of the face, no hair, no beard. eCEntity::ReadV63 (Engine.dll 0x10225a76)
+    // reads the first matrix as the world one and the second as the local one (Fix 1294): a part that is a child of
+    // this person has its local matrix near the origin and its world matrix where the person stands. Only those are
+    // taken; an entity near the origin whose world matrix is elsewhere (a person kept at the origin, with its own
+    // parts) ends the range [zgad: the tolerance of 300 cm, as isPart - the tree of the entities (eCNode) is not read]
+    int sysFar = 0;
+    if(!parts) {
+      auto worldAt = [&](size_t k, int c) { float v = 0; std::memcpy(&v,d.data()+ents[k].first+size_t(48+c*4),4); return v; };
+      while(nx<ents.size() && isPart(ents[nx].second)) {
+        bool near = true;
+        for(int c=0; c<3; ++c)
+          if(std::fabs(worldAt(nx,c)-worldAt(i,c))>=300.f) near = false;
+        if(!near) { ++sysFar; break; }
+        ++nx;
+        }
+      }
+    const bool withParts = parts || nx>i+1;
     const size_t s0 = ents[i].first, s1 = nx<ents.size() ? ents[nx].first : end;
     NpcEntry e;
+    e.storyParts = parts ? -1 : int(nx-i-1);
+    e.storyPartsFar = sysFar;
     {
       // the name of the entity: a string index right before its matrices
       uint16_t x = 0;
@@ -1306,7 +1327,7 @@ std::vector<g3::NpcEntry> g3::loadNpcEntities(const std::vector<uint8_t>& d, boo
     // the bones of the face that the engine swaps in while it talks (FacialAnimFilePath: StartFacialAnimation
     // 0x1003a780 / StopFacialAnimation 0x1003a8d0) and the variant of its pictures (MaterialSwitch). Read from there
     // instead of guessing them from the names of the slots
-    if(parts) {
+    if(withParts) {
       for(size_t k=i+1; k<nx; ++k) {
         const bool headPart = begins(nameOf(ents[k].first),"Head_");
         if(e.partsSeen.size()<300) e.partsSeen += (e.partsSeen.empty() ? "" : " ") + nameOf(ents[k].first);

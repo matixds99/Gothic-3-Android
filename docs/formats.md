@@ -1224,6 +1224,11 @@ Postać w `*.lrentdat` to encja główna (jej `eCVisualAnimation_PS` ma `Resourc
 kośćmi twarzy wchodzi zamiast zwykłej tylko na czas animacji twarzy (`StartFacialAnimation` 0x1003a780,
 `StopFacialAnimation` 0x1003a8d0).
 
+W `sysdyn_*.lrentdat` (postacie fabularne) części są dziećmi postaci: macierz lokalna (druga) przy początku układu, macierz
+świata (pierwsza, `eCEntity::ReadV63` 0x10225a76) – przy postaci. Przy początku układu leżą tam też całe postacie trzymane
+poza światem, razem z własnymi częściami; ich macierz świata jest gdzie indziej. Port bierze część tylko wtedy, gdy jej
+macierz świata jest do 300 cm od postaci na każdej osi (Fix 1368, `[zgad]`: drzewo `eCNode` nie jest czytane).
+
 ## Archiwa modów (Fix 1116)
 
 `.mod` (i łatki `.m00`…) mają ten sam format co `.pak`. Port dokłada je po wszystkich archiwach gry, więc plik moda
