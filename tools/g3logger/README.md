@@ -129,3 +129,34 @@ podpinane przez tablicę importów oryginału (IAT).
 wołane skrypty, funkcje silnika, napisy (stany, polecenia SI, klucze SVM, szablony, zdarzenia) i stałe liczbowe
 z `.rdata`. Wymaga `pip install pefile capstone`. Wynik (same nazwy i liczby) zostaje poza repozytorium. Razem z
 logiem loggera daje obraz logiki gry: katalog mówi, co skrypt *może* zrobić, log – co zrobił w danym miejscu gry.
+
+## Miasto: rutyny NPC (g3logger_miasto.ini)
+
+Ustawienia do śledzenia mieszkańców miasta: gdzie pracują, odpoczywają i śpią, o której godzinie tam idą, z kim
+rozmawiają.
+
+1. Instalacja jak wyżej. Skopiuj `g3logger_miasto.ini` do `G3Logger\` i **zmień nazwę na `g3logger.ini`**.
+2. W grze idź do miasta (np. Montera albo Vengard). Postój w kilku miejscach: przy kuźni, na rynku, w karczmie,
+   przy bramie, po minucie albo dwie w każdym. Najlepiej przeczekaj tam zmianę dnia na wieczór i noc
+   (po 20:00 postacie idą odpoczywać, przed 6:00 spać). Czekanie przy łóżku albo kilka minut gry wystarczy.
+3. Odeślij `G3Logger\g3dll-log.txt`.
+
+Nowe linie:
+
+```
+ 120.000 hero at 12345,300,-4567 (world time 0.712, playing time 3600.0)
+ 135.000 near: 6 people within 2000 cm of the hero at ... (world time ..., playing time ...)
+ 135.000 near Kowal_01 at ... : state ZS_Smith (40 s, with -) task ... routine ... goto ... target - places Work_Smith at 1,2,3 x2 (world time 0.70..0.71, state ZS_Smith); ...
+ 240.000 people: 23 seen near the hero so far (world time ..., playing time ...)
+ 240.000 person Kowal_01 last at ... state ... task ... routine ... places ...
+```
+
+- `world time` i `playing time` to surowe wartości z `Entity::GetWorldTime` i `Entity::GetPlayingTime`. Dzięki nim
+  można dopasować godziny w grze do miejsc rutyn. Port przelicza je sam.
+- `places` to każdy punkt, do którego postać szła (`StartGoto`): nazwa, pozycja, ile razy, czas gry pierwszego
+  i ostatniego wyjścia oraz stan w tym czasie.
+- Linie `person ...` co `PeopleEverySeconds` s zbierają wszystkich spotkanych dotąd mieszkańców, także tych, od
+  których bohater już odszedł.
+
+Postać pojawia się w liniach `near` dopiero po pierwszym wywołaniu skryptu albo silnika, które logger widzi. Kto
+stoi bez ruchu od wczytania gry, może się nie pokazać.

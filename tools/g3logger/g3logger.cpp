@@ -68,6 +68,10 @@ struct Settings {
   // state, task, routine, where it goes (the last StartGoto) and its target; to compare with the port
   int  nearEvery     = 10;       // s (0: off)
   int  nearRadius    = 1000;     // cm
+  // (the town) the places each person went to (every StartGoto: its point, how many times, at what game time) in its
+  // "near" line, and every peopleEvery s a list of everyone seen near the hero so far with those places
+  int  nearPlaces    = 0;
+  int  peopleEvery   = 0;        // s (0: off)
   };
 
 Settings    S;
@@ -125,6 +129,11 @@ typedef const float*   (THISCALL *FnEntPos)(void* ent);                    // eC
 typedef void*          (THISCALL *FnPsEntity)(void* ps);                   // eCEntityPropertySet::GetEntity
 typedef void*          (__stdcall *FnGetPlayer)(void* ret);                // Entity::GetPlayer (Entity by value)
 typedef void           (THISCALL *FnEntityDtor)(void* self);               // Entity::~Entity
+typedef float          (__stdcall *FnWorldTime)();                        // Entity::GetWorldTime / GetPlayingTime (static)
+FnWorldTime worldTimeFn = nullptr, playTimeFn = nullptr;
+// the game's clock for the lines (raw values of Entity::GetWorldTime / GetPlayingTime; -1: not found)
+float worldTime() { return worldTimeFn ? worldTimeFn() : -1.f; }
+float playTime()  { return playTimeFn ? playTimeFn() : -1.f; }
 
 FnSpuEntity  spuSelf = nullptr, spuOther = nullptr, spuTarget = nullptr;
 FnEntName    entName = nullptr;
@@ -191,7 +200,7 @@ void heroLine() {
   heroLogged = now;
   float p[3];
   void* h = hero();
-  if(h && posOf(h,p)) logf("hero at %.0f,%.0f,%.0f",p[0],p[1],p[2]);
+  if(h && posOf(h,p)) logf("hero at %.0f,%.0f,%.0f (world time %.3f, playing time %.1f)",p[0],p[1],p[2],worldTime(),playTime());
   }
 
 // the entity of a property set wrapper (PSRoutine, PSNpc, PSNavigation of Script.dll: [this] = the property set)
@@ -269,6 +278,10 @@ struct Doing {
   float gotoPos[3] = {};
   bool  hasGoto = false;
   DWORD stateAt = 0, gotoAt = 0;
+  struct Place { std::string name; float p[3] = {}; int n = 0; float wtFirst = 0, wtLast = 0; std::string state; };
+  std::vector<Place> places;     // every point it went to (StartGoto), in order
+  float lastPos[3] = {};
+  bool  seenNear = false;        // was within nearRadius of the hero once
   };
 std::unordered_map<std::string,Doing> doing;
 DWORD nearAt = 0;
@@ -419,6 +432,43 @@ void watchTick() {
 
 // every nearEvery s (on the thread of the game, outside the lock): each person within nearRadius of the hero - what it
 // does and where it goes. A person is one that has run a state of the scripts (doing has its name)
+std::string placesText(const Doing& d) {
+  std::string out;
+  char b[200];
+  for(auto& pl:d.places) {
+    std::snprintf(b,sizeof(b),"%s%s at %.0f,%.0f,%.0f x%d (world time %.3f..%.3f, state %s)",out.empty() ? "" : "; ",
+                  pl.name.c_str(),pl.p[0],pl.p[1],pl.p[2],pl.n,pl.wtFirst,pl.wtLast,pl.state.empty() ? "?" : pl.state.c_str());
+    if(out.size()+std::strlen(b)>3000) { out += "; ..."; break; }
+    out += b;
+    }
+  return out.empty() ? "-" : out;
+  }
+
+DWORD peopleAt = 0;
+// every peopleEvery s: everyone seen near the hero so far - where it was last, what it did, where it went (under no lock)
+void peopleTick() {
+  if(S.peopleEvery<=0) return;
+  const DWORD now = GetTickCount();
+  if(peopleAt==0) { peopleAt = now; return; }
+  if(now-peopleAt<DWORD(S.peopleEvery)*1000u) return;
+  peopleAt = now;
+  EnterCriticalSection(&lock);
+  int k = 0;
+  for(auto& it:doing) if(it.second.seenNear) ++k;
+  char line[4000];
+  std::snprintf(line,sizeof(line),"people: %d seen near the hero so far (world time %.3f, playing time %.1f)",k,worldTime(),playTime());
+  writeLine(line);
+  for(auto& it:doing) {
+    const Doing& d = it.second;
+    if(!d.seenNear) continue;
+    std::snprintf(line,sizeof(line),"person %s last at %.0f,%.0f,%.0f state %s task %s routine %s places %s",it.first.c_str(),
+                  d.lastPos[0],d.lastPos[1],d.lastPos[2],d.state.empty() ? "?" : d.state.c_str(),d.task.empty() ? "?" : d.task.c_str(),
+                  d.routine.empty() ? "?" : d.routine.c_str(),placesText(d).c_str());
+    writeLine(line);
+    }
+  LeaveCriticalSection(&lock);
+  }
+
 void nearTick() {
   if(S.nearEvery<=0 || inNear || !updateLists || !arrEntities) return;
   const DWORD now = GetTickCount();
@@ -447,15 +497,18 @@ void nearTick() {
     rows.push_back(r);
     }
   EnterCriticalSection(&lock);
-  char line[900];
+  char line[4000];
   int people = 0;
   for(auto& r:rows) if(doing.count(r.name)) ++people;
-  std::snprintf(line,sizeof(line),"near: %d people within %d cm of the hero at %.0f,%.0f,%.0f",people,S.nearRadius,h[0],h[1],h[2]);
+  std::snprintf(line,sizeof(line),"near: %d people within %d cm of the hero at %.0f,%.0f,%.0f (world time %.3f, playing time %.1f)",
+                people,S.nearRadius,h[0],h[1],h[2],worldTime(),playTime());
   writeLine(line);
   for(auto& r:rows) {
     auto it = doing.find(r.name);
     if(it==doing.end()) continue;
-    const Doing& d = it->second;
+    Doing& d = it->second;
+    d.seenNear = true;
+    std::memcpy(d.lastPos,r.p,sizeof(r.p));
     char go[200] = "-";
     if(!d.gotoName.empty())
       std::snprintf(go,sizeof(go),"%s at %.0f,%.0f,%.0f (%u s ago)",d.gotoName.c_str(),d.gotoPos[0],d.gotoPos[1],d.gotoPos[2],
@@ -465,6 +518,10 @@ void nearTick() {
                   d.stateAt ? unsigned((now-d.stateAt)/1000u) : 0u,d.with.empty() ? "-" : d.with.c_str(),
                   d.task.empty() ? "?" : d.task.c_str(),d.routine.empty() ? "?" : d.routine.c_str(),go,
                   d.target.empty() ? "-" : d.target.c_str());
+    if(S.nearPlaces) {
+      const size_t l = std::strlen(line);
+      std::snprintf(line+l,sizeof(line)-l," places %s",placesText(d).c_str());
+      }
     writeLine(line);
     }
   LeaveCriticalSection(&lock);
@@ -588,6 +645,7 @@ extern "C" void* __cdecl g3_enter(uint32_t* frame) {
   LeaveCriticalSection(&lock);
   watchTick();
   nearTick();
+  peopleTick();
   // (too deep: the call goes on unwatched, its end not seen)
   if(depth<0 || depth>=512) return sc.fn;
   Frame& f = frames[depth];
@@ -748,6 +806,14 @@ bool THISCALL hStartGoto(void* self, void* target, int mode) {
     if(Doing* d = doingOf(entOfEntity(self))) {
       d->gotoName = nameOf(t,b,sizeof(b)); d->hasGoto = hasP; d->gotoAt = GetTickCount();
       if(hasP) std::memcpy(d->gotoPos,p,sizeof(p));
+      if(S.nearPlaces || S.peopleEvery>0) {
+        const float wt = worldTime();
+        Doing::Place* pl = nullptr;
+        for(auto& q:d->places) if(q.name==d->gotoName && std::fabs(q.p[0]-p[0])<50.f && std::fabs(q.p[2]-p[2])<50.f) pl = &q;
+        if(pl==nullptr && d->places.size()<40) { d->places.push_back({}); pl = &d->places.back(); pl->name = d->gotoName;
+                                                 std::memcpy(pl->p,p,sizeof(p)); pl->wtFirst = wt; }
+        if(pl) { ++pl->n; pl->wtLast = wt; pl->state = d->state; }
+        }
       }
     LeaveCriticalSection(&lock);
     }
@@ -1047,6 +1113,8 @@ void loadSettings() {
   S.watchJump    = int(GetPrivateProfileIntA(sec,"WatchJumpCm",S.watchJump,ini.c_str()));
   S.nearEvery    = int(GetPrivateProfileIntA(sec,"NearEverySeconds",S.nearEvery,ini.c_str()));
   S.nearRadius   = int(GetPrivateProfileIntA(sec,"NearRadius",S.nearRadius,ini.c_str()));
+  S.nearPlaces   = int(GetPrivateProfileIntA(sec,"NearPlaces",S.nearPlaces,ini.c_str()));
+  S.peopleEvery  = int(GetPrivateProfileIntA(sec,"PeopleEverySeconds",S.peopleEvery,ini.c_str()));
   char buf[1024];
   GetPrivateProfileStringA(sec,"Watch","\x01",buf,sizeof(buf),ini.c_str());
   if(buf[0]!=1) std::snprintf(S.watch,sizeof(S.watch),"%s",buf);       // (Watch= empty: nobody watched)
@@ -1144,6 +1212,8 @@ extern "C" void* __stdcall ScriptInit() {
   psEntity   = reinterpret_cast<FnPsEntity>(proc("Engine.dll","?GetEntity@eCEntityPropertySet@@UAEPAVeCEntity@@XZ"));
   getPlayer  = reinterpret_cast<FnGetPlayer>(proc("Script.dll","?GetPlayer@Entity@@SG?AV1@XZ"));
   entityDtor = reinterpret_cast<FnEntityDtor>(proc("Script.dll","??1Entity@@QAE@XZ"));
+  worldTimeFn = reinterpret_cast<FnWorldTime>(proc("Script.dll","?GetWorldTime@Entity@@SGMXZ"));
+  playTimeFn  = reinterpret_cast<FnWorldTime>(proc("Script.dll","?GetPlayingTime@Entity@@SGMXZ"));
   if(S.renderEvery>0) {
     RC.calls    = static_cast<volatile const uint32_t*>(proc("Engine.dll","?ms_u32NumDrawCalls@eCDX9Device@@1KA"));
     RC.indices  = static_cast<volatile const uint32_t*>(proc("Engine.dll","?ms_u32DrawnVisualIndices@eCDX9Device@@1KA"));
