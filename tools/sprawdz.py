@@ -89,33 +89,41 @@ def vegetation(d, S, end):
     # and that many records. Every block after the mesh list is read: a u32 N followed by N records in a row
     q = after
     nm = len(meshes)
-    while q + 4 + REC <= end:
-        n = struct.unpack_from("<I", d, q)[0]
-        if 0 < n <= (end - q - 4) // REC and record(d, q + 4, nm) and all(record(d, q + 4 + k * REC, nm) for k in (n - 1, n // 2)):
-            rows = [record(d, q + 4 + k * REC, nm) for k in range(n)]
-            if all(rows):
-                if info["counted"] is None: info["counted"] = n
-                info["blocks"] += 1
-                for k, (mi, x, y, z, strict) in enumerate(rows):
-                    info["rows"] += 1
-                    if strict:
-                        info["strict"] += 1
-                        s = info["sums"][meshes[mi]]
-                        s[0] += 1; s[1] += x; s[2] += y; s[3] += z
-                    else:
-                        info["skipped"] += 1
-                        at = q + 4 + k * REC
-                        f = struct.unpack_from("<9f", d, at + 4)
-                        if d[at + 43] != 0xFF: info["why"]["colour alpha not 0xff"] += 1
-                        if not (0.05 < f[7] < 20 and 0.05 < f[8] < 20): info["why"]["scale outside 0.05..20"] += 1
-                        if abs(f[0]) >= 5e5 or abs(f[2]) >= 5e5: info["why"]["position beyond 5000 m"] += 1
-                q += 4 + n * REC
-                continue
+    # (Fix 1358) the search jumps from one pair of zero bytes to the next (each record begins with u16 0): a scan byte
+    # by byte in Python took too long on the phone with a million plants
+    floor = q                       # a block header may lie before q (the bytes of its count were zero pairs too)
+    while True:
+        p0 = d.find(b"\0\0", q, end)
+        if p0 < 0 or p0 + REC > end:
+            break
+        h = p0 - 4
+        if h >= floor:
+            n = struct.unpack_from("<I", d, h)[0]
+            if 0 < n <= (end - h - 4) // REC and record(d, h + 4, nm) and all(record(d, h + 4 + k * REC, nm) for k in (n - 1, n // 2)):
+                rows = [record(d, h + 4 + k * REC, nm) for k in range(n)]
+                if all(rows):
+                    if info["counted"] is None: info["counted"] = n
+                    info["blocks"] += 1
+                    for k, (mi, x, y, z, strict) in enumerate(rows):
+                        info["rows"] += 1
+                        if strict:
+                            info["strict"] += 1
+                            s = info["sums"][meshes[mi]]
+                            s[0] += 1; s[1] += x; s[2] += y; s[3] += z
+                        else:
+                            info["skipped"] += 1
+                            at = h + 4 + k * REC
+                            f = struct.unpack_from("<9f", d, at + 4)
+                            if d[at + 43] != 0xFF: info["why"]["colour alpha not 0xff"] += 1
+                            if not (0.05 < f[7] < 20 and 0.05 < f[8] < 20): info["why"]["scale outside 0.05..20"] += 1
+                            if abs(f[0]) >= 5e5 or abs(f[2]) >= 5e5: info["why"]["position beyond 5000 m"] += 1
+                    q = floor = h + 4 + n * REC
+                    continue
         # a record outside a block (the port's search would take it, if it passes its test)
-        r = record(d, q, nm)
+        r = record(d, p0, nm)
         if r and r[4]:
             info["loose"] += 1
-        q += 1
+        q = p0 + 1
     info["tail"] = 0
     return info
 
@@ -160,22 +168,25 @@ def main():
     cells = sorted(k for k in arch if re.fullmatch(r"g3_world_01_x-?\d+y-?\d+z-?\d+_cstat\.node", k) and (not only or only.search(k)))
     port_files, port_rows, port_missing = read_content(content) if content else ({}, {}, {})
 
-    L = [f"Gothic 3 Android: sprawdzenie zawartości świata (Fix 1355-1357), {time.strftime('%Y-%m-%d %H:%M')}",
+    L = [f"Gothic 3 Android: sprawdzenie zawartości świata (Fix 1355-1358), {time.strftime('%Y-%m-%d %H:%M')}",
          f"Data: {data_dir}", f"content.txt: {content or 'brak (tylko własny odczyt plików)'}", f"plików komórek: {len(cells)}", ""]
     diff = collections.defaultdict(list)
     tot = collections.Counter()
     why = collections.Counter()
     counted_ok = counted_bad = 0
     own_rows = {}
-    for k in cells:
+    for ci, k in enumerate(cells):
+        # (Fix 1358) progress on the screen, so that a long run is seen working
+        if ci % 100 == 0:
+            print(f"{ci}/{len(cells)} plików, {time.time() - t0:.0f} s", flush=True)
         data, e = arch[k]
         try:
             d = g3pak.extract(data, e)
             end, S = genomfle.strings(d)
-        except Exception as ex:      # noqa: BLE001
-            diff["nieczytelne"].append(f"{k}: {ex}")
+            v = vegetation(d, S, end)
+        except Exception as ex:      # noqa: BLE001 - one bad file is named, the others go on
+            diff["nieczytelne"].append(f"{k}: {type(ex).__name__} {ex}")
             continue
-        v = vegetation(d, S, end)
         tot["rows"] += v["rows"]; tot["strict"] += v["strict"]; tot["skipped"] += v["skipped"]
         why.update(v["why"])
         if v["meshes"]:
