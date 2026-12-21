@@ -210,6 +210,11 @@ void World::followHero(Npc& n, const Float3& hero, float dt, bool near) {
       const float yaw = n.followYaw;
       const bool hold = n.followHold;
       stayHere(size_t(&n-npcs.data()));
+      if(hold && !n.followSub.empty()) {
+        // (Fix 1320) ZS_HangAround with its part: the tools of the part in its hands (npcTools), as the routine's
+        n.task = "ZS_HangAround"; n.taskSub = n.followSub; n.rtnOn = false;
+        if(onLog) onLog("follow: " + n.e.name + " ZS_HangAround_" + n.followSub + " at its place (Fix 1320)");
+        }
       if(hold && act<=0) {   // (Fix 1310) standing there, facing the fire
         n.walk = 2; n.action = 0; n.yaw = n.yawTarget = n.homeYaw = yaw; n.turning = false;
         placeNpc(n);
@@ -448,6 +453,10 @@ void World::setFollowPose(size_t i, const char* act, float yaw) {
   npcs[i].followAct = m;
   npcs[i].followYaw = yaw;
   npcs[i].followHold = true;
+  // (Fix 1320) the part of ZS_HangAround it does there (the PC: ZS_HangAround_FryMeat / _SitGround / _Stand): its
+  // items come with it - roasting: It_Meat in the left hand, It_Stick in the right (workTools, _AI_HoldItems)
+  const std::string a = act ? act : "";
+  npcs[i].followSub = a=="fry" ? "FryMeat" : a=="sitground" ? "SitGround" : a=="stand" ? "Stand" : a=="sitbench" ? "Bench" : "";
   }
 
 void World::stayHere(size_t i) {
