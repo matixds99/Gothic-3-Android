@@ -231,22 +231,33 @@ std::vector<StoryWalk::Branch> StoryWalk::branches() const {
     b.name = std::string("god:") + char(std::toupper(g[0])) + (g+1);
     std::set<size_t> cl;
     size_t own = 0;
+    auto prefix = [](const std::string& lq) { const auto us = lq.find('_'); return us==std::string::npos ? std::string() : lq.substr(0,us); };
     for(auto& qn:D.questNames()) {
       const std::string lq = lower(qn);
-      const auto us = lq.find('_');
-      if(us==std::string::npos) continue;
-      const std::string pre = lq.substr(0,us);
-      if(pre==g) {
-        ++own;
-        if(auto it = finishers.find(lq); it!=finishers.end())
-          for(size_t i:it->second) { b.goal.push_back(i); closure(i,cl); }
+      if(prefix(lq)!=g) continue;
+      ++own;
+      if(auto it = finishers.find(lq); it!=finishers.end())
+        for(size_t i:it->second) { b.goal.push_back(i); closure(i,cl); }
+      }
+    // the people this way talks to (the owners of the infos it needs): they must stay alive
+    std::set<std::string> needed;
+    for(size_t i:cl) needed.insert(lower(all[i].owner));
+    std::vector<std::string> keptOther, avoidedOther;
+    for(auto& qn:D.questNames()) {
+      const std::string lq = lower(qn), pre = prefix(lq);
+      if(pre==g || (pre!="innos" && pre!="adanos" && pre!="beliar")) continue;
+      // (Fix 1379) a kill quest of another god whose victims this way does not need stays open: the way of Adanos kills
+      // Rhobar II (Beliar_KillRhobar in the data) before the artefacts are burnt; one that kills a person the way needs
+      // (Beliar_KillXardas: Xardas at the gate of Adanos) is avoided, its beginning too (Fix 1377)
+      bool kill = false, harms = false;
+      if(const auto* d = D.quest(qn); d!=nullptr && d->type==2 && !d->delivery.empty()) {
+        kill = true;
+        for(auto& e:d->delivery) if(needed.count(lower(e))) harms = true;
         }
-      else if(pre=="innos" || pre=="adanos" || pre=="beliar") {
-        if(auto it = finishers.find(lq); it!=finishers.end()) b.avoid.insert(it->second.begin(),it->second.end());
-        // (story.txt of 21.12) their beginnings too: a running Beliar_KillXardas had the walk assume Xardas killed
-        // (a kill goal of the world), which shut the gate of Adanos (Adanos_Gate needs him alive)
-        if(auto it = starters.find(lq); it!=starters.end()) b.avoid.insert(it->second.begin(),it->second.end());
-        }
+      if(kill && !harms) { keptOther.push_back(qn); continue; }
+      avoidedOther.push_back(qn);
+      if(auto it = finishers.find(lq); it!=finishers.end()) b.avoid.insert(it->second.begin(),it->second.end());
+      if(auto it = starters.find(lq); it!=starters.end()) b.avoid.insert(it->second.begin(),it->second.end());
       }
     if(own==0) continue;          // no quests of this god in the data
     // (Fix 1378) what fails or closes the god's own quests stays avoided even when another of its goals needs it (two
@@ -257,8 +268,10 @@ std::vector<StoryWalk::Branch> StoryWalk::branches() const {
       if(lq.rfind(std::string(g)+"_",0)!=0) continue;
       if(auto it = failers.find(lq); it!=failers.end()) ownFail.insert(it->second.begin(),it->second.end());
       }
+    auto names = [](const std::vector<std::string>& v) { std::string a; for(auto& x:v) a += (a.empty() ? "" : ", ") + x; return a.empty() ? std::string("brak") : a; };
     b.what = "droga " + b.name.substr(4) + ": zadania " + b.name.substr(4) + "_* (" + std::to_string(own) +
-             "), bez zakończeń zadań pozostałych bogów";
+             "); zadania innych bogów omijane: " + names(avoidedOther) + "; dozwolone (zabicie osób, których ta droga nie potrzebuje): " +
+             names(keptOther);
     blockersOf(cl,b.avoid);
     for(size_t i:cl) b.avoid.erase(i);
     for(size_t i:ownFail) if(std::find(b.goal.begin(),b.goal.end(),i)==b.goal.end()) b.avoid.insert(i);

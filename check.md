@@ -29,6 +29,7 @@ Zasady:
 - Fix 1375, `test raid` na początku nowej gry: `SCENARIO raid: PASS`; w logu po `loaded game` znów `raid roster: Slave_0N … stays out of the raid` i `raid roster: defenders 1 Hamlar`.
 - ~~Fix 1376, `test story`: gałęzie `god:Innos`, `god:Adanos`, `god:Beliar` – linie `ZADANIA BOGA …` i `zakończenie gry: tak/NIE` dla każdej drogi.~~ (story.txt 21.12: Innos 3/3 i koniec gry, Beliar 4/4 i koniec gry, Adanos 1/4 – Fix 1377)
 - ~~Fix 1377, `test story`: `STORY god:Adanos: ZADANIA BOGA ukończone 4 z 4`, bez `person Xardas killed for quest Beliar_KillXardas` w tej gałęzi.~~ (story.txt 21.12: Xardas żyje, ale `Adanos_DestroyArtefacts` Obsolete – Fix 1378)
+- Fix 1379, `test story`: w nagłówku `== god:Adanos` `Beliar_KillRhobar` wśród dozwolonych, `Beliar_KillXardas` wśród omijanych; `Beliar_KillRhobar` i `Adanos_DestroyArtefacts` ukończone.
 - Fix 1378, `test story`: `god:Adanos` – `Adanos_DestroyArtefacts` i `Adanos_OpenGate` ukończone (3 z 4: `Adanos_OpenGateXardasDead` to wariant wykluczający), `zakończenie gry: tak`; inaczej nazwa rozmowy w `zamknięte przez …`.
 - Pojedynek z Toporkiem: w logu po `AssessHit: last life of Topork` → `SendPerceptionDefeat` bez `AttackReason … 8`,
   potem `Defeat … AttackReason 17 -> 0`; orkowie nie atakują, Topork wraca do rutyny.
