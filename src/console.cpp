@@ -40,7 +40,7 @@ const ConCommand kCommands[] = {
   {"goto",   "<postać|miasto|obiekt|x z|x y z>", "przeniesienie bohatera (z ekranem wczytywania)"},
   {"pos",    "",                      "gdzie stoi bohater"},
   {"time",   "<godzina>",             "ustawia porę dnia (0-24)"},
-  {"give",   "<przedmiot> [ile]",     "daje przedmiot (It_...), ujemne zabiera"},
+  {"give",   "<przedmiot> [ile]",     "daje przedmiot (It_...), ujemne zabiera; AdanosArt albo nazwa zadania: jego przedmioty"},
   {"xp",     "<ile>",                 "doświadczenie"},
   {"heal",   "",                      "pełne życie, mana i wytrzymałość"},
   {"god",    "",                      "nieśmiertelność wł./wył."},
@@ -108,8 +108,10 @@ std::vector<std::string> Viewer::conSuggestions() const {
       if(cur.size()>=2)
         for(size_t i=0; i<world->npcCount(); ++i) pool.push_back(world->npcEntity(i));
       }
-    else if(cmd=="give" && arg==1 && cur.size()>=2)
+    else if(cmd=="give" && arg==1 && cur.size()>=2) {
       pool = world->itemNames();
+      pool.push_back("AdanosArt");     // (Fix 1384) the artefacts of Adanos_DestroyArtefacts
+      }
     else if(cmd=="quest" && arg==1)
       pool = world->dialogs().questNames();
     else if(cmd=="quest" && arg==2)
@@ -225,6 +227,26 @@ void Viewer::conExec(const std::string& line) {
     float h = 0;
     if(num(arg(1),h) && h>=0 && h<=24) { hour = std::fmod(h,24.f); conPrint("godzina " + std::to_string(hour),2); }
     else conPrint("time: podaj godzinę 0-24",3);
+    }
+  else if(cmd=="give" && (lower(arg(1))=="adanosart" || (world->itemByName(arg(1))==nullptr && world->dialogs().quest(arg(1))!=nullptr))) {
+    // (Fix 1384) the items a quest asks for (its DeliveryEntities with DeliveryAmounts, read from the .quest file):
+    // "give AdanosArt" gives the artefacts of Adanos_DestroyArtefacts, "give <quest>" those of any quest
+    const std::string qn = lower(arg(1))=="adanosart" ? std::string("Adanos_DestroyArtefacts") : arg(1);
+    const auto* q = world->dialogs().quest(qn);
+    if(q==nullptr) conPrint("give: nie ma zadania '" + qn + "'",3);
+    else {
+      std::string l;
+      for(size_t k=0; k<q->delivery.size(); ++k) {
+        const auto* t = world->itemByName(q->delivery[k]);
+        if(t==nullptr) continue;      // the place or a person, not an item
+        const int n = k<q->amounts.size() && q->amounts[k]>0 ? q->amounts[k] : 1;
+        giveItem(t->name,n);
+        l += " " + t->name + " x" + std::to_string(n);
+        }
+      conPrint("give " + q->name + ":" + (l.empty() ? std::string(" brak przedmiotów") : l) + " (cel: " + q->destination + ")",l.empty() ? 3 : 2);
+      if(world->onLog) world->onLog("console: give quest items " + q->name + " (type " + std::to_string(q->type) + ", destination " + q->destination + "):" +
+                                    (l.empty() ? std::string(" none") : l) + " (Fix 1384)");
+      }
     }
   else if(cmd=="give") {
     const auto* t = world->itemByName(arg(1));
