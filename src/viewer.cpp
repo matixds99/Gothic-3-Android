@@ -11622,6 +11622,9 @@ bool Viewer::manualTalkOnly(size_t n) const {
   const std::string who = g3::lowerName(world->npcEntity(n));
   const bool friendOfHero = who=="hamlar" || who=="gorn" || who=="diego" || who=="milten" || who=="lester";
   if(!friendOfHero) return false;
+  // (Fix 1338) the user's choice [nasze]: not before the raid of Ardea is won (G3A_ArdeaFreed) - in the raid they spoke
+  // between its waves; until then what they have to say stays in the choices of the talk, as before Fix 1337
+  if(!talkState.known.count("G3A_ArdeaFreed")) return true;
   const bool held = world->battleNear(n,2000.f);
   if(held && world->onLog) {
     static uint64_t last = 0;
