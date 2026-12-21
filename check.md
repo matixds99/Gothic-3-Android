@@ -11,11 +11,14 @@ Zasady:
 
 ## Postacie i walka
 
-- Fix 1368, części postaci fabularnych: w logu `people of the story (sysdyn): N with their parts …` – Lares, Marius, Hamlar,
+- ~~Fix 1368, części postaci fabularnych~~ (log 21.12: 553 postacie z częściami, Hamlar i bohater dobrze na zrzutach): w logu `people of the story (sysdyn): N with their parts …` – Lares, Marius, Hamlar,
   Harek… z `head`/`hair`/`beard`; zrzut ich twarzy z bliska; czy nikt nie dostał cudzych włosów (tak było w Fix 104).
 - Fix 1369, Gotha: `Gotha_Hang` / `Gotha_Patrol_Down` leżą martwi; w logu linie `dead from the start: …`. Do wyjaśnienia
   ze zrzutu: kobiece ciało `Gotha_Hang` z męską głową – które pliki ciała i głowy podaje ta linia.
-- Szare oczy bez tęczówki: linie `head pixels … eyes: … iris …` i `head pixels … transparent texels …, BlendMode …` z logu,
+- Szare oczy (Fix 1370): obrazek oczu ciemny (biel 0,41) × nasze 0,55 – w linii `head pixels … eyes` źródła `Diffuse` /
+  `SelfIllumination` / `Specular` materiału `G3_Animation_Head_Eyes_01`; potem zdecydować o 0,55.
+- ~~Szare oczy bez tęczówki: pomiar~~ (log 21.12: źrenica na środku obrazka, twarz bez przezroczystości).
+- (dawniej) Szare oczy bez tęczówki: linie `head pixels … eyes: … iris …` i `head pixels … transparent texels …, BlendMode …` z logu,
   zrzut twarzy z bliska w dzień.
 - Po jednym `Orc_Scout_03` i `Orc_Warrior_11` nie ma w świecie – log: linia `people: … left out … (Fix 1363)`.
 - Stworzenia z ciałem po nazwie (Fix 1363): czy wyglądają jak w grze – zrzut chrząszczy z `SysDyn`.

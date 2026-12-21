@@ -177,6 +177,9 @@ void readSpecular(const std::vector<uint8_t>& d, const std::vector<MatBlock>& bl
     };
   if(iSpec<f.count) source(iSpec,ret.specular);
   if(iPow<f.count)  source(iPow,ret.specularPower);
+  // (Fix 1370) Diffuse (0) and SelfIllumination (2) of eCShaderDefault::Read / eCShaderSkin, for the log of the heads
+  if(!leaf && f.count>0) source(0,ret.diffuseSrc);
+  if(!leaf && f.count>2) source(2,ret.selfIllum);
   }
 
 }
@@ -197,7 +200,8 @@ std::string g3::describeSpecular(const MaterialInfo& m) {
     };
   return std::string(m.shaderClass.empty() ? "shader ?" : m.shaderClass) + " EnableSpecular " + (m.hasEnableSpecular ? (m.enableSpecular ? "1" : "0") : "-") +
          ", proxies " + (m.proxyStride ? std::to_string(m.proxyStride) + " B" : std::string("not found")) +
-         ", Specular " + src(m.specular) + ", SpecularPower " + src(m.specularPower);
+         ", Specular " + src(m.specular) + ", SpecularPower " + src(m.specularPower) +
+         ", Diffuse " + src(m.diffuseSrc) + ", SelfIllumination " + src(m.selfIllum);
   }
 
 namespace {

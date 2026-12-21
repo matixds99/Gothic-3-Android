@@ -5402,7 +5402,9 @@ std::unique_ptr<World::NpcChar> World::buildNpc(const g3::NpcEntry& e) {
                 ", uv " + std::to_string(u0) + ".." + std::to_string(u1) + " x " + std::to_string(v0) + ".." + std::to_string(v1) +
                 ", luma " + std::to_string(lo) + ".." + std::to_string(hi) + " mean " + std::to_string(n ? sum/float(n) : 0.f) +
                 ", iris " + (iris ? "at " + std::to_string(iu) + "," + std::to_string(iv) : std::string("NOT FOUND")) +
-                ", " + std::to_string(m.vertices.size()) + " vertices (Fix 1368)");
+                ", " + std::to_string(m.vertices.size()) + " vertices, drawn x" + std::to_string(vbo[base].ao) + " (ours); material " +
+                [&]{ g3::MaterialInfo mi; if(!m.material.empty()) if(const auto md = vfs.read(g3::lowerName(m.material)+".xshmat"); !md.empty()) mi = g3::loadMaterial(md);
+                     return m.material + ": " + g3::describeSpecular(mi); }() + " (Fix 1368/1370)");
           }
         else {
           g3::MaterialInfo mi;
@@ -5410,7 +5412,7 @@ std::unique_ptr<World::NpcChar> World::buildNpc(const g3::NpcEntry& e) {
           onLog("head pixels " + f + " " + m.material + ": picture " + usedTex + " " + img.fourcc + ", transparent texels " +
                 std::to_string(int(transparentShare(img,0.5f)*1000.f)/10.f) + "%, BlendMode " + std::to_string(mi.blendMode) +
                 ", MaskReference " + std::to_string(mi.mask) + ", drawn " + (part.cutoff>2.f ? "with eye openings cut" :
-                part.cutoff>1.f ? "as strands" : part.cutoff>0.f ? "cut out" : "opaque") + " (Fix 1368)");
+                part.cutoff>1.f ? "as strands" : part.cutoff>0.f ? "cut out" : "opaque") + "; " + g3::describeSpecular(mi) + " (Fix 1368/1370)");
           }
         }
       parts.push_back(part);

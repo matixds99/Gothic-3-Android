@@ -50,6 +50,7 @@ struct MaterialInfo {
   bool        hasEnableSpecular = false;   // the property was found at all
   std::string shaderClass;                 // eCShaderDefault / eCShaderSkin / eCShaderLeaf ("" not found)
   ColorSrc    specular, specularPower;
+  ColorSrc    diffuseSrc, selfIllum;      // (Fix 1370) the sources of the proxies Diffuse and SelfIllumination (log)
   int         proxyStride = 0;             // bytes of a proxy in the file (0: the proxies were not found)
   };
 MaterialInfo loadMaterial(const std::vector<uint8_t>& data);
