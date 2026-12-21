@@ -54,7 +54,7 @@ Zasady:
 - `IsDropped` dla innych źródeł upuszczania; bohater nie wyrzuca przedmiotów (`DropStack`).
 - Liczniki `OnNPCDefeated` (typ 3 poza areną).
 
-- Wielki piec rudy w kopalni Nordmaru (ok. 60700, 13300, 128800): brak lawy i ognia (na PC lejąca się lawa, płomienie, para) – zrzuty 21.12; z `lista_piec`: materiał `G3_Nordmar_MineLava_01_A.xshmat` (obrazki `G3_Nordmar_MineLava_01_Diffuse/Normal/Specular_01`), efekty `VFX_Env_Fire_LavaFire_01` / `LavaBurst_01` – próbki do odczytania.
+- Wielki piec rudy w kopalni Nordmaru (ok. 60700, 13300, 128800): brak lawy i ognia (na PC lejąca się lawa, płomienie, para) – zrzuty 21.12; z `lista_piec`: materiał `G3_Nordmar_MineLava_01_A.xshmat` (obrazki `G3_Nordmar_MineLava_01_Diffuse/Normal/Specular_01`), efekty `VFX_Env_Fire_LavaFire_01` / `LavaBurst_01` – próbki do odczytania. Spalenie artefaktów działa (Fix 1383–1385, efekty rozmów `eff_event_fireoven_*` grają); brak stałej lawy i ognia oraz górnej części pieca (lej nad piecem nie widoczny w porcie, zrzut 21.12).
 - Wielki piec `Erzofen` (droga Adanosa, `Adanos_DestroyArtefacts`): włożenie artefaktów Adanosa do pieca w grze – jak gra je przenosi (skrypt użycia, DLL) nieodczytane, port tego nie obsługuje (Fix 1380 – tylko przejście fabuły).
 
 ## Interakcje, rzemiosło, przedmioty
