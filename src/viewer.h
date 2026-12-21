@@ -620,6 +620,7 @@ class Viewer final : public Tempest::Window {
     // SendPerceptionTakeItem of Script_Game.dll when the hero takes an item (who saw it, who minds, who attacks);
     // scriptActs: the tasks the scripts set (ZS_Attack ...) are carried out only during it
     void                     theftPerception(const g3::ItemTemplate& it, const Float3& at, bool dropped);
+    bool                     underRoof(const Float3& at) const;   // (Fix 1349) a roof / ceiling within 10 m above
     // SendPerceptionMurder of Script_Game.dll when the hero killed a person: its witnesses judge it (AssessMurder)
     void                     murderPerception(size_t victim, size_t killer = SIZE_MAX);
     bool                     lockpickPerception(const std::string& chest, const Float3& at);
