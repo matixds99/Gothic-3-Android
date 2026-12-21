@@ -242,12 +242,6 @@ Kolejność: **najpierw drzewa**, potem tekstury, na końcu trawa – po każdym
 
 ### 12.1 Drzewa dalej (krok 1)
 
-**Stan (Fix 1296, log z 21.12 na sterowniku Turnip):** odcinanie małych obiektów już jak w grze (`object details 4`:
-`ScreenObjectDistanceCulling` 0,002, `GlobalVisualLoDFactor` 1,0). Drzewa przerzedzały granice LoD: `.spt` ma w 16009/16010
-0,25 / 0,3 (nie odległości), więc działały nasze 60–200 m, a w kadrze `trees_lod=15/125/126` – większość drzew z połową
-lub ćwiercią liści. Fix 1296: granice ×1,5 („Wysokie”) / ×2 („Bardzo wysokie”). Do sprawdzenia zrzutem. Turnip nie
-zwraca znaczników czasu GPU (`gpu_ms none`) – test wydajności pokazuje tylko fps (120 = limit ekranu).
-
 Stan: drzewa SpeedTree mają poziomy LoD z pliku `.spt` (tokeny 16009 / 16010, Fix 1109), zanikanie liści między
 poziomami (Fix 1113), odcinanie małych obiektów `sizeCull` (Fix 1052/1071) i cienie przycięte z odległością (Fix 1261).
 

@@ -12,6 +12,7 @@
 9. Ogień i światła nocą, dźwięki świata, kroki bohatera
 
 ## Historia
+- Fix 1298: wycofane Fix 1296 (mnożnik granic LoD drzew ×1,5/×2 na wysokich profilach) i Fix 1297 (cienie drzew) – zmiana nie była zlecona; drzewa i cienie jak przed Fix 1296.
 - Fix 1297: cienie drzew liczone z dawnymi granicami szczegółów (×1) – pełniejsze korony z Fix 1296 zostają w obrazie, ale nie w mapie cieni (przy lesie 1,25 mln trójkątów cienia, log z 21.12 na zwykłym sterowniku Adreno: 56 fps). Kompiluje się, w grze nie sprawdzone.
 - Fix 1296: [nasze] drzewa zachowują pełną koronę dalej na profilach „Wysokie” (×1,5) i „Bardzo wysokie” (×2). Granice poziomów szczegółów drzew to nasze 60–200 m (pliki `.spt` mają w tokenach 16009/16010 wartości 0,25/0,3, nie odległości), przez co na dalekich zboczach drzewa miały pół lub ćwierć liści (log: `trees_lod=15/125/126`). Teraz granice rosną z „Szczegółami obiektów” profilu; niższe profile bez zmian. Linia `object details …` pokazuje mnożnik. Kompiluje się, w grze nie sprawdzone.
 - Fix 1295: usunięty przypadkowy plik `orld->wouldFinishHero = [this](size_t n) {p` z katalogu głównego – stara kopia `src/viewer.cpp` (13 602 wiersze, 718 KB) dodana omyłkowo w commicie Fix 938 przez źle zacytowane polecenie powłoki; nie był używany przy budowaniu.
