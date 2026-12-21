@@ -3,7 +3,8 @@
 
   python probki.py NAME REGEX [REGEX...] [--data FOLDER] [--list]
 
-With --list only the names (and sizes) are written, to Download/lista_NAME.txt: no game data in it.
+With --list only the names (and sizes, the archive used and every archive with a copy) are written, to
+Download/lista_NAME.txt: no game data in it.
 Searches every .pak (and the .p00.. patches, which override) of the Data folder for files whose path matches
 any of the regular expressions (case ignored) and writes them to Download/probki_NAME.zip.
 
@@ -62,6 +63,7 @@ def main():
     is_mod = lambda f: bool(re.search(r"\.(mod|m\d\d)$", f, re.I))
     archives.sort(key=lambda f: (is_mod(f), os.path.splitext(f)[0].lower(), not f.lower().endswith((".pak", ".mod")), f.lower()))
     found = {}
+    copies = {}     # every archive that holds the file, in the order of loading (the last one is used)
     for a in archives:
         try:
             pak, files = g3pak.open_pak(os.path.join(data_dir, a))
@@ -72,6 +74,7 @@ def main():
         for e in files:
             if any(p.search(e["name"]) for p in patterns):
                 found[e["name"].lower()] = (a, e, pak)
+                copies.setdefault(e["name"].lower(), []).append(f"{a}:{e.get('size', '')}")
                 n += 1
         if n:
             print(f"  {a}: {n} files")
@@ -82,7 +85,8 @@ def main():
         out = os.path.join(out_dir, f"lista_{name}.txt")
         with open(out, "w", encoding="utf-8") as f:
             for key, (a_, e, pak) in sorted(found.items()):
-                f.write(f"{e['name']}\t{e.get('size', '')}\n")
+                # the size, the archive used and every archive with a copy (a patch replaces the file of an earlier one)
+                f.write(f"{e['name']}\t{e.get('size', '')}\t{a_}\t{' '.join(copies.get(key, []))}\n")
         print(f"{len(found)} names -> {out}")
         return
     out = os.path.join(out_dir, f"probki_{name}.zip")

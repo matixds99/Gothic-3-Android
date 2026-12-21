@@ -12,7 +12,7 @@ Zasady:
 - ~~Wygląd NPC: twarze i włosy~~ (Fix 1368: postacie fabularne z `sysdyn` dostają swoje części – wariant twarzy, włosy, brodę; test w `check.md`).
 - Powieszeni w Gocie (`Gotha_Hang`): szubienica i poza powieszonego (port kładzie ich na ziemi, Fix 1369).
 - ~~Oczy NPC jako szare owale bez tęczówki~~ (Fix 1368: głowy z wariantem; zrzuty 21.12 z tęczówkami).
-- Twarz z obrazkiem niepasującym do siatki (przesunięty nos i usta; zrzut z biblioteki klasztoru) – do ustalenia, która głowa (Fix 1371).
+- Twarz Miltena: obrazek `…_New_S1` z materiału nie pasuje do siatki głowy (przesunięty nos i usta) – Fix 1371/1372.
 - NPC atakują dalej po powaleniu bohatera – gra po ogłuszeniu odpuszcza (`Defeat` niżej).
 - Obrażenia od dotknięcia pochodni i ognia (`OnTouchDamage` przedmiotów).
 
