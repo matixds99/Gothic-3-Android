@@ -331,6 +331,30 @@ void World::planDay(Npc& n, float dt, bool near) {
     if(!n.chatForced && int(&n-npcs.data())!=talkNpc && std::fabs(std::remainder(n.followYaw-n.yaw,6.2831853f))>0.02f) {
       n.yaw = n.yawTarget = n.followYaw; n.turning = false; placeNpc(n);
       }
+    // (Fix 1328) _AI_EnjoyItems (GetAni Use 63, phases 4 and 6): now and then the thing to the mouth (Use_Begin), the
+    // eating or drinking (Use_Loop, where the files have one), back (Use_End), then the holding again. The pause of
+    // holding between them (2-6 s) is GUESSED: the repeat of the instruction in ZS_HangAround_SitGround is not read
+    if(n.enjoyHold>0 && (n.enjoyBegin>0 || n.enjoyLoop>0) && n.action>0 && int(&n-npcs.data())!=talkNpc) {
+      n.enjoyT -= dt;
+      if(n.enjoyT<=0.f) {
+        auto len = [&](int m) { return m>0 && size_t(m)<npcMotions.size() && npcMotions[size_t(m)] ? std::max(0.2f,npcMotions[size_t(m)]->duration) : 0.f; };
+        int next = n.enjoyPhase;
+        for(int k=0; k<4; ++k) {
+          next = (next+1)%4;
+          const int m = next==0 ? n.enjoyHold : next==1 ? n.enjoyBegin : next==2 ? n.enjoyLoop : n.enjoyEnd;
+          if(m>0) break;
+          }
+        n.enjoyPhase = next;
+        const int m = next==0 ? n.enjoyHold : next==1 ? n.enjoyBegin : next==2 ? n.enjoyLoop : n.enjoyEnd;
+        n.action = m;
+        n.enjoyT = next==0 ? 2.f+lifeRnd()*4.f : next==2 ? std::max(len(m),2.f) : len(m);
+        if(next==1 && onLog && n.enjoyLogged<3) {
+          ++n.enjoyLogged;
+          onLog("enjoy: " + n.e.name + " eats / drinks " + n.followItem + " (_AI_EnjoyItems: Use_Begin " + std::to_string(n.enjoyBegin) +
+                ", Use_Loop " + std::to_string(n.enjoyLoop) + ", Use_End " + std::to_string(n.enjoyEnd) + ", Fix 1328)");
+          }
+        }
+      }
     return;
     }
   if(n.defender && n.walk!=1 && (n.pos-hamlarPost).length()>=25.f) n.phase = -1;

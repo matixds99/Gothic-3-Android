@@ -4679,7 +4679,7 @@ rutyny (`walk==2`). Zastępuje nasze ruchy z `planDay` i losowe siadanie z `idle
   (marchewka 10–20 s w kółko do następnego celu); znaczenia statusów `sAIGotoInstr` nie odczytano.
 - Zasięg `SendPerceptionPreach` 2000 cm; strażnik bramy = NPC z punktem straży.
 - Długość faz głazu orków = długość ruchu albo 3 s.
-- `_AI_EnjoyItems` bez ruchu używania (tylko przedmiot w ręce).
+- `_AI_EnjoyItems`: port (Fix 1328) gra przy ognisku `use_begin`, `use_loop`, `use_end` z rzeczą co 2–6 s (przerwa nasza); w rutynach dnia bez ruchu używania.
 - `HasSVMBlock("Speech")` według próbek `svm_<głos>_speech*`.
 - „Strefa SI typu 1” = dom prywatny bohatera.
 - Akcja 122 Ambient = zwykłe stanie.

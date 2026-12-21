@@ -348,7 +348,8 @@ Spis sekcji: Walka: śmierć, ogłuszenie, ciosy, wartości · Statusy i ochrony
     (port: 150 cm); statusu 15 (`ZS_Deadlock`, 3 s szukania `FindWay`) planer portu nie daje;
   - `SendPerceptionPreach`: zasięg 2000 cm; strażnik bramy = NPC z punktem straży;
   - głaz orków: faza = długość ruchu albo 3 s;
-  - `_AI_EnjoyItems`: bez ruchu używania (tylko przedmiot w ręce);
+  - `_AI_EnjoyItems` (Fix 1328): u siedzących przy ognisku `use_begin`/`use_loop`/`use_end` co 2–6 s (przerwa zgadywana),
+    faza 4 = Begin i 6 = End odczytane z kolejności, wyliczenie faz nie spisane; w rutynach dnia nadal bez ruchu używania;
   - `_AI_Enjoy` na siedząco (Fix 1325, nasze): przedmiot bez własnego ruchu siedzenia z nim w plikach jest losowany
     ponownie z listy `FUN_1000b010`, a bez żadnego takiego ruchu postać siedzi z pustymi rękami. Na PC: nieodczytane,
     jaki ruch gra daje do przedmiotu bez pasującego pliku;

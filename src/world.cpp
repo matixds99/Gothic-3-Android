@@ -4581,19 +4581,31 @@ void World::loadNpcs() {
     {
       std::string all;
       std::map<std::string,std::pair<int,std::string>> pick;     // thing -> score, file
+      // (Fix 1328) _AI_EnjoyItems (docs/walka.md: GetAni Use 63, phases 4 and 6 - read as Begin and End): the eating /
+      // drinking itself is Use_Begin (to the mouth) and Use_End (back); the holding between them the ambient loop with
+      // the thing. Before, the use loop held the thing still and the person never ate
+      std::map<std::string,std::string> useBegin, useLoop, useEnd;
       for(auto& f:vfs.findPrefix("hero_sitground_")) {
         if(!f.ends_with(".xmot")) continue;
         if(all.size()<6000) all += " " + f;
-        if(f.find("_n_fwd_")==std::string::npos || f.find("_loop_")==std::string::npos) continue;
-        const std::string rest = f.substr(std::string("hero_sitground_").size());   // <left>_<right>_p0_<act>_loop...
+        if(f.find("_n_fwd_")==std::string::npos) continue;
+        const std::string rest = f.substr(std::string("hero_sitground_").size());   // <left>_<right>_p0_<act>_<phase>...
         const size_t u1 = rest.find('_'), u2 = u1==std::string::npos ? u1 : rest.find('_',u1+1);
         if(u2==std::string::npos || rest.compare(u2,4,"_p0_")!=0) continue;
         const std::string left = rest.substr(0,u1), right = rest.substr(u1+1,u2-u1-1);
-        const std::string act = rest.substr(u2+4,rest.find('_',u2+4)-(u2+4));
+        const size_t u3 = rest.find('_',u2+4);
+        if(u3==std::string::npos) continue;
+        const std::string act = rest.substr(u2+4,u3-(u2+4));
+        const std::string phase = rest.substr(u3+1,rest.find('_',u3+1)-(u3+1));
         if(left=="none" && right=="none") continue;
-        if(act!="use" && act!="ambient" && act!="eat" && act!="drink") continue;
         const std::string thing = right!="none" && right!="tool" ? right : left;
-        const int sc = act=="ambient" ? 1 : 2;
+        if(act=="use" || act=="eat" || act=="drink") {
+          if(phase=="begin" && useBegin[thing].empty()) useBegin[thing] = f;
+          if(phase=="loop"  && useLoop[thing].empty())  useLoop[thing] = f;
+          if(phase=="end"   && useEnd[thing].empty())   useEnd[thing] = f;
+          }
+        if(phase!="loop" || (act!="use" && act!="ambient" && act!="eat" && act!="drink")) continue;
+        const int sc = act=="ambient" ? 2 : 1;     // (Fix 1328) the holding: the ambient loop before the use loop
         auto& cur = pick[thing];
         if(sc>cur.first) cur = {sc,f};
         }
@@ -4601,6 +4613,12 @@ void World::loadNpcs() {
         const int k = day(sf.second);
         if(k>=0) { npcTaskMotion["sitground_"+thing] = k; got += " sitground_" + thing + "=" + sf.second; }
         }
+      for(auto* m:{&useBegin,&useLoop,&useEnd})
+        for(auto& [thing,f]:*m) {
+          const char* ph = m==&useBegin ? "_usebegin" : m==&useLoop ? "_useloop" : "_useend";
+          const int k = day(f);
+          if(k>=0) { npcTaskMotion["sitground_"+thing+ph] = k; got += " sitground_" + thing + ph + "=" + f; }
+          }
       if(onLog) onLog("motions of sitting on the ground (Fix 1323):" + all);
     }
     if(onLog)

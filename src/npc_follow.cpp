@@ -461,6 +461,7 @@ void World::setFollowPose(size_t i, const char* act, float yaw) {
   // right hand (wine, rice, a cup, bread, meat ...), on the ground the sitting with it (hero_sitground_none_<thing>_
   // ambient: a bowl or a cup) where the files have one. The user: on the PC Diego and Gorn ate or drank at the fire
   npcs[i].followItem.clear();
+  npcs[i].enjoyHold = npcs[i].enjoyBegin = npcs[i].enjoyLoop = npcs[i].enjoyEnd = npcs[i].enjoyPhase = 0;
   if(a=="sitground" || a=="stand" || a=="sitbench") {
     std::string item = routineEnjoyItem(npcs[i]);
     if(a=="sitground") {
@@ -480,10 +481,11 @@ void World::setFollowPose(size_t i, const char* act, float yaw) {
         if(l.find("wine")!=std::string::npos)  return {"wine","bottle"};
         return {"cup","mug"};
         };
+      std::string word;
       auto motionOf = [&](const std::string& it) {
         for(const char* w:words(it)) {
           auto m = npcTaskMotion.find(std::string("sitground_")+w);
-          if(m!=npcTaskMotion.end() && m->second>0) return m->second;
+          if(m!=npcTaskMotion.end() && m->second>0) { word = w; return m->second; }
           }
         return 0;
         };
@@ -505,6 +507,19 @@ void World::setFollowPose(size_t i, const char* act, float yaw) {
         }
       if(m>0) npcs[i].followAct = m;
       else    item.clear();
+      // (Fix 1328) the eating itself: Use_Begin / _Loop / _End of the thing (_AI_EnjoyItems), between them the holding
+      motionOf(item);
+      auto ph = [&](const char* p) { auto it = npcTaskMotion.find("sitground_"+word+p); return it!=npcTaskMotion.end() ? std::max(0,it->second) : 0; };
+      npcs[i].enjoyHold  = m>0 ? m : 0;
+      npcs[i].enjoyBegin = item.empty() ? 0 : ph("_usebegin");
+      npcs[i].enjoyLoop  = item.empty() ? 0 : ph("_useloop");
+      npcs[i].enjoyEnd   = item.empty() ? 0 : ph("_useend");
+      npcs[i].enjoyPhase = 0;
+      npcs[i].enjoyT     = 2.f+lifeRnd()*4.f;
+      if(onLog && !item.empty())
+        onLog("follow: " + npcs[i].e.name + " _AI_EnjoyItems " + item + " (" + word + "): holding " + std::to_string(m) + ", Use_Begin " +
+              std::to_string(npcs[i].enjoyBegin) + ", Use_Loop " + std::to_string(npcs[i].enjoyLoop) + ", Use_End " +
+              std::to_string(npcs[i].enjoyEnd) + (npcs[i].enjoyBegin>0 || npcs[i].enjoyLoop>0 ? "" : " - no motion of eating in the files") + " (Fix 1328)");
       if(onLog && item!=first)
         onLog("follow: " + npcs[i].e.name + " _AI_Enjoy " + first + ": picked again (a food with its motion first), " +
               (item.empty() ? std::string("sits with empty hands") : "takes " + item) + (food(item) ? ", food" : ", no food with a motion") + " (Fix 1325/1326)");

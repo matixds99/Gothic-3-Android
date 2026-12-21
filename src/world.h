@@ -1670,6 +1670,11 @@ class World {
       int                                   followAct = 0;     // (Fix 1303) at the place of follow 4: this motion (sitting...), 0 standing
       float                                 followYaw = 0;
       std::string                           followItem;           // (Fix 1322) what it eats or drinks there (_AI_Enjoy)
+      // (Fix 1328) _AI_EnjoyItems there: the holding loop and Use_Begin / _Loop / _End of its thing, the phase (0 holding,
+      // 1 begin, 2 use loop, 3 end) and the seconds left of it
+      int                                   enjoyHold = 0, enjoyBegin = 0, enjoyLoop = 0, enjoyEnd = 0, enjoyPhase = 0;
+      float                                 enjoyT = 0;
+      int                                   enjoyLogged = 0;
       std::string                           followSub;            // (Fix 1320) its ZS_HangAround part there: FryMeat, SitGround, Stand, Bench
       bool                                  followHold = false;   // (Fix 1310) a place given (setFollowPose), standing or sitting there
       bool                                  arrived = false;    // led him there
