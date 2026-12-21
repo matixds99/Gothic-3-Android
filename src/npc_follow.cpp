@@ -471,18 +471,33 @@ void World::setFollowPose(size_t i, const char* act, float yaw) {
       // the chest. Only the thing's own words now (Fix 1323 also took "food"/"bowl" for anything); a thing with no
       // motion in the files: FUN_1000b010 picked again among its other things (GetRandomNumber - the pick is random
       // in the game too), and with none at all the person sits with empty hands [nasze]
-      auto words = [](const std::string& it) -> std::vector<const char*> {
+      // (Fix 1331) the motion of a thing is named by its gEUseType, as the weapons' are (1H, 2H ...): the files are
+      // hero_sitground_none_<Bowl|Bread|Cup|Fruit|Meat|Potion|Smoke>_p0_* (the user's list), the names of gEUseType
+      // 23, 20, 22, 19, 18, 16, 32 (Fix 676). Before, the port guessed it from the item's name (beer / water -> "cup":
+      // a bottle drunk with the cup's motion, an apple with no motion at all as there is no "apple" file). Now the
+      // UseType of the item's template; by the name only when the template gives none
+      auto words = [&](const std::string& it) -> std::vector<const char*> {
+        if(const auto* t = findItemTemplate(it)) {
+          switch(t->useType) {
+            case 16: return {"potion"};
+            case 18: return {"meat"};
+            case 19: return {"fruit"};
+            case 20: return {"bread"};
+            case 21: return {"bottle"};     // no hero_sitground_*_bottle_* in the files: not given sitting
+            case 22: return {"cup"};
+            case 23: return {"bowl"};
+            case 32: return {"smoke"};
+            default: break;
+            }
+          if(t->useType>0) return {};
+          }
         std::string l = it;
         for(auto& ch:l) ch = char(std::tolower(static_cast<unsigned char>(ch)));
-        if(l.find("rice")!=std::string::npos)  return {"rice","bowl"};
+        if(l.find("rice")!=std::string::npos)  return {"bowl"};
         if(l.find("bread")!=std::string::npos) return {"bread"};
-        if(l.find("apple")!=std::string::npos) return {"apple"};
+        if(l.find("apple")!=std::string::npos) return {"fruit"};
         if(l.find("meat")!=std::string::npos)  return {"meat"};
-        if(l.find("joint")!=std::string::npos || l.find("pipe")!=std::string::npos) return {"joint","pipe"};
-        if(l.find("wine")!=std::string::npos)  return {"wine","bottle"};
-        if(l.find("beer")!=std::string::npos)  return {"beer","mug","cup","bottle"};
-        if(l.find("water")!=std::string::npos) return {"water","bottle","cup","mug"};
-        return {"cup","mug"};
+        return {};
         };
       std::string word;
       auto motionOf = [&](const std::string& it) {
@@ -495,12 +510,19 @@ void World::setFollowPose(size_t i, const char* act, float yaw) {
       // (Fix 1326) food first: the user - on the PC Diego and Gorn ate at the fire, the port gave Diego the silver cup
       // (FUN_1000b010 has 4 foods of its 9 things). A thing to eat with its motion in the files wins over a drink;
       // a drink only when no food has one [nasze: the game's pick is random]
-      auto food = [](const std::string& it) {
-        std::string l = it;
-        for(auto& ch:l) ch = char(std::tolower(static_cast<unsigned char>(ch)));
-        return l.find("rice")!=std::string::npos || l.find("bread")!=std::string::npos ||
-               l.find("apple")!=std::string::npos || l.find("meat")!=std::string::npos ||
-               l.find("beer")!=std::string::npos || l.find("water")!=std::string::npos;   // (Fix 1329) the user's drinks too
+      // (Fix 1331) eating and drinking by the UseType too: 18 Meat, 19 Fruit, 20 Bread, 23 Bowl are eaten; 16 Potion,
+      // 21 Bottle, 22 Cup drunk; 32 Smoke smoked (the sounds of PS_HUD_Use, Fix 676)
+      auto useOf = [&](const std::string& it) { const auto* t = findItemTemplate(it); return t ? t->useType : -1; };
+      auto kindOf = [&](const std::string& it) -> const char* {
+        const int ut = useOf(it);
+        if(ut==18 || ut==19 || ut==20 || ut==23) return "eats";
+        if(ut==16 || ut==21 || ut==22) return "drinks";
+        if(ut==32) return "smokes";
+        return "uses";
+        };
+      auto food = [&](const std::string& it) {
+        const int ut = useOf(it);
+        return (ut>=18 && ut<=23) || ut==16;   // (Fix 1326/1329) a thing to eat or drink before the rest
         };
       // (Fix 1329) the friends at the fire (a place given by the story): bread, an apple, beer or water - the user's
       // choice [nasze: the game's FUN_1000b010 gives its own random thing], each a different one, only a thing with
@@ -517,8 +539,13 @@ void World::setFollowPose(size_t i, const char* act, float yaw) {
           if(ok) cand.push_back(t);
           }
         if(!cand.empty()) item = cand[std::min(cand.size()-1,size_t(lifeRnd()*float(cand.size())))];
+        std::string seen;
+        for(const char* t:fireThings) {
+          const std::vector<const char*> w = words(t);
+          seen += std::string(" ") + t + "=" + (findItemTemplate(t) ? "UseType " + std::to_string(useOf(t)) + (w.empty() ? "" : std::string("/") + w[0]) : std::string("none"));
+          }
         if(onLog) onLog("follow: " + npcs[i].e.name + " at the fire: " + std::to_string(cand.size()) + " of bread / apple / beer / water " +
-                        "with a model and a motion, takes " + item + " (Fix 1329)");
+                        "with a model and a motion (" + seen + " ), takes " + item + " (Fix 1329/1331)");
       }
       int m = motionOf(item);
       const std::string first = item;
@@ -539,9 +566,10 @@ void World::setFollowPose(size_t i, const char* act, float yaw) {
       npcs[i].enjoyPhase = 0;
       npcs[i].enjoyT     = 2.f+lifeRnd()*4.f;
       if(onLog && !item.empty())
-        onLog("follow: " + npcs[i].e.name + " _AI_EnjoyItems " + item + " (" + word + "): holding " + std::to_string(m) + ", Use_Begin " +
+        onLog("follow: " + npcs[i].e.name + " _AI_EnjoyItems " + item + " (" + word + ", UseType " + std::to_string(useOf(item)) + ", " +
+              kindOf(item) + "): holding " + std::to_string(m) + ", Use_Begin " +
               std::to_string(npcs[i].enjoyBegin) + ", Use_Loop " + std::to_string(npcs[i].enjoyLoop) + ", Use_End " +
-              std::to_string(npcs[i].enjoyEnd) + (npcs[i].enjoyBegin>0 || npcs[i].enjoyLoop>0 ? "" : " - no motion of eating in the files") + " (Fix 1328)");
+              std::to_string(npcs[i].enjoyEnd) + (npcs[i].enjoyBegin>0 || npcs[i].enjoyLoop>0 ? "" : " - no motion of eating in the files") + " (Fix 1328/1331)");
       if(onLog && item!=first)
         onLog("follow: " + npcs[i].e.name + " _AI_Enjoy " + first + ": picked again (a food with its motion first), " +
               (item.empty() ? std::string("sits with empty hands") : "takes " + item) + (food(item) ? ", food" : ", no food with a motion") + " (Fix 1325/1326)");
