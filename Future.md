@@ -1,0 +1,102 @@
+# Future – czego port jeszcze nie ma
+
+Krótka lista w punktach: czego brakuje w porcie względem gry na PC. Zebrana 21.12.2026 z `DoIT.md` (wpisy **[brak]**), `docs/plan_rysowania_swiata.md`, `docs/testy.md`, `docs/wydajnosc.md`, `docs/walka.md` i otwartych zgłoszeń z
+rozmów. Szczegóły (adresy w DLL, przyczyny) są w `DoIT.md`; tu tylko lista do odhaczania.
+
+Zasady:
+- Zrobione: skreślić i dopisać numer poprawki, np. `- ~~Osobne animacje ogłuszenia~~ (Fix 1400)`. Skreślonych nie usuwać.
+- Nowy brak wyłapany w pracy: dopisać w swojej sekcji (i szczegóły w `DoIT.md`).
+
+## Zgłoszenia z gry (otwarte)
+
+- Wygląd NPC: twarze i włosy (zgłoszenie przerwane, do powtórzenia ze zrzutem).
+- NPC atakują dalej po powaleniu bohatera – gra po ogłuszeniu odpuszcza (`Defeat` niżej).
+- Obrażenia od dotknięcia pochodni i ognia (`OnTouchDamage` przedmiotów).
+
+## Walka
+
+- `Defeat` po ogłuszeniu w całości: reset celu, odzyskanie broni, okrzyk `BattleWon`, `CombatState` 0, `CleanUpPlunderInv`.
+- Korekta lidera drużyny i wyjątek Talchefa przy `Kill`.
+- Osobne animacje `ZS_Unconscious`, `ZS_LieKnockDown`, `ZS_PiercedKO` (dziś jedno powalenie).
+- Ruchy `HeavyParadeStumble`, `ParadeStumbleR`, `SitKnockDown_GetUpAttack/_GetUpParade`; pozy P1–P3; uniki `ZS_Evade*`.
+- `FinishingAttack` (dobijanie, `Action` 15) i `LastFightAgainstPlayer`.
+- Sloty `gESlot` po numerze (dziś po rodzaju przedmiotu); osobny slot hełmu.
+- Nienauczone stosy czarów i perków z `InventoryAssureStartupItems`.
+- Iskry i krew w miejscu trafienia (punkt trafienia jest tylko w logu).
+- Powód ataku `Arena` (połowa obrażeń) i pociski w walce na trudnym poziomie.
+
+## Statusy i magia
+
+- Lód z czarów-pocisków; ogień z czarów i z broni NPC na bohatera (`Perk_ResistHeat` / `ResistCold`).
+- Choroba (status 8): warunek `CanBeDiseased` i skutki (regeneracja, prędkość).
+- Bariera magiczna (−10) i zatrucie bohatera (−5) w odnawianiu życia i many; temperatura miejsca i choroba w `OnTick`.
+- `Wth_Hailstorm` także dla burzy rzuconej przez NPC.
+- `Smn_Light` / `Smn_Mist` / `Smn_Timebubble` przy teleporcie.
+- Mikstura z zaklęciem (`PS_MagicPotion`) – dziś tylko jej `ModAttrib`.
+
+## Percepcja, SI, rutyny
+
+- `SendPerceptionMurder` przy zabiciu zwierzęcia lub potwora przez bohatera.
+- `ZS_Attack` NPC na NPC z `AssessActivePerception` poza walką (wróg, ofiara zwierzęcia).
+- Reakcje percepcji wobec innych postaci poza walką; efekty statusu 0x40/0x80; `PS_Ranged` bohatera w percepcji.
+- Skradanie z zaklęciem w ręce i z kosturem; pętla `Hero_Sneak_*_Ambient_Loop`.
+- Rutyny zwierząt przez `planDay` (punkty według `RoutineNames`).
+- Pełne stany `CurrentTask` dla postaci z mniej niż dwoma punktami.
+- `NavigationMap.xnav`: strefy przedmiotów użytkowych (3e) i nakładające się koła (3c).
+
+## Prawo, rozmowy, zadania
+
+- Polecenia rozmów bez wersji portu: `Wear`, `FullStop`, `Humanize`, `SayBossNews`, `DecreaseRevolCount`, `MoveTo`, `Set*Point`.
+- `GetProtection` i reszta `AssessHit` z DLL.
+- `IsDropped` dla innych źródeł upuszczania; bohater nie wyrzuca przedmiotów (`DropStack`).
+- Liczniki `OnNPCDefeated` (typ 3 poza areną).
+
+## Interakcje, rzemiosło, przedmioty
+
+- Ruchy czynności: żyła rudy, kłoda, bęben, ruszt, beczka, tablica (dziś tylko obrót i efekt od razu).
+- Rzemiosło: ruchy z bronią w ręku, `End` po zamknięciu okna, dźwięk stołu alchemicznego, jakość poza ostrzeniem.
+- Skrypt przedmiotu (`gCItem_PS::ExecuteScript`: `SetGameEvent`, `RunQuest`, `AddQuestLog` przy użyciu).
+- `OnPlayerCanTransfer`, `PlayerOpenBook/Letter/Map`, `_AI_TakeItem`, `_AI_TransferItem`.
+- Pulpity zapisywane po GUID encji (dziś po modelu i pozycji); `UsedByPlayer` z pliku tylko czytany.
+- Losowanie `NothingNew_00..02` jak w grze; wygląd `PrintAddValue`.
+
+## Łuk i kusza
+
+- Kamera celowania (tryb 2 `PS_Ranged`), animacja cięciwy, dźwięki strzału.
+- Skradanie i skok z łukiem/kuszą; przycisk przeładowania na ekranie.
+- Łuk NPC: nakładki górnej części ciała i strzała na cięciwie.
+
+## Interfejs
+
+- Ikony przedmiotów bez `Texture` z tablicy `Category` gry (dziś miniatura modelu); szara ikona `_Grey`.
+- Strony umiejętności i zaklęć: rzucanie i kładzenie zaklęć na pasek z tych stron.
+
+## Świat, światło, pogoda
+
+- Światło wypalone w wierzchołkach (`vCol1 × 4`) i AO wierzchołka obiektów.
+- Rim light (`XFX_PS_RIMLIGHT`); połysk od świateł punktowych.
+- Chmury (grubość, kolor) i Glow z `WeatherStates.g3ws`.
+- Burza piaskowa Varantu i mgła z cząsteczkami.
+
+## Dźwięk
+
+- `PlayMusic` / `SaySound` z rozmów.
+- Dźwięk pływania `eff_ani_swim_sound_01`.
+- Stęknięcia przy zachwianiu i dźwięki jedzenia/picia (zdarzenia ruchów `.xmot`).
+- Przerwy między kwestiami SVM według rodzaju.
+- Muzyka menu sekwencerem gry (`myrtana`/`title`, potem `explore`).
+
+## Grafika i jakość (plan rysowania świata)
+
+- Drzewa za ostatnim poziomem LoD do końca odległości widzenia (U1.4 – najpierw sprawdzić `eCSpeedTreeRenderBuffer`).
+- Lasy horyzontu na łatach `.xlmsh` (U2.3).
+- Tekstury poziomu 3 („pełne”, `TextureQuality` 3) i anizotropia 16× (U4).
+- Progi odcinania gry `fScreenObjectDistanceCulling` / `fGlobalVisualLoDFactor` zamiast naszego `sizeCull`.
+- Głębia ostrości, `Noise`, `Feedback`, `LensFlare`, `ColorGrading`, poziomy `ShadowQuality` 1–4 z silnika.
+
+## Wydajność
+
+- Skinowanie bohatera, skrzyń i drzwi na GPU (dziś tylko NPC).
+- Instancjonowanie części modeli postaci (do 7000 wywołań na klatkę w miastach).
+- Kolizja w miastach (do 900 tys. trójkątów): promień budowy; kolizja z `.xnvmsh`.
+- Rzadsza aktualizacja dalekich postaci.

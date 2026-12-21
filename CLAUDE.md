@@ -24,6 +24,10 @@ nie kopiowana.
 
 - **`DoIT.md`**: lista tego, czego port jeszcze nie robi, zgadywanych wartości i naszych dodatków. Przed poprawką
   systemu zajrzeć tam; co wyłapiemy – dopisać; co zrobione – usunąć z listy.
+- **`Future.md` i `check.md` – warunek pracy.** `Future.md`: lista w punktach, czego port jeszcze nie ma; `check.md`:
+  testy i sprawdzenia jeszcze niewyjaśnione (czeka na log, PC, DLL). Przed każdą pracą zajrzeć do obu. Zrobione albo
+  wyjaśnione – skreślić (`~~…~~`) z numerem poprawki lub wynikiem, nie usuwać; nowy brak – dopisać do `Future.md`, nowe
+  „kompiluje się, w grze nie sprawdzone” wymagające testu – do `check.md`. Zmiana tych plików idzie w tym samym commicie.
 
 ## Git
 

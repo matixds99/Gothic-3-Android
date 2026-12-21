@@ -1,0 +1,69 @@
+# Check – testy i sprawdzenia, które nie są jeszcze wyjaśnione
+
+Lista w punktach: rzeczy zrobione w porcie (albo podejrzane), których działania nie potwierdził jeszcze test w grze, log,
+porównanie z PC ani odczyt z DLL. Zebrana 21.12.2026 z `DoIT.md` (**[dane]**, **[do sprawdzenia]**), `docs/walka.md`
+i otwartych spraw z rozmów. Braki w porcie są w `Future.md`.
+
+Zasady:
+- Wyjaśnione: skreślić i dopisać wynik i numer poprawki, np. `- ~~Ucieczka orków z Ardei~~ – zgodne z PC (log 22.12)`.
+  Skreślonych nie usuwać.
+- Każdy punkt mówi, czego potrzeba: log (i jaka linia), nagranie z PC, raport `skan.py`, lista `probki.py`, DLL.
+
+## Postacie i walka
+
+- Po jednym `Orc_Scout_03` i `Orc_Warrior_11` nie ma w świecie – log: linia `people: … left out … (Fix 1363)`.
+- Stworzenia z ciałem po nazwie (Fix 1363): czy wyglądają jak w grze – zrzut chrząszczy z `SysDyn`.
+- Broń i HP demona, trolla, golema i smoka w porównaniu z PC (demon i troll: broń dobierana po nazwie).
+- Zwierzęta po pierwszym ciosie zawsze szarżują (`SprintAttack` → `PowerAttack`) – porównać z PC.
+- Pojedynek z Toporkiem: w logu po `AssessHit: last life of Topork` → `SendPerceptionDefeat` bez `AttackReason … 8`,
+  potem `Defeat … AttackReason 17 -> 0`; orkowie nie atakują, Topork wraca do rutyny.
+- Najazd na Ardeę: w logu `-> Ardea [own ID …]`, `NotifyEnclave … reason 2 … = 1`, `IsDeadlyDamage PC_Hero -> Orc_GameStartRaider_* = 1`.
+- Ucieczka orków z Ardei (Fix 1221–1225): cele `ZS_Flee_GotoFleePoint` i linia `flee points: … nearest to Ardea`
+  w porównaniu z pozycjami z PC (ok. 96430, −7620 / 92720, −5920).
+- „Lewy miecz zwisa” przy dwóch broniach 1H – log: linia `hero two 1H in …` (Fix 1175).
+- Strzał w kogoś: kto to `self` i `other` w skrypcie trafienia pociskiem (`docs/walka.md`, wiązanie zgadywane).
+- Nagroda za zadanie z `It_Gold 300`, `GiveXP 50` (Fix 618/620) – sprawdzić w grze.
+
+## Prawo i miasta
+
+- Strefy SI Reddock (Fix 874/883/1150/1155): log z wejścia do Reddock, linie `cell …: AI zones` i `… owner GUID … not found`.
+- Reakcja na intruza przy bramie (Fix 915): kto reaguje w `ZS_ReactToZone` – porównać z PC.
+
+## Rozmowy i zadania
+
+- Pierwszy przebieg `test story` na danych gry: liczby rozmów, gałęzie `side:*` / `end:*`, „GDZIE FABUŁA UTYKA”.
+- Zadania bez pliku `.quest` (`Innos_Power`): log `quests: referenced by infos, no quest file (…)`.
+- Pojedynek z Toporkiem, uwolnienie niewolników i Kliffa jako testy scenariuszy – potrzebny zapis z tego miejsca fabuły.
+
+## Interakcje i przedmioty
+
+- Kuźnia (58) i posłanie (75): czy bohater ma je w `PS_Interact` – sprawdzić na PC.
+- `BS_Chronicles`: czy port ma osoby i obiekty sektora `G3_Nordmar_01_Monastery_Chronicles_Story_01`.
+- Postać przy obiekcie w pozie `gCNavOffset_PS`: czy nie „skacze” przy dojściu.
+- Rozkład trofeów (`Trophy`) w `Game.dll` i premia `GetPlayerSkillDamageBonus` w 0x1002afc0.
+- `DamageAmount` dotknięcia (`gCTouchDamage`, `Game.dll`) – nie sprawdzone.
+- **[DLL]** `gCMagicBarrier_PS`, `OnResetPlayer`, `OnCheatDefeat`, `ZS_Land`, `OnExit_Gorn` – potrzebny raport `skan.py`.
+
+## Statusy i magia
+
+- Czasy efektów statusu (−5 życia/s zgadywane) i wiązanie `gCEffectCommandSpawnEntity` – potrzebny `Engine.dll`
+  i `python tools/probki.py efekty …`.
+- Telekineza i czary sprawdzone tylko w interpreterze (`x86check`), w grze nie.
+- `ZS_Acrobat` (akcja 0x3c, nazwa ruchu nieodczytana) i efekt stanu 0x80 – sprawdzić na PC.
+
+## Świat i grafika
+
+- Jasność Reddock (jaskinia) po strefach pogody (Fix 546) – porównać z PC.
+- Encja opadów `eCPrecipitation_PS`: gdy log mówi `weather: precipitation entity not found`, lista
+  `python probki.py swiat "\.wrldat$" "\.wrldatasc$"`.
+- Kolory i zasięgi świateł i pochodni (`EffectPhase`, `Period`, `SpecularColor`, `CastShadows`) – logi szablonów i PC.
+- Który strumień koloru siatki to `vCol1` (światło wypalone).
+- Rośliny w dwóch przebiegach (Fix 1267): test wydajności „Trawa: pełna / brak”, na oko dziury lub migotanie.
+- Drzewa: co usuwa dalekie drzewa – log `tree LoD …`, `profile: draw_binds … too_small=` (czy 9002/9003 to odległości).
+- `NoMip=true` w `imagequality.ini`: czy `Min` przycina też takie obrazy.
+- Kolizja w miastach do 900 tys. trójkątów: czy promień jej budowy nie jest za duży (log `collision_tris`).
+
+## Interpreter DLL
+
+- Wiązania `GUI2::GetActivePage` / `IsAnyPageOpen` (Fix 947) – zrobione, nie sprawdzone z DLL.
+- Inna wersja `Script_Game.dll` niż oryginalna: adresy funkcji – log `scriptdll: …`.
