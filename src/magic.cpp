@@ -497,7 +497,17 @@ void World::magicUpdate(float dt, const Float3& hero, float yaw) {
       if(!heroMagic && heroRuneShown) {
         heroRuneShown = false;
         heroRuneMesh = nullptr;
-        if(onLog) onLog("magic: HoldRight_End over - the rune out of the right hand (Fix 1188)");
+        // (Fix 1333) HoldRight_End done: its motion is given back to the movement. Before, it stayed as the hero's fight
+        // motion (fightClip, nothing of the fight clears it): its last pose was held while he walked and he slid over the
+        // ground, the right arm held out, until a weapon was drawn (the user, after the rune put away from its slot)
+        bool freed = false;
+        if(heroAnim) {
+          auto it = heroCastClips.find("holdright");
+          const int endClip = it!=heroCastClips.end() && it->second.count("end") ? it->second["end"] : -1;
+          if(endClip>=0 && heroAnim->fightClip==endClip) { heroAnim->fightClip = -1; freed = true; }
+          }
+        if(onLog) onLog(std::string("magic: HoldRight_End over - the rune out of the right hand (Fix 1188)") +
+                        (freed ? ", its motion given back to walking (Fix 1333)" : ""));
         }
       }
     }
