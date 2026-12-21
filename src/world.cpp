@@ -4376,7 +4376,7 @@ void World::loadNpcs() {
         if(e.storyParts>0) ++storyWithParts; else ++storyNoParts;
         if(e.storyPartsFar>0) ++storyPartsFar;
         if(storyPartsNames.size()<900)
-          storyPartsNames += " " + e.name + "(" + std::to_string(std::max(0,e.storyParts)) + (e.headFromPart ? " head" : "") +
+          storyPartsNames += " " + e.name + "(" + std::to_string(std::max(0,e.storyParts)) + (e.headFromPart ? " head " + e.head : "") +
                              (e.hair.empty() ? "" : " hair") + (e.beard.empty() ? "" : " beard") + (e.storyPartsFar>0 ? " far" : "") + ")";
         }
       Npc n;
@@ -4486,7 +4486,12 @@ void World::loadNpcs() {
           }
         // the dead put in the world (Gotha_Patrol_Down, the hanged Gotha_Hang without their gallows, whose model
         // is not read yet): lying dead from the start, not standing about (by the name, a guess)
-        if(corpse && sys) {
+        // (Fix 1369) whatever file they come from: only the 2 of sysdyn lay dead, the hanged of the files of Gotha's
+        // sector stood about, ate, drank and attacked the hero (logs of 21.12, a screenshot of Gotha)
+        if(corpse) {
+          if(onLog && corpseLogged.size()<40 && corpseLogged.insert(e.name+"|"+sector).second)
+            onLog("dead from the start: " + e.name + " (" + (sys ? std::string("sysdyn") : sector) + ", body " + e.body + ", head " +
+                  (n.e.head.empty() ? std::string("none") : n.e.head) + (n.e.headFromPart ? " from its part" : "") + ") (Fix 1369)");
           n.ally = n.militia = false;
           n.hostile = true;       // (an enemy lying: it does not get up again)
           n.hp = 0; n.hpMax = 1;

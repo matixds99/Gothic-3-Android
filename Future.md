@@ -10,6 +10,7 @@ Zasady:
 ## Zgłoszenia z gry (otwarte)
 
 - ~~Wygląd NPC: twarze i włosy~~ (Fix 1368: postacie fabularne z `sysdyn` dostają swoje części – wariant twarzy, włosy, brodę; test w `check.md`).
+- Powieszeni w Gocie (`Gotha_Hang`): szubienica i poza powieszonego (port kładzie ich na ziemi, Fix 1369).
 - Oczy NPC jako szare owale bez tęczówki (zrzuty z Ardei) – przyczyna nieznana, pomiar w logu od Fix 1368 (`head pixels`).
 - NPC atakują dalej po powaleniu bohatera – gra po ogłuszeniu odpuszcza (`Defeat` niżej).
 - Obrażenia od dotknięcia pochodni i ognia (`OnTouchDamage` przedmiotów).

@@ -2559,6 +2559,7 @@ class World {
     int                                   lostLogged = 0;
     std::set<std::string>                 faceMissLogged;
     std::set<std::string>                 headPartsLogged;   // Fix 906: heads whose parts were listed in the log
+    std::set<std::string>                 corpseLogged;      // (Fix 1369) the dead from the start, in the log
     std::set<std::string>                 headPixelLogged;   // (Fix 1368) heads whose pictures were measured in the log
     std::map<std::string,bool>            faceVariantOk;     // Fix 906: base|variant face picture -> its alpha matches the base
     size_t                                problemLines = 0;    // lines of the log about what was not loaded
