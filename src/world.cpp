@@ -9493,7 +9493,14 @@ void World::followHero(Npc& n, const Float3& hero, float dt, bool near) {
                       std::to_string(int(n.pos.z)) + (near ? "" : " (out of sight)"));
       if(near && dg>=120.f && onLog) onLog("follow: " + n.e.name + " stuck " + std::to_string(int(dg)) + " cm from its place, stays");
       n.dayStuck = 0;
+      const int act = n.followAct;
+      const float yaw = n.followYaw;
       stayHere(size_t(&n-npcs.data()));
+      if(act>0) {   // (Fix 1303) sitting / roasting there, facing the fire
+        n.walk = 2; n.action = act; n.yaw = yaw; n.yawTarget = yaw; n.turning = false; n.homeYaw = yaw;
+        placeNpc(n);
+        if(onLog) onLog("follow: " + n.e.name + " sits at its place (motion " + std::to_string(act) + ", Fix 1303)");
+        }
       return;
       }
     go(gx,gz,dg);
@@ -11126,6 +11133,7 @@ void World::setFollow(size_t i, int mode, const Float3& to) {
   n.follow  = mode;
   n.partyWaiting = false;
   n.guideTo = to;
+  n.followAct = 0;   // (Fix 1303) setFollowPose after it, when wanted
   n.road.clear(); n.roadAt = 0; n.viaT = 0; n.roadT = 0;      // a new way along the roads
   if(mode!=3) n.arrived = false;
   n.roadFixed = false;
@@ -11212,6 +11220,14 @@ bool World::npcCompanion(size_t i) const {
     inArdea = near(n.start) && near(n.pos);
     }
   return combat::openingCompanion(n.ally,n.militia,n.startAlly,n.startMilitia,true,inArdea);
+  }
+
+void World::setFollowPose(size_t i, const char* act, float yaw) {
+  if(i>=npcs.size()) return;
+  int m = taskMotion(act);
+  if(m<=0) m = npcSitGround>0 ? npcSitGround : 0;   // a motion not in the files: on the ground
+  npcs[i].followAct = m;
+  npcs[i].followYaw = yaw;
   }
 
 void World::stayHere(size_t i) {

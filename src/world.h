@@ -712,6 +712,9 @@ class World {
     std::function<void(size_t)>   onAttackEndHeroDown;
     bool           npcNonlethal(size_t i) const { return i<npcs.size() && npcs[i].nonlethal; }
     void           setFollow(size_t i, int mode, const Float3& to = Float3{});
+    // (Fix 1303) what follow 4 does at its place: sit on the ground / a bench, roast at the fire ("sitground", "sitbench",
+    // "fry": the motions of the routines), facing yaw
+    void           setFollowPose(size_t i, const char* act, float yaw);
     // a guide (mode 3) walks this way to its place, not one planned by us (the points measured in the game where
     // the navigation of the game leads; it begins at the first point nearer the place than the guide itself)
     // endsThere: the last point is the place itself (instead of the place it was given)
@@ -1631,6 +1634,8 @@ class World {
       bool                                  followWaitSwim = false;   // ZS_WaitForPlayer while the hero swims
       int                                   followRank = -1;          // its place among the members following (logged)
       Float3                                guideTo;
+      int                                   followAct = 0;     // (Fix 1303) at the place of follow 4: this motion (sitting...), 0 standing
+      float                                 followYaw = 0;
       bool                                  arrived = false;    // led him there
       bool                                  roadFixed = false;  // its way given (setGuideWay): not planned again
       float                                 guideLogT = 0;      // the next line of the leading in the log (s)

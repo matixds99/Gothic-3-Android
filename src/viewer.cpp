@@ -13003,7 +13003,12 @@ void Viewer::storyUpdate() {
     if(world->onLog) world->onLog("story: the fire of the friends at " + std::to_string(int(gather.x)) + "," +
                                   std::to_string(int(gather.z)) + (again ? " (after loading)" : ""));
     int k = 0;
-    for(const char* who : {"Gorn","Diego","Milten","Lester"}) {
+    // (Fix 1303) Lester not here: his routine Start is the hut by the beach with its fire (home 84042,-18824) - before he
+    // was sent to the fire of the village. The three at the fire: Milten roasts at it, Diego sits on the ground, Gorn on
+    // the nearest bench (within 15 m; none: on the ground) - the user's description of the original
+    Float3 bench;
+    const bool haveBench = world->nearestUse(84,gather,1500.f,bench);
+    for(const char* who : {"Gorn","Diego","Milten"}) {
       const int i = world->npcByEntity(who);
       const Float3 np = i>=0 ? world->npcPos(size_t(i)) : Float3{};
       const float far = std::sqrt((np.x-gather.x)*(np.x-gather.x)+(np.z-gather.z)*(np.z-gather.z));
@@ -13022,11 +13027,16 @@ void Viewer::storyUpdate() {
                                       (i<0 ? "not in the world" : !world->npcAlive(size_t(i)) ? "dead" : "busy: follow " + std::to_string(world->followMode(size_t(i)))) + ")");
         continue;
         }
-      const float a = 1.2f+float(k++)*0.9f;      // round the fire, 2.5 m off it, on the ground there
-      Float3 to = gather+Float3{std::sin(a)*250.f,0,std::cos(a)*250.f};
+      const float a = 1.2f+float(k++)*2.1f;      // round the fire, on the ground there
+      const std::string w = who;
+      const bool onBench = w=="Gorn" && haveBench;
+      const float r = w=="Milten" ? 140.f : 280.f;     // Milten by the flames (roasting), Diego a little off
+      Float3 to = onBench ? bench : gather+Float3{std::sin(a)*r,0,std::cos(a)*r};
       float gy = 0;
       if(world->groundHeight(to.x,to.z,to.y+300.f,gy) && std::fabs(gy-to.y)<600.f) to.y = gy;
       world->setFollow(size_t(i),4,to);
+      const float face = std::atan2(gather.x-to.x,gather.z-to.z);     // facing the fire
+      world->setFollowPose(size_t(i),w=="Milten" ? "fry" : onBench ? "sitbench" : "sitground",face);
       if(world->onLog) world->onLog(std::string("story: ") + who + " to the fire at " + std::to_string(int(to.x)) + "," +
                                     std::to_string(int(to.y)) + "," + std::to_string(int(to.z)) + ", now " +
                                     std::to_string(int(world->npcPos(size_t(i)).x)) + "," + std::to_string(int(world->npcPos(size_t(i)).y)) + "," +
