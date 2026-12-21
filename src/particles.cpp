@@ -268,8 +268,14 @@ void Particles::build(const V3& camPos, std::vector<g3::Vertex>& out, std::vecto
     for(auto& p:e.slots)
       if(!p.dead) order.push_back({&e,&p});
   auto key = [](const Item& i) { return std::make_tuple(i.e->t->drawStyle==6 ? 1 : 0,i.e->texture); };
+  // Fix 1343: over the buffer the nearest to the camera are kept. The cut used to come after the sort by blending, so
+  // the blended smoke (first) took the whole buffer and the added flames of the torches (last) were never drawn
+  if(order.size()>kMax) {
+    auto d2 = [&](const Item& i) { const V3 v = i.p->pos-camPos; return dot(v,v); };
+    std::nth_element(order.begin(),order.begin()+std::ptrdiff_t(kMax),order.end(),[&](const Item& a, const Item& b) { return d2(a)<d2(b); });
+    order.resize(kMax);
+    }
   std::stable_sort(order.begin(),order.end(),[&](const Item& a, const Item& b) { return key(a)<key(b); });
-  if(order.size()>kMax) order.resize(kMax);
   for(const Item& it:order) {
     const Particle& p = *it.p;
     const auto& t = *it.e->t;

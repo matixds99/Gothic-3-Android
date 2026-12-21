@@ -959,7 +959,8 @@ class World {
     // the processing range), and where they stand (one picked at random gives the place of an ambient sound)
     void ambientTrees(const Float3& at, float radius, int counts[6], std::vector<Float3>& where) const;
     bool startEffect(const std::string& name, const Float3& at, const std::string& why, bool logEach = true,
-                     std::vector<uint32_t>* persistent = nullptr, const std::string& voice = {}, bool* soundQueued = nullptr);
+                     std::vector<uint32_t>* persistent = nullptr, const std::string& voice = {}, bool* soundQueued = nullptr,
+                     bool smokeOnly = false);
     // a step of the hero (Game.dll 0x100dd0a0..0x100dd870): EFF_Step_Human_<Walk|Run|Sprint>_<Left|Right>_<material>_01
     // by the eEShapeMaterial under his feet; false where the effect map has no such effect (the game: nothing)
     bool heroStepEffect(int gait, bool right, const Float3& feet);
@@ -2688,7 +2689,7 @@ class World {
       std::vector<WaterSoundZone>      waterSoundZones;
       // the effects of the entities (gCEffect_PS): at the matrix of the entity moved by Offset; started while near
       // (OnEnterProcessingRange), killed when far (OnExitProcessingRange) - Game.dll 0x10061210
-      struct Fx { Float3 pos; std::string effect; std::vector<uint32_t> ids; bool on = false; bool night = false; };
+      struct Fx { Float3 pos; std::string effect; std::vector<uint32_t> ids; bool on = false; bool night = false; bool smoke = false; };
       std::vector<Fx>                  effects;
       // (Fix 1336) models of torches / fires with no gCEffect_PS (no flame drawn): logged when the hero comes near
       struct Unlit { Float3 pos; std::string mesh; bool light = false; bool logged = false; };

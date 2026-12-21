@@ -957,7 +957,8 @@ Spis sekcji: Walka: śmierć, ogłuszenie, ciosy, wartości · Statusy i ochrony
 
 ## Świat: oświetlenie, pogoda, efekty
 
-- **[nasze]** (Fix 1339) Pochodnie wmodelowane w siatki budynków (materiał `prop_torch`) dostają płomień `eff_item_torch_01` na czubku wyliczonym z siatki, tylko od 20:00 do 6:00 (życzenie użytkownika). Skąd gra bierze ogień tych pochodni i czy pali je cały czas – nieodczytane.
+- **[nasze]** (Fix 1339, 1344) Pochodnie (`eff_item_torch*`) płoną od 20:00 do 6:00, w dzień tylko dymią (życzenie użytkownika; w grze płoną cały czas). Płomień z siatki (materiał `prop_torch`) tylko dla modeli bez własnego `gCEffect_PS`.
+- **[nasze]** (Fix 1343) Bufor cząstek 3000 naraz; przy przepełnieniu rysowane najbliższe kamerze. Limit gry nieodczytany.
 - **[brak]** Światło wypalone w wierzchołkach siatek świata (`vCol1.rgb × 4`, `XFX_VERTEXLIGHTMAP`) i światła statyczne
   obiektów z AO wierzchołka – port liczy światła statyczne jak dynamiczne (spadek z `ge_default.fx`, AO = 1).
   Do sprawdzenia, który strumień koloru siatki to `vCol1`.

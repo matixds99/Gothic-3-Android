@@ -13341,6 +13341,17 @@ const Viewer::InfoAsked& Viewer::infoOf(size_t n) {
   auto items = [this](const std::string& x) { return itemCount(x); };
   a.important = D.hasImportantInfo(who,talkState,items);
   a.comment = !a.important && D.commentInfo(who,talkState,items)!=nullptr;
+  // (Fix 1345) a guard with news of crimes (HasGuardNews) that still does not come: its EnclaveCrime infos and why closed
+  if(talkState.guardNews && !a.important && world->onLog && crimeLogged.insert("gnclosed/"+who).second) {
+    std::string l;
+    for(const g3::Info* in : D.all(who))
+      if(in->cond==31) {
+        const std::string why = D.whyClosed(*in,talkState,items);
+        l += " " + in->name + " (type " + std::to_string(in->type) + (why.empty() ? ", open" : ", closed: " + why) + ")";
+        }
+    world->onLog("talk: " + who + " has news of crimes (HasGuardNews 1) but no important info open; its EnclaveCrime infos:" +
+                 (l.empty() ? std::string(" none of its own") : l) + " (Fix 1345)");
+    }
   return a;
   }
 

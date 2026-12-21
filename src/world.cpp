@@ -2587,7 +2587,7 @@ const g3::ParticleTemplate* World::vfxTemplateByName(const std::string& name, in
   }
 
 bool World::startEffect(const std::string& name, const Float3& at, const std::string& why, bool logEach,
-                        std::vector<uint32_t>* persistent, const std::string& voice, bool* soundQueued) {
+                        std::vector<uint32_t>* persistent, const std::string& voice, bool* soundQueued, bool smokeOnly) {
   if(soundQueued) *soundQueued = false;
   if(name.empty())
     return false;
@@ -2664,6 +2664,8 @@ bool World::startEffect(const std::string& name, const Float3& at, const std::st
     int tex = 0;
     const g3::ParticleTemplate* t = vfxTemplate(sp.templateGuid,tex);
     if(!t) { what += " spawn " + sp.templateGuid + " (not found)"; continue; }
+    // (Fix 1344) a torch by day: only the smoke of its effect (the templates named *smoke*)
+    if(smokeOnly && g3::lowerName(t->name).find("smoke")==std::string::npos) continue;
     fx::V3 p{at.x,at.y,at.z};
     for(int k=0; k<3; ++k) {
       const float o = sp.offset[k]+(sp.offset[k+3]-sp.offset[k])*rnd();
@@ -2703,19 +2705,28 @@ void World::updateWorldEffects(const Float3& at) {
       torchNightLogged = night;
       size_t n = 0;
       for(auto& [k,c]:cells) if(c.loaded) for(auto& f:c.effects) if(f.night) ++n;
-      if(onLog) onLog(std::string("fx: torches of the buildings ") + (night ? "lit" : "put out") + " at " + std::to_string(int(hourNow)) +
-                      ":00, " + std::to_string(n) + " in the loaded cells (Fix 1339/1341)");
+      if(onLog) onLog(std::string("fx: torches ") + (night ? "lit (flame and smoke)" : "smoking only (by day)") + " at " + std::to_string(int(hourNow)) +
+                      ":00, " + std::to_string(n) + " in the loaded cells (Fix 1344)");
       }
   }
   for(auto& [k,c]:cells) {
     if(!c.loaded)
       continue;
     for(auto& f:c.effects) {
-      // (Fix 1339) the torches of the buildings: only at night (20:00 - 6:00) - out of range by day
-      const float d = f.night && !(hourNow>=20.f || hourNow<6.f) ? 1e9f : (f.pos-at).length();
+      // (Fix 1344) the torches: the whole effect (the flame and its smoke) from 20:00 to 6:00, only the smoke from 6:00 to
+      // 20:00 - the user's choice [nasze: the game keeps the flame on]; the hour crossed: started again in the other way
+      const bool smoke = f.night && !(hourNow>=20.f || hourNow<6.f);
+      const float d = (f.pos-at).length();
+      if(f.on && f.smoke!=smoke) {
+        for(auto id:f.ids) particles.stop(id);
+        f.ids.clear();
+        f.on = false;
+        }
       if(!f.on && d<kWorldFxIn) {
         f.on = true;
-        startEffect(f.effect,f.pos,"gCEffect_PS, entity in range",false,&f.ids);
+        f.smoke = smoke;
+        startEffect(f.effect,f.pos,smoke ? "gCEffect_PS, entity in range, by day: the smoke only" : "gCEffect_PS, entity in range",
+                    false,&f.ids,{},nullptr,smoke);
         ++started;
         }
       else if(f.on && d>kWorldFxOut) {
@@ -10372,7 +10383,9 @@ void World::addEntityExtras(Cell& c, const g3::PlacedObject& o) {
   // (Fix 1339) the torches modelled into its mesh (GpuMesh::torchTips): the flame of eff_item_torch_01 (the effect of
   // the game's wall torches, g3_object_torch_01.tple) from 20:00 to 6:00 - the hours are the user's choice [nasze: the
   // game draws no flame on them, what lights them on the PC (if anything) is not read]
-  if(!o.mesh.empty())
+  // (Fix 1343: only where the entity has no effect of its own - g3_object_torch_01/02 and fire_cage_01 have
+  // eff_item_torch_01 already, the flame was doubled)
+  if(!o.mesh.empty() && o.effect.empty())
     if(auto mi = meshes.find(g3::lowerName(o.mesh)); mi!=meshes.end() && mi->second && !mi->second->torchTips.empty()) {
       const Mat4 w = Mat4::fromRaw(o.m);
       for(const Float3& t:mi->second->torchTips) {
@@ -10387,6 +10400,9 @@ void World::addEntityExtras(Cell& c, const g3::PlacedObject& o) {
     Cell::Fx f;
     f.pos    = Mat4::fromRaw(o.m).transformPoint(Float3{o.effectOffset[0],o.effectOffset[1],o.effectOffset[2]});
     f.effect = o.effect;
+    // (Fix 1343/1344) the torches of the world (eff_item_torch*): the flame from 20:00 to 6:00, by day the smoke only
+    // [nasze: the user's choice; the game keeps them burning]
+    f.night = g3::lowerName(o.effect).rfind("eff_item_torch",0)==0;
     c.effects.push_back(std::move(f));
     }
   if(o.ambientEnvironment>=0 && o.ambientEnvironment<6) {
@@ -10518,6 +10534,16 @@ void World::init() {
       talks.loadQuest(q);
     if(onLog) {
       onLog("dialogues: " + std::to_string(talks.size()) + ", quests: " + std::to_string(talks.questCount()));
+      // (Fix 1345) the infos of the guards' news (31 EnclaveCrime) and the bosses' (32 PoliticalCrime): whose they are
+      for(int cond : {31,32}) {
+        std::map<std::string,int> owners;
+        for(auto& in:talks.all()) if(in.cond==cond) ++owners[in.owner + " (type " + std::to_string(in.type) + ")"];
+        std::string l;
+        int k = 0;
+        for(auto& [o,c]:owners) if(++k<=40) l += " " + o + (c>1 ? " x" + std::to_string(c) : "");
+        onLog("dialogues: condition " + std::to_string(cond) + (cond==31 ? " EnclaveCrime" : " PoliticalCrime") + ": " +
+              std::to_string(owners.size()) + " owners:" + (l.empty() ? std::string(" none") : l) + " (Fix 1345)");
+        }
       // (Fix 1210) what the reading of the quests left out, and the quests the infos name that have no file: in the game
       // GetQuest finds nothing for them (the info's quest conditions never hold) - here the names of files like them
       std::string other, dup;
