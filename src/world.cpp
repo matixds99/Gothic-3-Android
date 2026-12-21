@@ -10995,19 +10995,46 @@ bool World::contentReport(const std::string& file) {
   if(contentJob.valid()) return false;
   std::vector<std::string> files;
   for(auto& [k,c]:cells) if(!c.file.empty()) files.push_back(c.file);
+  // (Fix 1361) the layers of the locations too: every _shyb.node and .lrentdat (objects, items, effects, lights,
+  // chests, doors), whether the world takes them or not
+  for(const char* ext:{"_shyb.node",".lrentdat"})
+    for(auto& f:vfs.find(ext)) if(g3::lowerName(f).ends_with(ext)) files.push_back(f);
   std::sort(files.begin(),files.end());
   files.erase(std::unique(files.begin(),files.end()),files.end());
-  if(onLog) onLog("content: check of " + std::to_string(files.size()) + " static cell files begins (on a thread) -> " + file + " (Fix 1355)");
+  // (Fix 1361) the people: the files loadNpcs reads (the same choice), and the people the world holds now
+  std::vector<std::string> npcFiles;
+  for(auto& f:files) {
+    const std::string l = g3::lowerName(f);
+    if(!l.ends_with(".lrentdat") || l.starts_with("{")) continue;
+    bool take = l.find("_npc_")!=std::string::npos || l.starts_with("sysdyn_");
+    if(!take) {
+      take = true;
+      for(const char* w:{"dynamic_objects","_lights_","_vfx","levelmesh","_border_","_map","maps","firemagecups","chronicles"})
+        if(l.find(w)!=std::string::npos) take = false;
+      }
+    if(take) npcFiles.push_back(f);
+    }
+  std::map<std::string,size_t> people;
+  for(auto& n:npcs) ++people[g3::lowerName(n.e.name)];
+  if(onLog) onLog("content: check of " + std::to_string(files.size()) + " files of the world (cells, locations) and " +
+                  std::to_string(npcFiles.size()) + " files of people begins (on a thread) -> " + file + " (Fix 1355, 1361)");
   const g3::Vfs* fs = &vfs;
-  contentJob = std::async(std::launch::async,[fs,files,file]() -> std::string {
+  contentJob = std::async(std::launch::async,[fs,files,npcFiles,people,file]() -> std::string {
     const auto t0 = std::chrono::steady_clock::now();
     std::ofstream out(file,std::ios::trunc);
     if(!out) return "content: cannot write " + file + " (Fix 1355)";
-    out << "# Gothic 3 Android: content of the static cells as the port reads them (Fix 1355); compare: python sprawdz.py\n";
-    out << "# files " << files.size() << "\n";
+    out << "# Gothic 3 Android: content of the world as the port reads it (Fix 1355, 1361); compare: python sprawdz.py\n";
+    out << "# files " << files.size() << ", files of people " << npcFiles.size() << "\n";
     struct Sum { size_t n = 0; double x = 0, y = 0, z = 0; };
     std::map<std::string,size_t> uses;                 // mesh -> objects using it
-    size_t nStatic = 0, nVeg = 0, nFiles = 0;
+    size_t nStatic = 0, nVeg = 0, nFiles = 0, nExtra = 0, nNpc = 0;
+    char buf[64];
+    auto put = [&](const char* t, const std::string& f, const std::map<std::string,Sum>& m) {
+      for(auto& [k,s]:m) {
+        std::snprintf(buf,sizeof(buf)," %zu %.0f %.0f %.0f",s.n,s.x,s.y,s.z);
+        out << t << " " << f << " " << k << buf << "\n";
+        }
+      };
     for(auto& f:files) {
       const auto data = fs->read(f);
       if(data.empty()) { out << "F " << f << " unreadable\n"; continue; }
@@ -11015,30 +11042,55 @@ bool World::contentReport(const std::string& file) {
       std::vector<g3::PlacedObject> objs;
       try { objs = g3::loadSectorObjects(data,&scan); } catch(...) { out << "F " << f << " parse-error\n"; continue; }
       ++nFiles;
-      std::map<std::string,Sum> st, veg;
+      // S/V meshes, E effects, L lights, U use types, K locks (status/difficulty), D doors (status), T treasure sets,
+      // O items (entities It_*), each with the number and the sum of the positions of their entities
+      std::map<std::string,Sum> st, veg, eff, lit, use, lock, door, ts, items;
+      auto add = [](std::map<std::string,Sum>& m, const std::string& k, const g3::PlacedObject& o) {
+        auto& s = m[k]; ++s.n; s.x += o.m[12]; s.y += o.m[13]; s.z += o.m[14];
+        };
       for(auto& o:objs) {
-        if(o.mesh.empty()) continue;
-        const std::string k = g3::lowerName(o.mesh);
-        auto& s = (o.vegetation ? veg : st)[k];
-        ++s.n; s.x += o.m[12]; s.y += o.m[13]; s.z += o.m[14];
-        ++uses[k];
+        if(!o.mesh.empty()) {
+          const std::string k = g3::lowerName(o.mesh);
+          add(o.vegetation ? veg : st,k,o);
+          ++uses[k];
+          }
+        if(o.vegetation) continue;
+        if(!o.effect.empty())  add(eff,g3::lowerName(o.effect),o);
+        if(o.light)            add(lit,"light",o);
+        if(o.useType>=0)       add(use,std::to_string(o.useType),o);
+        if(o.lockStatus>=0)    add(lock,std::to_string(o.lockStatus) + "/" + std::to_string(o.lockDifficulty),o);
+        if(o.doorStatus>=0)    add(door,std::to_string(o.doorStatus),o);
+        for(auto& t:o.treasure) add(ts,g3::lowerName(t),o);
+        const std::string nm = g3::lowerName(o.name);
+        if(nm.starts_with("it_") && !o.mesh.empty()) add(items,nm,o);
         }
       size_t ns = 0, nv = 0;
       for(auto& [k,s]:st) ns += s.n;
       for(auto& [k,s]:veg) nv += s.n;
       nStatic += ns; nVeg += nv;
+      nExtra += eff.size()+lit.size()+use.size()+lock.size()+door.size()+ts.size()+items.size();
       out << "F " << f << " static " << ns << " veg " << nv << " entities " << scan.entities << " meshBlocks " << scan.meshBlocks
           << " placed " << scan.placed << " notVisual " << scan.notVisual.size() << "\n";
-      char buf[64];
-      auto put = [&](char t, const std::map<std::string,Sum>& m) {
-        for(auto& [k,s]:m) {
-          std::snprintf(buf,sizeof(buf)," %zu %.0f %.0f %.0f",s.n,s.x,s.y,s.z);
-          out << t << " " << f << " " << k << buf << "\n";
-          }
-        };
-      put('S',st);
-      put('V',veg);
+      put("S",f,st);   put("V",f,veg);  put("E",f,eff);  put("L",f,lit);  put("U",f,use);
+      put("K",f,lock); put("D",f,door); put("T",f,ts);   put("O",f,items);
       }
+    // N: the people read from their files (g3::loadNpcEntities, as loadNpcs: with their parts but in sysdyn_)
+    std::map<std::string,size_t> read;
+    for(auto& f:npcFiles) {
+      const auto data = fs->read(f);
+      if(data.empty()) continue;
+      std::vector<g3::NpcEntry> es;
+      try { es = g3::loadNpcEntities(data,!g3::lowerName(f).starts_with("sysdyn_")); } catch(...) { out << "F " << f << " npc-parse-error\n"; continue; }
+      std::map<std::string,Sum> m;
+      for(auto& e:es) {
+        const std::string k = g3::lowerName(e.name);
+        auto& s = m[k]; ++s.n; s.x += e.m[12]; s.y += e.m[13]; s.z += e.m[14];
+        ++read[k]; ++nNpc;
+        }
+      put("N",f,m);
+      }
+    // P: the people the world holds (after its own choice: bodies found, sectors, the hero left out)
+    for(auto& [k,n]:people) out << "P " << k << " " << n << "\n";
     size_t missing = 0;
     for(auto& [k,n]:uses) {
       // the meshes as the cells take them: .xcmsh / .xlmsh by name, trees (.spt) and animated objects (.xact)
@@ -11048,10 +11100,12 @@ bool World::contentReport(const std::string& file) {
       }
     const auto ms = std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now()-t0).count();
     out << "# done: files " << nFiles << ", static " << nStatic << ", plants " << nVeg << ", meshes " << uses.size()
-        << ", missing " << missing << ", " << ms << " ms\n";
-    return "content: " + std::to_string(nFiles) + "/" + std::to_string(files.size()) + " cell files, " + std::to_string(nStatic) +
-           " static objects, " + std::to_string(nVeg) + " plants, " + std::to_string(uses.size()) + " meshes, " +
-           std::to_string(missing) + " of them with no file, " + std::to_string(ms) + " ms -> " + file + " (Fix 1355)";
+        << ", missing " << missing << ", people read " << nNpc << ", in the world " << people.size() << " names, " << ms << " ms\n";
+    return "content: " + std::to_string(nFiles) + "/" + std::to_string(files.size()) + " files, " + std::to_string(nStatic) +
+           " static objects, " + std::to_string(nVeg) + " plants, " + std::to_string(nExtra) + " lines of effects, lights, " +
+           "uses, locks, doors, treasure sets and items, " + std::to_string(nNpc) + " people read (" + std::to_string(people.size()) +
+           " names in the world), " + std::to_string(uses.size()) + " meshes, " + std::to_string(missing) + " of them with no file, " +
+           std::to_string(ms) + " ms -> " + file + " (Fix 1355, 1361)";
     });
   return true;
   }

@@ -27,6 +27,9 @@ from probki import find_data
 
 STORAGE = "/storage/emulated/0"
 REC = 44                        # u16 0, u16 mesh, float3 position, float4 quaternion, float scale xz, float scale y, u32 colour
+KINDS = {"S": "obiektów", "V": "roślin", "E": "efektów", "L": "świateł", "U": "rzeczy do użycia (UseType)",
+         "K": "zamków (stan/trudność)", "D": "drzwi (stan)", "T": "zestawów skarbów", "O": "przedmiotów It_*",
+         "N": "postaci w plikach"}
 LIMIT = 150                     # lines per kind of difference
 
 
@@ -173,18 +176,20 @@ def vegetation(d, S, end, blocks):
 
 
 def read_content(path):
-    files, rows, missing = {}, {}, {}
+    files, rows, missing, people = {}, {}, {}, {}
     for line in open(path, encoding="utf-8", errors="replace"):
         w = line.split()
         if not w or w[0].startswith("#"):
             continue
         if w[0] == "F":
             files[w[1]] = w[2:]
-        elif w[0] in ("S", "V") and len(w) >= 7:
+        elif w[0] in KINDS and len(w) >= 7:
             rows[(w[0], w[1], w[2])] = (int(w[3]), float(w[4]), float(w[5]), float(w[6]))
         elif w[0] == "M" and len(w) >= 3:
             missing[w[1]] = int(w[2])
-    return files, rows, missing
+        elif w[0] == "P" and len(w) >= 3:
+            people[w[1]] = int(w[2])
+    return files, rows, missing, people
 
 
 def find_content(data_dir, explicit):
@@ -209,20 +214,24 @@ def main():
     out = opt("--out") or (STORAGE + "/Download/sprawdz.txt" if os.path.isdir(STORAGE + "/Download") else "sprawdz.txt")
     t0 = time.time()
     arch = archives_of(data_dir)
-    cells = sorted(k for k in arch if re.fullmatch(r"g3_world_01_x-?\d+y-?\d+z-?\d+_cstat\.node", k) and (not only or only.search(k)))
-    port_files, port_rows, port_missing = read_content(content) if content else ({}, {}, {})
+    cell_rx = re.compile(r"g3_world_01_x-?\d+y-?\d+z-?\d+_cstat\.node")
+    # (Fix 1361) the cells and the layers of the locations (every _shyb.node and .lrentdat), as the port's test content
+    files = sorted(k for k in arch if (cell_rx.fullmatch(k) or k.endswith(("_shyb.node", ".lrentdat"))) and (not only or only.search(k)))
+    port_files, port_rows, port_missing, port_people = read_content(content) if content else ({}, {}, {}, {})
 
-    L = [f"Gothic 3 Android: sprawdzenie zawartości świata (Fix 1355-1360), {time.strftime('%Y-%m-%d %H:%M')}",
-         f"Data: {data_dir}", f"content.txt: {content or 'brak (tylko własny odczyt plików)'}", f"plików komórek: {len(cells)}", ""]
+    L = [f"Gothic 3 Android: sprawdzenie zawartości świata (Fix 1355-1361), {time.strftime('%Y-%m-%d %H:%M')}",
+         f"Data: {data_dir}", f"content.txt: {content or 'brak (tylko własny odczyt plików)'}",
+         f"plików: {len(files)} (komórek {sum(1 for k in files if cell_rx.fullmatch(k))})", ""]
     diff = collections.defaultdict(list)
     tot = collections.Counter()
     why = collections.Counter()
     counted_ok = counted_bad = 0
     own_rows = {}
-    for ci, k in enumerate(cells):
+    own_read = collections.Counter()           # people (name) found in their files
+    for ci, k in enumerate(files):
         # (Fix 1358) progress on the screen, so that a long run is seen working
-        if ci % 100 == 0:
-            print(f"{ci}/{len(cells)} plików, {time.time() - t0:.0f} s", flush=True)
+        if ci % 200 == 0:
+            print(f"{ci}/{len(files)} plików, {time.time() - t0:.0f} s", flush=True)
         data, e = arch[k]
         try:
             d = g3pak.extract(data, e)
@@ -248,69 +257,134 @@ def main():
                 f"{k}: {v['skipped']} z {v['rows']} ({', '.join(f'{a} {b}' for a, b in v['why'].items())})")
         for mesh, s in v["sums"].items():
             own_rows[("V", k, mesh)] = tuple(s)
-        # static objects: entity matrices with the first mesh block after them (tools/g3node.py)
+        # the entities (matrix pairs, tools/g3node.py) and what their records hold: the property blocks from the start
+        # of one entity to the start of the next; the mesh is the first mesh block among them
         ents = entities(d, end)
-        blocks = mesh_blocks(pblocks, S)
-        st = collections.defaultdict(lambda: [0, 0.0, 0.0, 0.0])
+        rows = collections.defaultdict(lambda: collections.defaultdict(lambda: [0, 0.0, 0.0, 0.0]))
+        def add(kind, key, m):
+            r = rows[kind][key]; r[0] += 1; r[1] += m[12]; r[2] += m[13]; r[3] += m[14]
         bi = 0
+        npc_file = k.endswith(".lrentdat") and not k.startswith("{") and (
+            "_npc_" in k or k.startswith("sysdyn_") or
+            not any(w in k for w in ("dynamic_objects", "_lights_", "_vfx", "levelmesh", "_border_", "_map", "maps", "firemagecups", "chronicles")))
         for i, (p, m) in enumerate(ents):
             nxt = ents[i + 1][0] if i + 1 < len(ents) else end
-            while bi < len(blocks) and blocks[bi][0] < p:
+            while bi < len(pblocks) and pblocks[bi][0] < p:
                 bi += 1
-            if bi < len(blocks) and blocks[bi][0] < nxt:
-                s = st[blocks[bi][1].lower()]
-                s[0] += 1; s[1] += m[12]; s[2] += m[13]; s[3] += m[14]
-        for mesh, s in st.items():
-            own_rows[("S", k, mesh)] = tuple(s)
-        tot["static"] += sum(s[0] for s in st.values())
-        tot["meshblocks"] += len(blocks)
+            mesh = effect = None
+            light = False
+            use = lock = door = None
+            diffic = 0
+            sets = []
+            species = False
+            j = bi
+            while j < len(pblocks) and pblocks[j][0] < nxt:
+                props = pblocks[j][1]
+                names = {n for n, t, raw in props}
+                if mesh is None and "ResourceFileName" in names and "StaticLightingType" in names:
+                    for n, t, raw in props:
+                        if n == "ResourceFileName" and len(raw) == 2:
+                            mesh = S[struct.unpack("<H", raw)[0]].lower()
+                for n, t, raw in props:
+                    if n == "Effect" and len(raw) == 2:
+                        x = struct.unpack("<H", raw)[0]
+                        if x < len(S) and S[x]: effect = S[x].lower()
+                    elif n == "Color" and t == "bCFloatColor" and len(raw) >= 12: light = True
+                    elif n == "UseType" and len(raw) == 6: use = struct.unpack_from("<I", raw, 2)[0]
+                    elif n == "Status" and len(raw) == 6 and "gELockStatus" in t: lock = struct.unpack_from("<I", raw, 2)[0]
+                    elif n == "Status" and len(raw) == 6 and "gEDoorStatus" in t: door = struct.unpack_from("<I", raw, 2)[0]
+                    elif n == "Difficulty" and len(raw) == 4: diffic = struct.unpack("<i", raw)[0]
+                    elif len(n) == 12 and n.startswith("TreasureSet") and t == "bCString" and len(raw) == 2:
+                        x = struct.unpack("<H", raw)[0]
+                        if x < len(S) and S[x]: sets.append(S[x].lower())
+                    elif n == "Species": species = True
+                j += 1
+            x = struct.unpack_from("<H", d, p - 2)[0] if p >= 2 else 0xFFFF
+            name = S[x].lower() if x < len(S) else ""
+            if mesh: add("S", mesh, m)
+            if effect: add("E", effect, m)
+            if light: add("L", "light", m)
+            if use is not None: add("U", str(use), m)
+            if lock is not None: add("K", f"{lock}/{diffic}", m)
+            if door is not None: add("D", str(door), m)
+            for t in sets: add("T", t, m)
+            if name.startswith("it_") and mesh: add("O", name, m)
+            # a person: an entity away from the origin (its parts are kept near 0,0,0) with gCNPC_PS (Species)
+            part = abs(m[12]) < 300 and abs(m[13]) < 300 and abs(m[14]) < 300
+            if npc_file and species and not part:
+                add("N", name, m)
+                own_read[name] += 1
+        for kind, r in rows.items():
+            for key, s in r.items():
+                own_rows[(kind, k, key)] = tuple(s)
+        tot["static"] += sum(s[0] for s in rows["S"].values())
+        tot["meshblocks"] += len(mesh_blocks(pblocks, S))
+        for kind in "ELUKDTON":
+            tot["n" + kind] += sum(s[0] for s in rows[kind].values()) if kind in rows else 0
         if k not in port_files and content:
-            diff["plik komórki nie w content.txt"].append(k)
+            diff["plik nie w content.txt"].append(k)
 
     L.append(f"Rośliny (eCVegetation_PS): rekordów w tabelach {tot['rows']}, z nich port przyjmuje {tot['strict']}, pomija {tot['skipped']}"
              + (f" ({', '.join(f'{a}: {b}' for a, b in why.items())})" if why else ""))
     L.append(f"  plików z roślinami {tot['vegfiles']}, bloków (u32 N + N rekordów) {tot['blocks']}; pliki z blokami {counted_ok}, bez {counted_bad}; "
              f"rekordów poza blokami {tot['loose']}")
     L.append(f"Obiekty stałe (macierz encji + eCVisualMesh*_PS z ResourceFileName i StaticLightingType): {tot['static']}, bloków siatek {tot['meshblocks']}")
+    L.append(f"W plikach: efektów {tot['nE']}, świateł {tot['nL']}, rzeczy do użycia (UseType) {tot['nU']}, zamków {tot['nK']}, drzwi {tot['nD']}, "
+             f"zestawów skarbów {tot['nT']}, przedmiotów It_* {tot['nO']}, postaci (gCNPC_PS) {tot['nN']}")
 
     if content:
-        cmp = collections.Counter()
+        cmp = collections.defaultdict(collections.Counter)
         for key, own in own_rows.items():
-            t, f, mesh = key
+            t, f, item = key
             if f not in port_files:
                 continue
             got = port_rows.get(key)
-            kind = "roślin" if t == "V" else "obiektów"
+            kind = KINDS[t]
             if got is None:
-                diff[f"{kind}: w pliku są, port ich nie ma"].append(f"{f} {mesh}: {own[0]}")
-                cmp["brak"] += own[0]
+                diff[f"{kind}: w pliku są, port ich nie ma"].append(f"{f} {item}: {own[0]}")
+                cmp[t]["brak"] += own[0]
                 continue
             if got[0] != own[0]:
-                diff[f"{kind}: inna liczba"].append(f"{f} {mesh}: plik {own[0]}, port {got[0]}")
-                cmp["liczba"] += 1
+                diff[f"{kind}: inna liczba"].append(f"{f} {item}: plik {own[0]}, port {got[0]}")
+                cmp[t]["liczba"] += 1
                 continue
             tol = 2 + own[0] * 0.05
             if max(abs(got[1] - own[1]), abs(got[2] - own[2]), abs(got[3] - own[3])) > tol:
                 n = own[0]
                 diff[f"{kind}: ta sama liczba, inne miejsca (średnie położenie, cm)"].append(
-                    f"{f} {mesh}: plik {own[1]/n:.0f},{own[2]/n:.0f},{own[3]/n:.0f}  port {got[1]/n:.0f},{got[2]/n:.0f},{got[3]/n:.0f}")
-                cmp["miejsce"] += 1
+                    f"{f} {item}: plik {own[1]/n:.0f},{own[2]/n:.0f},{own[3]/n:.0f}  port {got[1]/n:.0f},{got[2]/n:.0f},{got[3]/n:.0f}")
+                cmp[t]["miejsce"] += 1
             else:
-                cmp["zgodne"] += 1
-        # the port's own rows the file reading does not have: static meshes of trees (.spt) and animated objects (.xact)
-        # are taken by the port from other blocks, so only plants and .xcmsh/.xlmsh are compared this way
+                cmp[t]["zgodne"] += 1
+        # the port's own rows the file reading does not have: static meshes of trees (.spt), animated objects (.xact) and
+        # the models of chests are taken by the port from other blocks, so of S only .xcmsh/.xlmsh are compared this way
         for key, got in port_rows.items():
-            t, f, mesh = key
-            if key in own_rows or (t == "S" and not mesh.endswith((".xcmsh", ".xlmsh"))):
+            t, f, item = key
+            if key in own_rows or (t == "S" and not item.endswith((".xcmsh", ".xlmsh"))):
                 continue
-            if only and not only.search(f):
+            if f not in port_files or (only and not only.search(f)):
                 continue
-            kind = "roślin" if t == "V" else "obiektów"
-            diff[f"{kind}: port ma, w odczycie pliku ich nie ma"].append(f"{f} {mesh}: {got[0]}")
+            diff[f"{KINDS[t]}: port ma, w odczycie pliku ich nie ma"].append(f"{f} {item}: {got[0]}")
         for mesh, n in sorted(port_missing.items()):
             diff["siatki bez pliku w archiwach (z content.txt)"].append(f"{mesh}: {n} obiektów")
-        L.append(f"Porównanie z portem: zgodnych (plik, siatka) {cmp['zgodne']}, inna liczba {cmp['liczba']}, inne miejsca {cmp['miejsce']}, "
-                 f"brakujących w porcie sztuk {cmp['brak']}; siatek bez pliku {len(port_missing)}")
+        # (Fix 1361) the people: read by the port from their files, and held by the world
+        if port_people:
+            port_read = collections.Counter()
+            for (t, f, item), got in port_rows.items():
+                if t == "N": port_read[item] += got[0]
+            for name, n in sorted(port_read.items()):
+                w = port_people.get(name, 0)
+                if w < n and name != "pc_hero":
+                    diff["postaci: port czyta z pliku, w świecie ich nie ma (albo mniej)"].append(f"{name}: z plików {n}, w świecie {w}")
+            for name, w in sorted(port_people.items()):
+                if port_read.get(name, 0) == 0:
+                    diff["postaci: w świecie, nie z plików postaci (inne źródło)"].append(f"{name}: {w}")
+        L.append("Porównanie z portem (zgodne / inna liczba / inne miejsca / brakujących w porcie sztuk):")
+        for t in KINDS:
+            c = cmp.get(t)
+            if c:
+                L.append(f"  {KINDS[t]}: {c['zgodne']} / {c['liczba']} / {c['miejsce']} / {c['brak']}")
+        L.append(f"  siatek bez pliku {len(port_missing)}; postaci w świecie: {sum(port_people.values())} ({len(port_people)} imion)")
     L.append(f"Czas: {time.time() - t0:.0f} s")
     L.append("")
     for kind, lines in diff.items():

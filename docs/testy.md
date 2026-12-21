@@ -163,7 +163,11 @@ Co pokazuje `sprawdz.py`:
 - dla każdej pary (plik, siatka): inna liczba albo ta sama liczba w innych miejscach (średnie położenie);
 - obiekty z pliku, których port nie ma, i odwrotnie (drzewa `.spt` i animowane `.xact` port bierze z innych bloków,
   więc porównywane są tylko `.xcmsh` / `.xlmsh`);
-- siatki bez pliku w archiwach.
+- siatki bez pliku w archiwach;
+- (Fix 1361) w komórkach i warstwach miejsc (`_shyb.node`, `.lrentdat`): efekty, światła, rzeczy do użycia
+  (`UseType`), zamki (stan/trudność), drzwi (stan), zestawy skarbów, przedmioty `It_*` – liczba i położenie na plik;
+- (Fix 1361) postacie: encje z `gCNPC_PS` w plikach postaci, których port nie czyta; osoby odczytane, których świat
+  nie ma (albo ma mniej); osoby w świecie spoza plików postaci.
 
 Bez content.txt skrypt sprawdza tylko własny odczyt (rośliny pomijane przez test portu). Wynik: same nazwy plików i
 siatek oraz liczby.
