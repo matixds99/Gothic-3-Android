@@ -487,14 +487,27 @@ void World::setFollowPose(size_t i, const char* act, float yaw) {
           }
         return 0;
         };
+      // (Fix 1326) food first: the user - on the PC Diego and Gorn ate at the fire, the port gave Diego the silver cup
+      // (FUN_1000b010 has 4 foods of its 9 things). A thing to eat with its motion in the files wins over a drink;
+      // a drink only when no food has one [nasze: the game's pick is random]
+      auto food = [](const std::string& it) {
+        std::string l = it;
+        for(auto& ch:l) ch = char(std::tolower(static_cast<unsigned char>(ch)));
+        return l.find("rice")!=std::string::npos || l.find("bread")!=std::string::npos ||
+               l.find("apple")!=std::string::npos || l.find("meat")!=std::string::npos;
+        };
       int m = motionOf(item);
       const std::string first = item;
-      for(int k=0; k<16 && m<=0; ++k) { item = routineEnjoyItem(npcs[i]); m = motionOf(item); }
+      for(int k=0; k<32 && (m<=0 || !food(item)); ++k) {
+        const std::string next = routineEnjoyItem(npcs[i]);
+        const int nm = motionOf(next);
+        if(nm>0 && (food(next) || m<=0)) { item = next; m = nm; }
+        }
       if(m>0) npcs[i].followAct = m;
       else    item.clear();
       if(onLog && item!=first)
-        onLog("follow: " + npcs[i].e.name + " _AI_Enjoy " + first + ": no motion of sitting with it in the files, " +
-              (item.empty() ? std::string("sits with empty hands") : "takes " + item) + " (Fix 1325)");
+        onLog("follow: " + npcs[i].e.name + " _AI_Enjoy " + first + ": picked again (a food with its motion first), " +
+              (item.empty() ? std::string("sits with empty hands") : "takes " + item) + (food(item) ? ", food" : ", no food with a motion") + " (Fix 1325/1326)");
       }
     npcs[i].followItem = item;
     if(onLog) onLog("follow: " + npcs[i].e.name + " ZS_HangAround_" + npcs[i].followSub + ": _AI_Enjoy " + item + ", motion " +
