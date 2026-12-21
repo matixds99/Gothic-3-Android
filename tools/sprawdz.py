@@ -64,23 +64,66 @@ def record(d, q, nmesh):
     return mi, f[0], f[1], f[2], strict
 
 
-def vegetation(d, S, end):
+ONE = struct.pack("<f", 1.0)
+
+
+def prop_blocks(d, S, end):
+    """(Fix 1359) every property block of the file (genomfle.try_props), found at the places where its version u16
+    0x1E stands, by bytes.find instead of a try at every byte: [(start, props, after)]"""
+    out, p = [], 14
+    while True:
+        p = d.find(b"\x1e\x00", p, end - 6)
+        if p < 0:
+            return out
+        r = genomfle.try_props(d, S, p, end)
+        if r:
+            out.append((p, r[0], r[1]))
+            p = r[1]
+        else:
+            p += 1
+
+
+def entities(d, end):
+    """(Fix 1359) the matrix pairs of tools/g3node.find_entities, looked for only where a matrix can begin: 60 bytes
+    before a float 1.0 (its [15])"""
+    out, p = [], 14
+    unpack = struct.unpack_from
+    while True:
+        x = d.find(ONE, p + 60, end)
+        if x < 0:
+            return out
+        c = x - 60
+        if c + 128 <= end and abs(unpack("<f", d, c + 12)[0]) <= 1e-5 and abs(unpack("<f", d, c + 76)[0]) <= 1e-5:
+            a = unpack("<16f", d, c)
+            if g3node.is_matrix(a):
+                b = unpack("<16f", d, c + 64)
+                if g3node.is_matrix(b):
+                    out.append((c, b))
+                    p = c + 128
+                    continue
+        p = c + 1
+
+
+def mesh_blocks(blocks, S):
+    """the mesh blocks of tools/g3node.find_meshes (ResourceFileName with StaticLightingType) from prop_blocks"""
+    res = []
+    for p, props, q in blocks:
+        names = {n: raw for n, t, raw in props}
+        if "ResourceFileName" in names and "StaticLightingType" in names:
+            res.append((p, S[struct.unpack("<H", names["ResourceFileName"])[0]]))
+    return res
+
+
+def vegetation(d, S, end, blocks):
     """The plants of a cell file read as a table: the mesh list (MeshFilePath), then records one after another."""
     meshes, after = [], 0
-    p = 14
-    while p < end - 6:
-        r = genomfle.try_props(d, S, p, end)
-        if not r:
-            p += 1
-            continue
-        props, q = r
+    for _p, props, q in blocks:
         for name, typ, raw in props:
             if name == "MeshFilePath" and len(raw) == 2:
                 idx = struct.unpack("<H", raw)[0]
                 if idx < len(S):
                     meshes.append(re.split(r"[/\\]", S[idx])[-1].lower())
                     after = q
-        p = q
     info = dict(meshes=len(meshes), rows=0, strict=0, skipped=0, counted=None, sums=collections.defaultdict(lambda: [0, 0.0, 0.0, 0.0]),
                 why=collections.Counter(), blocks=0, gaps=0, loose=0, tail=0)
     if not meshes:
@@ -168,7 +211,7 @@ def main():
     cells = sorted(k for k in arch if re.fullmatch(r"g3_world_01_x-?\d+y-?\d+z-?\d+_cstat\.node", k) and (not only or only.search(k)))
     port_files, port_rows, port_missing = read_content(content) if content else ({}, {}, {})
 
-    L = [f"Gothic 3 Android: sprawdzenie zawartości świata (Fix 1355-1358), {time.strftime('%Y-%m-%d %H:%M')}",
+    L = [f"Gothic 3 Android: sprawdzenie zawartości świata (Fix 1355-1359), {time.strftime('%Y-%m-%d %H:%M')}",
          f"Data: {data_dir}", f"content.txt: {content or 'brak (tylko własny odczyt plików)'}", f"plików komórek: {len(cells)}", ""]
     diff = collections.defaultdict(list)
     tot = collections.Counter()
@@ -183,7 +226,8 @@ def main():
         try:
             d = g3pak.extract(data, e)
             end, S = genomfle.strings(d)
-            v = vegetation(d, S, end)
+            pblocks = prop_blocks(d, S, end)
+            v = vegetation(d, S, end, pblocks)
         except Exception as ex:      # noqa: BLE001 - one bad file is named, the others go on
             diff["nieczytelne"].append(f"{k}: {type(ex).__name__} {ex}")
             continue
@@ -205,8 +249,8 @@ def main():
         for mesh, s in v["sums"].items():
             own_rows[("V", k, mesh)] = tuple(s)
         # static objects: entity matrices with the first mesh block after them (tools/g3node.py)
-        ents = g3node.find_entities(d, end)
-        blocks = g3node.find_meshes(d, S, end)
+        ents = entities(d, end)
+        blocks = mesh_blocks(pblocks, S)
         st = collections.defaultdict(lambda: [0, 0.0, 0.0, 0.0])
         bi = 0
         for i, (p, m) in enumerate(ents):
