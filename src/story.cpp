@@ -243,6 +243,9 @@ std::vector<StoryWalk::Branch> StoryWalk::branches() const {
         }
       else if(pre=="innos" || pre=="adanos" || pre=="beliar") {
         if(auto it = finishers.find(lq); it!=finishers.end()) b.avoid.insert(it->second.begin(),it->second.end());
+        // (story.txt of 21.12) their beginnings too: a running Beliar_KillXardas had the walk assume Xardas killed
+        // (a kill goal of the world), which shut the gate of Adanos (Adanos_Gate needs him alive)
+        if(auto it = starters.find(lq); it!=starters.end()) b.avoid.insert(it->second.begin(),it->second.end());
         }
       }
     if(own==0) continue;          // no quests of this god in the data

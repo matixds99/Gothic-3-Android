@@ -520,6 +520,8 @@ int main() {
     const StoryWalk::Branch* in = nullptr; const StoryWalk::Branch* be = nullptr; bool adanos = false;
     for(auto& b:brs) { if(b.name=="god:Innos") in = &b; if(b.name=="god:Beliar") be = &b; if(b.name=="god:Adanos") adanos = true; }
     check(in && be && !adanos,"story walk: the branches of the gods (Innos, Beliar; no Adanos without quests) were not made");
+    // (Fix 1377) the beginning of the other god's quest avoided too (B1 is the Activator of Beliar_Q)
+    check(in && in->avoid.count(2) && in->avoid.count(3),"story walk: the way of Innos did not avoid the beginning and the end of Beliar_Q");
     if(in && be) {
       auto has = [](const std::vector<std::string>& q, const char* x) { return std::find(q.begin(),q.end(),x)!=q.end(); };
       const auto ri = walk.run(opt,*in), rb = walk.run(opt,*be);
