@@ -17,6 +17,7 @@
 #include <functional>
 #include <cstring>
 #include <map>
+#include <fstream>
 #include <cstdio>
 #include <queue>
 #include <regex>
@@ -7734,6 +7735,7 @@ void World::ragdoll(Npc& n, float dt) {
   }
 
 void World::updateNpcs(const Float3& hero, float dt, uint8_t frame) {
+  contentReportPoll();
   frameDt = std::max(dt,0.f);
   poseJobs.clear();
   ++animTick;
@@ -10981,6 +10983,83 @@ static World::CellFile readCellFile(const g3::Vfs& vfs, const std::string& file,
     f.filesUs = std::chrono::duration_cast<std::chrono::microseconds>(std::chrono::steady_clock::now()-t2).count();
     }
   return f;
+  }
+
+// (Fix 1355, ours) The check of the content of the world: what the port takes from each static cell file, written
+// so that tools/sprawdz.py can read the same files with its own parser and name the differences (plants and objects
+// lost, moved, or doubled; meshes that are not found). Lines:
+//   F <file> static <n> veg <n> entities <n> meshBlocks <n> placed <n> notVisual <n>
+//   S|V <file> <mesh> <count> <sum x> <sum y> <sum z>   (static objects / plants of eCVegetation_PS, positions in cm)
+//   M <mesh> <uses>                                      (a mesh that no archive holds)
+bool World::contentReport(const std::string& file) {
+  if(contentJob.valid()) return false;
+  std::vector<std::string> files;
+  for(auto& [k,c]:cells) if(!c.file.empty()) files.push_back(c.file);
+  std::sort(files.begin(),files.end());
+  files.erase(std::unique(files.begin(),files.end()),files.end());
+  if(onLog) onLog("content: check of " + std::to_string(files.size()) + " static cell files begins (on a thread) -> " + file + " (Fix 1355)");
+  const g3::Vfs* fs = &vfs;
+  contentJob = std::async(std::launch::async,[fs,files,file]() -> std::string {
+    const auto t0 = std::chrono::steady_clock::now();
+    std::ofstream out(file,std::ios::trunc);
+    if(!out) return "content: cannot write " + file + " (Fix 1355)";
+    out << "# Gothic 3 Android: content of the static cells as the port reads them (Fix 1355); compare: python sprawdz.py\n";
+    out << "# files " << files.size() << "\n";
+    struct Sum { size_t n = 0; double x = 0, y = 0, z = 0; };
+    std::map<std::string,size_t> uses;                 // mesh -> objects using it
+    size_t nStatic = 0, nVeg = 0, nFiles = 0;
+    for(auto& f:files) {
+      const auto data = fs->read(f);
+      if(data.empty()) { out << "F " << f << " unreadable\n"; continue; }
+      g3::SectorScan scan;
+      std::vector<g3::PlacedObject> objs;
+      try { objs = g3::loadSectorObjects(data,&scan); } catch(...) { out << "F " << f << " parse-error\n"; continue; }
+      ++nFiles;
+      std::map<std::string,Sum> st, veg;
+      for(auto& o:objs) {
+        if(o.mesh.empty()) continue;
+        const std::string k = g3::lowerName(o.mesh);
+        auto& s = (o.vegetation ? veg : st)[k];
+        ++s.n; s.x += o.m[12]; s.y += o.m[13]; s.z += o.m[14];
+        ++uses[k];
+        }
+      size_t ns = 0, nv = 0;
+      for(auto& [k,s]:st) ns += s.n;
+      for(auto& [k,s]:veg) nv += s.n;
+      nStatic += ns; nVeg += nv;
+      out << "F " << f << " static " << ns << " veg " << nv << " entities " << scan.entities << " meshBlocks " << scan.meshBlocks
+          << " placed " << scan.placed << " notVisual " << scan.notVisual.size() << "\n";
+      char buf[64];
+      auto put = [&](char t, const std::map<std::string,Sum>& m) {
+        for(auto& [k,s]:m) {
+          std::snprintf(buf,sizeof(buf)," %zu %.0f %.0f %.0f",s.n,s.x,s.y,s.z);
+          out << t << " " << f << " " << k << buf << "\n";
+          }
+        };
+      put('S',st);
+      put('V',veg);
+      }
+    size_t missing = 0;
+    for(auto& [k,n]:uses) {
+      // the meshes as the cells take them: .xcmsh / .xlmsh by name, trees (.spt) and animated objects (.xact)
+      if(fs->exists(k)) continue;
+      ++missing;
+      out << "M " << k << " " << n << "\n";
+      }
+    const auto ms = std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now()-t0).count();
+    out << "# done: files " << nFiles << ", static " << nStatic << ", plants " << nVeg << ", meshes " << uses.size()
+        << ", missing " << missing << ", " << ms << " ms\n";
+    return "content: " + std::to_string(nFiles) + "/" + std::to_string(files.size()) + " cell files, " + std::to_string(nStatic) +
+           " static objects, " + std::to_string(nVeg) + " plants, " + std::to_string(uses.size()) + " meshes, " +
+           std::to_string(missing) + " of them with no file, " + std::to_string(ms) + " ms -> " + file + " (Fix 1355)";
+    });
+  return true;
+  }
+
+void World::contentReportPoll() {
+  if(!contentJob.valid() || contentJob.wait_for(std::chrono::seconds(0))!=std::future_status::ready) return;
+  const std::string line = contentJob.get();
+  if(onLog) onLog(line);
   }
 
 std::vector<uint8_t> World::readAhead(const std::string& key) {

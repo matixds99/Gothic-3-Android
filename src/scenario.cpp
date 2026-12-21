@@ -1016,3 +1016,21 @@ void Viewer::storyTest(const std::string& args, const char* from) {
   toast = "Przejście fabuły: " + sum;
   toastUntil = Application::tickCount()+6000;
   }
+
+// (Fix 1355, ours) "test content": the content of the static cells as the port reads them (World::contentReport, on a
+// thread) into Gothic3Android/content.txt; tools/sprawdz.py reads the game files itself and names the differences
+void Viewer::contentTest(const char* from) {
+  namespace fs = std::filesystem;
+  std::string msg;
+  if(world==nullptr) msg = "najpierw wczytaj grę";
+  else {
+    const fs::path dir = !saveDir.empty() ? fs::path(saveDir) : settingsFile.empty() ? fs::path(".") : fs::path(settingsFile).parent_path();
+    const std::string file = (dir/"content.txt").string();
+    if(world->onLog) world->onLog(std::string("content: requested from ") + from + " (Fix 1355)");
+    msg = world->contentReport(file) ? "sprawdzanie świata w tle, wynik: content.txt (linia content: w logu)"
+                                     : "sprawdzanie świata już trwa";
+    }
+  if(screen==Screen::Console) conPrint("test content: " + msg,2);
+  toast = "Zawartość świata: " + msg;
+  toastUntil = Application::tickCount()+5000;
+  }

@@ -131,7 +131,7 @@ std::vector<std::string> Viewer::conSuggestions() const {
       pool.push_back("player");
       }
     else if(cmd=="test" && arg==1)
-      pool = {"scenarios","raid","calm","quicksave","rune","campfire","perception","dual","story"};
+      pool = {"scenarios","raid","calm","quicksave","rune","campfire","perception","dual","story","content"};
     else if(cmd=="test" && arg==2 && lower(w[1])=="story")
       pool = {"here"};
     else if(cmd=="test" && arg==2 && cur.size()>=2)
@@ -335,6 +335,8 @@ void Viewer::conExec(const std::string& line) {
     for(size_t i=1; i<w.size(); ++i) rest += (i>1 ? " " : "") + w[i];
     // (Fix 1205) "test story [here]": the walk through the story, at once (no copy of the game needed)
     if(lower(arg(1))=="story") storyTest(arg(2),"console");
+    // (Fix 1355) "test content": what the port reads from the cell files, for tools/sprawdz.py
+    else if(lower(arg(1))=="content") contentTest("console");
     else scenarioCommand(rest.empty() ? std::string("scenarios") : rest,"console");
     }
   else if(cmd=="scripts") {

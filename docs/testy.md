@@ -142,3 +142,28 @@ Fix 1198).
 
 Pojedynek z Toporkiem, uwolnienie niewolników i Kliffa – potrzebują zapisu w tym miejscu fabuły i przebiegu rozmów
 (do dodania z zapisem od użytkownika). Lista w `DoIT.md` (sekcja „Sterowanie, HUD, ekwipunek, ustawienia”).
+
+## Sprawdzenie zawartości świata (Fix 1355)
+
+Czy port wczytuje świat tak jak pliki gry: rośliny (`eCVegetation_PS`), obiekty stałe i ich położenie.
+
+1. W grze konsola `test content`. Port w tle (minuta–dwie, gra działa dalej) czyta jeszcze raz każdy plik komórki
+   (`G3_World_01_x…_CStat.node`) tym samym kodem, którym wczytuje komórki. Zapisuje `Gothic3Android/content.txt`:
+   dla każdego pliku i siatki liczbę obiektów i roślin oraz sumę ich położeń, na końcu siatki bez pliku w archiwach.
+   Po zakończeniu w logu linia `content: … (Fix 1355)`.
+2. W Termux: `cd ~/Gothic/g3/tools && python sprawdz.py` (opcje: `--content PLIK`, gdy content.txt jest gdzie
+   indziej; `--only REGEX` dla części plików). Skrypt czyta te same pliki z archiwów własnym parserem i zapisuje
+   `Download/sprawdz.txt`. Sam content.txt szuka w `Gothic3Android/` obok `Data`, potem w `Download/`.
+
+Co pokazuje `sprawdz.py`:
+
+- rośliny czytane jako tabela (rekordy po 44 B jeden za drugim) w porównaniu z tym, co przyjmuje test portu (szuka
+  pojedynczych rekordów: kwaternion jednostkowy, skale 0,05–20, ostatni bajt 0xff); rekordy pomijane przez port z
+  przyczyną; czy u32 przed tabelą to liczba rekordów (potwierdzenie układu);
+- dla każdej pary (plik, siatka): inna liczba albo ta sama liczba w innych miejscach (średnie położenie);
+- obiekty z pliku, których port nie ma, i odwrotnie (drzewa `.spt` i animowane `.xact` port bierze z innych bloków,
+  więc porównywane są tylko `.xcmsh` / `.xlmsh`);
+- siatki bez pliku w archiwach.
+
+Bez content.txt skrypt sprawdza tylko własny odczyt (rośliny pomijane przez test portu). Wynik: same nazwy plików i
+siatek oraz liczby.
