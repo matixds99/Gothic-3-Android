@@ -1219,3 +1219,4 @@ podniesione przedmioty, sektory historii). Zgadywane: `QuickSlot` 1..9 → miejs
 - **[zgad]** Fix 1376: drogi bogów w przejściu fabuły po nazwie zadań (`Innos_*`, `Adanos_*`, `Beliar_*`); wybór filmu zakończenia (skrypt `Script_Game.dll`) nieodczytany – port przy `EndGame` puszcza tylko napisy końcowe.
 - **[zgad]** Fix 1379/1382: zadanie zabicia innego boga dozwolone w drodze boga, gdy ofiara nie daje ani nie kończy zadań tego boga (przybliżenie „kogo droga potrzebuje żywego”; opis drogi Adanosa od gracza).
 - **[zgad]** Fix 1380: przejście fabuły wkłada przedmioty zadania „przynieś” do obiektu-celu (nie postaci, np. piec `Erzofen`) przez jego użycie; skrypt gry nieodczytany.
+- **[zgad]** Fix 1383: rozmowa z obiektem z własnymi rozmowami (piec `Erzofen`) otwierana „użyj” jak przy posągu boga, bez animacji; interakcja z `Objects_Interacts_Story_Erzofen.tple` nieodczytana.

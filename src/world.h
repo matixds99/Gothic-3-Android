@@ -185,6 +185,7 @@ class World {
       bool        anvil = false;     // a crafting station: anvil 57, cauldron 60, alchemy table 62 (craftUse)
       int         craftUse = 57;
       bool        shrine = false;    // a statue of a god (gEUseType_Shrine = 107): talked to, owner = its entity
+      bool        talkObject = false; // (Fix 1383) a thing of the world with infos of its own (the furnace Erzofen): talked to, owner
       bool        boulder = false;   // an orc boulder (gEUseType_OrcBoulder = 102): useFunc OB_Light / _Medium / ...
       bool        bed = false;       // a bed (74) or a place to sleep on the ground (75): PS_Interact_SleepBed / _SleepGround
       bool        use = false;       // another thing to use (Cell::uses): useType
@@ -245,6 +246,10 @@ class World {
     const std::string& gameLanguage() const { return language; }
     // the dialogues of the game (compiledinfos_g3_world_01.bin) and the entity name of a person (Hamlar)
     const Dialogs& dialogs() const { return talks; }
+    // (Fix 1383) the things of the world that own infos and are no persons (the ore furnace of Nordmar, Erzofen): found
+    // once after the infos are read, in the dynamic entity files (as entityPosFind)
+    struct TalkObject { std::string owner; Float3 pos; };
+    const std::vector<TalkObject>& talkObjectList() const { return talkObjects; }
     std::string    npcEntity(size_t i) const;
     std::string    npcRoutines(size_t i) const;      // its RoutineNames, the current one marked
     // teaching: what a person teaches (gCNPC_PS TeachAttribs / TeachSkills of its entity, else of its template) and
@@ -2999,6 +3004,8 @@ class World {
     bool                              altBalance = false;   // the alternative balancing of the game's options
   private:
     std::vector<size_t>               raiders;              // the orcs of the raid on Ardea
+    std::vector<TalkObject>           talkObjects;          // (Fix 1383)
+    void                              findTalkObjects();
     struct Battle {
       std::string         town;
       std::vector<size_t> orcs;

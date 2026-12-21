@@ -3143,6 +3143,39 @@ bool World::entityPos(const std::string& name, const std::string& town, Float3& 
   return ok;
   }
 
+void World::findTalkObjects() {
+  const auto t0 = std::chrono::steady_clock::now();
+  talkObjects.clear();
+  // the owners of infos that are no person of the world and not the hero
+  std::set<std::string> want;
+  for(auto& in:talks.all()) {
+    const std::string o = g3::lowerName(in.owner);
+    if(o.empty() || o=="pc_hero" || o=="player" || o=="hero" || want.count(o)) continue;
+    if(npcByEntity(in.owner)>=0) continue;
+    want.insert(o);
+    }
+  // the dynamic entities of the story (sysdyn: Erzofen lies there, the log of 21.12) - not every .lrentdat, at load
+  std::vector<std::string> dyn;
+  for(auto& f:vfs.find("sysdyn_")) if(f.ends_with(".lrentdat")) dyn.push_back(f);
+  std::set<std::string> found;
+  for(auto& f:dyn) {
+    for(auto& e:g3::findNamedAny(vfs.read(f),want)) {
+      const std::string lo = g3::lowerName(e.name);
+      if(!found.insert(lo).second) continue;
+      talkObjects.push_back({e.name,Float3{e.m[12],e.m[13],e.m[14]}});
+      }
+    }
+  if(onLog) {
+    std::string l;
+    for(size_t k=0; k<talkObjects.size() && k<40; ++k)
+      l += " " + talkObjects[k].owner + "@" + std::to_string(int(talkObjects[k].pos.x)) + "," + std::to_string(int(talkObjects[k].pos.y)) + "," +
+           std::to_string(int(talkObjects[k].pos.z));
+    onLog("talk objects (Fix 1383): " + std::to_string(talkObjects.size()) + " things with infos of their own, of " + std::to_string(want.size()) +
+          " owners that are no person, in " + std::to_string(dyn.size()) + " files, " +
+          std::to_string(std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now()-t0).count()) + " ms:" + l);
+    }
+  }
+
 bool World::entityPosFind(const std::string& name, const std::string& town, Float3& out) const {
   std::vector<std::string> files;
   // (Fix 1381) no town (console goto of an entity): not every file of the archives, the world files below
@@ -3547,6 +3580,26 @@ World::Focus World::focusItem(const Float3& feet, const Float3& dir, const Float
         f.useId     = c.bookstands[i].id;
         f.usedByPlayer = c.bookstands[i].usedByPlayer;
         }
+      }
+    }
+  // (Fix 1383) things with infos of their own (the ore furnace Erzofen): as a statue of a god, a big model
+  for(size_t i=0; i<talkObjects.size(); ++i) {
+    Float3 d = talkObjects[i].pos-feet;
+    if(d.y<-200.f || d.y>500.f) continue;
+    d.y = 0;
+    const float dist = d.length();
+    if(dist>450.f) continue;
+    const float ahead = dist>1.f ? dot(d*(1.f/dist),dir) : 1.f;
+    if(ahead<0.3f) continue;
+    const float score = dist*(1.6f-ahead);
+    if(score<best) {
+      best = score;
+      f = Focus{};
+      f.valid = true; f.talkObject = true; f.item = i;
+      f.owner = talkObjects[i].owner;
+      f.title = strings.get("FO_" + f.owner);
+      if(f.title.empty()) f.title = f.owner;
+      f.pos = talkObjects[i].pos+Float3{0,150.f,0};
       }
     }
   // orc boulders: as a chest
@@ -10714,6 +10767,7 @@ void World::init() {
       talks.load(std::move(t.infos));
     for(auto& q:t.quests)
       talks.loadQuest(q);
+    findTalkObjects();
     if(onLog) {
       onLog("dialogues: " + std::to_string(talks.size()) + ", quests: " + std::to_string(talks.questCount()));
       // (Fix 1345) the infos of the guards' news (31 EnclaveCrime) and the bosses' (32 PoliticalCrime): whose they are

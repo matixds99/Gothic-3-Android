@@ -1,5 +1,7 @@
 #pragma once
 
+#include <set>
+
 #include <cstdint>
 #include <optional>
 #include <string>
@@ -253,6 +255,8 @@ std::vector<std::pair<std::string,GuidEntity>> findEntities(const std::vector<ui
 std::vector<GuidEntity> findUsables(const std::vector<uint8_t>& data, const std::vector<int>& uses);
 // all entities of a file with this name (case ignored): FP_Reddock, the destination of a guide
 std::vector<GuidEntity> findNamed(const std::vector<uint8_t>& data, const std::string& name);
+// (Fix 1383) all entities of a file whose name is one of names (lower case): the names as the file has them
+std::vector<GuidEntity> findNamedAny(const std::vector<uint8_t>& data, const std::set<std::string>& lowerNames);
 // The towns of the world (gCEnclave_PS of their entities: Status gEEnclaveStatus 0 Normal, 1 Attack/revolution,
 // 2 ...; PoliticalAlignment gEPoliticalAlignment; Raid, Revolution, Switched). What GetPoliticalAttitude (0x1000f620)
 // and GetRevolutionAttitude (0x1000ea50) of Script_Game.dll read of a person's town

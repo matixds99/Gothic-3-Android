@@ -1741,6 +1741,38 @@ std::vector<g3::GuidEntity> g3::findNamed(const std::vector<uint8_t>& d, const s
   return out;
   }
 
+std::vector<g3::GuidEntity> g3::findNamedAny(const std::vector<uint8_t>& d, const std::set<std::string>& lowerNames) {
+  std::vector<GuidEntity> out;
+  std::vector<std::string> S;
+  size_t end = 0;
+  if(lowerNames.empty() || !readStringTable(d,S,end))
+    return out;
+  std::vector<char> want(S.size(),0);
+  bool any = false;
+  for(size_t k=0; k<S.size(); ++k) {
+    std::string v = S[k];
+    for(auto& c:v) c = char(std::tolower(static_cast<unsigned char>(c)));
+    if(lowerNames.count(v)) { want[k] = 1; any = true; }
+    }
+  if(!any)
+    return out;
+  float a[16], b[16];
+  for(size_t p=14; p+128<=end; ) {
+    std::memcpy(a,d.data()+p,64);
+    if(isMatrix(a)) {
+      std::memcpy(b,d.data()+p+64,64);
+      if(isMatrix(b)) {
+        uint16_t x = 0;
+        std::memcpy(&x,d.data()+p-2,2);
+        if(x<want.size() && want[x]) { GuidEntity ge; std::memcpy(ge.m,b,64); ge.name = S[x]; out.push_back(ge); }
+        p += 128; continue;
+        }
+      }
+    ++p;
+    }
+  return out;
+  }
+
 std::vector<g3::NavShape> g3::loadNavigation(const std::vector<uint8_t>& d, bool anyName) {
   std::vector<NavShape> out;
   std::vector<std::string> S;

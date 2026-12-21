@@ -2836,7 +2836,7 @@ void Viewer::pointer(const MouseEvent& e, bool down, bool up) {
       // PS_Interact (Script_Game.dll 0x1006da40): with enemies on him the use of a thing (a chest, a bookstand, an
       // anvil, a statue) is refused - HUD_NotDuringBattle and StartSayDoesntWork (0x1006f660: DoesntWork_00..02 at
       // random, voice Player)
-      if(walk && focus.valid && (focus.chest || focus.bookstand || focus.anvil || focus.shrine || focus.bed || focus.use || focus.boulder) &&
+      if(walk && focus.valid && (focus.chest || focus.bookstand || focus.anvil || focus.shrine || focus.talkObject || focus.bed || focus.use || focus.boulder) &&
          !world->heroBusy() &&
          world->heroInFight()) {
         toast = text("HUD_NotDuringBattle","Nie podczas walki");
@@ -2899,6 +2899,16 @@ void Viewer::pointer(const MouseEvent& e, bool down, bool up) {
       else if(walk && focus.valid && focus.use && !world->heroBusy() && heroWater==0) {
         heroYaw = std::atan2(focus.pos.x-heroPos.x,focus.pos.z-heroPos.z);
         useThing(focus);
+        for(auto& tt:touches) tt = Touch{};
+        return;
+        }
+      else if(walk && focus.valid && focus.talkObject && !world->heroBusy()) {
+        // (Fix 1383) a thing with infos of its own (the ore furnace Erzofen): a talk with it, as a statue of a god (the
+        // player: "something like a shrine of Beliar or Innos"); how the game opens it - its interaction, an animation of
+        // the hero - is not read [zgad]
+        heroYaw = std::atan2(focus.pos.x-heroPos.x,focus.pos.z-heroPos.z);
+        if(world->onLog) world->onLog("talk object " + focus.owner + ": a talk with it (Fix 1383)");
+        talkBeginObject(focus.owner,focus.title,focus.pos-Float3{0,150.f,0});
         for(auto& tt:touches) tt = Touch{};
         return;
         }
