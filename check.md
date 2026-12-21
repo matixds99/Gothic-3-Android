@@ -11,11 +11,13 @@ Zasady:
 
 ## Postacie i walka
 
+- Fix 1371: twarz z przesuniętym nosem (biblioteka klasztoru) – imię postaci i linia `person <imię>: … face: …` z logu;
+  najlepiej ta sama postać na PC.
 - ~~Fix 1368, części postaci fabularnych~~ (log 21.12: 553 postacie z częściami, Hamlar i bohater dobrze na zrzutach): w logu `people of the story (sysdyn): N with their parts …` – Lares, Marius, Hamlar,
   Harek… z `head`/`hair`/`beard`; zrzut ich twarzy z bliska; czy nikt nie dostał cudzych włosów (tak było w Fix 104).
 - Fix 1369, Gotha: `Gotha_Hang` / `Gotha_Patrol_Down` leżą martwi; w logu linie `dead from the start: …`. Do wyjaśnienia
   ze zrzutu: kobiece ciało `Gotha_Hang` z męską głową – które pliki ciała i głowy podaje ta linia.
-- Szare oczy (Fix 1370): obrazek oczu ciemny (biel 0,41) × nasze 0,55 – w linii `head pixels … eyes` źródła `Diffuse` /
+- ~~Szare oczy (Fix 1370)~~ (zrzuty 21.12: oczy dobre; materiał oczu bez odczytanych źródeł, 0,55 zostaje): obrazek oczu ciemny (biel 0,41) × nasze 0,55 – w linii `head pixels … eyes` źródła `Diffuse` /
   `SelfIllumination` / `Specular` materiału `G3_Animation_Head_Eyes_01`; potem zdecydować o 0,55.
 - ~~Szare oczy bez tęczówki: linie `head pixels … eyes: … iris …` i `head pixels … transparent texels …, BlendMode …` z logu,
   zrzut twarzy z bliska w dzień.~~ (log 21.12: źrenica na środku obrazka, twarz bez przezroczystości – dalej Fix 1370).

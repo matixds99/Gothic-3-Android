@@ -5084,6 +5084,7 @@ std::unique_ptr<World::NpcChar> World::buildNpc(const g3::NpcEntry& e) {
   std::vector<Part>       parts;
   std::string             log;
   std::map<uint16_t,float> headWeight;   // the bone that carries the head: the most weight of its vertices
+  std::string faceLog;                   // (Fix 1371) the pictures of its face (log)
   auto fileOf = [](const std::string& fxa) { return g3::lowerName(fxa.substr(0,fxa.size()-4)) + ".xact"; };
   // the head with the bones of the face (the same meshes) when it is there: it can talk
   std::string headFile = e.head.empty() ? std::string() : fileOf(e.head);
@@ -5415,6 +5416,8 @@ std::unique_ptr<World::NpcChar> World::buildNpc(const g3::NpcEntry& e) {
                 part.cutoff>1.f ? "as strands" : part.cutoff>0.f ? "cut out" : "opaque") + "; " + g3::describeSpecular(mi) + " (Fix 1368/1370)");
           }
         }
+      if(head && !eyes && headSwitch>=0 && faceLog.size()<200)
+        faceLog += (faceLog.empty() ? "" : ", ") + f + " " + usedTex + (part.normal ? " normal" : "");
       parts.push_back(part);
       }
     }
@@ -5523,6 +5526,8 @@ std::unique_ptr<World::NpcChar> World::buildNpc(const g3::NpcEntry& e) {
   if(onLog)
     onLog((e.kind.empty() ? "person " : e.kind + " ") + e.name + ": " + (e.kind.empty() ? "head " + (animated ? headAnim : e.head) : e.body) + (ch->handSlot<0 ? ", no hand slot" : "") +
           (ch->lip ? ", mouth moves" : ", no mouth") + (ch->gpu ? ", skinned on the graphics card" : ", skinned on the processor") +
+          (e.headVariant.empty() ? std::string() : ", part " + e.headVariant + " switch " + std::to_string(e.headSwitch)) +
+          (faceLog.empty() ? std::string() : ", face: " + faceLog + " (Fix 1371)") +
           (log.empty() ? std::string() : "; " + log));
   return ch;
   }
