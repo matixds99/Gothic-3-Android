@@ -399,6 +399,7 @@ Spis sekcji: Walka: śmierć, ogłuszenie, ciosy, wartości · Statusy i ochrony
   portu. Od Fix 1140 bez drugiego liczenia, gdy strefy startu i celu leżą w różnych sieciach (status 9).
 
 ## Prawo i porządek: przestępstwa, kradzież, pokoje, miasta
+- **[nasze]** (Fix 1348) Podpowiedzi wymagań po odpowiedziach na wieści strażnika (przekupstwo/tłumaczenie/prowokacja) i brak „Koniec” w tej chwili rozmowy (odczyt `ChildMode` – zgadywany).
 - **[zgad]** (Fix 1347) Odpowiedzi bohatera na wieści strażnika (`DIA_BRIBE`/`DIA_EXCUSE`/`DIA_PROVOKE`) pokazywane tylko w rozmowie ze strażnikiem albo szefem (`NpcType` 1/2).
 - **[zgad]** (Fix 1346) Z ważnych rozmów bohatera (`PC_Hero`, typ 1) do każdej postaci dołączane są tylko te z warunkiem 31/32 (wieści o przestępstwach). Co dokładnie `GetInfoList` dołącza – nieodczytane.
 - **[zgad]** (Fix 1340) Blok SVM `GuardAndBoss` (`HasSVMBlock`, potrzebny `HasGuardNews`) = głos ma nagrania `KnownTheft`/`FirstTheft`/`KnownMurder`/`FirstMurder`. Bloków SVM port nie czyta.

@@ -552,6 +552,11 @@ bool Dialogs::sharedNews(const g3::Info& in) {
   return (in.cond==31 || in.cond==32) && in.type==1 && lower(in.owner)=="pc_hero";
   }
 
+bool Dialogs::newsAnswer(const g3::Info& in) {
+  for(auto& k:in.knows) { const std::string lk = lower(k); if(lk=="dia_bribe" || lk=="dia_excuse" || lk=="dia_provoke") return true; }
+  return false;
+  }
+
 std::vector<size_t> Dialogs::importantOf(const std::string& owner) const {
   std::vector<size_t> r;
   if(auto it = byOwner.find(lower(owner)); it!=byOwner.end()) r = it->second;

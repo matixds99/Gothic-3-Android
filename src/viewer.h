@@ -391,6 +391,7 @@ class Viewer final : public Tempest::Window {
     struct QueuedSvm { std::string voice, key; long who = -2; };
     std::vector<QueuedSvm>   svmQueue;                         // lines said one after another (Fix 664)
     uint64_t                 svmQueueAt = 0;
+    std::string              newsAnswerHint(const g3::Info& in) const;  // (Fix 1348) what an answer to the news needs
     std::string              teachPrice(const g3::Info& in) const;     // " (5 PN)" for the choice
     int*                     attribByTag(const std::string& tag);
     void                     syncSpellStacks(const char* why);   // Fix 1095: It_Spell_<name> of every learned spell in the bag

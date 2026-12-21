@@ -12119,6 +12119,27 @@ void Viewer::syncSpellStacks(const char* why) {
                  (missing.empty() ? std::string() : "; no template:" + missing) + " (Fix 1095)");
   }
 
+// Fix 1348: what an answer to the news of crimes needs, after its label - the rules of _AI_Bribe (0x1003d7d0) and
+// _AI_Excuse (0x1003d130) with the level the guard told (guardNews[3]: 3 known, 2 second, 1 first) [nasze: the game
+// shows no such hint]
+std::string Viewer::newsAnswerHint(const g3::Info& in) const {
+  std::string ev;
+  for(auto& k:in.knows) { const std::string lk = g3::lowerName(k); if(lk=="dia_bribe" || lk=="dia_excuse" || lk=="dia_provoke") ev = lk; }
+  if(ev.empty()) return {};
+  const int level = guardNews[3];
+  if(ev=="dia_provoke") return " - walka";
+  if(ev=="dia_bribe")
+    return " - " + (in.gold>0 ? std::to_string(in.gold) + " złota, " : std::string()) +
+           (level<3 ? std::string("przyjmie") : std::string("odmówi: wiedzą, że to ty"));
+  // the excuse: Perk_Excuse; at the level 3 also GetRandomNumber(130) < 118 and <= Theft
+  std::string perk = "Wymówka";
+  if(world) if(const auto* t = world->itemByName("Perk_Excuse")) if(const std::string n = world->itemTitle(*t); !n.empty()) perk = n;
+  if(itemCount("Perk_Excuse")<=0) return " - wymaga: " + perk;
+  if(level<3) return " - uwierzy";
+  const int chance = std::clamp(attr.thief+1,0,118)*100/130;
+  return " - szansa " + std::to_string(chance) + "% (Złodziejstwo " + std::to_string(attr.thief) + ")";
+  }
+
 int* Viewer::attribByTag(const std::string& tag) {
   const std::string t = g3::lowerName(tag);
   if(t=="str") return &attr.str;
@@ -13224,7 +13245,16 @@ void Viewer::talkChoices() {
   auto hasCond = [&](int c) {
     return std::any_of(talk.choices.begin(),talk.choices.end(),[c](const g3::Info* in){ return in!=nullptr && in->cond==uint32_t(c); });
     };
-  if(!hasCond(51))
+  // Fix 1348: the answers to the news of crimes (DIA_BRIBE / EXCUSE / PROVOKE) are given in the ChildMode of the info
+  // manager (_AI_Excuse / _AI_Bribe set it false only when believed: the talk goes on): no End until one is chosen
+  // [the reading of ChildMode as "no End" is ours: the menu of the PC was not compared]
+  const bool newsAnswers = std::any_of(talk.choices.begin(),talk.choices.end(),[](const g3::Info* in) { return in!=nullptr && Dialogs::newsAnswer(*in); });
+  if(newsAnswers) {
+    talk.choices.erase(std::remove_if(talk.choices.begin(),talk.choices.end(),[](const g3::Info* in) { return in==nullptr || in->cond==51; }),
+                       talk.choices.end());
+    if(world->onLog) world->onLog("talk: " + talk.owner + " waits for an answer to the news of crimes (bribe / excuse / provoke): no End (ChildMode, Fix 1348)");
+    }
+  else if(!hasCond(51))
     talk.choices.push_back(D.endChoice());   // nullptr: our own "Koniec"
   talk.scroll  = 0;
   }
@@ -13582,6 +13612,8 @@ void Viewer::paintDialog(Painter& p) {
       s = "Pokaż mi swoje towary";
     if(in!=nullptr && in->cond==16 && !s.empty())
       s += teachPrice(*in);
+    if(in!=nullptr && !s.empty())
+      s += newsAnswerHint(*in);
     if(s.empty() && in!=nullptr && in->cond!=51)
       s = Dialogs::label(*in);
     if(s.empty())
