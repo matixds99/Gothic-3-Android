@@ -9513,7 +9513,12 @@ void World::followHero(Npc& n, const Float3& hero, float dt, bool near) {
       n.dayStuck = 0;
       const int act = n.followAct;
       const float yaw = n.followYaw;
+      const bool hold = n.followHold;
       stayHere(size_t(&n-npcs.data()));
+      if(hold && act<=0) {   // (Fix 1310) standing there, facing the fire
+        n.walk = 2; n.action = 0; n.yaw = n.yawTarget = n.homeYaw = yaw; n.turning = false;
+        placeNpc(n);
+        }
       if(act>0) {   // (Fix 1303) sitting / roasting there, facing the fire
         n.walk = 2; n.action = act; n.yaw = yaw; n.yawTarget = yaw; n.turning = false; n.homeYaw = yaw;
         placeNpc(n);
@@ -11167,7 +11172,7 @@ void World::setFollow(size_t i, int mode, const Float3& to) {
   n.follow  = mode;
   n.partyWaiting = false;
   n.guideTo = to;
-  n.followAct = 0;   // (Fix 1303) setFollowPose after it, when wanted
+  n.followAct = 0; n.followHold = false;   // (Fix 1303) setFollowPose after it, when wanted
   n.road.clear(); n.roadAt = 0; n.viaT = 0; n.roadT = 0;      // a new way along the roads
   if(mode!=3) n.arrived = false;
   n.roadFixed = false;
@@ -11279,10 +11284,12 @@ bool World::unseenByHero(const Float3& p) const {
 
 void World::setFollowPose(size_t i, const char* act, float yaw) {
   if(i>=npcs.size()) return;
-  int m = taskMotion(act);
-  if(m<=0) m = npcSitGround>0 ? npcSitGround : 0;   // a motion not in the files: on the ground
+  const bool stand = act!=nullptr && std::string(act)=="stand";   // (Fix 1310) ZS_HangAround_Stand: standing there
+  int m = stand ? 0 : taskMotion(act);
+  if(m<=0 && !stand) m = npcSitGround>0 ? npcSitGround : 0;   // a motion not in the files: on the ground
   npcs[i].followAct = m;
   npcs[i].followYaw = yaw;
+  npcs[i].followHold = true;
   }
 
 void World::stayHere(size_t i) {
@@ -11662,7 +11669,7 @@ void World::updateNpcs(const Float3& hero, float dt, uint8_t frame) {
       n.afterBusyT -= dt;
       if(n.afterBusyT>0) continue;
       n.busyWas = false;
-      if(n.follow!=0 || n.stayed || n.followAct>0 || int(i)==talkNpc || n.puppet || n.resumed || (!n.e.kind.empty() && n.e.kind!="orc")) continue;
+      if(n.follow!=0 || n.stayed || n.followAct>0 || n.followHold || int(i)==talkNpc || n.puppet || n.resumed || (!n.e.kind.empty() && n.e.kind!="orc")) continue;
       routineAfterFight(i,"after a fight, a chase or a robbed body (Fix 1308)");
       }
   // those who may fight near the hero (enemies, allies): the targets are looked for among them

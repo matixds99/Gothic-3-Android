@@ -12998,7 +12998,7 @@ void Viewer::storyUpdate() {
       if(rt.find('*')!=std::string::npos && rt[0]!='*') continue;                    // sent on by an info
       const Float3 p = world->npcPos(size_t(i));
       const float d = std::hypot(p.x-sp.pos.x,p.z-sp.pos.z);
-      if(d<400.f && world->npcSitting(size_t(i))) continue;   // there (or as near as it got)
+      if(d<400.f && (world->npcSitting(size_t(i)) || world->npcAtGivenPlace(size_t(i)))) continue;   // there (or as near as it got)
       if(d>6000.f) continue;                                                         // away from Ardea
       world->setFollow(size_t(i),4,sp.pos);
       world->setFollowPose(size_t(i),sp.act.c_str(),sp.yaw);
@@ -13056,16 +13056,28 @@ void Viewer::storyUpdate() {
       const float a = 1.2f+float(k++)*2.1f;      // round the fire, on the ground there
       const std::string w = who;
       const bool onBench = w=="Gorn" && haveBench;
-      const bool atFireSeat = w=="Milten" && haveFireSeat;
+      bool atFireSeat = w=="Milten" && haveFireSeat;
       const float r = w=="Milten" ? 140.f : 280.f;     // Milten by the flames (roasting), Diego a little off
       Float3 to = onBench ? bench : atFireSeat ? fireSeat : gather+Float3{std::sin(a)*r,0,std::cos(a)*r};
+      // (Fix 1310) the original on the PC (the logger's "near" lines, 21.12, the fire of Hamlar at 88130,-11172): after
+      // the battle the three are in ZS_HangAround at three points of the fire - Gorn ZS_HangAround_Stand at
+      // 88306,-11120, Diego ZS_HangAround_SitGround at 88311,-11387, Milten ZS_HangAround_FryMeat at 87997,-11297 (later
+      // they change places and talk with the freed slaves). Those places and states when this is that fire
+      const char* origAct = nullptr;
+      if(std::hypot(gather.x-88130.f,gather.z-(-11172.f))<500.f) {
+        if(w=="Gorn")   { to = Float3{88306.f,5116.f,-11120.f}; origAct = "stand"; }
+        if(w=="Diego")  { to = Float3{88311.f,5092.f,-11387.f}; origAct = "sitground"; }
+        if(w=="Milten") { to = Float3{87997.f,5089.f,-11297.f}; origAct = "fry"; }
+        }
+      const bool orig = origAct!=nullptr;
+      if(orig) atFireSeat = false;
       float gy = 0;
       if(world->groundHeight(to.x,to.z,to.y+300.f,gy) && std::fabs(gy-to.y)<600.f) to.y = gy;
       world->setFollow(size_t(i),4,to);
       float face = std::atan2(gather.x-to.x,gather.z-to.z);     // facing the fire
-      if(onBench && benchYaw!=0.f) face = benchYaw;              // the seat's own way (the z axis of its object)
+      if(onBench && benchYaw!=0.f && !orig) face = benchYaw;     // the seat's own way (the z axis of its object)
       if(atFireSeat) face = fireYaw;
-      const char* act = atFireSeat ? "sitground" : w=="Milten" ? "fry" : onBench ? "sitbench" : "sitground";
+      const char* act = orig ? origAct : atFireSeat ? "sitground" : w=="Milten" ? "fry" : onBench ? "sitbench" : "sitground";
       world->setFollowPose(size_t(i),act,face);
       friendSpots.push_back({w,act,to,face});   // (Fix 1306) kept: back to it after a fight or the robbing of bodies
       if(world->onLog) world->onLog(std::string("story: ") + who + " to the fire at " + std::to_string(int(to.x)) + "," +

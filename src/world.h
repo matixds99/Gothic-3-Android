@@ -600,6 +600,8 @@ class World {
       return !n.hostile && n.fight==0 && n.follow==0 && n.ransack<0 && !n.down();
       }
     bool           npcSitting(size_t i) const { return i<npcs.size() && npcs[i].walk==2 && seatedAction(npcs[i]); }
+    // (Fix 1310) at the place it was given by setFollowPose (standing or sitting there)
+    bool           npcAtGivenPlace(size_t i) const { return i<npcs.size() && npcs[i].followHold && npcs[i].follow==0 && npcs[i].walk==2; }
     int            npcType(size_t i) const { return i<npcs.size() ? (npcs[i].typeSet>=0 ? npcs[i].typeSet : npcs[i].e.npcType) : 0; }
     int            npcAlignment(size_t i) const { return i<npcs.size() ? npcs[i].alignment : -1; }
     void           setNpcAlignment(size_t i, int a) { if(i<npcs.size()) npcs[i].alignment = a; }   // SetPAL of a talk
@@ -1649,6 +1651,7 @@ class World {
       Float3                                guideTo;
       int                                   followAct = 0;     // (Fix 1303) at the place of follow 4: this motion (sitting...), 0 standing
       float                                 followYaw = 0;
+      bool                                  followHold = false;   // (Fix 1310) a place given (setFollowPose), standing or sitting there
       bool                                  arrived = false;    // led him there
       bool                                  roadFixed = false;  // its way given (setGuideWay): not planned again
       float                                 guideLogT = 0;      // the next line of the leading in the log (s)
