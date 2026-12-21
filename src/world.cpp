@@ -8307,6 +8307,13 @@ void World::updateNpcs(const Float3& hero, float dt, uint8_t frame) {
       };
     if(n.toolR && c.handSlot>=0) n.toolRLocal = slotPose(c.handSlot);
     if(n.toolL && c.leftSlot>=0) n.toolLLocal = slotPose(c.leftSlot);
+    // (Fix 1330) the meat of the roasting where the motion holds it, in the space of the person (sampled over its loop)
+    if(n.fryFit && n.toolL && c.leftSlot>=0 && n.stayed && n.followHold && n.action>0 && n.followSub=="FryMeat" && n.fryFitN<240) {
+      const Float3 cc = n.toolL->center;
+      const float* m = n.toolLLocal.m;
+      n.fryFitSum = n.fryFitSum + Float3{cc.x*m[0]+cc.y*m[4]+cc.z*m[8]+m[12], cc.x*m[1]+cc.y*m[5]+cc.z*m[9]+m[13], cc.x*m[2]+cc.y*m[6]+cc.z*m[10]+m[14]};
+      ++n.fryFitN;
+      }
     c.drawFrame = int(frame%c.frames.size());     // (the mesh was uploaded in stage C)
     }
   }

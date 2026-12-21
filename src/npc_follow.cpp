@@ -460,6 +460,7 @@ void World::setFollowPose(size_t i, const char* act, float yaw) {
   // (Fix 1322) ZS_HangAround_SitGround / _Stand / _Bench (0x10095000 ...): _AI_Enjoy - a thing of FUN_1000b010 in the
   // right hand (wine, rice, a cup, bread, meat ...), on the ground the sitting with it (hero_sitground_none_<thing>_
   // ambient: a bowl or a cup) where the files have one. The user: on the PC Diego and Gorn ate or drank at the fire
+  npcs[i].fryFit = a=="fry"; npcs[i].fryFitN = 0; npcs[i].fryFitSum = Float3{};   // (Fix 1330)
   npcs[i].followItem.clear();
   npcs[i].enjoyHold = npcs[i].enjoyBegin = npcs[i].enjoyLoop = npcs[i].enjoyEnd = npcs[i].enjoyPhase = 0;
   if(a=="sitground" || a=="stand" || a=="sitbench") {

@@ -1679,6 +1679,11 @@ class World {
       // 1 begin, 2 use loop, 3 end) and the seconds left of it
       int                                   enjoyHold = 0, enjoyBegin = 0, enjoyLoop = 0, enjoyEnd = 0, enjoyPhase = 0;
       float                                 enjoyT = 0;
+      // (Fix 1330) roasting at a fire: the meat in the left hand sampled in the space of the person (the motion's frames),
+      // then the person set so that it is over the middle of the fire
+      bool                                  fryFit = false;
+      int                                   fryFitN = 0;
+      Float3                                fryFitSum;
       int                                   enjoyLogged = 0;
       std::string                           followSub;            // (Fix 1320) its ZS_HangAround part there: FryMeat, SitGround, Stand, Bench
       bool                                  followHold = false;   // (Fix 1310) a place given (setFollowPose), standing or sitting there
