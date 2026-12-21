@@ -11647,6 +11647,24 @@ void World::updateNpcs(const Float3& hero, float dt, uint8_t frame) {
   overlapLog  = std::max(0.f,overlapLog-dt);
   if(dt>0)
     separateNpcs(hero);
+  // (Fix 1308) every person back to its routine once a fight, a skirmish, a chase of a thief (hostile for a crime), the
+  // robbing of a body or a flight is over: ContinueRoutine (AIContinueRoutine, Game.dll 0x10164400) - the scripts end each
+  // of these states with it; the port missed it in some of their ends (they stood where it was over). 2 s after the end,
+  // unless the end itself took it on (its routine reset), it follows someone, waits where it was left (stayed: SetRoutine,
+  // the party), sits at a place it was given (the friends at the fire of Ardea), is talked to, or is down
+  if(dt>0)
+    for(size_t i=0; i<npcs.size(); ++i) {
+      Npc& n = npcs[i];
+      if(!n.ch || n.off) continue;
+      const bool busy = n.fight!=0 || n.hostile || n.ransack>=0 || n.flee!=0 || n.down();
+      if(busy) { n.busyWas = true; n.afterBusyT = 2.f; n.resumed = false; continue; }
+      if(!n.busyWas) continue;
+      n.afterBusyT -= dt;
+      if(n.afterBusyT>0) continue;
+      n.busyWas = false;
+      if(n.follow!=0 || n.stayed || n.followAct>0 || int(i)==talkNpc || n.puppet || n.resumed || (!n.e.kind.empty() && n.e.kind!="orc")) continue;
+      routineAfterFight(i,"after a fight, a chase or a robbed body (Fix 1308)");
+      }
   // those who may fight near the hero (enemies, allies): the targets are looked for among them
   // (while the raid on Ardea goes on, all who fight in it: the friends hunt the raiders over the whole village)
   // (the same for the battle of a town held by the orcs: its orcs, the friends, its risen people)

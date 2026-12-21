@@ -411,6 +411,7 @@ void World::routineAfterFight(size_t i, const char* why) {
   Npc& n = npcs[i];
   if(n.follow!=0 || (n.flee!=0 && n.ardeaRetreat) || n.down() || n.puppet || (!n.e.kind.empty() && n.e.kind!="orc")) return;
   const float dx = n.home.x-n.pos.x, dz = n.home.z-n.pos.z;
+  n.resumed = true;   // (Fix 1308)
   leaveSeat(n);
   routineReset(n,true);
   n.chatWith = -1; n.action = 0; n.walk = 2;

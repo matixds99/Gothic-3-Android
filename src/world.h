@@ -1658,6 +1658,10 @@ class World {
       size_t                                roadAt = 0;
       float                                 roadT = 0;      // till the way of a guide is planned again
       bool                                  stayed = false;     // stays where it was left (SetRoutine)
+      // (Fix 1308) out of a fight, a chase of a thief, the robbing of a body, a flight: ContinueRoutine 2 s after it
+      bool                                  busyWas = false;
+      float                                 afterBusyT = 0;
+      bool                                  resumed = false;   // routineAfterFight ran since it was last busy
       bool                                  goodsMade = false;
       std::vector<std::pair<std::string,int>> goods;            // a trader: what it sells
       bool                                  militia = false;    // a man of Ardea: fights the raiders until they fall
