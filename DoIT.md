@@ -81,6 +81,8 @@ Spis sekcji: Walka: śmierć, ogłuszenie, ciosy, wartości · Statusy i ochrony
 - **[zgad]** Fix 1062: głowa z kośćmi twarzy pokazywana na czas kwestii (ruch ust), nie od `StartFacialAnimation` gry
   (kiedy dokładnie skrypty ją wołają – nieodczytane). Bohater nadal ma zawsze głowę animowaną (`makeHero`). Zgadywanie głowy animowanej z nazw (Fix 1014, 1026) i numeru wariantu z nazwy części
   (Fix 1016) zostaje tylko dla postaci bez części głowy z `eCVisualAnimation_PS`.
+- **[zgad]** Fix 1373: obrazek materiału głowy z dopiskiem `_New` (Milten) zastępowany obrazkiem siatki, gdy ten jest w grze –
+  nowy nie pasuje do UV siatki; reguła silnika nieodczytana.
 - **[zgad]** Fix 1368: części postaci z `sysdyn` (głowa, włosy, broda) brane po macierzy świata do 300 cm od postaci;
   właściwe byłoby drzewo encji (`eCNode`, liczba dzieci), nieodczytane.
 - **[zgad]** Fix 906: wariant skóry twarzy NPC jest odrzucany, gdy jego alfa nie przypomina maski otworów na oczy

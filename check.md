@@ -11,8 +11,9 @@ Zasady:
 
 ## Postacie i walka
 
-- Fix 1371/1372: twarz Miltena z przesuniętym nosem – lista `python probki.py milten "milten" --list` (archiwa siatek
-  `g3_head_hero_milten_*.xact`, materiału i obrazków `_New_S1`); najlepiej Milten na PC.
+- ~~Fix 1371/1372: archiwa plików Miltena~~ (lista 21.12: wszystko w podstawowych `.pak`, bez łatek).
+- Fix 1373: twarz Miltena z bliska (powinna być jak na PC) i kolor jego włosów (plik: ciemnobrązowe; u nas jasne?);
+  w logu `head material G3_Animation_Head_Special_Milten_01: … kept (Fix 1373)`.
 - ~~Fix 1368, części postaci fabularnych~~ (log 21.12: 553 postacie z częściami, Hamlar i bohater dobrze na zrzutach): w logu `people of the story (sysdyn): N with their parts …` – Lares, Marius, Hamlar,
   Harek… z `head`/`hair`/`beard`; zrzut ich twarzy z bliska; czy nikt nie dostał cudzych włosów (tak było w Fix 104).
 - Fix 1369, Gotha: `Gotha_Hang` / `Gotha_Patrol_Down` leżą martwi; w logu linie `dead from the start: …`. Do wyjaśnienia

@@ -5270,10 +5270,11 @@ std::unique_ptr<World::NpcChar> World::buildNpc(const g3::NpcEntry& e) {
       // carried the picture of the common head (G3_Animation_Head_Main_01_S1), whose face lies elsewhere in the UV
       // (doubled nose, mouth and brows on every face)
       std::string headTex = m.texture;
+      std::string ownNormal;              // (Fix 1373) the normal map of the mesh's own picture, kept with it
       if(head && !m.material.empty()) {
         const auto md = readAhead(g3::lowerName(m.material)+".xshmat");
         if(!md.empty()) {
-          const auto info = g3::loadMaterial(md);
+          auto info = g3::loadMaterial(md);
           // (Fix 1061) every picture of a head material, once: which one is its diffuse (the faces of slaves and fat
           // heads came with the picture of the common head, Main_01_S1)
           if(onLog && headMaterialLogged.insert("all|"+g3::lowerName(m.material)).second) {
@@ -5282,6 +5283,27 @@ std::unique_ptr<World::NpcChar> World::buildNpc(const g3::NpcEntry& e) {
             onLog("head material " + m.material + " (mesh picture " + m.texture + "): diffuse " +
                   (info.diffuse.empty() ? std::string("-") : info.diffuse) + ", normal " + (info.normal.empty() ? std::string("-") : info.normal) +
                   ", pictures:" + (l.empty() ? std::string(" none read") : l) + " (Fix 1061)");
+            }
+          // (Fix 1373) Milten: his material G3_Animation_Head_Special_Milten_01 names the pictures ..._New_S1, painted for
+          // another layout - on the uv of his head (G3_Head_Hero_Milten_01 / _Animated_01, one uv layer, the same in both)
+          // they put the nose and mouth beside those of the mesh, while the picture named in the mesh (..._diffuse_S1, in
+          // the same archive) fits it and gives the face of the PC (renders of both from the user's samples). A material
+          // picture that is the mesh's own with "_New" in its name: the mesh's own, with its own normal map, when there
+          // [zgad: the rule of the engine, if it is one, is not read; the zombies (mesh: the mummy's picture, material: the
+          // zombie's) keep the material's]
+          std::string matPic = g3::lowerName(info.diffuse);
+          if(const auto nw = matPic.find("_new"); nw!=std::string::npos && !info.diffuse.empty()) {
+            matPic.erase(nw,4);
+            if(matPic==g3::lowerName(m.texture) && textureIfAny(m.texture)!=&white) {
+              std::string nrm = info.normal;
+              if(const auto n2 = g3::lowerName(nrm).find("_new"); n2!=std::string::npos) nrm.erase(n2,4);
+              if(!nrm.empty() && g3::lowerName(nrm)!=g3::lowerName(info.normal) && vfs.exists(g3::lowerName(nrm)+".ximg")) ownNormal = nrm;
+              if(onLog && headMaterialLogged.insert("new|"+g3::lowerName(m.material)).second)
+                onLog("head material " + m.material + ": its pictures " + info.diffuse + " / " + (info.normal.empty() ? std::string("-") : info.normal) +
+                      " do not fit the mesh, the mesh's own " + m.texture + " / " + (ownNormal.empty() ? std::string("its normal") : ownNormal) +
+                      " kept (Fix 1373)");
+              info.diffuse = m.texture;
+              }
             }
           if(!info.diffuse.empty() && g3::lowerName(info.diffuse)!=g3::lowerName(m.texture)) {
             if(const auto* t = textureIfAny(info.diffuse); t!=&white) {
@@ -5350,6 +5372,7 @@ std::unique_ptr<World::NpcChar> World::buildNpc(const g3::NpcEntry& e) {
           onLog("face variant " + e.headVariant + " from " + m.texture + ": no such picture, the head keeps its own");
         }
       part.normal = actorNormal(m);
+      if(!ownNormal.empty()) part.normal = texture(ownNormal);
       part.spec   = materialSpecular(m.material);
       // (Fix 1015) the normal map of a face goes with its picture: G3_Animation_Head_Main_01_Normal_S1 has the relief of
       // the face of _S1; with the picture of another face (the variant _S18) its nose, brows and mouth were lit beside
