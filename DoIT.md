@@ -359,6 +359,9 @@ Spis sekcji: Walka: śmierć, ogłuszenie, ciosy, wartości · Statusy i ochrony
   - wejście/wyjście z czynności w rutynach (Fix 1332): `_Begin`/`_End` jak u bohatera; przy kilku wariantach pliku wybór
     nasz (bez broni, przodem); przerwanie rutyny reakcją (rozmowa, walka) nie gra wstawania; korzeń ruchu siadania nie
     przesuwa postaci (stoi już w pozie `gCNavOffset_PS`) – do sprawdzenia, czy nie „skacze”;
+  - efekty klatek ruchu (Fix 1334): port nie czyta, w której klatce ruchu gra uruchamia efekt (`UpdateFrameEffects`);
+    kowadło raz na pętlę, piła w połowie pętli – zgadywane; pozostałe prace (rąbanie, kilof, miotła, bęben orków) bez
+    dźwięku; `PS_Interact_SawLog` wzorowane na innych pracach, treść nieodczytana;
   - `HasSVMBlock("Speech")`: według próbek `svm_<głos>_speech*`;
   - `OnSleep`: „strefa SI typu 1” = dom prywatny bohatera;
   - akcja 122 Ambient = stanie;

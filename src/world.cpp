@@ -1067,7 +1067,7 @@ void World::loadHeroMotions() {
         return e==std::string::npos ? f : f.substr(0,e+1);
         };
       static const char* words[] = {"opendoor","sitthrone","sitstool","sitbench","sitground","waterpipe","fry","anvil",
-                                    "cauldron","alchemy","bookstand","digground"};
+                                    "cauldron","alchemy","bookstand","digground","sawlog"};
       std::string all;
       for(const char* w:words) {
         const std::string word = w, p0 = "_p0_" + word + "_", in = "hero_" + word + "_";

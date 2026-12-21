@@ -9348,6 +9348,22 @@ void Viewer::useArrive(const World::Focus& f) {
       log(u.state + " " + f.owner + ":" + held + ", _AI_Action DigGround 104 for 10 (" + why + ")");
       return;
       }
+    case 72: {
+      // (Fix 1334) PS_Interact_SawLog (the name of its state: Script_Game.dll; its body not read in this session): as
+      // the other works of PS_Interact - hands emptied, the saw (It_Saw, asked by canUse) in the right hand (the hand of
+      // ZS_Woodwork_SawLog: _AI_HoldItems("", It_Saw)), GetAni SawLog (106) Begin / Loop, the UseFunc event, the loop
+      // until ExitInteract (the action button). Before, the use was done at once with no motion
+      u.state = "PS_Interact_SawLog";
+      emptyHands();
+      const std::string held = world->setHeroHeld(nullptr,"It_Saw");
+      u.anim = world->startHeroInteract("sawlog",8,&why);
+      u.sfxT = world->heroActLen("sawlog",0);
+      heroUse = u;
+      log(u.state + " " + f.owner + ": It_Saw in the right hand:" + held + ", SawLog 106 (" + why + ")" + event() +
+          ", PS_Interact_Loop (the action button: ExitInteract) (Fix 1334)");
+      if(!u.anim) interactEnd("PS_Interact_SawLog: no motions of sawing");
+      return;
+      }
     default:
       useThing(f);
       return;
@@ -9398,6 +9414,15 @@ void Viewer::interactUpdate(float dt) {
     world->endHeroKneel(8);                     // the action done: out of digging
     log("PS_Interact_PirateTreasure: dug " + std::to_string(int(heroUse.t)) + " s, " + made + ev + ", PlayerOpenLoot");
     return;
+    }
+  // (Fix 1334) sawing: the saw pushed and pulled (eff_ani_saw_push_01 / _pull_01 of g3.efm) twice in each loop, after
+  // the Begin (the game: the frame effects of the motion - when in the loop is GUESSED)
+  if(heroUse.type==72 && heroUse.anim && kind==8) {
+    heroUse.sfxT -= dt;
+    if(heroUse.sfxT<=0.f) {
+      heroUse.sfxT = std::max(0.25f,world->heroActLen("sawlog",1)*0.5f);
+      world->workEffect("saw",heroUse.sfxStep++,heroPos+Float3{0,100.f,0},"the hero");
+      }
     }
   // out of the state by something else (a blow, a fall): the use ends as well
   if(heroUse.anim && kind<0 && !heroUse.window) interactEnd("the hero is out of " + heroUse.state);

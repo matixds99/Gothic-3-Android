@@ -310,6 +310,21 @@ std::string World::enjoySetup(Npc& n, const std::string& stance, std::string ite
   return item;
   }
 
+void World::workEffect(const std::string& work, int step, const Float3& at, const std::string& who) {
+  const char* eff = work=="anvil" ? "eff_ani_anvil_01" : (step%2==0 ? "eff_ani_saw_push_01" : "eff_ani_saw_pull_01");
+  const bool ok = startEffect(eff,at,"the work of " + who,false);
+  if(onLog && workEffectLogged.insert(std::string(eff)+who).second)
+    onLog("work effect (Fix 1334): " + who + " " + work + ": " + eff + (ok ? " started (its sound)" : " - not in the effect map g3.efm"));
+  }
+
+float World::heroActLen(const std::string& word, int k) const {
+  if(!heroAnim || k<0 || k>3) return 0.f;
+  auto it = heroAnim->act.find(word);
+  if(it==heroAnim->act.end()) return 0.f;
+  const int m = it->second[size_t(k)];
+  return m>=0 && size_t(m)<heroAnim->motions.size() && heroAnim->motions[size_t(m)] ? heroAnim->motions[size_t(m)]->duration : 0.f;
+  }
+
 void World::routineHold(Npc& n, const char* left, const char* right) {
   n.rtnItemL = left ? left : "";
   n.rtnItemR = right ? right : "";
@@ -791,7 +806,12 @@ bool World::routineStep(Npc& n, float dt, bool near) {
   if(n.rtnStage==1) {
     if(n.rtnPoint<0) { n.rtnStage = 0; return true; }
     const auto& p = ipoints[size_t(n.rtnPoint)];
-    const float dx = p.pos.x-n.pos.x, dz = p.pos.z-n.pos.z;
+    // (Fix 1334) reached: measured to its place of use (the gCNavOffset_PS pose routineGoto walked it to: n.target) as
+    // well as to the thing. Before only to the thing: at the saw horse (G3_Object_Interact_Logstand_01) the pose lies
+    // 195 cm from it, and RebWarrior_01 stood at his pose "not reaching" it (GotoStatus 11) and never sawed
+    const float tx = n.target.x-n.pos.x, tz = n.target.z-n.pos.z;
+    const float px = p.pos.x-n.pos.x, pz = p.pos.z-n.pos.z;
+    const float dx = tx*tx+tz*tz<px*px+pz*pz ? tx : px, dz = tx*tx+tz*tz<px*px+pz*pz ? tz : pz;
     if(dx*dx+dz*dz>150.f*150.f) {
       // Fix 950 / 1141: not reached after the walk (planDay went round what was in the way, then gave up). The
       // statuses of gCNavigation_PS (+0x21c, read from Game.dll): this is GotoStatus 11 of RunNPCNavigation
@@ -874,6 +894,20 @@ bool World::routineStep(Npc& n, float dt, bool near) {
       }
     }
   else if(n.rtnOutro==0) enjoyStep(n,dt);
+  // (Fix 1334) the smith's hammer on the anvil, the saw in the log: their effects of g3.efm in the loop of the motion,
+  // near the hero (within 25 m; see workEffect - when in the loop is GUESSED)
+  if(n.rtnQueue.empty() && n.rtnOutro==0 && n.action>0 && n.action==n.rtnLoop && (n.rtnSub=="ZS_Smith_Anvil" || n.rtnSub=="ZS_Woodwork_SawLog")) {
+    n.workSfxT -= dt;
+    if(n.workSfxT<=0.f) {
+      const bool saw = n.rtnSub=="ZS_Woodwork_SawLog";
+      const float loop = std::max(0.5f,motionLen(n.action));
+      n.workSfxT = saw ? loop*0.5f : loop;
+      const float dx = n.pos.x-heroAt.x, dz = n.pos.z-heroAt.z;
+      if(dx*dx+dz*dz<2500.f*2500.f) workEffect(saw ? "saw" : "anvil",n.workSfxStep,n.pos+Float3{0,100.f,0},n.e.name);
+      ++n.workSfxStep;
+      }
+    }
+  else { n.workSfxT = 0.3f; n.workSfxStep = 0; }
   // the sermon: the lines one after another (_AI_SaySVM Speech_00 .. Speech_09), the perception before 0, 5, 8
   if(n.rtnSub=="ZS_Preach_SVM") {
     if(n.ch && n.ch->talkLeft>0.f) return true;

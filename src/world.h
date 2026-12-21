@@ -1035,6 +1035,13 @@ class World {
     // any file of the archives (music of the menu); empty: not found
     std::vector<uint8_t> readFile(const std::string& name) const { return vfs.read(g3::lowerName(name)); }
     std::vector<std::string> findFiles(std::string_view contains) const { return vfs.find(contains); }
+    // (Fix 1334) the effects of the work at the anvil and the saw horse (g3.efm, "effects of motions" of the log:
+    // eff_ani_anvil_01, eff_ani_saw_push_01 / _pull_01) for a person at its step k of the loop: the game starts them by
+    // the frame effects of the motion (Engine.dll UpdateFrameEffects, not read) - the port: the anvil once a loop, the
+    // saw pushed at its start and pulled at its half (GUESSED)
+    void workEffect(const std::string& work, int step, const Float3& at, const std::string& who);
+    // (Fix 1334) the length in seconds of the hero's motion of an interaction (k: 0 begin, 1 loop, 2 end, 3 ambient), 0 none
+    float heroActLen(const std::string& word, int k) const;
 
     // The hero (a stand-in figure until the character models are read): feet position and direction
     void setHero(bool visible, const Float3& feet, float yaw);
@@ -1813,6 +1820,8 @@ class World {
       std::vector<int>                      rtnQueue;
       float                                 rtnQueueT = 0;
       int                                   rtnLoop = 0, rtnOutro = 0;
+      float                                 workSfxT = 0;          // (Fix 1334) the next effect of its work (anvil, saw)
+      int                                   workSfxStep = 0;
       bool                                  rtnItemsHidden = false;
       std::string                           rtnStance;
       Float3                                rtnDest;
@@ -2717,6 +2726,7 @@ class World {
     std::unordered_map<std::string,int> npcTaskMotion;
     // (Fix 1332) the motions of sitting with a thing and of sitting down / standing up (seatedMotion)
     std::set<int>                       npcSeatedExtra;
+    std::set<std::string>               workEffectLogged;          // (Fix 1334)
     int                               taskMotion(const char* act) const;
     // the items a work state puts into the hands (left, right: item templates; nullptr none)
     static int                        routineTime(int species, float hour);

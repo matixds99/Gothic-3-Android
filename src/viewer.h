@@ -1030,6 +1030,8 @@ class Viewer final : public Tempest::Window {
       bool         window = false;
       bool         toggled = false;   // the door: PSDoor::Open / Close done
       bool         anim = false;      // the hero plays its motions (else the use waits for ExitInteract only)
+      float        sfxT = 0;          // (Fix 1334) the saw: the next effect of its loop, the step (push / pull)
+      int          sfxStep = 0;
       };
     HeroUse                  heroUse;
     bool                     lootFry = false;
