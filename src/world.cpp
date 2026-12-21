@@ -2714,6 +2714,15 @@ void World::updateWorldEffects(const Float3& at) {
         }
       if(f.on) ++on;
       }
+    // (Fix 1336) a torch or a fire with no effect of its own within 15 m: once each, to find what lights it in the game
+    for(auto& u:c.unlit) {
+      if(u.logged || unlitLogged>=40 || (u.pos-at).length()>1500.f) continue;
+      u.logged = true;
+      ++unlitLogged;
+      if(onLog) onLog("fx: unlit " + u.mesh + " at " + std::to_string(int(u.pos.x)) + "," + std::to_string(int(u.pos.y)) + "," +
+                      std::to_string(int(u.pos.z)) + ": no gCEffect_PS on its entity, " + (u.light ? "a light (eCStaticPointLight_PS)" : "no light") +
+                      " - no flame drawn (Fix 1336)");
+      }
     }
   if(onLog && (started>0 || stopped>0) && worldFxLog<=0.f) {
     worldFxLog = 5.f;
@@ -10292,6 +10301,11 @@ void World::addEntityExtras(Cell& c, const g3::PlacedObject& o) {
           }
       onLog(std::string(b) + (ow.empty() ? std::string(", no overwrites") : ", overwrites:" + ow));
       }
+    }
+  if(o.effect.empty() && !o.mesh.empty()) {
+    const std::string lm = g3::lowerName(o.mesh);
+    if(lm.find("torch")!=std::string::npos || lm.find("_fire_")!=std::string::npos)
+      c.unlit.push_back({Mat4::fromRaw(o.m).transformPoint(Float3{0,0,0}),o.mesh,o.light});
     }
   if(!o.effect.empty()) {
     Cell::Fx f;

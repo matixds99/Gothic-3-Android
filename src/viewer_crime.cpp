@@ -117,12 +117,22 @@ void Viewer::theftCount(int amount, const std::string& what, long npc, bool loos
       }
     }
   if(town.empty()) {
-    log("theft count (FUN_10060930): " + what + " x" + std::to_string(amount) + " (" + where + "): no enclave, no crime");
+    // (Fix 1336) where he took it: the AI zone at the hero even without a SecurityLevel (FUN_1000af20 counts only those above 0)
+    std::string here = " none";
+    if(const long z0 = world->ownerZoneAt(heroPos); z0>=0)
+      if(const auto* zz = world->ownerZone(size_t(z0)))
+        here = " " + zz->name + " of " + (zz->owner.empty() ? "?" : zz->owner) + ", SecurityLevel " + std::to_string(zz->security);
+    log("theft count (FUN_10060930): " + what + " x" + std::to_string(amount) + " (" + where + "): no enclave, no crime; AI zone at the hero" +
+        here + " at " + std::to_string(int(heroPos.x)) + "," + std::to_string(int(heroPos.y)) + "," + std::to_string(int(heroPos.z)) + " (Fix 1336)");
     return;
     }
   const int n = (talkState.nums["crime."+town+".3"] += amount);
+  // (Fix 1336) the guards speak of the thefts (HasGuardNews -> _AI_SayGuardNews: FirstTheft "something went missing")
+  // from the level 1 of crimeLevel (0x1000b8b0): CrimeCount 20 more than spoken of; 40 the second, 60 known
+  const int spoken = talkState.nums.count("comment."+town+".3") ? talkState.nums["comment."+town+".3"] : 0;
   log("theft count (FUN_10060930): " + what + " x" + std::to_string(amount) + " (" + where + "): CrimeCount Theft of " + town + " " +
-      std::to_string(n) + ", level " + std::to_string(crimeLevel(town,3)));
+      std::to_string(n) + ", level " + std::to_string(crimeLevel(town,3)) + " (spoken of " + std::to_string(spoken) +
+      "; the guards tell of it at 20 / 40 / 60, Fix 1336)");
   }
 
 // The level of a crime known in a town (Script_Game 0x1000b8b0, on the PSEnclave of the town): 0 when all of them

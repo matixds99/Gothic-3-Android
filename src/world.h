@@ -2678,6 +2678,9 @@ class World {
       // (OnEnterProcessingRange), killed when far (OnExitProcessingRange) - Game.dll 0x10061210
       struct Fx { Float3 pos; std::string effect; std::vector<uint32_t> ids; bool on = false; };
       std::vector<Fx>                  effects;
+      // (Fix 1336) models of torches / fires with no gCEffect_PS (no flame drawn): logged when the hero comes near
+      struct Unlit { Float3 pos; std::string mesh; bool light = false; bool logged = false; };
+      std::vector<Unlit>               unlit;
       // the trees that count for the ambient sounds (eCSpeedTree_PS AmbientEnvironment): the centre of the tree
       struct AmbientTree { Float3 pos; int env; };
       std::vector<AmbientTree>         trees;
@@ -2727,6 +2730,7 @@ class World {
     // (Fix 1332) the motions of sitting with a thing and of sitting down / standing up (seatedMotion)
     std::set<int>                       npcSeatedExtra;
     std::set<std::string>               workEffectLogged;          // (Fix 1334)
+    int                                 unlitLogged = 0;           // (Fix 1336)
     int                               taskMotion(const char* act) const;
     // the items a work state puts into the hands (left, right: item templates; nullptr none)
     static int                        routineTime(int species, float hour);
