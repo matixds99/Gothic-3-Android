@@ -12954,8 +12954,9 @@ void Viewer::storyUpdate() {
         world->setFollow(size_t(i),3,to);
         // the way of the guide where we know it: StartGuidePlayer walks the navigation of the game, which we do not
         // have outside the towns - points measured by the player in the game (pos of the console), in order
+        // (Fix 1302) the fourth moved off the stump Gorn caught on (79538,-15000 -> 79351,-14841, measured 21.12)
         if(g3::lowerName(q)=="gorn_showreddock")
-          world->setGuideWay(size_t(i),{{85951,4899,-9667},{81925,4808,-11843},{78520,4432,-11520},{79538,3867,-15000},
+          world->setGuideWay(size_t(i),{{85951,4899,-9667},{81925,4808,-11843},{78520,4432,-11520},{79351,3835,-14841},
                                         {74228,3656,-16594},{74418,3028,-14506}},true);
         if(world->onLog) world->onLog("story: " + d->delivery[0] + " leads to " + d->destination + " (" + q + ") at " +
                                       std::to_string(int(to.x)) + "," + std::to_string(int(to.z)) + " (StartGuidePlayer)");
