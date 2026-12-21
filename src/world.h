@@ -1679,6 +1679,8 @@ class World {
       // 1 begin, 2 use loop, 3 end) and the seconds left of it
       int                                   enjoyHold = 0, enjoyBegin = 0, enjoyLoop = 0, enjoyEnd = 0, enjoyPhase = 0;
       float                                 enjoyT = 0;
+      // (Fix 1332) HoldRight_Begin / _End of its thing (taking it out, putting it away) and how many it showed in the log
+      int                                   enjoyTake = 0, enjoyPut = 0;
       // (Fix 1330) roasting at a fire: the meat in the left hand sampled in the space of the person (the motion's frames),
       // then the person set so that it is over the middle of the fire
       bool                                  fryFit = false;
@@ -1805,6 +1807,14 @@ class World {
       int                                   rtnStage = 0, rtnAct = 0, rtnStep = 0, rtnPoint = -1, rtnDestUse = -1, rtnMoves = 0, rtnBad = -1;
       float                                 rtnT = 0, rtnStateT = 0;
       bool                                  rtnFirst = true, rtnHasDest = false, rtnOn = false;
+      // (Fix 1332) the motions played one after another at its point before / after its loop (sitting down, taking the
+      // thing out; putting it away, standing up), the seconds left of the first, the loop after them, rtnOutro 1 while
+      // the way out plays (then the state goes on), the thing kept out of the hand while it sits down, its stance
+      std::vector<int>                      rtnQueue;
+      float                                 rtnQueueT = 0;
+      int                                   rtnLoop = 0, rtnOutro = 0;
+      bool                                  rtnItemsHidden = false;
+      std::string                           rtnStance;
       Float3                                rtnDest;
       float                                 rtnDestYaw = 0;
       // ZS_WatchFight (Fix 809): the fighters it watches (PSNpc current / alternative target: -1 the hero, -2 none),
@@ -2705,6 +2715,8 @@ class World {
     int                               npcWalk = -1, npcRun = -1, npcSitBench = -1, npcSitGround = -1, npcSleepBed = -1, npcSleepGround = -1;
     // the motions of the states at their points (anvil, forge, sitstool, pickore ...): the action word -> npcMotions
     std::unordered_map<std::string,int> npcTaskMotion;
+    // (Fix 1332) the motions of sitting with a thing and of sitting down / standing up (seatedMotion)
+    std::set<int>                       npcSeatedExtra;
     int                               taskMotion(const char* act) const;
     // the items a work state puts into the hands (left, right: item templates; nullptr none)
     static int                        routineTime(int species, float hour);
@@ -2778,6 +2790,16 @@ class World {
     int                               routineNext(const Npc& n, int use, int k) const;
     int                               routineMotion(const Npc& n, int action) const;
     const char*                       routineEnjoyItem(const Npc& n);
+    // (Fix 1331/1332) the word of the motions of holding a thing: the name of its gEUseType (bowl, bread, cup, fruit,
+    // meat, potion, smoke; bottle has none), "" when none; eats / drinks / smokes by it
+    std::string                       enjoyThing(const std::string& item);
+    const char*                       enjoyKind(const std::string& item);
+    // (Fix 1332) _AI_Enjoy at a stance (sitground, sitstool, sitbench, sitthrone, stand): a thing of FUN_1000b010 with its
+    // motions there (picked again when it has none and repick), the enjoy fields filled; "" with none
+    std::string                       enjoySetup(Npc& n, const std::string& stance, std::string first, bool repick);
+    // (Fix 1328/1332) the cycle of _AI_EnjoyItems: holding, Use_Begin, Use_Loop, Use_End
+    void                              enjoyStep(Npc& n, float dt);
+    float                             motionLen(int m) const;
     void                              routinePreach(Npc& n, bool start, bool near);
     void                              routineFootsteps(Npc& n, const Float3& hero, bool near);
     // the places to sit of the towns (stools, benches, the ground by fires: gCInteraction_PS UseType 83, 84, 88-90)

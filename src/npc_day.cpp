@@ -362,27 +362,7 @@ void World::planDay(Npc& n, float dt, bool near) {
     // (Fix 1328) _AI_EnjoyItems (GetAni Use 63, phases 4 and 6): now and then the thing to the mouth (Use_Begin), the
     // eating or drinking (Use_Loop, where the files have one), back (Use_End), then the holding again. The pause of
     // holding between them (2-6 s) is GUESSED: the repeat of the instruction in ZS_HangAround_SitGround is not read
-    if(n.enjoyHold>0 && (n.enjoyBegin>0 || n.enjoyLoop>0) && n.action>0 && int(&n-npcs.data())!=talkNpc) {
-      n.enjoyT -= dt;
-      if(n.enjoyT<=0.f) {
-        auto len = [&](int m) { return m>0 && size_t(m)<npcMotions.size() && npcMotions[size_t(m)] ? std::max(0.2f,npcMotions[size_t(m)]->duration) : 0.f; };
-        int next = n.enjoyPhase;
-        for(int k=0; k<4; ++k) {
-          next = (next+1)%4;
-          const int m = next==0 ? n.enjoyHold : next==1 ? n.enjoyBegin : next==2 ? n.enjoyLoop : n.enjoyEnd;
-          if(m>0) break;
-          }
-        n.enjoyPhase = next;
-        const int m = next==0 ? n.enjoyHold : next==1 ? n.enjoyBegin : next==2 ? n.enjoyLoop : n.enjoyEnd;
-        n.action = m;
-        n.enjoyT = next==0 ? 2.f+lifeRnd()*4.f : next==2 ? std::max(len(m),2.f) : len(m);
-        if(next==1 && onLog && n.enjoyLogged<3) {
-          ++n.enjoyLogged;
-          onLog("enjoy: " + n.e.name + " eats / drinks " + n.followItem + " (_AI_EnjoyItems: Use_Begin " + std::to_string(n.enjoyBegin) +
-                ", Use_Loop " + std::to_string(n.enjoyLoop) + ", Use_End " + std::to_string(n.enjoyEnd) + ", Fix 1328)");
-          }
-        }
-      }
+    enjoyStep(n,dt);
     return;
     }
   if(n.defender && n.walk!=1 && (n.pos-hamlarPost).length()>=25.f) n.phase = -1;
@@ -711,9 +691,40 @@ bool World::seatedAction(const Npc& n) const {
   return false;
   }
 
+// (Fix 1328/1332) _AI_EnjoyItems (GetAni Use 63, phases 4 and 6): now and then the thing to the mouth (Use_Begin), the
+// eating or drinking (Use_Loop, where the files have one), back (Use_End), then the holding again. The pause of
+// holding between them (2-6 s) is GUESSED: the repeat of the instruction in ZS_HangAround_* is not read. For the
+// friends at the fire (Fix 1328) and the states of the routine with _AI_Enjoy (Fix 1332)
+float World::motionLen(int m) const {
+  return m>0 && size_t(m)<npcMotions.size() && npcMotions[size_t(m)] ? std::max(0.2f,npcMotions[size_t(m)]->duration) : 0.f;
+  }
+
+void World::enjoyStep(Npc& n, float dt) {
+  if(n.enjoyHold<=0 || (n.enjoyBegin<=0 && n.enjoyLoop<=0) || n.action<=0 || int(&n-npcs.data())==talkNpc) return;
+  n.enjoyT -= dt;
+  if(n.enjoyT>0.f) return;
+  int next = n.enjoyPhase;
+  for(int k=0; k<4; ++k) {
+    next = (next+1)%4;
+    const int m = next==0 ? n.enjoyHold : next==1 ? n.enjoyBegin : next==2 ? n.enjoyLoop : n.enjoyEnd;
+    if(m>0) break;
+    }
+  n.enjoyPhase = next;
+  const int m = next==0 ? n.enjoyHold : next==1 ? n.enjoyBegin : next==2 ? n.enjoyLoop : n.enjoyEnd;
+  n.action = m;
+  n.enjoyT = next==0 ? 2.f+lifeRnd()*4.f : next==2 ? std::max(motionLen(m),2.f) : motionLen(m);
+  if(next==1 && onLog && n.enjoyLogged<3) {
+    ++n.enjoyLogged;
+    const std::string item = n.rtnOn && !n.rtnItemR.empty() ? n.rtnItemR : n.followItem;
+    onLog("enjoy: " + n.e.name + " " + enjoyKind(item) + " " + item + " (_AI_EnjoyItems: Use_Begin " + std::to_string(n.enjoyBegin) +
+          ", Use_Loop " + std::to_string(n.enjoyLoop) + ", Use_End " + std::to_string(n.enjoyEnd) + ", Fix 1328/1332)");
+    }
+  }
+
 bool World::seatedMotion(int m) const {
   if(m<=0) return false;
   if(m==npcSitBench || m==npcSitGround || m==npcSleepBed || m==npcSleepGround) return true;
+  if(npcSeatedExtra.count(m)) return true;     // (Fix 1332) sitting with a thing, sitting down, standing up
   for(const char* a:{"sitstool","sitthrone","kneel"})
     if(auto it = npcTaskMotion.find(a); it!=npcTaskMotion.end() && it->second==m) return true;
   return false;
@@ -782,7 +793,7 @@ void World::workTools(const std::string& task, const std::string& sub, const cha
 // (not walking there, not fighting, not talking with the hero, not down); put away when it leaves
 void World::npcTools(Npc& n) {
   // Fix 827: the states of the routine hold their own items (_AI_HoldItems, _AI_Enjoy: also standing, no motion)
-  const bool rtn = n.rtnOn && n.rtnStage==2 && (!n.rtnItemL.empty() || !n.rtnItemR.empty());
+  const bool rtn = n.rtnOn && n.rtnStage==2 && !n.rtnItemsHidden && (!n.rtnItemL.empty() || !n.rtnItemR.empty());   // (Fix 1332) not while it sits down
   const bool work = n.walk!=1 && (n.action>0 || rtn) && !n.weaponInHand() && !n.down() && !n.knocked && n.fight==0 &&
                     int(&n-npcs.data())!=talkNpc && n.flee==0 && n.zone==0;
   const std::string sub = rtn ? n.rtnItemL + "|" + n.rtnItemR : n.taskSub + "|" + n.followItem;

@@ -4582,52 +4582,95 @@ void World::loadNpcs() {
       if(k>=0) { npcTaskMotion[a] = k; got += std::string(" ") + a + "=" + best; }
       else     miss += std::string(" ") + a;
       }
-    // (Fix 1322/1323) sitting on the ground with a thing of _AI_Enjoy (ZS_HangAround_SitGround: a bowl, a cup ...):
-    // hero_sitground_<left>_<right>_p0_<use|ambient>_loop_n_fwd_* as "sitground_<thing>" - only the ones facing forward
-    // (_n_fwd_: Fix 1322 took a bowl one turned to the side, the friends at the fire sat sideways to it); the use
-    // (eating, drinking) before the ambient. All the files of sitting on the ground in the log, to see what there is
+    // (Fix 1322/1323/1332) holding a thing of _AI_Enjoy: Hero_<stance>_None_<thing>_P0_<act>_<phase>_N_Fwd_* where
+    // stance is SitGround, SitStool, SitBench, SitThrone or Stand (the user's lists) and thing the name of the item's
+    // gEUseType (Bowl, Bread, Cup, Fruit, Meat, Potion, Smoke - Fix 1331). Per stance and thing:
+    //   "<stance>_<thing>"            the holding (Ambient_Loop with the thing),
+    //   "<stance>_<thing>_usebegin"   Use_Begin (to the mouth), "_useloop" (no such file in the lists), "_useend" (back),
+    //   "<stance>_<thing>_holdbegin"  HoldRight_Begin (taking it into the right hand), "_holdend" (putting it away)
+    // (Fix 1328: _AI_EnjoyItems = GetAni Use 63, phases 4 and 6 read as Begin and End)
     {
       std::string all;
-      std::map<std::string,std::pair<int,std::string>> pick;     // thing -> score, file
-      // (Fix 1328) _AI_EnjoyItems (docs/walka.md: GetAni Use 63, phases 4 and 6 - read as Begin and End): the eating /
-      // drinking itself is Use_Begin (to the mouth) and Use_End (back); the holding between them the ambient loop with
-      // the thing. Before, the use loop held the thing still and the person never ate
-      std::map<std::string,std::string> useBegin, useLoop, useEnd;
-      for(auto& f:vfs.findPrefix("hero_sitground_")) {
-        if(!f.ends_with(".xmot")) continue;
-        if(all.size()<6000) all += " " + f;
-        if(f.find("_n_fwd_")==std::string::npos) continue;
-        const std::string rest = f.substr(std::string("hero_sitground_").size());   // <left>_<right>_p0_<act>_<phase>...
-        const size_t u1 = rest.find('_'), u2 = u1==std::string::npos ? u1 : rest.find('_',u1+1);
-        if(u2==std::string::npos || rest.compare(u2,4,"_p0_")!=0) continue;
-        const std::string left = rest.substr(0,u1), right = rest.substr(u1+1,u2-u1-1);
-        const size_t u3 = rest.find('_',u2+4);
-        if(u3==std::string::npos) continue;
-        const std::string act = rest.substr(u2+4,u3-(u2+4));
-        const std::string phase = rest.substr(u3+1,rest.find('_',u3+1)-(u3+1));
-        if(left=="none" && right=="none") continue;
-        const std::string thing = right!="none" && right!="tool" ? right : left;
-        if(act=="use" || act=="eat" || act=="drink") {
-          if(phase=="begin" && useBegin[thing].empty()) useBegin[thing] = f;
-          if(phase=="loop"  && useLoop[thing].empty())  useLoop[thing] = f;
-          if(phase=="end"   && useEnd[thing].empty())   useEnd[thing] = f;
+      int count = 0;
+      static const char* stances[] = {"sitground","sitstool","sitbench","sitthrone","stand"};
+      static const char* things[]  = {"bowl","bread","cup","fruit","meat","potion","smoke"};
+      for(const char* st:stances) {
+        const std::string pre = std::string("hero_")+st+"_none_";
+        std::map<std::string,std::string> pick;      // key -> file (the first variant of each)
+        for(auto& f:vfs.findPrefix(pre)) {
+          if(!f.ends_with(".xmot") || f.find("_n_fwd_")==std::string::npos) continue;
+          if(std::string(st)=="sitground" && all.size()<6000) all += " " + f;
+          const std::string rest = f.substr(pre.size());                  // <thing>_p0_<act>_<phase>_...
+          const size_t u1 = rest.find('_');
+          if(u1==std::string::npos || rest.compare(u1,4,"_p0_")!=0) continue;
+          const std::string thing = rest.substr(0,u1);
+          if(std::find_if(std::begin(things),std::end(things),[&](const char* t) { return thing==t; })==std::end(things)) continue;
+          const size_t u2 = rest.find('_',u1+4);
+          if(u2==std::string::npos) continue;
+          const std::string act = rest.substr(u1+4,u2-(u1+4));
+          const std::string phase = rest.substr(u2+1,rest.find('_',u2+1)-(u2+1));
+          std::string key;
+          if(act=="ambient" && phase=="loop")    key = "";
+          else if(act=="use" && phase=="begin")  key = "_usebegin";
+          else if(act=="use" && phase=="loop")   key = "_useloop";
+          else if(act=="use" && phase=="end")    key = "_useend";
+          else if(act=="holdright" && phase=="begin") key = "_holdbegin";
+          else if(act=="holdright" && phase=="end")   key = "_holdend";
+          else continue;
+          const std::string k = std::string(st) + "_" + thing + key;
+          if(pick[k].empty() || f<pick[k]) pick[k] = f;
           }
-        if(phase!="loop" || (act!="use" && act!="ambient" && act!="eat" && act!="drink")) continue;
-        const int sc = act=="ambient" ? 2 : 1;     // (Fix 1328) the holding: the ambient loop before the use loop
-        auto& cur = pick[thing];
-        if(sc>cur.first) cur = {sc,f};
-        }
-      for(auto& [thing,sf]:pick) {
-        const int k = day(sf.second);
-        if(k>=0) { npcTaskMotion["sitground_"+thing] = k; got += " sitground_" + thing + "=" + sf.second; }
-        }
-      for(auto* m:{&useBegin,&useLoop,&useEnd})
-        for(auto& [thing,f]:*m) {
-          const char* ph = m==&useBegin ? "_usebegin" : m==&useLoop ? "_useloop" : "_useend";
-          const int k = day(f);
-          if(k>=0) { npcTaskMotion["sitground_"+thing+ph] = k; got += " sitground_" + thing + ph + "=" + f; }
+        for(auto& [k,f]:pick) {
+          const int m = day(f);
+          if(m<0) continue;
+          npcTaskMotion[k] = m;
+          ++count;
+          if(std::string(st)!="stand") npcSeatedExtra.insert(m);
+          if(std::string(st)=="sitground") got += " " + k + "=" + f;
           }
+        }
       if(onLog) onLog("motions of sitting on the ground (Fix 1323):" + all);
+      if(onLog) onLog("motions of holding a thing (Fix 1332): " + std::to_string(count) + " of sitground / sitstool / sitbench / sitthrone / stand");
+    }
+    // (Fix 1332) the way into an action and out of it, as the hero's interactions (loadHeroMotions: _P0_<word>_Begin
+    // in the state before, then the loop, then _P0_<word>_End or, out of sitting, Hero_<word>_..._P0_Stand_Begin): for
+    // the states of the routine at their points (the engine's PSInteraction plays them for the NPCs as for the hero;
+    // which file exactly when there are several is our choice: unarmed, facing forward)
+    {
+      std::string got2;
+      static const char* acts2[] = {"sitground","sitstool","sitbench","sitthrone","kneel","anvil","forge","grindstone",
+                                    "coolweapon","cauldron","barbecue","fry","alchemy","bookstand","rakefield","digground",
+                                    "pickore","pickground","sawlog","repair","lumberjack","cleanfloor","waterpipe",
+                                    "drinkwaterbarrel","stoneplate","openchest","lute"};
+      for(const char* a:acts2) {
+        const std::string w = a, p0 = "_p0_" + w + "_", in = "hero_" + w + "_";
+        std::string b, e; int sb = -100, se = -100;
+        auto score = [](const std::string& f) {
+          int sc = 0;
+          if(f.find("_none_none_")!=std::string::npos) sc += 2;
+          if(f.find("_n_fwd_")!=std::string::npos) sc += 1;
+          return sc;
+          };
+        for(auto& f:vfs.find(p0)) {
+          if(!f.starts_with("hero_") || !f.ends_with(".xmot")) continue;
+          const std::string ph = f.substr(f.find(p0)+p0.size());
+          const int sc = score(f);
+          if(ph.starts_with("begin_") && (sc>sb || (sc==sb && f<b))) { sb = sc; b = f; }
+          if(ph.starts_with("end_")   && (sc>se || (sc==se && f<e))) { se = sc; e = f; }
+          }
+        if(e.empty())
+          for(auto& f:vfs.findPrefix(in)) {
+            if(!f.ends_with(".xmot") || f.find("_p0_stand_begin_")==std::string::npos) continue;
+            const int sc = score(f);
+            if(sc>se || (sc==se && f<e)) { se = sc; e = f; }
+            }
+        const int mb = b.empty() ? -1 : day(b), me = e.empty() ? -1 : day(e);
+        if(mb>=0) npcTaskMotion[w+"#begin"] = mb;
+        if(me>=0) npcTaskMotion[w+"#end"] = me;
+        if(w.rfind("sit",0)==0 || w=="kneel") { if(mb>=0) npcSeatedExtra.insert(mb); if(me>=0) npcSeatedExtra.insert(me); }
+        got2 += " " + w + "[" + (b.empty() ? "-" : b) + " | " + (e.empty() ? "-" : e) + "]";
+        }
+      if(onLog) onLog("routine begin / end motions (Fix 1332):" + got2);
     }
     if(onLog)
       onLog("task motions: " + std::to_string(npcTaskMotion.size()) + got + (miss.empty() ? "" : "; missing:" + miss));

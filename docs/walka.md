@@ -4679,7 +4679,7 @@ rutyny (`walk==2`). Zastępuje nasze ruchy z `planDay` i losowe siadanie z `idle
   (marchewka 10–20 s w kółko do następnego celu); znaczenia statusów `sAIGotoInstr` nie odczytano.
 - Zasięg `SendPerceptionPreach` 2000 cm; strażnik bramy = NPC z punktem straży.
 - Długość faz głazu orków = długość ruchu albo 3 s.
-- `_AI_EnjoyItems`: port (Fix 1328) gra przy ognisku `use_begin`, `use_loop`, `use_end` z rzeczą co 2–6 s (przerwa nasza); w rutynach dnia bez ruchu używania.
+- `_AI_EnjoyItems`: port (Fix 1328) gra przy ognisku `use_begin`, `use_loop`, `use_end` z rzeczą co 2–6 s (przerwa nasza); od Fix 1332 także w rutynach dnia (`ZS_HangAround_Stool/_Bench/_SitGround/_Stand`, `ZS_Boss_Throne`, `ZS_Break_*`, `ZS_Idiot`). Ruch według pozycji i `gEUseType` przedmiotu: `Hero_<SitGround|SitStool|SitBench|SitThrone|Stand>_None_<Bowl|Bread|Cup|Fruit|Meat|Potion|Smoke>_P0_<Ambient_Loop|Use_Begin|Use_End|HoldRight_Begin|HoldRight_End>`. Wejście i wyjście z czynności jak u bohatera: `_P0_<słowo>_Begin`, na końcu `_P0_<słowo>_End` albo `Hero_<słowo>_…_P0_Stand_Begin` (wstawanie); wybór pliku przy kilku wariantach nasz.
 - `HasSVMBlock("Speech")` według próbek `svm_<głos>_speech*`.
 - „Strefa SI typu 1” = dom prywatny bohatera.
 - Akcja 122 Ambient = zwykłe stanie.

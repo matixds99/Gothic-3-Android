@@ -349,13 +349,16 @@ Spis sekcji: Walka: śmierć, ogłuszenie, ciosy, wartości · Statusy i ochrony
   - `SendPerceptionPreach`: zasięg 2000 cm; strażnik bramy = NPC z punktem straży;
   - głaz orków: faza = długość ruchu albo 3 s;
   - `_AI_EnjoyItems` (Fix 1328): u siedzących przy ognisku `use_begin`/`use_loop`/`use_end` co 2–6 s (przerwa zgadywana),
-    faza 4 = Begin i 6 = End odczytane z kolejności, wyliczenie faz nie spisane; w rutynach dnia nadal bez ruchu używania;
+    faza 4 = Begin i 6 = End odczytane z kolejności, wyliczenie faz nie spisane; w rutynach dnia od Fix 1332;
   - `_AI_Enjoy` na siedząco (Fix 1325, nasze): przedmiot bez własnego ruchu siedzenia z nim w plikach jest losowany
     ponownie z listy `FUN_1000b010`, a bez żadnego takiego ruchu postać siedzi z pustymi rękami. Na PC: nieodczytane,
     jaki ruch gra daje do przedmiotu bez pasującego pliku;
   - ruch siedzenia z przedmiotem (Fix 1331): według `gEUseType` szablonu (Bowl, Bread, Cup, Fruit, Meat, Potion, Smoke);
-    do butelki (21 Bottle) gra nie ma pliku siedzenia, więc nie jest dawana na siedząco; faz `HoldRight_Begin/End`
-    (branie do ręki) i `Ambient_Ambient` port jeszcze nie gra;
+    do butelki (21 Bottle) gra nie ma pliku siedzenia, więc nie jest dawana na siedząco; `HoldRight_Begin/End` grane
+    w rutynach od Fix 1332 (u przyjaciół przy ognisku jeszcze nie), `Ambient_Ambient` port jeszcze nie gra;
+  - wejście/wyjście z czynności w rutynach (Fix 1332): `_Begin`/`_End` jak u bohatera; przy kilku wariantach pliku wybór
+    nasz (bez broni, przodem); przerwanie rutyny reakcją (rozmowa, walka) nie gra wstawania; korzeń ruchu siadania nie
+    przesuwa postaci (stoi już w pozie `gCNavOffset_PS`) – do sprawdzenia, czy nie „skacze”;
   - `HasSVMBlock("Speech")`: według próbek `svm_<głos>_speech*`;
   - `OnSleep`: „strefa SI typu 1” = dom prywatny bohatera;
   - akcja 122 Ambient = stanie;

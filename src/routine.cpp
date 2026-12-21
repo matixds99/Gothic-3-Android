@@ -251,6 +251,65 @@ const char* World::routineEnjoyItem(const Npc& n) {
   return "It_Meat";
   }
 
+// (Fix 1331/1332) the motions of holding a thing are named by its gEUseType, as the weapons' are (1H, 2H ...): the
+// files Hero_<stance>_None_<Bowl|Bread|Cup|Fruit|Meat|Potion|Smoke>_P0_* (the user's lists) - the names of gEUseType
+// 23, 20, 22, 19, 18, 16, 32 (Fix 676). By the item's name only when its template gives no UseType
+std::string World::enjoyThing(const std::string& item) {
+  if(item.empty()) return {};
+  if(const auto* t = findItemTemplate(item)) {
+    switch(t->useType) {
+      case 16: return "potion";
+      case 18: return "meat";
+      case 19: return "fruit";
+      case 20: return "bread";
+      case 21: return "bottle";     // no Hero_*_None_Bottle_* in the files
+      case 22: return "cup";
+      case 23: return "bowl";
+      case 32: return "smoke";
+      default: break;
+      }
+    if(t->useType>0) return {};
+    }
+  std::string l = g3::lowerName(item);
+  if(l.find("rice")!=std::string::npos)  return "bowl";
+  if(l.find("bread")!=std::string::npos) return "bread";
+  if(l.find("apple")!=std::string::npos) return "fruit";
+  if(l.find("meat")!=std::string::npos)  return "meat";
+  return {};
+  }
+
+// 18 Meat, 19 Fruit, 20 Bread, 23 Bowl are eaten; 16 Potion, 21 Bottle, 22 Cup drunk; 32 Smoke smoked (Fix 676)
+const char* World::enjoyKind(const std::string& item) {
+  const auto* t = item.empty() ? nullptr : findItemTemplate(item);
+  const int ut = t ? t->useType : -1;
+  if(ut==18 || ut==19 || ut==20 || ut==23) return "eats";
+  if(ut==16 || ut==21 || ut==22) return "drinks";
+  if(ut==32) return "smokes";
+  return "uses";
+  }
+
+std::string World::enjoySetup(Npc& n, const std::string& stance, std::string item, bool repick) {
+  auto mo = [&](const std::string& k) { auto it = npcTaskMotion.find(k); return it!=npcTaskMotion.end() ? std::max(0,it->second) : 0; };
+  n.enjoyHold = n.enjoyBegin = n.enjoyLoop = n.enjoyEnd = n.enjoyTake = n.enjoyPut = n.enjoyPhase = 0;
+  if(!n.e.kind.empty()) return {};
+  if(item.empty() && repick) item = routineEnjoyItem(n);
+  std::string thing = enjoyThing(item);
+  for(int k=0; k<32 && repick && mo(stance+"_"+thing)<=0; ++k) {
+    item = routineEnjoyItem(n);
+    thing = enjoyThing(item);
+    }
+  const std::string base = stance + "_" + thing;
+  if(thing.empty() || mo(base)<=0) return {};
+  n.enjoyHold  = mo(base);
+  n.enjoyBegin = mo(base+"_usebegin");
+  n.enjoyLoop  = mo(base+"_useloop");
+  n.enjoyEnd   = mo(base+"_useend");
+  n.enjoyTake  = mo(base+"_holdbegin");
+  n.enjoyPut   = mo(base+"_holdend");
+  n.enjoyT     = 2.f+lifeRnd()*4.f;
+  return item;
+  }
+
 void World::routineHold(Npc& n, const char* left, const char* right) {
   n.rtnItemL = left ? left : "";
   n.rtnItemR = right ? right : "";
@@ -266,6 +325,8 @@ void World::routineReset(Npc& n, bool keepDest) {
   n.rtnSub.clear();
   n.rtnStage = 0; n.rtnAct = 0; n.rtnT = 0; n.rtnStep = 0; n.rtnMoves = 0; n.rtnStateT = 0;
   n.rtnItemL.clear(); n.rtnItemR.clear();
+  n.rtnQueue.clear(); n.rtnOutro = 0; n.rtnItemsHidden = false; n.rtnStance.clear(); n.rtnLoop = 0;   // (Fix 1332)
+  if(!n.followHold) n.enjoyHold = n.enjoyBegin = n.enjoyLoop = n.enjoyEnd = n.enjoyTake = n.enjoyPut = n.enjoyPhase = 0;
   n.rtnFirst = true;
   if(!keepDest) { n.rtnHasDest = false; n.rtnBad = -1; n.rtnAnchor.clear(); }
   }
@@ -365,12 +426,48 @@ void World::routineStart(Npc& n, const char* sub, int point, bool near) {
   else if(n.rtnSub=="ZS_Listen_Loop")
     act = int(lifeRnd()*100.f)<50 ? 120 : 119;
   n.rtnAct = act ? act : p->ani;
-  const char* item = p->right && std::strcmp(p->right,"enjoy")==0 ? routineEnjoyItem(n) : p->right;
+  // (Fix 1332) _AI_Enjoy: the thing (FUN_1000b010 for "enjoy", else its own: It_Joint, It_Carrot) held with the motions
+  // of its gEUseType at its stance (Hero_<SitStool|SitBench|SitGround|SitThrone|Stand>_None_<thing>_*); an item of
+  // FUN_1000b010 without them there picked again (GetRandomNumber - random in the game too), a person with none at all
+  // sits with empty hands [nasze: what the game shows for a thing without its file is not read]. Before, every thing
+  // was held with the plain sitting / standing and never brought to the mouth
+  const bool enjoyAny = p->right && std::strcmp(p->right,"enjoy")==0;
+  std::string held = enjoyAny ? std::string() : std::string(p->right ? p->right : "");
+  const char* sw = p->ani ? actionWord(p->ani) : "stand";
+  bool enjoyed = false;
+  n.enjoyHold = n.enjoyBegin = n.enjoyLoop = n.enjoyEnd = n.enjoyTake = n.enjoyPut = n.enjoyPhase = 0;
+  if(p->enjoy && sw) {
+    const std::string got = enjoySetup(n,sw,held,enjoyAny);
+    if(!got.empty()) { held = got; enjoyed = true; }
+    else if(enjoyAny) held = n.e.kind.empty() ? std::string() : std::string(routineEnjoyItem(n));
+    }
+  const char* item = held.empty() ? nullptr : held.c_str();
   // _AI_HoldInventoryItems(-1, -1) of the most: empty hands, then its own
   routineHold(n,p->left,item);
   int m = act ? routineMotion(n,act) : 0;
   if(m<=0 && p->ani) m = routineMotion(n,p->ani);
-  n.action = m>0 ? m : 0;
+  if(enjoyed) m = n.enjoyHold;
+  // (Fix 1332) the way in, as the hero's interactions: _P0_<stance or action>_Begin (sitting down on the stool, the
+  // bench, the throne, the ground; stepping to the anvil, the block of the lumberjack ...) when it is not in that
+  // stance yet, then HoldRight_Begin of its thing (taken out - not in the hand until then), then the loop
+  n.rtnQueue.clear(); n.rtnOutro = 0; n.rtnItemsHidden = false;
+  const char* iw = p->ani ? actionWord(p->ani) : act ? actionWord(act) : nullptr;
+  const std::string stance = iw ? iw : "";
+  float intro = 0.f;
+  if(n.e.kind.empty() && m>0) {
+    if(!stance.empty() && stance!=n.rtnStance)
+      if(auto it = npcTaskMotion.find(stance+"#begin"); it!=npcTaskMotion.end() && it->second>0) n.rtnQueue.push_back(it->second);
+    if(enjoyed && n.enjoyTake>0) n.rtnQueue.push_back(n.enjoyTake);
+    }
+  n.rtnStance = stance;
+  n.rtnLoop = m>0 ? m : 0;
+  for(int q:n.rtnQueue) intro += motionLen(q);
+  if(!n.rtnQueue.empty()) {
+    n.action = n.rtnQueue.front();
+    n.rtnQueueT = motionLen(n.action);
+    n.rtnItemsHidden = enjoyed && n.enjoyTake>0 && n.action!=n.enjoyTake;
+    }
+  else n.action = m>0 ? m : 0;
   n.task = n.task.empty() ? n.rtnMain : n.task;
   const std::string s = sub;
   const auto us = s.find('_',3);
@@ -386,6 +483,13 @@ void World::routineStart(Npc& n, const char* sub, int point, bool near) {
           (p->right && !p->enjoy ? std::string(", holds ") + p->right : std::string()) +
           ", " + std::to_string(int(n.rtnT)) + " s, motion " + std::to_string(n.action) +
           (m<=0 && (act || p->ani) ? " (no motion file: stands)" : ""));
+  n.rtnT += intro;
+  if(near && onLog && (enjoyed || !n.rtnQueue.empty()))
+    onLog("routine: " + n.e.name + " " + s + " (Fix 1332):" + (n.rtnQueue.empty() ? std::string() : " the way in " + std::to_string(n.rtnQueue.size()) +
+          " motion(s), " + std::to_string(int(intro*10.f)/10.f).substr(0,4) + " s;") +
+          (enjoyed ? " " + std::string(enjoyKind(held)) + " " + held + " (" + enjoyThing(held) + " at " + std::string(sw) + ": holding " +
+                     std::to_string(n.enjoyHold) + ", take " + std::to_string(n.enjoyTake) + ", Use_Begin " + std::to_string(n.enjoyBegin) +
+                     ", Use_End " + std::to_string(n.enjoyEnd) + ", put away " + std::to_string(n.enjoyPut) + ")" : std::string()));
   }
 
 // PSRoutine::ContinueRoutine: SelectRoutineTask again - the state of its destination, a new pick
@@ -397,6 +501,8 @@ void World::routineContinue(Npc& n, bool near, const char* why) {
   n.rtnStage = 0;
   n.rtnAct = 0;
   n.rtnItemL.clear(); n.rtnItemR.clear();
+  n.rtnQueue.clear(); n.rtnOutro = 0; n.rtnItemsHidden = false; n.rtnStance.clear(); n.rtnLoop = 0;   // (Fix 1332)
+  if(!n.followHold) n.enjoyHold = n.enjoyBegin = n.enjoyLoop = n.enjoyEnd = n.enjoyTake = n.enjoyPut = n.enjoyPhase = 0;
   n.rtnFirst = false;
   n.rtnStep = n.task=="ZS_Smith" && n.rtnStep>=5 ? 0 : n.rtnStep;
   }
@@ -752,6 +858,22 @@ bool World::routineStep(Npc& n, float dt, bool near) {
   if(n.rtnSub=="ZS_HangAround_Stand") { smalltalkPair(n,near); if(n.chatWith>=0) return true; }
   const RtnPart* part = partOf(n.rtnSub);
   if(part==nullptr) { n.rtnStage = 0; return true; }
+  // (Fix 1332) the way in / out one motion after another, then its loop; meanwhile no eating
+  if(!n.rtnQueue.empty()) {
+    n.rtnQueueT -= dt;
+    if(n.rtnQueueT<=0.f) {
+      const int done = n.rtnQueue.front();
+      n.rtnQueue.erase(n.rtnQueue.begin());
+      if(n.rtnOutro && done==n.enjoyPut) n.rtnItemsHidden = true;          // put away
+      if(!n.rtnQueue.empty()) {
+        n.action = n.rtnQueue.front();
+        n.rtnQueueT = motionLen(n.action);
+        if(n.action==n.enjoyTake) n.rtnItemsHidden = false;                // taken out
+        }
+      else n.action = n.rtnLoop;
+      }
+    }
+  else if(n.rtnOutro==0) enjoyStep(n,dt);
   // the sermon: the lines one after another (_AI_SaySVM Speech_00 .. Speech_09), the perception before 0, 5, 8
   if(n.rtnSub=="ZS_Preach_SVM") {
     if(n.ch && n.ch->talkLeft>0.f) return true;
@@ -815,6 +937,28 @@ bool World::routineStep(Npc& n, float dt, bool near) {
     n.rtnStep = 0;
     routineContinue(n,near,"paced long enough");
     return true;
+    }
+  // (Fix 1332) the way out before it leaves: HoldRight_End of its thing (put away), then _P0_<action>_End or, out of
+  // sitting, Hero_<stance>_..._P0_Stand_Begin (standing up), as the hero's interactions end; then the state goes on
+  if(n.rtnOutro==0 && n.e.kind.empty() && part->after!=ALoop) {
+    std::vector<int> q;
+    if(n.enjoyPut>0 && !n.rtnItemR.empty()) q.push_back(n.enjoyPut);
+    if(!n.rtnStance.empty())
+      if(auto it = npcTaskMotion.find(n.rtnStance+"#end"); it!=npcTaskMotion.end() && it->second>0) q.push_back(it->second);
+    if(!q.empty()) {
+      n.rtnOutro = 1;
+      n.enjoyHold = 0;
+      n.rtnQueue = q;
+      n.action = q.front();
+      n.rtnQueueT = motionLen(n.action);
+      n.rtnLoop = 0;
+      n.rtnT = 0.f;
+      for(int k:q) n.rtnT += motionLen(k);
+      if(near && onLog) onLog("routine: " + n.e.name + " " + n.rtnSub + " ends: the way out " + std::to_string(q.size()) + " motion(s)" +
+                              (n.enjoyPut>0 && !n.rtnItemR.empty() ? " (" + n.rtnItemR + " put away)" : std::string()) + " (Fix 1332)");
+      n.rtnStance.clear();
+      return true;
+      }
     }
   // the field, the floor, the repairs: the next points of the same use (FUN_10008490 index 0, then 1)
   if(part->moves>0 && n.rtnMoves<part->moves && n.rtnPoint>=0) {

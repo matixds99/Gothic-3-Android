@@ -476,33 +476,15 @@ void World::setFollowPose(size_t i, const char* act, float yaw) {
       // 23, 20, 22, 19, 18, 16, 32 (Fix 676). Before, the port guessed it from the item's name (beer / water -> "cup":
       // a bottle drunk with the cup's motion, an apple with no motion at all as there is no "apple" file). Now the
       // UseType of the item's template; by the name only when the template gives none
-      auto words = [&](const std::string& it) -> std::vector<const char*> {
-        if(const auto* t = findItemTemplate(it)) {
-          switch(t->useType) {
-            case 16: return {"potion"};
-            case 18: return {"meat"};
-            case 19: return {"fruit"};
-            case 20: return {"bread"};
-            case 21: return {"bottle"};     // no hero_sitground_*_bottle_* in the files: not given sitting
-            case 22: return {"cup"};
-            case 23: return {"bowl"};
-            case 32: return {"smoke"};
-            default: break;
-            }
-          if(t->useType>0) return {};
-          }
-        std::string l = it;
-        for(auto& ch:l) ch = char(std::tolower(static_cast<unsigned char>(ch)));
-        if(l.find("rice")!=std::string::npos)  return {"bowl"};
-        if(l.find("bread")!=std::string::npos) return {"bread"};
-        if(l.find("apple")!=std::string::npos) return {"fruit"};
-        if(l.find("meat")!=std::string::npos)  return {"meat"};
-        return {};
+      auto words = [&](const std::string& it) -> std::vector<std::string> {
+        std::string t = enjoyThing(it);
+        if(t.empty()) return {};
+        return {t};
         };
       std::string word;
       auto motionOf = [&](const std::string& it) {
-        for(const char* w:words(it)) {
-          auto m = npcTaskMotion.find(std::string("sitground_")+w);
+        for(const std::string& w:words(it)) {
+          auto m = npcTaskMotion.find("sitground_"+w);
           if(m!=npcTaskMotion.end() && m->second>0) { word = w; return m->second; }
           }
         return 0;
@@ -513,13 +495,7 @@ void World::setFollowPose(size_t i, const char* act, float yaw) {
       // (Fix 1331) eating and drinking by the UseType too: 18 Meat, 19 Fruit, 20 Bread, 23 Bowl are eaten; 16 Potion,
       // 21 Bottle, 22 Cup drunk; 32 Smoke smoked (the sounds of PS_HUD_Use, Fix 676)
       auto useOf = [&](const std::string& it) { const auto* t = findItemTemplate(it); return t ? t->useType : -1; };
-      auto kindOf = [&](const std::string& it) -> const char* {
-        const int ut = useOf(it);
-        if(ut==18 || ut==19 || ut==20 || ut==23) return "eats";
-        if(ut==16 || ut==21 || ut==22) return "drinks";
-        if(ut==32) return "smokes";
-        return "uses";
-        };
+      auto kindOf = [&](const std::string& it) { return enjoyKind(it); };
       auto food = [&](const std::string& it) {
         const int ut = useOf(it);
         return (ut>=18 && ut<=23) || ut==16;   // (Fix 1326/1329) a thing to eat or drink before the rest
@@ -541,8 +517,8 @@ void World::setFollowPose(size_t i, const char* act, float yaw) {
         if(!cand.empty()) item = cand[std::min(cand.size()-1,size_t(lifeRnd()*float(cand.size())))];
         std::string seen;
         for(const char* t:fireThings) {
-          const std::vector<const char*> w = words(t);
-          seen += std::string(" ") + t + "=" + (findItemTemplate(t) ? "UseType " + std::to_string(useOf(t)) + (w.empty() ? "" : std::string("/") + w[0]) : std::string("none"));
+          const std::vector<std::string> w = words(t);
+          seen += std::string(" ") + t + "=" + (findItemTemplate(t) ? "UseType " + std::to_string(useOf(t)) + (w.empty() ? "" : "/" + w[0]) : std::string("none"));
           }
         if(onLog) onLog("follow: " + npcs[i].e.name + " at the fire: " + std::to_string(cand.size()) + " of bread / apple / beer / water " +
                         "with a model and a motion (" + seen + " ), takes " + item + " (Fix 1329/1331)");
