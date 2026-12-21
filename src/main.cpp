@@ -256,7 +256,28 @@ int main(int argc, char** argv) {
       step = "reading the archives";
       vfs.addDataFolder(data.string(),{"Projects_compiled","_compiledMesh","_compiledMaterial","_compiledImage","Speedtrees","gui","Music","_compiledAnimation","Sound","Templates","Strings","Speech*","Infos*","Quests*",
                                          "Library"});   // Library: g3.efm, the effects (Fix 495)
-      log("GPU: ",gpuName," (Fix 1274: also in this log)");
+      {
+        // (Fix 1299) which Vulkan driver the launcher asked for and what Tempest did (patches/tempest-gpu-driver.patch of
+        // OpenGothic-Android: TEMPEST_VK_DRIVER_* in the environment, the outcome in the file TEMPEST_VK_DRIVER_STATUS -
+        // "custom", "system" or "fallback", then the driver)
+        std::string drv;
+        const char* dname = std::getenv("TEMPEST_VK_DRIVER_NAME");
+        const char* dstat = std::getenv("TEMPEST_VK_DRIVER_STATUS");
+        drv = std::string("; driver asked for: ") + (dname && *dname ? dname : "none (the phone's)");
+        if(dstat && *dstat) {
+          std::string st;
+          if(FILE* f = std::fopen(dstat,"r")) {
+            char b[256];
+            while(std::fgets(b,sizeof(b),f)) { st += b; }
+            std::fclose(f);
+            }
+          for(auto& c:st) if(c=='\n' || c=='\r') c = ' ';
+          drv += ", Tempest: " + (st.empty() ? std::string("no status written") : st);
+          }
+        else
+          drv += ", Tempest: no status file (the launcher set none: a build without the driver loader?)";
+        log("GPU: ",gpuName," (Fix 1274: also in this log)",drv," (Fix 1299)");
+      }
       log("archives: ",vfs.archives(),", files: ",vfs.files(),", voices (polish): ",vfs.find("_polish.ogg").size());
       // (Fix 1116) the mods (.mod / .m00 ...): what each brought
       if(vfs.modReport.empty()) log("mods: no .mod archives in Data");
