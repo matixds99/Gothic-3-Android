@@ -42,7 +42,8 @@ Zasady:
 
 ## Rozmowy i zadania
 
-- Pierwszy przebieg `test story` na danych gry: liczby rozmów, gałęzie `side:*` / `end:*`, „GDZIE FABUŁA UTYKA”.
+- ~~Pierwszy przebieg `test story` na danych gry: liczby rozmów, gałęzie `side:*` / `end:*`, „GDZIE FABUŁA UTYKA”.~~ (story.txt 21.12: 3860 z 5291 rozmów, 504 zadania zakończone, jedna blokada [a] – Fix 1374)
+- Fix 1374, `test story`: w `story.txt` założenie `script: BS_Chronicles … used (Dargoth_Chronicles known): RunQuest PC_Hero_FindChumanas, SucceedQuest PC_Hero_FifthTemple`, brak blokady `c8, quest PC_Hero_FifthTemple`.
 - Zadania bez pliku `.quest` (`Innos_Power`): log `quests: referenced by infos, no quest file (…)`.
 - Pojedynek z Toporkiem, uwolnienie niewolników i Kliffa jako testy scenariuszy – potrzebny zapis z tego miejsca fabuły.
 

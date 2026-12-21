@@ -301,6 +301,13 @@ std::string Viewer::storyEventSource(const std::string& event) const {
   return {};
   }
 
+// (Fix 1374) the scripts of things of the world the port carries out that change quests (Viewer::useInteractive),
+// for the story walk: BS_Chronicles 0x10066190 with the game event Dargoth_Chronicles runs PC_Hero_FindChumanas and
+// succeeds PC_Hero_FifthTemple (its Report infos name MonasteryBooik_Tester, the quest MonasteryBook_Tester: no info ends it)
+std::vector<StoryWalk::Options::Script> Viewer::storyScripts() const {
+  return {{"BS_Chronicles 0x10066190","Dargoth_Chronicles",{{"PC_Hero_FindChumanas",1},{"PC_Hero_FifthTemple",2}}}};
+  }
+
 bool Viewer::infoCommandDone(const std::string& c) const {
   return kInfoCommandsDone.count(c)>0 || script.implemented(c);
   }

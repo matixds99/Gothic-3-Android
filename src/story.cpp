@@ -250,6 +250,7 @@ struct StoryWalk::Sim {
   Dialogs::State                st;
   std::map<std::string,int>     items;
   std::map<std::string,std::string> dead;        // lower case person -> why
+  std::set<size_t>              scriptsRun;      // (Fix 1374) Options::scripts already used
   std::vector<char>             taken, dirty;
   std::vector<size_t>           queue;
   std::set<size_t>              prio;            // the closure of the goal: told first
@@ -482,6 +483,20 @@ struct StoryWalk::Sim {
   // for an item or a game event of the world
   bool assumeWorld() {
     bool any = false;
+    // (Fix 1374) a thing of the world used by the hero once its script can do something (BS_Chronicles 0x10066190:
+    // without Dargoth_Chronicles only NotReadyYet)
+    for(size_t k=0; k<O.scripts.size(); ++k) {
+      const auto& sc = O.scripts[k];
+      if(scriptsRun.count(k) || (!sc.needs.empty() && !st.known.count(sc.needs))) continue;
+      scriptsRun.insert(k);
+      std::string what;
+      for(auto& [q,to]:sc.quests) {
+        if(to==2 && st.status(q)==0) setStatus(q,1);
+        if(setStatus(q,to)) what += (what.empty() ? "" : ", ") + std::string(to==1 ? "RunQuest " : "SucceedQuest ") + q;
+        }
+      assume("script",sc.name + " used" + (sc.needs.empty() ? std::string() : " (" + sc.needs + " known)") + (what.empty() ? std::string() : ": " + what));
+      any = true;
+      }
     std::vector<std::string> running;
     for(auto& [q,s]:st.quests) if(s==Dialogs::Running) running.push_back(q);
     for(auto& q:running) {
@@ -610,6 +625,14 @@ StoryWalk::Block StoryWalk::why(const Sim& s, size_t i, std::set<size_t>& seen, 
     if(gs==0) return questStart(q);
     if(gs!=1) return {'x',"quest " + q + " " + statusName(gs) + " in this branch"};
     const auto* d = D.quest(q);
+    // (Fix 1374) a script of the world that succeeds the quest: waits for its game event
+    for(auto& sc:s.O.scripts)
+      for(auto& [sq,to]:sc.quests) {
+        if(to!=2 || lower(sq)!=lower(q) || sc.needs.empty() || st.known.count(sc.needs)) continue;
+        auto ev = setters.find(lower(sc.needs));
+        if(ev==setters.end()) return {'b',"quest " + q + " ends by " + sc.name + ", its event " + sc.needs + ": nothing sets it"};
+        return follow(ev->second,"event " + sc.needs + " for " + sc.name + " (ends quest " + q + ")");
+        }
     auto it = finishers.find(lower(q));
     if(it!=finishers.end()) {
       // a finisher of the quest: the first one not avoided, and why it does not open

@@ -963,6 +963,7 @@ void Viewer::storyTest(const std::string& args, const char* from) {
   StoryWalk::Options opt;
   opt.eventSource = [this](const std::string& e) { return storyEventSource(e); };
   opt.commandDone = [this](const std::string& c) { return infoCommandDone(c); };
+  opt.scripts = storyScripts();
   if(here) {
     opt.start = talkState;
     for(auto& e:inventory) opt.items[lower(e.tmpl.name)] += e.count;

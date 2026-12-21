@@ -35,6 +35,7 @@
 
 #include "mat.h"
 #include "world.h"
+#include "story.h"
 #include "hudart.h"
 
 // Free camera over the loaded world. Touch: left half of the screen moves (virtual stick),
@@ -603,6 +604,7 @@ class Viewer final : public Tempest::Window {
     // outside the infos (the scripts of Script_Game.dll the port carries out, the UseFunc of the things of the world)
     std::vector<std::string> storyCensus() const;
     std::string              storyEventSource(const std::string& event) const;
+    std::vector<StoryWalk::Options::Script> storyScripts() const;
     bool                     startEnclavePending = false;
     bool                     onInitPending = true;            // OnInit ... once the scripts are there (a game begun or loaded)
     uint64_t                 areaCheckAt = 0;
