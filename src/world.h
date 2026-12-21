@@ -82,10 +82,19 @@ struct SpecUbo {
   float color[4];   // rgb: the constant colour of the gloss (1 1 1 when it comes from the map), w: 1 on
   float power[4];   // x: the exponent (when not from the map), y: the channel of the map for the colour (-1 rgb,
                     // 0..3 one channel, -2 no map), z: the channel of the map for the exponent (-1: x), w: its scale
+  // (Fix 1387) the colour graph of the material (g3::MaterialInfo::layers): the scroll of the diffuse layers (uv per
+  // second: xy the first, zw the second), x: the number of layers (0: the picture as before), z: 1 with a
+  // SelfIllumination; its constant (rgb) and the weight of the vertex alpha (w)
+  float scroll[4];
+  float layer[4];
+  float illum[4];
   };
 struct SpecMat {
   const Tempest::Texture2d*         map = nullptr;
   Tempest::UniformBuffer<SpecUbo>   ubo;
+  Tempest::UniformBuffer<SpecUbo>   uboPlain;   // (Fix 1387) the same without the gloss (the option off)
+  bool                              graph = false;
+  bool                              gloss = false;
   };
 
 // GPU side of the loaded part of the world: unique meshes, their textures and the placed instances.
@@ -2588,6 +2597,7 @@ class World {
     bool                            blendLogged = false;
     std::set<std::string>           blendNoAlpha;  // blended pictures without alpha (log)
     std::set<std::string>           materialGraphLogged;  // (Fix 1386) materials with a scroller / combiner (log)
+    int                             graphLogged = 0;      // (Fix 1387)
     const Tempest::RenderPipeline*  blendPso = nullptr;   // alpha blended parts
     const Tempest::RenderPipeline*  addPso   = nullptr;   // parts adding light
     // (Fix 1053) instancing of the cells: the pipelines, the model of every instance in sight for the frame (filled in

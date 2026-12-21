@@ -4173,8 +4173,20 @@ const SpecMat* World::specularOf(const std::string& key, const g3::MaterialInfo&
   else if(sc.kind==0)           why = "EnableSpecular 1, no Specular source";
   else if(sc.kind>=3)           why = sc.kind==3 ? "Specular from another source" : "Specular source not found";
   const SpecMat* ret = nullptr;
+  // (Fix 1387) the colour graph: the scrolled layers of the diffuse and the SelfIllumination (in both buffers)
+  auto graphOf = [&](SpecUbo& u) {
+    if(info.layers<=0) return;
+    u.scroll[0] = info.layer[0].scroll[0]; u.scroll[1] = info.layer[0].scroll[1];
+    u.scroll[2] = info.layer[1].scroll[0]; u.scroll[3] = info.layer[1].scroll[1];
+    u.layer[0]  = float(info.layers);
+    u.layer[1]  = float(info.layerBlendChannel);
+    u.layer[2]  = info.illum ? 1.f : 0.f;
+    u.illum[0]  = info.illumConst[0]; u.illum[1] = info.illumConst[1]; u.illum[2] = info.illumConst[2];
+    u.illum[3]  = info.illumVertex;
+    };
   if(why.empty()) {
     SpecUbo u = {};
+    graphOf(u);
     u.color[0] = u.color[1] = u.color[2] = 1.f; u.color[3] = 1.f;
     u.power[0] = kSpecDefault; u.power[1] = -2.f; u.power[2] = -1.f; u.power[3] = kSpecScale;
     std::string mapName;
@@ -4197,6 +4209,11 @@ const SpecMat* World::specularOf(const std::string& key, const g3::MaterialInfo&
     if(!mapName.empty() && sm->map==&white) why = "its map " + mapName + " not found";
     else {
       sm->ubo = device.ubo(u);
+      SpecUbo plain = u;
+      plain.color[3] = 0;
+      sm->uboPlain = device.ubo(plain);
+      sm->graph = info.layers>0;
+      sm->gloss = true;
       ret = sm.get();
       specMats[key] = std::move(sm);
       ++specStats[std::string("on: colour ") + (sc.kind==1 ? "map" : "constant") + ", exponent " + powFrom];
@@ -4209,7 +4226,23 @@ const SpecMat* World::specularOf(const std::string& key, const g3::MaterialInfo&
         }
       }
     }
-  if(ret==nullptr) {
+  if(ret==nullptr && info.layers>0) {
+    // (Fix 1387) no gloss, but a colour graph: its own buffer, the gloss off
+    SpecUbo u = {};
+    graphOf(u);
+    auto sm = std::make_unique<SpecMat>();
+    sm->map = &white;
+    sm->ubo = device.ubo(u);
+    sm->uboPlain = device.ubo(u);
+    sm->graph = true;
+    ret = sm.get();
+    specMats[key] = std::move(sm);
+    }
+  if(onLog && info.layers>0 && graphLogged<60) {
+    ++graphLogged;
+    onLog("material graph " + key + ": " + info.graph + " (Fix 1387)");
+    }
+  if(ret==nullptr || !ret->gloss) {
     ++specStats["off: " + why];
     if(onLog && specLogged<40 && info.hasEnableSpecular && info.enableSpecular) {
       ++specLogged;
@@ -11990,13 +12023,16 @@ void World::draw(Encoder<CommandBuffer>& enc, const RenderPipeline& pso, const R
   // Fix 968: the textures bound last - a binding is set again only when it changes (the parts of one mesh and the
   // meshes drawn one after another share them)
   const Texture2d* bound0 = nullptr; const Texture2d* bound1 = nullptr; const Texture2d* bound4 = nullptr;
-  const SpecMat*   bound9 = nullptr;   // (Fix 1159) the gloss: its map at 8, its values at 9 (shader/mesh.frag)
+  const void*      bound9 = nullptr;   // (Fix 1159) the gloss: its map at 8, its values at 9 (shader/mesh.frag; Fix 1387: the buffer)
   auto bindSpec = [&](const Part& part, bool noRelief) {
-    const SpecMat* sm = specularOn && !noRelief && part.spec!=nullptr ? part.spec : noSpec.get();
-    if(sm==bound9) return;
+    // (Fix 1387) a material with a colour graph keeps its buffer without the gloss when the gloss is off
+    const bool gloss = specularOn && !noRelief;
+    const SpecMat* sm = part.spec!=nullptr && (gloss || part.spec->graph) ? part.spec : noSpec.get();
+    const auto* ubo = gloss || sm==noSpec.get() ? &sm->ubo : &sm->uboPlain;
+    if(static_cast<const void*>(ubo)==bound9) return;
     enc.setBinding(8,*sm->map,texSampler);
-    enc.setBinding(9,sm->ubo);
-    bound9 = sm;
+    enc.setBinding(9,*ubo);
+    bound9 = ubo;
     };
   size_t bindsSkipped = 0, bindsSet = 0;
   // the normal map and the mode of a part (kept in the part: two lookups in maps of every part of every frame before)

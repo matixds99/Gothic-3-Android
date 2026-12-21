@@ -875,6 +875,28 @@ po `bCVector::Invert` (od słońca), GroundLight z (0, −1, 0). Domyślne pół
 (0,7 0,4 0), Intensity 1. Ocena harmonik i mapowanie tonów są w plikach shaderów gry (`IP_HDRI.fx`: `fExposure`,
 `fGamma`).
 
+**Graf koloru materiału (Fix 1387, `Engine.dll`):**
+
+- Elementy grafu zapisane jako obiekty: u8 1, u8 0, u8 1, u16 klasa (tablica napisów), u8 1, u16 0, u16 wersja, u16
+  wersja, u32 rozmiar, potem blok właściwości, potem własny `Read` (pośredniki), a na końcu `eCShaderEllementBase::Read`:
+  u16 1, u16 1, GUID elementu (16 B), bajt ważności i 3 bajty wypełnienia, prostokąt edytora (16 B). Pośrednik
+  (`eCColorSrcProxy::Read` 0x1025f220): u32 składowa i `bCGuid` = 16 B + bajt ważności (0/1) + 3 bajty wypełnienia, które
+  bywają niezerowe (stary czytnik połysku przez to ich nie znajdował). Nieważny GUID (bajt 0) to brak źródła.
+- Liczba pośredników po bloku właściwości (po u16 wersji): `eCShaderDefault` 6 albo 7 (Diffuse, Opacity,
+  SelfIllumination, Specular, SpecularPower, Normal, Distortion od wersji 2), `eCColorSrcCombiner` 2 (Color1, Color2;
+  `Read` 0x102653a0), `eCColorSrcBlend` 3 (Color1, Color2, Blend; `GetProxyAt` 0x10264420), `eCColorSrcSampler` 1
+  (współrzędne), `eCTexCoordSrcScroller` 1 (`Read` 0x102629a0).
+- Kod HLSL elementów: `eCColorSrcBlend::GetImplementation` (0x10264260) `lerp( Color1, Color2, Blend )`;
+  `eCColorSrcCombiner::GetImplementation` (0x102650c0) według `CombinerType` (`eEColorSrcCombinerType`): 0 Add
+  `( a + b )`, 1 Subtract `( a - b )`, 2 Multiply `( a * b )`, 3 Max, 4 Min; `eCTexCoordSrcScroller::GetVSImplementation`
+  (0x10262740) `( uv + przesunięcie )`, przesunięcie z `SetTime` (0x102628f0) = frac(Direction × Rate × t / 1024) × 1024
+  (stałe 0,0009765625 i 1024 w `.rdata`), t w sekundach (`eCShaderMaterialAdmin::Process` 0x102388b0: `GetTickCount`
+  / 1000 dla każdego elementu z czasem).
+- Przykład – lawa pieca rudy w Nordmarze (`G3_Nordmar_MineLava_01_A`): Diffuse = lerp(obrazek lawy przewijany 0,01/s w
+  −v, ten sam obrazek 0,05/s w −v, alfa koloru wierzchołka); SelfIllumination = Diffuse × (alfa wierzchołka + stała
+  0,196); Normal = lerp dwóch map normalnych tak samo przewijanych; Specular nieważny. Jak `ge_default.fx` dodaje
+  SelfIllumination do światła – nieodczytane (port dodaje po oświetleniu, `[zgad]`).
+
 **Shadery gry (`.fx` w archiwach, Fix 550–553; tekst nie trafia do repozytorium):**
 
 - `ge_globals.fx` `CalcSHLight2rd`: otoczenie = c0 + c1·n.x + c2·n.y + c3·n.z (współczynniki jak wyżej, bez stałych

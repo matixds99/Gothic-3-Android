@@ -136,11 +136,13 @@ void readSpecular(const std::vector<uint8_t>& d, const std::vector<MatBlock>& bl
     for(int k=0; k<n; ++k) {
       const size_t x = at+2+size_t(k)*size_t(stride);
       if(u32at(x)>5) return 0;
-      if(stride==24 && u32at(x+20)>1) return 0;
+      // (Fix 1387) the bCGuid: 16 bytes, its valid byte, three bytes of padding written as they were in memory (not
+      // always 0: the lava of the furnace has 01 36 61 30) - only the valid byte is 0 or 1
+      if(stride==24 && d[x+20]>1) return 0;
       const uint8_t* g = d.data()+x+4;
       bool zero = true;
       for(int i=0;i<16;++i) zero &= g[i]==0;
-      if(zero) continue;
+      if(zero || (stride==24 && d[x+20]==0)) continue;   // not valid: an old GUID left in it (IsValid false)
       if(tokenOf(g,x+4)==SIZE_MAX) return 0;
       ++set;
       }
@@ -160,7 +162,7 @@ void readSpecular(const std::vector<uint8_t>& d, const std::vector<MatBlock>& bl
     const uint8_t* g = d.data()+x+4;
     bool zero = true;
     for(int i=0;i<16;++i) zero &= g[i]==0;
-    if(zero) return;
+    if(zero || (f.stride==24 && d[x+20]==0)) return;   // (Fix 1387) a GUID not valid: no source
     out.comp = u32at(x);
     const size_t tok = tokenOf(g,x+4);
     const MatBlock* own = nullptr;
@@ -182,6 +184,197 @@ void readSpecular(const std::vector<uint8_t>& d, const std::vector<MatBlock>& bl
   if(!leaf && f.count>2) source(2,ret.selfIllum);
   }
 
+}
+
+namespace {
+// (Fix 1387) the elements of the shader graph of a material in the GENOMFLE serialization: each written as an object
+// (u8 1, u8 0, u8 1, u16 its class in the string table, u8 1, u16 0, u16 version, u16 version, u32 size), then its
+// properties (u16 0x1E block), then its own Read (the proxies: eCColorSrcProxy::Read 0x1025f220 - u32 component, bCGuid
+// of 16 bytes + its valid byte and three more), then eCShaderEllementBase::Read 0x102404f0 (u16 1, u16 1, the GUID of
+// the element, its valid byte and three more, the rectangle of the editor: 16 bytes) at the end of the element
+struct GraphElem {
+  std::string cls;
+  size_t      body = 0, end = 0;
+  uint8_t     guid[16] = {};
+  struct Proxy { uint32_t comp = 0; uint8_t guid[16] = {}; bool valid = false; };
+  std::vector<Proxy> proxies;
+  std::string image;                       // sampler
+  float       dir[2] = {0,0}, rate = 0;    // scroller
+  uint32_t    combiner = 0;                // combiner
+  float       color[3] = {1,1,1}, alpha = 1;   // constant
+  };
+
+int graphProxies(const std::string& cls, uint16_t ver) {
+  if(cls=="eCShaderDefault")       return ver>1 ? 7 : 6;   // Read 0x10243ca0: Distortion from version 2
+  if(cls=="eCColorSrcCombiner")    return 2;               // Read 0x102653a0
+  if(cls=="eCColorSrcBlend")       return 3;               // Color1, Color2, Blend (GetProxyAt 0x10264420)
+  if(cls=="eCColorSrcSampler")     return 1;               // the texture coordinates
+  if(cls=="eCTexCoordSrcScroller") return 1;               // Read 0x102629a0
+  return 0;
+  }
+
+std::vector<GraphElem> readGraph(const std::vector<uint8_t>& d, const std::vector<std::string>& S, size_t tableAt) {
+  std::vector<GraphElem> out;
+  auto u16at = [&](size_t a) { return uint16_t(d[a] | d[a+1]<<8); };
+  auto u32at = [&](size_t a) { uint32_t v = 0; std::memcpy(&v,d.data()+a,4); return v; };
+  for(size_t h=1; h+17<tableAt; ++h) {
+    if(d[h]!=1 || d[h+1]!=1 || d[h+2]!=0 || d[h+3]!=1 || d[h+6]!=1 || d[h+7]!=0 || d[h+8]!=0) continue;
+    const uint16_t ci = u16at(h+4);
+    if(ci>=S.size() || u16at(h+9)!=u16at(h+11)) continue;
+    const std::string& cls = S[ci];
+    if(!(cls.starts_with("eCColorSrc") || cls.starts_with("eCTexCoordSrc") || cls.starts_with("eCShader"))) continue;
+    GraphElem e;
+    e.cls  = cls;
+    e.body = h+17;
+    e.end  = e.body+u32at(h+13);
+    if(e.end>tableAt || e.end<e.body+36) continue;
+    std::memcpy(e.guid,d.data()+e.end-36,16);
+    // its properties
+    size_t p = e.body;
+    if(u16at(p)==0x1E) {
+      const uint32_t n = u32at(p+2);
+      p += 6;
+      for(uint32_t k=0; k<n && p+10<=e.end; ++k) {
+        const uint16_t ni = u16at(p), ti = u16at(p+2);
+        const uint32_t sz = u32at(p+6);
+        const uint8_t* v = d.data()+p+10;
+        if(ni<S.size() && p+10+sz<=e.end) {
+          const std::string& nm = S[ni];
+          if(nm=="ImageFilePath" && sz==2 && u16at(p+10)<S.size()) e.image = S[u16at(p+10)];
+          else if(nm=="Direction" && sz==8) std::memcpy(e.dir,v,8);
+          else if(nm=="Rate" && sz==4) std::memcpy(&e.rate,v,4);
+          else if(nm=="CombinerType" && sz==6) std::memcpy(&e.combiner,v+2,4);
+          else if(nm=="Color" && sz>=12) std::memcpy(e.color,v+sz-12,12);
+          else if(nm=="Alpha" && sz==4) std::memcpy(&e.alpha,v,4);
+          (void)ti;
+          }
+        p += 10+sz;
+        }
+      }
+    const int np = graphProxies(cls,p+2<=e.end ? u16at(p) : 0);
+    if(np>0 && p+2+size_t(np)*24<=e.end) {
+      for(int k=0; k<np; ++k) {
+        const size_t x = p+2+size_t(k)*24;
+        GraphElem::Proxy pr;
+        pr.comp  = u32at(x);
+        std::memcpy(pr.guid,d.data()+x+4,16);
+        pr.valid = d[x+20]==1;
+        e.proxies.push_back(pr);
+        }
+      }
+    out.push_back(std::move(e));
+    }
+  return out;
+  }
+
+std::string guidHex(const uint8_t* g) { char b[9]; std::snprintf(b,sizeof(b),"%02x%02x%02x%02x",g[0],g[1],g[2],g[3]); return b; }
+
+// (Fix 1387) the diffuse and the SelfIllumination of eCShaderDefault, as far as the port can draw them
+void readColorGraph(const std::vector<uint8_t>& d, const std::vector<std::string>& S, size_t tableAt, MaterialInfo& ret) {
+  bool any = false;
+  for(auto& s:S) any |= (s=="eCTexCoordSrcScroller" || s=="eCColorSrcCombiner");
+  if(!any) return;
+  const auto G = readGraph(d,S,tableAt);
+  const GraphElem* shader = nullptr;
+  for(auto& e:G) if(e.cls=="eCShaderDefault") { shader = &e; break; }
+  if(shader==nullptr || shader->proxies.size()<3) { ret.graph = "no eCShaderDefault proxies"; return; }
+  auto find = [&](const GraphElem::Proxy& p) -> const GraphElem* {
+    if(!p.valid) return nullptr;
+    for(auto& e:G) if(&e!=shader && std::memcmp(e.guid,p.guid,16)==0) return &e;
+    return nullptr;
+    };
+  static const char* comps[] = {"","",".r",".g",".b",".a"};
+  auto chan = [&](uint32_t c) { return c>=2 && c<=5 ? int(c)-2 : -1; };
+  auto layerOf = [&](const GraphElem* smp, MaterialInfo::Layer& L) {
+    if(smp==nullptr || smp->cls!="eCColorSrcSampler" || smp->image.empty()) return false;
+    L.image = stem(smp->image);
+    if(const auto sl = L.image.find_last_of("/\\"); sl!=std::string::npos) L.image.erase(0,sl+1);
+    if(!smp->proxies.empty())
+      if(const GraphElem* sc = find(smp->proxies[0]); sc!=nullptr && sc->cls=="eCTexCoordSrcScroller") {
+        L.scroll[0] = sc->dir[0]*sc->rate;
+        L.scroll[1] = sc->dir[1]*sc->rate;
+        }
+    return true;
+    };
+  std::string note;
+  // the diffuse: a sampler, or the blend of two samplers by the vertex colour
+  const GraphElem* dif = find(shader->proxies[0]);
+  if(dif!=nullptr && dif->cls=="eCColorSrcSampler") {
+    if(layerOf(dif,ret.layer[0])) ret.layers = 1;
+    }
+  else if(dif!=nullptr && dif->cls=="eCColorSrcBlend" && dif->proxies.size()==3) {
+    const GraphElem* a = find(dif->proxies[0]);
+    const GraphElem* b = find(dif->proxies[1]);
+    const GraphElem* w = find(dif->proxies[2]);
+    // (only the alpha of the vertex colour reaches mesh.frag: the AO of the port's vertex, stream 5)
+    if(w!=nullptr && w->cls=="eCColorSrcVertexColor" && chan(dif->proxies[2].comp)==3 &&
+       layerOf(a,ret.layer[0]) && layerOf(b,ret.layer[1]) && lower(ret.layer[0].image)==lower(ret.layer[1].image)) {
+      ret.layers = 2;
+      ret.layerBlendChannel = chan(dif->proxies[2].comp);
+      }
+    else note += " diffuse blend not drawn (not two layers of one picture by the vertex colour);";
+    }
+  else note += std::string(" diffuse ") + (dif ? dif->cls : "-") + " not drawn;";
+  if(ret.layers>0) {
+    char b[200];
+    std::snprintf(b,sizeof(b)," diffuse %s scroll %.3f %.3f",ret.layer[0].image.c_str(),double(ret.layer[0].scroll[0]),double(ret.layer[0].scroll[1]));
+    note += b;
+    if(ret.layers==2) {
+      std::snprintf(b,sizeof(b)," lerp with scroll %.3f %.3f by vertex%s;",double(ret.layer[1].scroll[0]),double(ret.layer[1].scroll[1]),
+                    comps[ret.layerBlendChannel+2]);
+      note += b;
+      }
+    else note += ";";
+    }
+  // the SelfIllumination: the diffuse node itself, or it x a constant / a vertex channel / (vertex channel + constant)
+  const GraphElem* si = find(shader->proxies[2]);
+  auto isDiffuse = [&](const GraphElem* e) { return e!=nullptr && e==dif; };
+  auto factor = [&](const GraphElem* f, uint32_t comp, float& vtx, float* c) -> bool {
+    if(f==nullptr) return false;
+    if(f->cls=="eCColorSrcConstant") {
+      for(int i=0;i<3;++i) c[i] = comp==5 ? f->alpha : chan(comp)>=0 ? f->color[chan(comp)] : f->color[i];
+      return true;
+      }
+    if(f->cls=="eCColorSrcVertexColor" && chan(comp)==3) { vtx = 1; return true; }
+    if(f->cls=="eCColorSrcCombiner" && f->combiner==0 && f->proxies.size()==2) {   // ( a + b )
+      float v1 = 0, v2 = 0, c1[3] = {0,0,0}, c2[3] = {0,0,0};
+      const GraphElem* x = find(f->proxies[0]);
+      const GraphElem* y = find(f->proxies[1]);
+      auto one = [&](const GraphElem* e, uint32_t cp, float& v, float* cc) {
+        if(e==nullptr) return false;
+        if(e->cls=="eCColorSrcVertexColor" && chan(cp)==3) { v = 1; return true; }
+        if(e->cls=="eCColorSrcConstant") {
+          for(int i=0;i<3;++i) cc[i] = cp==5 ? e->alpha : chan(cp)>=0 ? e->color[chan(cp)] : e->color[i];
+          return true;
+          }
+        return false;
+        };
+      if(one(x,f->proxies[0].comp,v1,c1) && one(y,f->proxies[1].comp,v2,c2)) {
+        vtx = v1+v2;
+        for(int i=0;i<3;++i) c[i] = c1[i]+c2[i];
+        return true;
+        }
+      }
+    return false;
+    };
+  if(si!=nullptr && ret.layers>0) {
+    if(isDiffuse(si)) { ret.illum = true; ret.illumConst[0] = ret.illumConst[1] = ret.illumConst[2] = 1; }
+    else if(si->cls=="eCColorSrcCombiner" && si->combiner==2 && si->proxies.size()==2) {   // ( a * b )
+      const GraphElem* x = find(si->proxies[0]);
+      const GraphElem* y = find(si->proxies[1]);
+      if(isDiffuse(x))      ret.illum = factor(y,si->proxies[1].comp,ret.illumVertex,ret.illumConst);
+      else if(isDiffuse(y)) ret.illum = factor(x,si->proxies[0].comp,ret.illumVertex,ret.illumConst);
+      }
+    if(ret.illum) {
+      char b[160];
+      std::snprintf(b,sizeof(b)," SelfIllumination diffuse x (%.3f x vertex%s + %.3f %.3f %.3f);",double(ret.illumVertex),
+                    comps[ret.layerBlendChannel+2],double(ret.illumConst[0]),double(ret.illumConst[1]),double(ret.illumConst[2]));
+      note += b;
+      }
+    else note += " SelfIllumination " + si->cls + " " + guidHex(si->guid) + " not drawn;";
+    }
+  ret.graph = std::to_string(G.size()) + " elements:" + note;
+  }
 }
 
 std::string g3::describeSpecular(const MaterialInfo& m) {
@@ -373,6 +566,7 @@ MaterialInfo g3::loadMaterial(const std::vector<uint8_t>& d) {
   ret.alphaCutoff = mask>0 ? float(mask)/255.f : (blend!=0 ? 0.5f : 0.f);
   ret.uvScale     = scale>0 ? scale : 1.f;
   readSpecular(d,blocks,ret);
+  readColorGraph(d,S,end,ret);
   return ret;
   }
 

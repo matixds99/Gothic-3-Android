@@ -54,6 +54,22 @@ struct MaterialInfo {
   ColorSrc    specular, specularPower;
   ColorSrc    diffuseSrc, selfIllum;      // (Fix 1370) the sources of the proxies Diffuse and SelfIllumination (log)
   int         proxyStride = 0;             // bytes of a proxy in the file (0: the proxies were not found)
+  // (Fix 1387) the colour graph of eCShaderDefault (Engine.dll), read element by element (the lava of the ore furnace of
+  // Nordmar, G3_Nordmar_MineLava_01_A). A sampler takes its texture coordinates from an eCTexCoordSrcScroller:
+  // GetVSImplementation 0x10262740 gives "( uv + offset )", SetTime 0x102628f0 offset = frac(Direction x Rate x t / 1024)
+  // x 1024 with t in seconds (eCShaderMaterialAdmin::Process 0x102388b0: GetTickCount / 1000). eCColorSrcBlend
+  // 0x10264260: "lerp( Color1, Color2, Blend )"; eCColorSrcCombiner 0x102650c0: CombinerType 0 "( a + b )", 1 "( a - b )",
+  // 2 "( a * b )", 3 max, 4 min. What the port draws of it: one or two layers of the diffuse picture, each with its
+  // scroll (uv per second), mixed by a channel of the vertex colour; and the SelfIllumination as the diffuse colour x
+  // (illumVertex x that channel + illumConst)
+  struct Layer { std::string image; float scroll[2] = {0,0}; };
+  int         layers = 0;                  // 0: the graph is not used (the diffuse as before), 1 or 2
+  Layer       layer[2];
+  int         layerBlendChannel = 3;       // the channel of the vertex colour mixing them (0..3, 3 = .a)
+  bool        illum = false;               // a SelfIllumination of the diffuse colour
+  float       illumVertex = 0;             // x the channel layerBlendChannel of the vertex colour
+  float       illumConst[3] = {0,0,0};
+  std::string graph;                       // what was read of the graph (log)
   };
 MaterialInfo loadMaterial(const std::vector<uint8_t>& data);
 // (Fix 1159) one line about the gloss of a material for the log

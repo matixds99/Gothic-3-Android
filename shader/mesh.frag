@@ -10,6 +10,9 @@ layout(binding = 9, std140) uniform Spec {
   vec4 color;   // rgb: constant colour (1 with a map), w: 1 on
   vec4 power;   // x: exponent, y: channel of the map for the colour (-1 rgb, 0..3, -2 no map), z: channel for the
                 // exponent (-1: x), w: scale of a map channel to the exponent
+  vec4 scroll;  // (Fix 1387) the scroll of the diffuse layers, uv per second: xy the first, zw the second
+  vec4 layer;   // x: layers of the diffuse (0: the picture as is), z: 1 with a SelfIllumination
+  vec4 illum;   // rgb: the constant of the SelfIllumination, w: the weight of the vertex alpha in it
   } spec;
 
 layout(location = 0) in vec3  inNormal;
@@ -67,6 +70,15 @@ void main() {
   // metres on the smaller levels melt it into the white of the eye and the picture around it
   float diffuseBias = inCutoff < 0.0 ? -3.0 : (inCutoff > 2.0 && inCutoff <= 3.0) ? -0.75 : farBias;
   vec4 tex = texture(diffuse, inUV, diffuseBias);
+  // (Fix 1387) the colour graph of the material (Engine.dll): a sampler fed by eCTexCoordSrcScroller reads at
+  // "( uv + offset )", offset = Direction x Rate x t (t in seconds, frac of the repeat); eCColorSrcBlend "lerp( Color1,
+  // Color2, Blend )" of two such layers by the alpha of the vertex colour (the lava of the ore furnace of Nordmar)
+  if(spec.layer.x > 0.5) {
+    float t = scene.params.x;
+    tex = texture(diffuse, inUV + fract(spec.scroll.xy * t), diffuseBias);
+    if(spec.layer.x > 1.5)
+      tex = mix(tex, texture(diffuse, inUV + fract(spec.scroll.zw * t), diffuseBias), clamp(inAO, 0.0, 1.0));
+    }
   if(inWater > 1.5 && inWater < 2.5)   // terrain transition: the second texture by the weight of the vertex
     tex.rgb = mix(tex.rgb, texture(diffuse2, inUV, farBias).rgb, clamp(inBlend, 0.0, 1.0));
   if(inWater > 6.5)
@@ -190,6 +202,11 @@ void main() {
     lit *= clamp(4.0 * dot(nGeo, sunDir), 0.0, 1.0);
   vec3  light  = hemisphere(n) * (inAO * (ne * 0.25 + 0.75)) + sunColor * (nl * lit) + (farK < 1.0 ? pointLights(inWorld, n, inLights) * (1.0 - farK) : vec3(0.0));
   vec3  color  = tex.rgb * light;
+  // (Fix 1387) XFX_PS_SELFILLUMINATION (eCShaderDefault::GetDeclarations 0x10242cb0): the source of the material (the lava:
+  // the diffuse x (vertex alpha + 0.196), eCColorSrcCombiner Multiply of an Add) added to the lit colour, not lit
+  // [zgad: how ge_default.fx adds it - the text of the shader not read]
+  if(spec.layer.z > 0.5)
+    color += tex.rgb * (spec.illum.w * clamp(inAO, 0.0, 1.0) + spec.illum.rgb);
   // (Fix 1159) the gloss (XFX_SPECULAR, CalcPhongSpecular of the game's shader): the colour of the material (its map or
   // a constant) x the specular colour of the sun (eCDirectionalLight_PS SpecularColor = LightSpecularColor of the
   // weather, scene.sunSpec) x (R.E)^exponent, R the light mirrored on the normal, in the light and the shadow of the
