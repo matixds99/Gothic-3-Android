@@ -190,7 +190,10 @@ def read_content(path):
         if w[0] == "F":
             files[norm(w[1])] = w[2:]
         elif w[0] in KINDS and len(w) >= 7:
-            rows[(w[0], norm(w[1]), w[2])] = (int(w[3]), float(w[4]), float(w[5]), float(w[6]))
+            # (Fix 1365) two names that differ only by a space at the end (ts_weaponry_ass_1h_1h ) are one key: summed
+            key = (w[0], norm(w[1]), w[2])
+            a = rows.get(key, (0, 0.0, 0.0, 0.0))
+            rows[key] = (a[0] + int(w[3]), a[1] + float(w[4]), a[2] + float(w[5]), a[3] + float(w[6]))
         elif w[0] == "M" and len(w) >= 3:
             missing[w[1]] = int(w[2])
         elif w[0] == "P" and len(w) >= 3:
@@ -225,7 +228,7 @@ def main():
     files = sorted(k for k in arch if (cell_rx.fullmatch(k) or k.endswith(("_shyb.node", ".lrentdat"))) and (not only or only.search(k)))
     port_files, port_rows, port_missing, port_people = read_content(content) if content else ({}, {}, {}, {})
 
-    L = [f"Gothic 3 Android: sprawdzenie zawartości świata (Fix 1355-1364), {time.strftime('%Y-%m-%d %H:%M')}",
+    L = [f"Gothic 3 Android: sprawdzenie zawartości świata (Fix 1355-1365), {time.strftime('%Y-%m-%d %H:%M')}",
          f"Data: {data_dir}", f"content.txt: {content or 'brak (tylko własny odczyt plików)'}",
          f"plików: {len(files)} (komórek {sum(1 for k in files if cell_rx.fullmatch(k))})", ""]
     diff = collections.defaultdict(list)
@@ -379,6 +382,12 @@ def main():
                 continue
             if f not in port_files or (only and not only.search(f)):
                 continue
+            if t == "N":
+                # (Fix 1365) entities the port's parser takes for people with no gCNPC_PS: World::loadNpcs leaves them
+                # out (Fix 1362), so they are only counted - unless the world holds them after all
+                if port_people.get(item, 0) == 0 or item in ("gotha_hang", "gotha_patrol_down"):
+                    tot["nNoNpc"] += got[0]
+                    continue
             diff[f"{KINDS[t]}: port ma, w odczycie pliku ich nie ma"].append(f"{f} {item}: {got[0]}")
         for mesh, n in sorted(port_missing.items()):
             diff["siatki bez pliku w archiwach (z content.txt)"].append(f"{mesh}: {n} obiektów")
@@ -393,11 +402,18 @@ def main():
                 if w < n and name != "pc_hero":
                     # (Fix 1364) only characters (gCNPC_PS in the files) count as lost; the others are things the port
                     # read as people and left out on purpose (Fix 1362)
-                    if own_read.get(name, 0) > w:
+                    # (Fix 1365) the statues of Innos and Beliar (things to pray at) and the testers have gCNPC_PS
+                    # but are no people: left out by the port on purpose
+                    if name.startswith("g3_object_") or name.endswith("_tester"):
+                        tot["nStatues"] += own_read.get(name, 0) - w
+                    elif own_read.get(name, 0) > w:
                         diff["postaci: z gCNPC_PS w plikach, w świecie ich nie ma (albo mniej)"].append(
                             f"{name}: w plikach {own_read[name]}, port przeczytał {n}, w świecie {w}")
                     else:
                         dropped += n - w
+            if tot["nNoNpc"] or tot["nStatues"]:
+                L.append(f"Encje bez gCNPC_PS czytane przez parser postaci portu (odrzucane przez świat, Fix 1362): {tot['nNoNpc']}; "
+                         f"posągi i testery z gCNPC_PS (nie postacie): {tot['nStatues']}")
             if dropped:
                 L.append(f"Port odczytał jako postacie i odrzucił {dropped} encji bez gCNPC_PS (punkty, kotwice, przedmioty, efekty)")
             for name, w in sorted(port_people.items()):
