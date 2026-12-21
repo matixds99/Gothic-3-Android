@@ -660,6 +660,8 @@ class Viewer final : public Tempest::Window {
     bool                     bodyFocusValid(size_t npc) const;
     int                      transferAllLoot();
     std::map<std::string,std::pair<std::string,int>> spellTeachers;   // (Fix 1098) spell -> who teaches it, the gold
+    uint64_t                 observeChestAt = 0;   // (Fix 1314) the next look for those who watch the hero at a chest
+    float                    chestHeroHp = -1;  // (Fix 1314) the hero's life while a chest is open: a blow closes it
     uint64_t                 chestPending = 0;  // a chest opened: when (its window waits for the kneeling and the lid)
     std::map<std::string,uint64_t> guardTalkAt;   // guard/info: when it last began the talk itself (20 s apart)
     void                     storyUpdate();      // Ardea after the battle: the friends come to speak; leading
@@ -669,8 +671,10 @@ class Viewer final : public Tempest::Window {
     // robbing of the bodies (they stood where these ended)
     struct FriendSpot { std::string who, act; Float3 pos; float yaw = 0; std::string base; };   // base: the act of the place itself (Fix 1311)
     std::vector<FriendSpot>  friendSpots;
-    float                    friendSpotT = 0;
-    float                    friendSwapT = 0, friendChatT = 0;   // (Fix 1311) the next change of places / talk with a freed slave
+    // (Fix 1314) the times in ms of Application::tickCount (they were floats in seconds compared with the ms: the
+    // return every 3 ms and a change of places every frame)
+    uint64_t                 friendSpotT = 0;
+    uint64_t                 friendSwapT = 0, friendChatT = 0;   // (Fix 1311) the next change of places / talk with a freed slave
     uint64_t                 mobCheckAt = 0;     // (Fix 1153) the next OnFollowPlayer look at the mob (MobEnabled) members
     bool                     mobFireclanLogged = false;
     uint64_t                 shAt = 0;           // the next look at the infos of sh   // the friends sent to the fire of Ardea in this session (again after loading)

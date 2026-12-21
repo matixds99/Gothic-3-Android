@@ -2924,7 +2924,11 @@ void World::fightUpdate(float dt, Float3& heroPos, float& heroYaw, HeroFight& hf
       b.canFinishDownedTarget = g3::rules::confirmedFinishingAttackReason(b.attackReason);
       b.chaseLimit = g3::rules::chaseGiveUp(std::max(0,n.species),heroSprinting && cs.target(s.id)==F.hero,aiModeCP);
       b.foeSwimming = heroSwimming && cs.target(s.id)==F.hero;
-      b.selfTalking = talkNpc==int(s.npc);
+      // (Fix 1314) the PC (the logger in Reddock, 21.12): Marlo and the guard caught the hero at Marlo's chest (AttackReason
+      // 5, HandsOff) and went at once to ZS_Attack_WaitForDialog; the blow came only after the hero left the chest
+      // (Rtn_Player, PS_Normal). The port: one attacking the hero waits while he is at a chest [zgad: the condition of
+      // OnAttack 0x100147c0 for it not read - its AIMode 6 test]
+      b.selfTalking = talkNpc==int(s.npc) || (heroAtChest && cs.target(s.id)==F.hero);
       if(n.giveUpT>0.f) n.giveUpT = std::max(0.f,n.giveUpT-dt);
       if(b.endAttack) {
         // FUN_1001a4d0 (the end of WaitForFlee / WaitOnShore): AIMode 1 (Reaction), the fight against the player Cancel (3),

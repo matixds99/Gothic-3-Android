@@ -4110,8 +4110,9 @@ void World::updateChest(float dt, uint8_t frame, bool open) {
   // the order of the game: he kneels, then the lid opens (Begin), then the window; the window closed: the lid goes
   // down (End), then he gets up
   auto getUp = [&]() {
+    // (Fix 1314) knocked out at the chest: no getting up from the knees over the lying (he stood up and shut it)
     if(heroAnim && heroAnim->kneelKind==0 && (heroAnim->kneel==1 || heroAnim->kneel==2))
-      heroAnim->kneel = 3;
+      heroAnim->kneel = heroKnockedOut() ? 0 : 3;
     };
   if(chestAnim.phase<0 || !chestAnim.ch) {
     if(!open) getUp();
@@ -8323,6 +8324,11 @@ bool World::ransackStep(Npc& n, float dt, bool near) {
   const size_t self = size_t(&n-npcs.data());
   if(n.ransack<0) {
     if(!near || n.hostile || !(n.ally || n.militia || n.follow==1) || n.seat>=0) return false;
+    // (Fix 1314) the PC (the logger, 21.12, after the battle of Ardea): only Hamlar robs the bodies of the raiders;
+    // Gorn, Diego and Milten go to the fire (ZS_HangAround), they rob none - nor one held at a place (followHold,
+    // stayed) or on its way to one (follow 2..4). With the hero (follow 1) they still do [zgad]
+    if(n.followHold || n.stayed || n.follow>=2) return false;
+    if(n.follow!=1 && (n.e.name=="Gorn" || n.e.name=="Diego" || n.e.name=="Milten" || n.e.name=="Lester")) return false;
     n.ransackLookT -= dt;
     if(n.ransackLookT>0) return false;
     n.ransackLookT = 1.f;
@@ -8924,9 +8930,10 @@ bool World::zoneStep(Npc& n, float dt, const Float3& hero, bool near) {
       const bool room  = hz>=0 && hz==indoorOwnerZoneAt(n.pos) && !n.ally;
       const bool sleep = heroSleeping && d<=zoneTimes.near;
       const bool armed = heroArmed();
-      if(!room && !sleep && !armed) return end("nothing more to watch");
+      const bool chest = heroByChest && n.zoneFree;      // (Fix 1314) the hero still at the chest it watches him by
+      if(!room && !sleep && !armed && !chest) return end("nothing more to watch");
       if(onLog) onLog("zone: " + n.e.name + " ZS_ObserveSuspect goes on (" + (room ? "the hero in its room" : sleep ? "the hero in a bed near it" :
-                      "the hero's weapon drawn") + ")");
+                      armed ? "the hero's weapon drawn" : "the hero at a chest") + ")");
       n.zoneTaskT = 0;
       }
     return true;

@@ -355,6 +355,10 @@ class World {
     // "WeaponDown"; after 4 s the weapon away: "WiseMove", the end; else "ISaidWeaponDown", SendPerceptionWarn, and
     // after 4 s more the attack with the reason 6 ReactToWeapon)
     void           npcZoneReact(size_t i, int kind);
+    // (Fix 1314) ZS_ObserveSuspect for the hero at someone's chest where no owned zone lies (Reddock): it watches him
+    // (seated: from its seat) while he stays by the chest (heroByChest)
+    void           npcObserveHero(size_t i) { if(i<npcs.size() && npcs[i].zone==0) { npcZoneReact(i,1); if(npcs[i].zone==1) npcs[i].zoneFree = true; } }
+    bool           heroByChest = false;
     int            npcZoneReaction(size_t i) const { return i<npcs.size() ? npcs[i].zone : 0; }
     // Fix 808: ZS_ReactToDamage (Script_Game.dll 0x10020820), set by AssessAgressor (0x10024490) for a calm person
     // friendly to the one who struck it (here the hero): "WhatAreYouDoing", AIMode 1, facing him, stepping back
@@ -794,6 +798,8 @@ class World {
     bool           freedKnown = false;
     bool           orcsHostile = true;      // the raiders of Ardea attack (the beginning of the story)
     float          hourNow = 9.f;           // the hour of the day (the plans of the people)
+    // (Fix 1314) the hero at a chest (kneeling to it, its window open): those attacking him wait (ZS_Attack_WaitForDialog)
+    bool           heroAtChest = false;
     int            talkNpc = -1;            // the person the hero talks to (stays where it is)   // set by the viewer: in the game, not in talks or menus
     // armour: the body of an armour template (G3_Hero_Body_Paladin.fxa) with its texture variant; empty: his own
     bool           setHeroBody(const std::string& body, int materialSwitch);

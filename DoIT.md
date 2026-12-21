@@ -392,6 +392,10 @@ Spis sekcji: Walka: śmierć, ogłuszenie, ciosy, wartości · Statusy i ochrony
   (92720, −5920), pierwszy cel ok. (94260, −9360) (`docs/walka.md`). Port czyta punkty 115 z całego świata (Fix 1222) – porównać
   linię `flee points: … nearest to Ardea` i cele `ZS_Flee_GotoFleePoint` z tymi pozycjami; jeśli ich tam nie ma, punkty leżą w
   plikach, których port nie czyta (np. inne rozszerzenie niż `.lrentdat` / `.node`), albo `findUsables` ich nie rozpoznaje.
+- **[zgad]** (Fix 1314) Reddock nie ma w plikach stref z właścicielem. Obserwowanie (`ZS_ObserveSuspect`) przy cudzej skrzyni robią
+  ci, którzy widzieliby kradzież (zasięg i widoczność jak przy kradzieży), gdy bohater celuje w skrzynię z 3 m albo przy niej klęczy.
+  Na PC tak było (Marlo, Sebastian), ale co to uruchamia w silniku, nie wiadomo. Atakujący czekają, aż bohater odejdzie
+  od skrzyni (`ZS_Attack_WaitForDialog`, jak Marlo na PC); warunku z `OnAttack` nie odczytano.
 - **[zgad]** `ZS_Flee`: strefa punktu z położenia (`navGetZone`), jak `GetZone` w `CompileStaticNavigationScene`, ale
   porównanie sieci na sieci portu (`roads.areas[].cluster`). Zapas `GetEntities` to encje, które port zna: punkty
   interakcji, siedzenia, punkty ucieczki oraz skrzynie, drzwi, łóżka, pulpity, kowadła, kapliczki, głazy i rzeczy do

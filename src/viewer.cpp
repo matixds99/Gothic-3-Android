@@ -12614,6 +12614,48 @@ void Viewer::fightTick(float dt) {
       // (Fix 1189) the lock of the buttons while the hero is down
       std::string why;
       const bool lock = heroDownLock(&why);
+      // (Fix 1314) a chest open (or opening) and the hero struck or down: the window closed at once, nothing taken (the
+      // user: he lay with the window of the chest open and got up when it was closed). PS_Interact_Chest_Loop ends with
+      // the damage / the AIMode of the player [zgad: its condition not read]
+      const bool atChest = (screen==Screen::Loot && lootChest) || chestPending!=0;
+      if(atChest && (lock || (chestHeroHp>=0.f && stats.hp<chestHeroHp-0.5f))) {
+        if(world->onLog) world->onLog(std::string("chest: the hero ") + (lock ? "is down" : "was struck") + " - the window of the chest closed (Fix 1314)");
+        chestPending = 0;
+        if(screen==Screen::Loot && lootChest) menuAction(2801);   // (the lid: World::updateChest next frame)
+        }
+      chestHeroHp = atChest ? stats.hp : -1.f;
+      world->heroAtChest = atChest;
+      // (Fix 1314) the PC (Reddock, the logger 21.12): the hero at Marlo's chest (focused, 1 s before opening it) - Marlo
+      // and the guard RebNovice_05 FullStop, ZS_ObserveSuspect (AIMode 1, _AI_StandUp, facing him); at the chest of
+      // Sebastian he and RebWarrior_07. Reddock has no owned zone in its files (AssessPlayerZone has nothing there), so
+      // the port: the hero by a chest (focused within 3 m, or at it), every 0.5 s those who would see him take from it
+      // (the theft witnesses: range and sight, as theftFallback) watch him [zgad: the trigger of the PC not read]
+      const uint64_t tNow = Application::tickCount();
+      if(tNow>=observeChestAt) {
+        observeChestAt = tNow+500;
+        Float3 at{};
+        bool by = false;
+        if(atChest) { at = heroPos; by = true; }
+        else if(focus.valid && focus.chest) {
+          at = focus.pos;
+          by = std::hypot(at.x-heroPos.x,at.z-heroPos.z)<300.f;
+          }
+        world->heroByChest = by;
+        if(by && !lock && !world->heroInFight()) {
+          for(size_t i=0; i<world->npcCount(); ++i) {
+            if(!world->npcAlive(i) || !world->npcPerson(i) || world->npcPartyMember(i) ||
+               world->npcHostile(i) || world->npcFleeing(i) || world->heroFriend(i)) continue;
+            const Float3 p = world->npcPos(i);
+            const float dx = p.x-at.x, dz = p.z-at.z;
+            if(!g3::rules::theftWitnessRange(dx,p.y-at.y,dz)) continue;
+            const Float3 o{p.x,p.y+135.f,p.z}, q{at.x,at.y+135.f,at.z};
+            const float xv=q.x-o.x, yv=q.y-o.y, zv=q.z-o.z, len=std::sqrt(xv*xv+yv*yv+zv*zv);
+            float hit = 0;
+            if(len<1.f || world->raycast(o,{xv/len,yv/len,zv/len},len,hit)) continue;
+            world->npcObserveHero(i);
+            }
+          }
+        }
       if(lock!=heroDownLocked) {
         heroDownLocked = lock;
         heroDownTaps = 0;
@@ -12992,9 +13034,9 @@ void Viewer::storyUpdate() {
   // 40 s after the battle Gorn stood, Diego sat on the ground, Milten roasted; at 320 s Gorn sat on the ground where
   // Milten had roasted and Diego stood where Gorn had. The places go round among the three every 240 s [zgad: the
   // time]; only Milten roasts (the others sit on the ground at the roasting place) [zgad]
-  if(friendSpots.size()>=2 && friendSwapT==0.f) friendSwapT = now+240.f;
+  if(friendSpots.size()>=2 && friendSwapT==0) friendSwapT = now+240000;
   if(friendSpots.size()>=2 && now>=friendSwapT) {
-    friendSwapT = now+240.f;
+    friendSwapT = now+240000;
     bool allIdle = true;
     for(auto& sp:friendSpots) {
       const int i = world->npcByEntity(sp.who);
@@ -13019,7 +13061,7 @@ void Viewer::storyUpdate() {
   // (Fix 1311) the one standing talks with a freed slave nearby (the PC: Gorn ZS_Smalltalk with FreeSlave_05, Milten
   // ZS_Smalltalk_Partner with him later) - every 90 s [zgad], 120 s long (ZS_Smalltalk_Leader_Loop)
   if(!friendSpots.empty() && now>=friendChatT) {
-    friendChatT = now+90.f;
+    friendChatT = now+90000;
     for(auto& sp:friendSpots) {
       if(sp.act!="stand") continue;
       const int i = world->npcByEntity(sp.who);
@@ -13038,7 +13080,7 @@ void Viewer::storyUpdate() {
       }
     }
   if(!friendSpots.empty() && now>=friendSpotT) {
-    friendSpotT = now+3.f;
+    friendSpotT = now+3000;
     for(auto& sp:friendSpots) {
       const int i = world->npcByEntity(sp.who);
       if(i<0 || !world->npcAlive(size_t(i)) || !world->npcIdleForPlace(size_t(i))) continue;
@@ -13083,6 +13125,7 @@ void Viewer::storyUpdate() {
     const bool haveBench = world->seatNear({84,83},gather,800.f,bench,benchYaw) || world->nearestUse(84,gather,800.f,bench);
     const bool haveFireSeat = world->seatNear({88,89,90},gather,500.f,fireSeat,fireYaw);
     friendSpots.clear();
+    friendSwapT = now+240000; friendChatT = now+90000; friendSpotT = now+3000;   // (Fix 1314) counted from the gathering (also after loading)
     for(const char* who : {"Gorn","Diego","Milten"}) {
       const int i = world->npcByEntity(who);
       const Float3 np = i>=0 ? world->npcPos(size_t(i)) : Float3{};
