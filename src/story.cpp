@@ -249,10 +249,19 @@ std::vector<StoryWalk::Branch> StoryWalk::branches() const {
         }
       }
     if(own==0) continue;          // no quests of this god in the data
+    // (Fix 1378) what fails or closes the god's own quests stays avoided even when another of its goals needs it (two
+    // ways that shut each other out, e.g. the gate of Adanos with Xardas alive or dead: one of them is enough)
+    std::set<size_t> ownFail;
+    for(auto& qn:D.questNames()) {
+      const std::string lq = lower(qn);
+      if(lq.rfind(std::string(g)+"_",0)!=0) continue;
+      if(auto it = failers.find(lq); it!=failers.end()) ownFail.insert(it->second.begin(),it->second.end());
+      }
     b.what = "droga " + b.name.substr(4) + ": zadania " + b.name.substr(4) + "_* (" + std::to_string(own) +
              "), bez zakończeń zadań pozostałych bogów";
     blockersOf(cl,b.avoid);
     for(size_t i:cl) b.avoid.erase(i);
+    for(size_t i:ownFail) if(std::find(b.goal.begin(),b.goal.end(),i)==b.goal.end()) b.avoid.insert(i);
     out.push_back(std::move(b));
     }
   // the endings: each info with EndGame (IS_Running_ProcessInfo 49: the credits, the end of the game)
@@ -284,6 +293,7 @@ struct StoryWalk::Sim {
   Dialogs::State                st;
   std::map<std::string,int>     items;
   std::map<std::string,std::string> dead;        // lower case person -> why
+  std::string                   curInfo;         // (Fix 1378) the info being told
   std::set<size_t>              scriptsRun;      // (Fix 1374) Options::scripts already used
   std::vector<char>             taken, dirty;
   std::vector<size_t>           queue;
@@ -357,6 +367,7 @@ struct StoryWalk::Sim {
       return false;
       }
     st.nums["qstatus."+lower(q)] = to;
+    if((to==3 || to==4 || to==5) && !curInfo.empty()) R.closedBy.emplace(q,curInfo);
     st.quests[q] = to==1 ? Dialogs::Running : (to==2 || to==7) ? Dialogs::Success : Dialogs::Closed;
     if(to==1 && std::find(st.order.begin(),st.order.end(),q)==st.order.end()) st.order.push_back(q);
     if((to==2 || to==7)) if(const auto* d = D.quest(q)) {
@@ -434,6 +445,7 @@ struct StoryWalk::Sim {
 
   void tell(size_t i) {
     const auto& in = D.all()[i];
+    curInfo = in.owner + "/" + in.name;
     // gCInfo_PS::Execute: GoldCost paid (short: the walk assumes the gold earned); the fame of EnclaveFriend /
     // PoliticalFriend (75) is not known without the world: assumed
     if(in.gold>0) {
@@ -517,6 +529,7 @@ struct StoryWalk::Sim {
   // for an item or a game event of the world
   bool assumeWorld() {
     bool any = false;
+    curInfo.clear();
     // (Fix 1374) a thing of the world used by the hero once its script can do something (BS_Chronicles 0x10066190:
     // without Dargoth_Chronicles only NotReadyYet)
     for(size_t k=0; k<O.scripts.size(); ++k) {
@@ -864,7 +877,11 @@ std::vector<std::string> StoryWalk::report(const Options& opt, const std::vector
       for(auto& qn:D.questNames()) {
         if(lower(qn).rfind(pre,0)!=0) continue;
         if(has(r.questsDone,qn)) ok.push_back(qn);
-        else notOk.push_back(qn + (has(r.questsFailed,qn) ? " (nieudane)" : has(r.questsRunning,qn) ? " (aktywne)" : " (nie rozpoczęte albo zamknięte)"));
+        else {
+          auto cb = r.closedBy.find(qn);
+          notOk.push_back(qn + (cb!=r.closedBy.end() ? " (zamknięte przez " + cb->second + ")" : has(r.questsFailed,qn) ? " (nieudane)" :
+                                has(r.questsRunning,qn) ? " (aktywne)" : " (nie rozpoczęte)"));
+          }
         }
       out.push_back(h + "ZADANIA BOGA ukończone " + std::to_string(ok.size()) + " z " + std::to_string(ok.size()+notOk.size()) + ": " +
                     list(ok,M,", ") + "; nieukończone: " + list(notOk,M,", ") + "; zakończenie gry: " +

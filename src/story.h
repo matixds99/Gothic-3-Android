@@ -67,6 +67,7 @@ class StoryWalk {
       std::map<std::string,std::pair<int,std::string>> roots;   // "(a) text" -> count, an example info
       std::map<std::string,int> portCommands;              // commands of reached infos the port does not carry out
       size_t                    receiptsDone = 0;          // (Fix 1208) quests ended by OnReceiveItem / CheckDeliveryEntitiesStatus
+      std::map<std::string,std::string> closedBy;          // (Fix 1378) quest -> the info that failed / closed it
       std::vector<std::string>  goalMissed;                // infos of the goal of the branch not reached, with why
       std::vector<Block>        rootOf;                    // by info: the root of why it was not reached
       size_t                    choice = 0, done = 0;      // not reached by a choice of the branch / over already
