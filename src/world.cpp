@@ -11256,6 +11256,17 @@ bool World::npcCompanion(size_t i) const {
   return combat::openingCompanion(n.ally,n.militia,n.startAlly,n.startMilitia,true,inArdea);
   }
 
+bool World::seatNear(std::initializer_list<int> uses, const Float3& from, float radius, Float3& pos, float& yaw) const {
+  float best = radius*radius;
+  bool found = false;
+  for(const auto& st:seats) {
+    if(std::find(uses.begin(),uses.end(),st.use)==uses.end() || std::fabs(st.pos.y-from.y)>300.f) continue;
+    const float dx = st.pos.x-from.x, dz = st.pos.z-from.z, d = dx*dx+dz*dz;
+    if(d<best) { best = d; pos = st.pos; yaw = st.yaw; found = true; }
+    }
+  return found;
+  }
+
 bool World::unseenByHero(const Float3& p) const {
   const Float3 c{p.x,p.y+120.f,p.z};
   const float* m = viewVp.m;

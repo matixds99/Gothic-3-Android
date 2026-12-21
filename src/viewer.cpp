@@ -13026,8 +13026,13 @@ void Viewer::storyUpdate() {
     // was sent to the fire of the village. The three at the fire: Milten roasts at it, Diego sits on the ground, Gorn on
     // the nearest bench (within 15 m; none: on the ground) - the user's description of the original
     Float3 bench;
-    // (Fix 1306) the bench by the fire itself (8 m): 15 m took one behind the huts
-    const bool haveBench = world->nearestUse(84,gather,800.f,bench);
+    // (Fix 1306) the bench by the fire itself (8 m): 15 m took one behind the huts; (Fix 1307) the seats of the routines
+    // (the points of the world files, gEInteractionUseType 84 bench / 83 stool, 88..90 ground by a fire) with their own
+    // way to face, as SelectRoutineTask takes them: Gorn on the bench, Milten at the fire; Diego on the ground nearby
+    float benchYaw = 0, fireYaw = 0;
+    Float3 fireSeat;
+    const bool haveBench = world->seatNear({84,83},gather,800.f,bench,benchYaw) || world->nearestUse(84,gather,800.f,bench);
+    const bool haveFireSeat = world->seatNear({88,89,90},gather,500.f,fireSeat,fireYaw);
     friendSpots.clear();
     for(const char* who : {"Gorn","Diego","Milten"}) {
       const int i = world->npcByEntity(who);
@@ -13051,13 +13056,16 @@ void Viewer::storyUpdate() {
       const float a = 1.2f+float(k++)*2.1f;      // round the fire, on the ground there
       const std::string w = who;
       const bool onBench = w=="Gorn" && haveBench;
+      const bool atFireSeat = w=="Milten" && haveFireSeat;
       const float r = w=="Milten" ? 140.f : 280.f;     // Milten by the flames (roasting), Diego a little off
-      Float3 to = onBench ? bench : gather+Float3{std::sin(a)*r,0,std::cos(a)*r};
+      Float3 to = onBench ? bench : atFireSeat ? fireSeat : gather+Float3{std::sin(a)*r,0,std::cos(a)*r};
       float gy = 0;
       if(world->groundHeight(to.x,to.z,to.y+300.f,gy) && std::fabs(gy-to.y)<600.f) to.y = gy;
       world->setFollow(size_t(i),4,to);
-      const float face = std::atan2(gather.x-to.x,gather.z-to.z);     // facing the fire
-      const char* act = w=="Milten" ? "fry" : onBench ? "sitbench" : "sitground";
+      float face = std::atan2(gather.x-to.x,gather.z-to.z);     // facing the fire
+      if(onBench && benchYaw!=0.f) face = benchYaw;              // the seat's own way (the z axis of its object)
+      if(atFireSeat) face = fireYaw;
+      const char* act = atFireSeat ? "sitground" : w=="Milten" ? "fry" : onBench ? "sitbench" : "sitground";
       world->setFollowPose(size_t(i),act,face);
       friendSpots.push_back({w,act,to,face});   // (Fix 1306) kept: back to it after a fight or the robbing of bodies
       if(world->onLog) world->onLog(std::string("story: ") + who + " to the fire at " + std::to_string(int(to.x)) + "," +

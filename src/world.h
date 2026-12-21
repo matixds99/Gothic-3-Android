@@ -725,6 +725,9 @@ class World {
     void           setFollowPose(size_t i, const char* act, float yaw);
     // (Fix 1304) the point is off the screen of the last frame, or a wall stands between it and the camera
     bool           unseenByHero(const Float3& p) const;
+    // (Fix 1307) the nearest routine seat of these gEInteractionUseTypes (83 stool, 84 bench, 88..90 ground by a fire: the
+    // points of the world files, as the routines take them) within radius of from, its place and the way one faces it
+    bool           seatNear(std::initializer_list<int> uses, const Float3& from, float radius, Float3& pos, float& yaw) const;
     // a guide (mode 3) walks this way to its place, not one planned by us (the points measured in the game where
     // the navigation of the game leads; it begins at the first point nearer the place than the guide itself)
     // endsThere: the last point is the place itself (instead of the place it was given)
