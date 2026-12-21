@@ -10387,6 +10387,19 @@ const World::GpuMesh* World::mesh(const std::string& name) {
             onLog(l + " -> first " + info.diffuse + (info.diffuse2.empty() ? "" : ", second " + info.diffuse2) +
                   ", scale " + std::to_string(info.uvScale));
             }
+          // (Fix 1386) a material whose colour is a graph of sources (the lava of the ore furnace of Nordmar,
+          // G3_Nordmar_MineLava_01_A: two samplers of one picture, eCTexCoordSrcScroller Rate 0.05 and 0.01 along -v,
+          // eCColorSrcCombiner types 2 and 0, an eCColorSrcConstant 0.196): we draw only its first diffuse, still and
+          // lit by the scene (dark in a cave, bright and flowing on the PC). How the engine combines them -
+          // eCShaderDefault::Read, eCColorSrcCombiner, eCTexCoordSrcScroller of Engine.dll - is not read
+          if(onLog && !md.empty() && !water && !landscape && materialGraphLogged.size()<40) {
+            auto has = [&](const char* w) { return std::search(md.begin(),md.end(),w,w+std::strlen(w))!=md.end(); };
+            const bool scroll = has("eCTexCoordSrcScroller"), comb = has("eCColorSrcCombiner");
+            if((scroll || comb) && materialGraphLogged.insert(mk).second)
+              onLog("material " + mk + " (mesh " + key + "): " + (scroll ? "eCTexCoordSrcScroller " : "") + (comb ? "eCColorSrcCombiner " : "") +
+                    "- drawn as its first picture " + (info.diffuse.empty() ? std::string("-") : info.diffuse) +
+                    ", still and lit by the scene; the shader graph is not read (Fix 1386)");
+            }
           if(onLog && !water && (md.empty() || info.diffuse.empty() || !vfs.exists(g3::lowerName(info.diffuse)+".ximg")))
             onLog("no texture: material " + mk + (md.empty() ? " (missing)" : " -> '" + info.diffuse + "'"));
           }

@@ -2587,6 +2587,7 @@ class World {
     std::map<uint32_t,size_t>       blendParts;    // parts of the world by the BlendMode of their material (log)
     bool                            blendLogged = false;
     std::set<std::string>           blendNoAlpha;  // blended pictures without alpha (log)
+    std::set<std::string>           materialGraphLogged;  // (Fix 1386) materials with a scroller / combiner (log)
     const Tempest::RenderPipeline*  blendPso = nullptr;   // alpha blended parts
     const Tempest::RenderPipeline*  addPso   = nullptr;   // parts adding light
     // (Fix 1053) instancing of the cells: the pipelines, the model of every instance in sight for the frame (filled in
