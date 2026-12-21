@@ -40,7 +40,7 @@ const ConCommand kCommands[] = {
   {"goto",   "<postać|miasto|obiekt|x z|x y z>", "przeniesienie bohatera (z ekranem wczytywania)"},
   {"pos",    "",                      "gdzie stoi bohater"},
   {"time",   "<godzina>",             "ustawia porę dnia (0-24)"},
-  {"give",   "<przedmiot> [ile]",     "daje przedmiot (It_...), ujemne zabiera; AdanosArt albo nazwa zadania: jego przedmioty"},
+  {"give",   "<przedmiot> [ile]",     "daje przedmiot (It_...), ujemne zabiera; AdanosArt albo nazwa zadania: jego przedmioty; rude: przedmioty rozmów pieca"},
   {"xp",     "<ile>",                 "doświadczenie"},
   {"heal",   "",                      "pełne życie, mana i wytrzymałość"},
   {"god",    "",                      "nieśmiertelność wł./wył."},
@@ -111,6 +111,7 @@ std::vector<std::string> Viewer::conSuggestions() const {
     else if(cmd=="give" && arg==1 && cur.size()>=2) {
       pool = world->itemNames();
       pool.push_back("AdanosArt");     // (Fix 1384) the artefacts of Adanos_DestroyArtefacts
+      pool.push_back("rude");          // (Fix 1385) the items of the infos of the furnace Erzofen
       }
     else if(cmd=="quest" && arg==1)
       pool = world->dialogs().questNames();
@@ -247,6 +248,28 @@ void Viewer::conExec(const std::string& line) {
       if(world->onLog) world->onLog("console: give quest items " + q->name + " (type " + std::to_string(q->type) + ", destination " + q->destination + "):" +
                                     (l.empty() ? std::string(" none") : l) + " (Fix 1384)");
       }
+    }
+  else if(cmd=="give" && (lower(arg(1))=="rude" || lower(arg(1))=="ruda")) {
+    // (Fix 1385) the items the infos of the furnace Erzofen ask for (their CondItems, as the info files have them: the
+    // ore nugget of "Stop bryłkę rudy"), each in its amount (at least 1) times the given count
+    float n = 1;
+    if(!arg(2).empty() && !num(arg(2),n)) n = 1;
+    std::map<std::string,int> want;
+    for(auto* in:world->dialogs().all("Erzofen"))
+      for(size_t i=0; i<in->items.size(); ++i) {
+        const int a = i<in->itemAmounts.size() && in->itemAmounts[i]>0 ? int(in->itemAmounts[i]) : 1;
+        auto& w = want[in->items[i]];
+        w = std::max(w,a);
+        }
+    std::string l;
+    for(auto& [it,a]:want) {
+      const auto* t = world->itemByName(it);
+      if(t==nullptr) { l += " " + it + " (no template)"; continue; }
+      giveItem(t->name,a*std::max(1,int(n)));
+      l += " " + t->name + " x" + std::to_string(a*std::max(1,int(n)));
+      }
+    conPrint("give rude (przedmioty rozmów pieca Erzofen):" + (l.empty() ? std::string(" brak") : l),l.empty() ? 3 : 2);
+    if(world->onLog) world->onLog("console: give the CondItems of the infos of Erzofen:" + (l.empty() ? std::string(" none") : l) + " (Fix 1385)");
     }
   else if(cmd=="give") {
     const auto* t = world->itemByName(arg(1));

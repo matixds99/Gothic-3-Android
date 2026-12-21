@@ -771,6 +771,18 @@ std::string Dialogs::whyClosed(const g3::Info& in, const State& st, const ItemCo
   if(isQuestReward(in) && st.known.count("G3A_QuestReward_" + lower(in.name))) return "reward already paid";
   if((in.cond==10 || in.cond==22) && st.quest(in.quest)==Success && !successEvidence(in.quest,st))
     return in.quest + ": objective not verified";
+  // (Fix 1385) the CondItems the player lacks (the furnace Erzofen: its infos closed, the quest running - the log
+  // said only "running")
+  if(items) {
+    std::string miss;
+    for(size_t i=0; i<in.items.size(); ++i) {
+      const int want = i<in.itemAmounts.size() ? int(in.itemAmounts[i]) : 1;
+      const int has = items(in.items[i]);
+      if(want==0 ? has>0 : has<want)
+        miss += (miss.empty() ? "" : ", ") + in.items[i] + " " + std::to_string(has) + "/" + std::to_string(want);
+      }
+    if(!miss.empty()) return "items " + miss;
+    }
   static const char* names[] = {"not started","running","success","closed"};
   if(!in.quest.empty()) {
     const int q = st.quest(in.quest);
