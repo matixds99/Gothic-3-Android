@@ -4570,6 +4570,17 @@ void World::loadNpcs() {
       if(k>=0) { npcTaskMotion[a] = k; got += std::string(" ") + a + "=" + best; }
       else     miss += std::string(" ") + a;
       }
+    // (Fix 1322) sitting on the ground with a thing of _AI_Enjoy (ZS_HangAround_SitGround: a bowl, a cup ...): the
+    // ambient loops hero_sitground_none_<thing>_p0_ambient_loop_* as "sitground_<thing>"
+    for(auto& f:vfs.findPrefix("hero_sitground_none_")) {
+      if(!f.ends_with(".xmot") || f.find("_p0_ambient_loop_")==std::string::npos) continue;
+      const size_t a = std::string("hero_sitground_none_").size(), b = f.find('_',a);
+      if(b==std::string::npos) continue;
+      const std::string thing = f.substr(a,b-a);
+      if(thing=="none" || npcTaskMotion.count("sitground_"+thing)) continue;
+      const int k = day(f);
+      if(k>=0) { npcTaskMotion["sitground_"+thing] = k; got += " sitground_" + thing + "=" + f; }
+      }
     if(onLog)
       onLog("task motions: " + std::to_string(npcTaskMotion.size()) + got + (miss.empty() ? "" : "; missing:" + miss));
   }

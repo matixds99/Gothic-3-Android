@@ -457,6 +457,29 @@ void World::setFollowPose(size_t i, const char* act, float yaw) {
   // items come with it - roasting: It_Meat in the left hand, It_Stick in the right (workTools, _AI_HoldItems)
   const std::string a = act ? act : "";
   npcs[i].followSub = a=="fry" ? "FryMeat" : a=="sitground" ? "SitGround" : a=="stand" ? "Stand" : a=="sitbench" ? "Bench" : "";
+  // (Fix 1322) ZS_HangAround_SitGround / _Stand / _Bench (0x10095000 ...): _AI_Enjoy - a thing of FUN_1000b010 in the
+  // right hand (wine, rice, a cup, bread, meat ...), on the ground the sitting with it (hero_sitground_none_<thing>_
+  // ambient: a bowl or a cup) where the files have one. The user: on the PC Diego and Gorn ate or drank at the fire
+  npcs[i].followItem.clear();
+  if(a=="sitground" || a=="stand" || a=="sitbench") {
+    const std::string item = routineEnjoyItem(npcs[i]);
+    npcs[i].followItem = item;
+    if(a=="sitground") {
+      std::string l = item;
+      for(auto& ch:l) ch = char(std::tolower(static_cast<unsigned char>(ch)));
+      std::vector<const char*> want;
+      if(l.find("rice")!=std::string::npos || l.find("bread")!=std::string::npos || l.find("apple")!=std::string::npos ||
+         l.find("meat")!=std::string::npos) want = {"bowl","food","meat","cup"};
+      else if(l.find("joint")!=std::string::npos) want = {"joint","pipe","cup","bowl"};
+      else want = {"cup","bottle","mug","bowl"};
+      for(const char* w:want) {
+        auto it = npcTaskMotion.find(std::string("sitground_")+w);
+        if(it!=npcTaskMotion.end() && it->second>0) { npcs[i].followAct = it->second; break; }
+        }
+      }
+    if(onLog) onLog("follow: " + npcs[i].e.name + " ZS_HangAround_" + npcs[i].followSub + ": _AI_Enjoy " + item + ", motion " +
+                    std::to_string(npcs[i].followAct) + " (Fix 1322)");
+    }
   }
 
 void World::stayHere(size_t i) {

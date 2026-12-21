@@ -475,6 +475,12 @@ void Viewer::storyUpdate() {
         std::string why;
         Float3 fp;
         if(world->nearestUse(88,gather,300.f,fp) && world->interactPoseAt(fp,88,firePose,firePoseYaw,side,why,&to)) {
+          // (Fix 1322) as the hero's roasting (World::usePose, Fix 1233): the pose's distance from the middle of the
+          // fire, on the side of its place, turned to the middle - the yaw of the pose itself turned him sideways
+          const float r = std::hypot(firePose.x-fp.x,firePose.z-fp.z);
+          const float dx = to.x-fp.x, dz = to.z-fp.z, dl = std::hypot(dx,dz);
+          if(r>20.f && dl>1.f) firePose = Float3{fp.x+dx/dl*r,firePose.y,fp.z+dz/dl*r};
+          firePoseYaw = std::atan2(fp.x-firePose.x,fp.z-firePose.z);
           to = firePose; atFirePose = true;
           if(world->onLog) world->onLog("story: Milten roasts at the pose of the fire " + std::to_string(int(to.x)) + "," + std::to_string(int(to.z)) +
                                         ", yaw " + std::to_string(int(firePoseYaw*57.2958f)) + " deg (" + why + "; Fix 1321)");

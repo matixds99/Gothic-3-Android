@@ -727,7 +727,7 @@ void World::npcTools(Npc& n) {
   const bool rtn = n.rtnOn && n.rtnStage==2 && (!n.rtnItemL.empty() || !n.rtnItemR.empty());
   const bool work = n.walk!=1 && (n.action>0 || rtn) && !n.weaponInHand() && !n.down() && !n.knocked && n.fight==0 &&
                     int(&n-npcs.data())!=talkNpc && n.flee==0 && n.zone==0;
-  const std::string sub = rtn ? n.rtnItemL + "|" + n.rtnItemR : n.taskSub;
+  const std::string sub = rtn ? n.rtnItemL + "|" + n.rtnItemR : n.taskSub + "|" + n.followItem;
   if(work==n.toolOn && (!work || (n.task==n.toolTask && sub==n.toolSub)))
     return;
   n.toolOn = work; n.toolTask = n.task; n.toolSub = sub;
@@ -738,6 +738,7 @@ void World::npcTools(Npc& n) {
   const char* r = nullptr;
   if(rtn) { l = n.rtnItemL.empty() ? nullptr : n.rtnItemL.c_str(); r = n.rtnItemR.empty() ? nullptr : n.rtnItemR.c_str(); }
   else if(!n.rtnOn) workTools(n.task,n.taskSub,l,r);
+  if(!rtn && n.followHold && !n.followItem.empty() && l==nullptr && r==nullptr) r = n.followItem.c_str();   // (Fix 1322) _AI_Enjoy
   if(l==nullptr && r==nullptr)
     return;
   std::string why;

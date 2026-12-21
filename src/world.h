@@ -1668,6 +1668,7 @@ class World {
       Float3                                guideTo;
       int                                   followAct = 0;     // (Fix 1303) at the place of follow 4: this motion (sitting...), 0 standing
       float                                 followYaw = 0;
+      std::string                           followItem;           // (Fix 1322) what it eats or drinks there (_AI_Enjoy)
       std::string                           followSub;            // (Fix 1320) its ZS_HangAround part there: FryMeat, SitGround, Stand, Bench
       bool                                  followHold = false;   // (Fix 1310) a place given (setFollowPose), standing or sitting there
       bool                                  arrived = false;    // led him there
