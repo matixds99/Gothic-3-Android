@@ -13209,6 +13209,9 @@ void Viewer::talkChoices() {
   if(world==nullptr) { talkEnd(); return; }
   auto items = [this](const std::string& n) { return itemCount(n); };
   const auto& D = world->dialogs();
+  // (Fix 1346) the conditions asked of the person in this talk (its NpcType for the answers to the news of crimes)
+  if(talk.npc!=SIZE_MAX && talk.npc<world->npcCount() && g3::lowerName(talkState.ctxOwner)!=g3::lowerName(talk.owner))
+    guardContext(talk.npc,talk.owner);
   // something more the person says by itself
   if(const g3::Info* in = D.important(talk.owner,talkState,items)) {
     talkStart(in);

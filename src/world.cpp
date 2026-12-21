@@ -10544,6 +10544,18 @@ void World::init() {
         onLog("dialogues: condition " + std::to_string(cond) + (cond==31 ? " EnclaveCrime" : " PoliticalCrime") + ": " +
               std::to_string(owners.size()) + " owners:" + (l.empty() ? std::string(" none") : l) + " (Fix 1345)");
         }
+      // (Fix 1346) the answers to the news: the infos needing DIA_BRIBE / DIA_EXCUSE / DIA_PROVOKE (or following FILLER news)
+      {
+        std::string l;
+        for(auto& in:talks.all()) {
+          std::string ev;
+          for(auto& k:in.knows) { const std::string lk = g3::lowerName(k); if(lk.rfind("dia_",0)==0) ev += (ev.empty() ? "" : ",") + k; }
+          if(!ev.empty() && l.size()<3000)
+            l += " " + in.name + " (" + in.owner + ", type " + std::to_string(in.type) + ", condition " + std::to_string(in.cond) +
+                 ", needs " + ev + (in.parent.empty() ? std::string() : ", after " + in.parent) + ")";
+          }
+        onLog("dialogues: the answers to the news of crimes (DIA_* events):" + (l.empty() ? std::string(" none") : l) + " (Fix 1346)");
+      }
       // (Fix 1210) what the reading of the quests left out, and the quests the infos name that have no file: in the game
       // GetQuest finds nothing for them (the info's quest conditions never hold) - here the names of files like them
       std::string other, dup;

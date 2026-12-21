@@ -651,6 +651,22 @@ std::vector<const g3::Info*> Dialogs::choices(const std::string& owner, const St
           out.push_back(&in);
         }
     }
+  // Fix 1346: the hero's answers to the news of crimes (bribe, excuse, provoke: the infos of PC_Hero that need the events
+  // DIA_BRIBE / DIA_EXCUSE / DIA_PROVOKE _AI_SayGuardNews sets, or follow the shared news info): GetInfoList takes the
+  // player's infos with the person's. Only with a guard or a boss (NpcType 1 / 2) [guess: the events stay set after the
+  // talk, the game's own limit to them is not read - without it every person would offer them]
+  if(!key.empty() && key!="pc_hero" && (st.ctxNpcType==1 || st.ctxNpcType==2) && lower(st.ctxOwner)==key)
+    if(auto h = byOwner.find("pc_hero"); h!=byOwner.end())
+      for(auto i:h->second) {
+        const auto& in = infos[i];
+        if(in.type!=3 && in.type!=4) continue;
+        bool news = in.cond==31 || in.cond==32;
+        for(auto& k:in.knows) { const std::string lk = lower(k); if(lk=="dia_bribe" || lk=="dia_excuse" || lk=="dia_provoke") news = true; }
+        if(!news && !in.parent.empty())
+          if(const g3::Info* p = byName(in.parent); p!=nullptr && sharedNews(*p)) news = true;
+        if(news && open(in,st,items) && !label(in).empty() && std::find(out.begin(),out.end(),&in)==out.end())
+          out.push_back(&in);
+        }
   if(!key.empty() && (st.known.count("G3A_Trade_"+key) || testTrade) &&
      !std::any_of(out.begin(),out.end(),[](const g3::Info* in) { return in->cond==17; }))
     out.push_back(tradeChoice());
