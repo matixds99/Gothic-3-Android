@@ -7727,6 +7727,16 @@ void World::planDay(Npc& n, float dt, bool near) {
       // (or stopped eight times anywhere: its place cannot be reached from here - RebNovice_04 in Ardea went round
       // 20 m from its place for minutes; it waits here and tries again with its next plan of the day)
       if((last && td<150.f) || (td<600.f && n.dayStuckN>=5) || n.dayStuckN>=8) {
+        // (Fix 1304) caught in a thing (Hamlar in the logs of the woodpile of Ardea: eight times round from the very same
+        // spot): where the hero does not see it, it is at its place - no visible jump (CLAUDE.md); seen: it waits as before
+        if(n.dayStuckN>=8 && td>=600.f && unseenByHero(n.pos) && unseenByHero(n.target)) {
+          if(onLog) onLog("day: " + n.e.name + " caught at " + std::to_string(int(n.pos.x)) + "," + std::to_string(int(n.pos.z)) +
+                          ", out of the hero's sight: at its place " + std::to_string(int(td)) + " cm away (Fix 1304)");
+          n.pos = n.target; n.yaw = n.yawTarget = n.targetYaw; n.walk = 2; n.turning = false; n.dayStuckN = 0;
+          n.arrivedHour = h; n.path.clear(); n.pathT = n.detourT = 0;
+          placeNpc(n);
+          return;
+          }
         if(n.dayStuckN>=8 && td>=600.f && onLog)
           onLog("day: " + n.e.name + " cannot reach its place (" + std::to_string(int(td)) + " cm), waits where it is");
         // as good as there (or near it and stopped five times: a slave by the forge of Ardea, 4 m off for minutes) (a bench or a crate on its very place): it stays where it stands
@@ -9479,10 +9489,17 @@ void World::followHero(Npc& n, const Float3& hero, float dt, bool near) {
     const float gx = n.guideTo.x-n.pos.x, gz = n.guideTo.z-n.pos.z, dg = std::sqrt(gx*gx+gz*gz);
     // not getting on (the fire behind sacks and benches): near it, it stays where it is
     if(n.moveSpd<20.f && n.detourT<=0) n.dayStuck += dt; else n.dayStuck = 0;
-    if(n.dayStuck>1.5f && (n.dayStuckN<3 || dg>=600.f)) { n.dayStuck = 0; ++n.dayStuckN; startDetour(n,n.guideTo); }
-    if(dg<120.f || !near || (n.dayStuck>1.5f && dg<600.f)) {
+    if(n.dayStuck>1.5f && (n.dayStuckN<3 || dg>=600.f)) {
+      n.dayStuck = 0; ++n.dayStuckN; startDetour(n,n.guideTo);
+      if(onLog) onLog("follow: " + n.e.name + " stuck at " + std::to_string(int(n.pos.x)) + "," + std::to_string(int(n.pos.z)) + ", " +
+                      std::to_string(int(dg)) + " cm from its place, goes round (" + std::to_string(n.dayStuckN) + ")");
+      }
+    // (Fix 1304) caught in a thing (Gorn at the palisade of Ardea): after six times round, out of the hero's sight, there
+    const bool caught = n.dayStuckN>=6 && unseenByHero(n.pos) && unseenByHero(n.guideTo);
+    if(caught && onLog) onLog("follow: " + n.e.name + " caught, out of the hero's sight: at its place (Fix 1304)");
+    if(dg<120.f || !near || caught || (n.dayStuck>1.5f && dg<600.f)) {
       n.dayStuckN = 0;
-      if(!near) {
+      if(!near || caught) {
         // far from the hero: it is there at once, on the ground of that place (the point may be the height of a
         // flame or of a person)
         n.pos = n.guideTo;
@@ -11220,6 +11237,16 @@ bool World::npcCompanion(size_t i) const {
     inArdea = near(n.start) && near(n.pos);
     }
   return combat::openingCompanion(n.ally,n.militia,n.startAlly,n.startMilitia,true,inArdea);
+  }
+
+bool World::unseenByHero(const Float3& p) const {
+  const Float3 c{p.x,p.y+120.f,p.z};
+  const float* m = viewVp.m;
+  const float x = c.x*m[0]+c.y*m[4]+c.z*m[8]+m[12];
+  const float y = c.x*m[1]+c.y*m[5]+c.z*m[9]+m[13];
+  const float w = c.x*m[3]+c.y*m[7]+c.z*m[11]+m[15];
+  if(w<=1.f || std::fabs(x)>w*1.1f || std::fabs(y)>w*1.1f) return true;    // behind the camera or beside the picture
+  return !focusVisible(viewCam,c);                                           // a wall between
   }
 
 void World::setFollowPose(size_t i, const char* act, float yaw) {
@@ -15415,6 +15442,7 @@ void World::draw(Encoder<CommandBuffer>& enc, const RenderPipeline& pso, const R
     };
   if(sceneDepth==nullptr) {
     viewCam = camPos;     // (Fix 1268) for vegThin
+    viewVp  = viewProj;   // (Fix 1304)
     vegThinA = vegRange/(ultra ? 2.f : 3.f); vegThinB = vegRange*(ultra ? 0.75f : 2.f/3.f);   // (Fix 1301) Ultra: from 1/2 and 3/4
     std::memcpy(viewPlanes,planes,sizeof(viewPlanes));
     viewPlanesSet = true;

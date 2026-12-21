@@ -438,6 +438,7 @@ class World {
     bool           vegThinOn = true;
     float          vegThinA = 2500.f, vegThinB = 5000.f;
     Float3         viewCam;
+    Mat4           viewVp;          // (Fix 1304) the camera of the last frame, for unseenByHero
     bool           heroFriendSpares(size_t i, int reason) const { return heroFriend(i) && reason!=9 && reason!=17 && reason!=18; }
     void           npcAttackHero(size_t i) {
       if(i<npcs.size() && heroFriendSpares(i,npcAttackReason ? npcAttackReason(i) : 0)) {
@@ -715,6 +716,8 @@ class World {
     // (Fix 1303) what follow 4 does at its place: sit on the ground / a bench, roast at the fire ("sitground", "sitbench",
     // "fry": the motions of the routines), facing yaw
     void           setFollowPose(size_t i, const char* act, float yaw);
+    // (Fix 1304) the point is off the screen of the last frame, or a wall stands between it and the camera
+    bool           unseenByHero(const Float3& p) const;
     // a guide (mode 3) walks this way to its place, not one planned by us (the points measured in the game where
     // the navigation of the game leads; it begins at the first point nearer the place than the guide itself)
     // endsThere: the last point is the place itself (instead of the place it was given)
