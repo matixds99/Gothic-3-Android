@@ -12,6 +12,7 @@
 9. Ogień i światła nocą, dźwięki świata, kroki bohatera
 
 ## Historia
+- Fix 1300: [nasze] krok 1 planu rysowania (docs/plan_rysowania_swiata.md, 12.1), po teście na Turnipie (112–120 fps): drzewa zachowują pełną koronę dalej na „Wysokich” (granice LoD ×1,5) i „Bardzo wysokich” (×2); cienie drzew przy dawnych granicach (×1). Jak Fix 1296+1297, wycofane w Fix 1298 przy sterowniku telefonu. Granice LoD silnika (CSpeedTreeRT +0x40/+0x44) dalej nieodczytane. Kompiluje się, w grze nie sprawdzone.
 - Fix 1299: linia `GPU:` w logu pokazuje, o jaki sterownik Vulkan prosił launcher (`TEMPEST_VK_DRIVER_NAME`) i co zrobił Tempest (plik `TEMPEST_VK_DRIVER_STATUS`: `custom`, `system` albo `fallback` i nazwa sterownika) – do wyjaśnienia, dlaczego po scaleniu PR #6 OpenGothic-Android gra ruszyła na sterowniku telefonu zamiast na Turnipie.
 - Fix 1298: wycofane Fix 1296 (mnożnik granic LoD drzew ×1,5/×2 na wysokich profilach) i Fix 1297 (cienie drzew) – zmiana nie była zlecona; drzewa i cienie jak przed Fix 1296.
 - Fix 1297: cienie drzew liczone z dawnymi granicami szczegółów (×1) – pełniejsze korony z Fix 1296 zostają w obrazie, ale nie w mapie cieni (przy lesie 1,25 mln trójkątów cienia, log z 21.12 na zwykłym sterowniku Adreno: 56 fps). Kompiluje się, w grze nie sprawdzone.

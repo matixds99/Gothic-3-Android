@@ -3066,6 +3066,7 @@ class World {
     struct ObjectDetailsValues { float screenCull = 0.f, lodFactor = 1.f; };
     ObjectDetailsValues               objectDetailsIni[5];
     int                               objectDetails = 0;      // 0: not set (the port's sizeCull of before)
+    float                             treeLodScale = 1.f;     // (Fix 1300) the LoD limits of the trees x this (High 1.5, Very High 2)
     float                             screenCull = 0.f, globalLoD = 1.f;
     void                              setObjectDetails(int od);
     const GpuMesh*                    lodStageMesh(const GpuMesh* m, float radius, float depth, uint8_t& stage) const;

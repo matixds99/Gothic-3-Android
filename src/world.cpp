@@ -13823,10 +13823,15 @@ void World::setObjectDetails(int od) {
   const auto& v = objectDetailsIni[objectDetails];
   screenCull = objectDetails>0 && v.screenCull>=0.f ? v.screenCull : 0.f;
   globalLoD  = objectDetails>0 && v.lodFactor>0.f ? v.lodFactor : 1.f;
+  // (Fix 1300) [nasze] the trees keep their full crown farther on High and Very High: the limits of their LoD (16009 / 16010
+  // of the .spt hold 0.25 / 0.3 - no distances - so the port's 60..200 m stand in, Fix 1055) x 1.5 / x 2. How the engine
+  // places these limits is not read (CSpeedTreeRT +0x40 / +0x44 set by the parser only); the trees of the Winlator recording
+  // stand full on the far hills
+  treeLodScale = objectDetails>=4 ? 2.f : objectDetails==3 ? 1.5f : 1.f;
   if(onLog)
     onLog("object details " + std::to_string(objectDetails) + ": ScreenObjectDistanceCulling " + std::to_string(screenCull) +
           ", GlobalVisualLoDFactor " + std::to_string(globalLoD) + (screenCull>0.f ? "" : " (no culling of small objects read: sizeCull of the port)") +
-          " (Fix 1071)");
+          " (Fix 1071), the LoD limits of the trees x" + std::to_string(treeLodScale).substr(0,4) + " (Fix 1300)");
   }
 
 // (Fix 1071) Engine.dll: eCFrustumFilter::CalculateAreaFactor (0x101ac5a0) A = pi * (radius / depth)^2 in 0..1 (depth: the
@@ -15204,6 +15209,8 @@ void World::drawShadow(Encoder<CommandBuffer>& enc, const RenderPipeline& pso, c
       // (Fix 1261, as OpenGothic-Android on the phones: minObjectPixels of its far cascade, "static objects under 1 m cast
       // no shadow there") things under ~1 m (radius 50 cm) farther than 15 m from the hero: their shadow is a few texels
       if(in.radius<kShadowSmallR && id>kShadowSmallFar) { ++smallN; continue; }
+      // (Fix 1300) the shadow of a tree at the limits of before (x1): the full crowns of Fix 1300 in the shadow map took
+      // 1.25 M triangles near a forest (log 21.12); the picture keeps them
       shadowList.emplace_back(&in,in.mesh->lodFar>0.f ? in.mesh->lodAt(id) : uint8_t(0));
       }
      }
@@ -15658,7 +15665,7 @@ void World::draw(Encoder<CommandBuffer>& enc, const RenderPipeline& pso, const R
           const GpuMesh* m = in->mesh;
           if(in->mesh->lodFar>0.f) {
             const Float3 d = in->center-camPos;
-            lod = in->mesh->lodAt(std::sqrt(d.x*d.x+d.y*d.y+d.z*d.z));
+            lod = in->mesh->lodAt(std::sqrt(d.x*d.x+d.y*d.y+d.z*d.z)/treeLodScale);   // (Fix 1300) the limits x treeLodScale
             ++st.treeLod[lod];
             }
           else if(!in->mesh->lodLevels.empty()) {
@@ -15714,7 +15721,7 @@ void World::draw(Encoder<CommandBuffer>& enc, const RenderPipeline& pso, const R
           // the range before the level changes [zgad: the width of the band of the engine not read]
           if(gm->lodFar>gm->lodNear && gm->lodFar>0.f) {
             const Float3 dd = in->center-camPos;
-            const float dist = std::sqrt(dd.x*dd.x+dd.y*dd.y+dd.z*dd.z);
+            const float dist = std::sqrt(dd.x*dd.x+dd.y*dd.y+dd.z*dd.z)/treeLodScale;   // (Fix 1300)
             const float band = std::max(100.f,(gm->lodFar-gm->lodNear)*0.1f);
             if(lod==0) d.extra[0] = std::clamp((dist-(gm->lodNear-band))/band,0.f,1.f);
             else if(lod==1) { d.extra[0] = 1.f; d.extra[1] = std::clamp((dist-(gm->lodFar-band))/band,0.f,1.f); }

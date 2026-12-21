@@ -1171,3 +1171,4 @@ podniesione przedmioty, sektory historii). Zgadywane: `QuickSlot` 1..9 → miejs
 - [nasze] Fix 1287: skala obrazu 3D zmniejszana na ekranach większych niż 2608x1200 (ta sama liczba pikseli co na telefonie, na którym mierzono profile).
 - [zgad] Fix 1292: ostrze drugiej broni jednoręcznej ma długość ostrza pierwszej (eCStrip_PS lewej broni nieczytany).
 - [zgad] Fix 1293: przypisanie zadań do miasta w dzienniku po mieście rozmówców (gCHUDViewLocation2 w Game.dll nieodczytany). [nasze] Przyciski „Główne”/„Wszystkie” na mapie dziennika.
+- [nasze] Fix 1300: mnożnik granic LoD drzew 1,5 / 2 dla „Wysokich” / „Bardzo wysokich” (cienie ×1); prawdziwe granice LoD silnika nieodczytane.
