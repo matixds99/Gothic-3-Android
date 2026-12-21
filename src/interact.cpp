@@ -68,6 +68,9 @@ bool World::usePose(const Focus& f, Float3& at, float& yaw, std::string& why, co
   if(u.use==88 && from!=nullptr) {
     const Float3 c{u.m[12],u.m[13],u.m[14]};
     const float r = std::hypot(at.x-c.x,at.z-c.z);
+    // (Fix 1327) the yaw of the pose relative to the way to the middle stays (the stick of the roasting motion is held
+    // out to the side: facing the middle put the meat beside the fire)
+    const float rel = std::remainder(yaw-std::atan2(c.x-at.x,c.z-at.z),6.2831853f);
     const float dx = from->x-c.x, dz = from->z-c.z, dl = std::hypot(dx,dz);
     if(r>20.f && dl>1.f) {
       Float3 p{c.x+dx/dl*r,at.y,c.z+dz/dl*r};
@@ -76,8 +79,9 @@ bool World::usePose(const Focus& f, Float3& at, float& yaw, std::string& why, co
       if(!known || std::fabs(gy-at.y)<60.f) {
         if(known) p.y = gy;
         at = p;
-        yaw = std::atan2(c.x-p.x,c.z-p.z);
-        why += ", turned round the fire to the hero's side (" + std::to_string(int(r)) + " cm from it)";
+        yaw = std::atan2(c.x-p.x,c.z-p.z)+rel;
+        why += ", turned round the fire to the hero's side (" + std::to_string(int(r)) + " cm from it, the pose's yaw " +
+               std::to_string(int(rel*57.2958f)) + " deg off the middle kept, Fix 1327)";
         }
       }
     }
