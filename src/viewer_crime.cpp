@@ -224,6 +224,17 @@ void Viewer::guardContext(size_t npc, const std::string& owner) {
   const bool news = crimeLevel(town,3)>0 || crimeLevel(town,4)>0;
   const int  type = world->npcType(npc);
   st.guardNews = news && type==1 && !town.empty();
+  // (Fix 1342) what our HasGuardNews sees of a guard (once per state): the town of its place, the theft and murder counts,
+  // how many were spoken of, the levels (crimeLevel 0x1000b8b0) - to tell which part keeps a guard silent
+  if(type==1 && world->onLog) {
+    auto num = [&](const std::string& k) { auto i = st.nums.find(k); return i==st.nums.end() ? 0 : i->second; };
+    const std::string line = owner + " in " + (town.empty() ? std::string("no town") : town) + ": thefts " + std::to_string(num("crime."+town+".3")) +
+                             " (spoken of " + std::to_string(num("comment."+town+".3")) + ", level " + std::to_string(crimeLevel(town,3)) +
+                             "), murders " + std::to_string(num("crime."+town+".4")) + " (level " + std::to_string(crimeLevel(town,4)) +
+                             "), known crime " + std::to_string(num("knowncrime."+town));
+    if(crimeLogged.insert("gn/"+line).second)
+      world->onLog("talk: HasGuardNews (ours) " + line + " -> " + (st.guardNews ? "news" : "none") + " (Fix 1342)");
+    }
   // HasBossNews (0x100bd050): IsBoss (0x10010bd0: a town, Type 2 Political), the SVM block GuardAndBoss, and of the
   // boss's PoliticalAlignment PoliticalCrimeCount > PoliticalSuspectComment and no PoliticalPlayerCrime yet
   {

@@ -2696,6 +2696,17 @@ static constexpr float kWorldFxIn = 4000.f, kWorldFxOut = 4200.f;
 
 void World::updateWorldEffects(const Float3& at) {
   int started = 0, stopped = 0, on = 0;
+  // (Fix 1341) the night torches (Fix 1339) lit / put out: in the log when the hour crosses 20:00 / 6:00
+  {
+    const bool night = hourNow>=20.f || hourNow<6.f;
+    if(night!=torchNightLogged) {
+      torchNightLogged = night;
+      size_t n = 0;
+      for(auto& [k,c]:cells) if(c.loaded) for(auto& f:c.effects) if(f.night) ++n;
+      if(onLog) onLog(std::string("fx: torches of the buildings ") + (night ? "lit" : "put out") + " at " + std::to_string(int(hourNow)) +
+                      ":00, " + std::to_string(n) + " in the loaded cells (Fix 1339/1341)");
+      }
+  }
   for(auto& [k,c]:cells) {
     if(!c.loaded)
       continue;

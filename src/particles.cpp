@@ -207,7 +207,10 @@ void Particles::update(float dt, const Ground& ground) {
     const auto& t = *e.t;
     for(auto& p:e.slots)
       if(!p.dead) step(t,p,dt,ground);
-    if(t.respawnDead)
+    // Fix 1341: an emitter of the world (gCEffect_PS, persistent) frees its dead slots too - without RespawnDeadParticles
+    // it threw MaxNumParticles once and went out (the torch flame eff_item_torch_01 after ~2 s); in the game the
+    // effect's entity lives on and keeps burning [guess: how the game's emitter keeps going is not read]
+    if(t.respawnDead || e.persistent)
       e.slots.erase(std::remove_if(e.slots.begin(),e.slots.end(),[](const Particle& p) { return p.dead; }),e.slots.end());
     float now = dt;
     if(e.delay>0.f) {
@@ -244,7 +247,7 @@ void Particles::update(float dt, const Ground& ground) {
       }
     e.smoothMove = false;
     const int alive = e.alive();
-    if(alive==0 && !e.slots.empty() && t.autoKill)
+    if(alive==0 && !e.slots.empty() && t.autoKill && !e.persistent)
       e.ended = true;
     if(alive==0 && !e.persistent && e.emitted>=t.maxParticles)
       e.ended = true;

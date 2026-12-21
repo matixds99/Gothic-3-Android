@@ -808,6 +808,7 @@ class World {
     bool           isTown(const std::string& c) const { return cityCentres.count(g3::lowerName(c))>0; }
     bool           freedKnown = false;
     bool           orcsHostile = true;      // the raiders of Ardea attack (the beginning of the story)
+    bool           torchNightLogged = false;   // (Fix 1341) the night torches last logged lit
     float          hourNow = 9.f;           // the hour of the day (the plans of the people)
     // (Fix 1314) the hero at a chest (kneeling to it, its window open): those attacking him wait (ZS_Attack_WaitForDialog)
     // (Fix 1319) the version of what the caches of init hold (cache-enklawy/-miejsca/-ucieczka.txt): raise it whenever the
