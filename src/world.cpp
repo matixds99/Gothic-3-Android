@@ -15209,7 +15209,9 @@ void World::drawShadow(Encoder<CommandBuffer>& enc, const RenderPipeline& pso, c
       // (Fix 1261, as OpenGothic-Android on the phones: minObjectPixels of its far cascade, "static objects under 1 m cast
       // no shadow there") things under ~1 m (radius 50 cm) farther than 15 m from the hero: their shadow is a few texels
       if(in.radius<kShadowSmallR && id>kShadowSmallFar) { ++smallN; continue; }
-      shadowList.emplace_back(&in,in.mesh->lodFar>0.f ? in.mesh->lodAt(id/treeLodScale) : uint8_t(0));
+      // (Fix 1297) the shadow of a tree at the limits of before (x1): the full crowns of Fix 1296 in the shadow map took
+      // 1.25 M triangles near a forest (log 21.12); the picture keeps them
+      shadowList.emplace_back(&in,in.mesh->lodFar>0.f ? in.mesh->lodAt(id) : uint8_t(0));
       }
      }
     }
