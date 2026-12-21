@@ -37,7 +37,7 @@ std::string lower(std::string s) {
 struct ConCommand { const char* name; const char* args; const char* help; };
 const ConCommand kCommands[] = {
   {"help",   "",                      "lista poleceń"},
-  {"goto",   "<postać|miasto|x z|x y z>", "przeniesienie bohatera (z ekranem wczytywania)"},
+  {"goto",   "<postać|miasto|obiekt|x z|x y z>", "przeniesienie bohatera (z ekranem wczytywania)"},
   {"pos",    "",                      "gdzie stoi bohater"},
   {"time",   "<godzina>",             "ustawia porę dnia (0-24)"},
   {"give",   "<przedmiot> [ile]",     "daje przedmiot (It_...), ujemne zabiera"},
@@ -215,6 +215,9 @@ void Viewer::conExec(const std::string& line) {
       }
     else if(Float3 p; !arg(1).empty() && world->cityCentre(lower(arg(1)),p))
       teleport(Float3{p.x,p.y+200.f,p.z},lower(arg(1)));
+    else if(Float3 p; !arg(1).empty() && world->entityPos(arg(1),"",p))
+      // (Fix 1381) a named entity of the world files (the furnace Erzofen, a freepoint): 2 m beside it, on the ground
+      teleport(Float3{p.x+200.f,p.y+200.f,p.z},arg(1));
     else
       conPrint("goto: nie znaleziono '" + arg(1) + "'",3);
     }

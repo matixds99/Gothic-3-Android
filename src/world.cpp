@@ -3145,13 +3145,16 @@ bool World::entityPos(const std::string& name, const std::string& town, Float3& 
 
 bool World::entityPosFind(const std::string& name, const std::string& town, Float3& out) const {
   std::vector<std::string> files;
-  for(auto& f:vfs.find(town)) if(f.ends_with(".node") && f.find("navzone")==std::string::npos) files.push_back(f);
+  // (Fix 1381) no town (console goto of an entity): not every file of the archives, the world files below
+  if(!town.empty())
+    for(auto& f:vfs.find(town)) if(f.ends_with(".node") && f.find("navzone")==std::string::npos) files.push_back(f);
   for(auto& f:files) {
     auto found = g3::findNamed(vfs.read(f),name);
     if(found.empty()) continue;
     out = Float3{found[0].m[12],found[0].m[13],found[0].m[14]};
     if(onLog) onLog("entity " + name + " at " + std::to_string(int(out.x)) + "," + std::to_string(int(out.y)) + "," +
-                    std::to_string(int(out.z)) + " (" + f + (found.size()>1 ? ", " + std::to_string(found.size()) + " of that name" : "") + ")");
+                    std::to_string(int(out.z)) + " (" + f + (found.size()>1 ? ", " + std::to_string(found.size()) + " of that name" : "") +
+                    ", UseType " + std::to_string(found[0].use) + ")");
     return true;
     }
   // (not in the files of the town: the other world files once - a freepoint of the story may lie in the land round)
@@ -3165,7 +3168,8 @@ bool World::entityPosFind(const std::string& name, const std::string& town, Floa
     out = Float3{found[0].m[12],found[0].m[13],found[0].m[14]};
     if(onLog) onLog("entity " + name + " at " + std::to_string(int(out.x)) + "," + std::to_string(int(out.y)) + "," +
                     std::to_string(int(out.z)) + " (" + f + ", looked through " + std::to_string(more) + " more files, " +
-                    std::to_string(std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now()-t0).count()) + " ms)");
+                    std::to_string(std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now()-t0).count()) + " ms, UseType " +
+                    std::to_string(found[0].use) + ")");
     return true;
     }
   // nor there: the dynamic entities (sysdyn first: the places of the story lie there, Fix 373-374)
@@ -3182,7 +3186,7 @@ bool World::entityPosFind(const std::string& name, const std::string& town, Floa
       if(found.empty()) continue;
       out = Float3{found[0].m[12],found[0].m[13],found[0].m[14]};
       if(onLog) onLog("entity " + name + " at " + std::to_string(int(out.x)) + "," + std::to_string(int(out.y)) + "," +
-                      std::to_string(int(out.z)) + " (" + f + ", a dynamic entity)");
+                      std::to_string(int(out.z)) + " (" + f + ", a dynamic entity, UseType " + std::to_string(found[0].use) + ")");
       return true;
       }
   }
