@@ -5397,3 +5397,53 @@ Mewy (`Seagull_GroundFlock`, `Seagull_SkyFlock`) nie mają stanów `ZS_*` ze skr
 
 Zgadywane w porcie: lądowanie (silnik spuszcza ptaka fizyką; port: opadanie 300 cm/s), wysokość lotu nad ziemią
 (port trzyma 30 cm), ograniczenie prędkości 1000 cm/s, ciało bohatera w sferze stada liczone z 50 cm.
+
+## Kradzież w Reddock na PC – logger miasta (21.12)
+
+Log `g3dll-log` z loggera w trybie miasta: Ardea → Reddock, godzina gry 12:00–13:10, potem 20:00. Trzy kradzieże,
+za każdym razem bohater przyłapany i powalony.
+
+**1. Skrzynia maga w chacie Sebastiana (`G3_Object_Interact_Animated_Unique_Mage`), 156–205 s.**
+- Gdy bohater wchodzi do chaty, Sebastian, a 2 s później RebWarrior_07, przechodzą w `ZS_ObserveSuspect` (patrzą na
+  bohatera, `AIMode 1`).
+- Bohater otwiera skrzynię (`Rtn_Player`, target skrzynia). Obaj dostają `AttackReason = 5` (UseInteractObject), wchodzą
+  w `ZS_Attack`, a RebWarrior_07 mówi `HandsOff`.
+- Za drugim razem bohater zostaje powalony (`DOWN`). RebWarrior_07 w `ZS_Attack_End` mówi `NeverTouchOurStuffAgain`.
+
+**2. Skrzynia u Marla (`G3_Object_Interact_Animated_Chest_01`), 224–235 s.**
+- Marlo i RebNovice_05 (strażnik) w `ZS_ObserveSuspect` 3–4 s przed otwarciem.
+- Przy otwarciu oba dostają `AttackReason = 5` i wchodzą w `ZS_Attack`. RebNovice_05 mówi `HandsOff`. Obaj od razu
+  przechodzą w `ZS_Attack_WaitForDialog` (`LastFightAgainstPlayer = 4`, `StatePosition` 1 → 0).
+- Po ~3 s Marlo zadaje silny cios (`_AI_PowerAttack`, 22 obrażeń).
+- **W chwili trafienia bohatera** trzech następnych (RebWarrior_07, RebNovice_06, RebWarrior_09) dostaje
+  `AttackReason = 3` i atakuje.
+- Bohater powalony. Marlo zabiera złoto (`ZS_RansackBody`, `RansackGold_01`).
+
+**3. Kieszonkowa kradzież u RebNovice_09, 290–313 s.**
+- RebNovice_02, RebNovice_09 i Javier przechodzą w `ZS_ObserveSuspect`.
+- RebNovice_09 rozmawia z bohaterem: polecenia `SayGuardNews`, potem `Description` i `Excuse`; `SetSuspectComment`.
+- Kradzież (`Rtn_Player`, target RebNovice_09, `_AI_TransferItem` od niego): RebNovice_09 dostaje `AttackReason = 4`,
+  mówi `DirtyThief`, a enklawa Reddock zapisuje `KnownPlayerCrime = 3`.
+- **1,5 s później** siedmioro mieszkańców (Reb_Babe_Peasant_01, RebNovice_10, Copper, Norris, RebNovice_02,
+  RebNovice_06, Joey) dostaje `AttackReason = 3` i atakuje.
+- Bohater powalony po ~4 s. RebNovice_09 mówi `FriendWon`.
+
+**Rutyny mieszkańców Reddock (12:30 i 20:00, `ZS_*` z linii `person`):**
+
+| Postać | Stan |
+|---|---|
+| Javier | `ZS_Boss_Pace` (chodzi) |
+| Brenton | `ZS_Boss_Stand` |
+| Marlo | `ZS_Trader_Stand` |
+| Sebastian | `ZS_Study_Bookstand` |
+| RebNovice_03, RebNovice_04 | `ZS_Woodwork_SawLog` |
+| RebNovice_06 | `ZS_Woodwork_Repair` |
+| RebWarrior_01, RebWarrior_07, RebNovice_01, RebNovice_02, RebNovice_05, Joey | `ZS_Guard` |
+| Norris, RebWarrior_06, Reb_Babe_Peasant_02 | `ZS_HangAround_Bench` |
+| Copper, RebWarrior_09 | `ZS_HangAround_SitGround` |
+| RebNovice_10 | `ZS_HangAround_Stand` (wcześniej `_Stool`) |
+| Gelford + Reddock_Rebel_01 | `ZS_Smalltalk` (Leader/Partner) przy 74700, −14000 |
+
+`world time` z loggera to godzina gry (12.05 = 12:03). Pozycje punktów w `places` z chwili, gdy bohater wchodził do
+Reddock, są błędne (punkty innych miejsc albo jeszcze niewczytane, np. `Sit_Ground at -74944,5013,-304`). Prawidłowe
+są te późniejsze, np. `Smalltalk at 74731,3043,-14876`. Logger oznacza je teraz jako `far` (Fix 1313).

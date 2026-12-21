@@ -278,7 +278,7 @@ struct Doing {
   float gotoPos[3] = {};
   bool  hasGoto = false;
   DWORD stateAt = 0, gotoAt = 0;
-  struct Place { std::string name; float p[3] = {}; int n = 0; float wtFirst = 0, wtLast = 0; std::string state; };
+  struct Place { std::string name; float p[3] = {}; int n = 0; float wtFirst = 0, wtLast = 0; std::string state; bool isFar = false; };
   std::vector<Place> places;     // every point it went to (StartGoto), in order
   float lastPos[3] = {};
   bool  seenNear = false;        // was within nearRadius of the hero once
@@ -436,8 +436,9 @@ std::string placesText(const Doing& d) {
   std::string out;
   char b[200];
   for(auto& pl:d.places) {
-    std::snprintf(b,sizeof(b),"%s%s at %.0f,%.0f,%.0f x%d (world time %.3f..%.3f, state %s)",out.empty() ? "" : "; ",
-                  pl.name.c_str(),pl.p[0],pl.p[1],pl.p[2],pl.n,pl.wtFirst,pl.wtLast,pl.state.empty() ? "?" : pl.state.c_str());
+    std::snprintf(b,sizeof(b),"%s%s at %.0f,%.0f,%.0f%s x%d (world time %.3f..%.3f, state %s)",out.empty() ? "" : "; ",
+                  pl.name.c_str(),pl.p[0],pl.p[1],pl.p[2],pl.isFar ? " (far: not loaded yet?)" : "",pl.n,pl.wtFirst,pl.wtLast,
+                  pl.state.empty() ? "?" : pl.state.c_str());
     if(out.size()+std::strlen(b)>3000) { out += "; ..."; break; }
     out += b;
     }
@@ -808,10 +809,16 @@ bool THISCALL hStartGoto(void* self, void* target, int mode) {
       if(hasP) std::memcpy(d->gotoPos,p,sizeof(p));
       if(S.nearPlaces || S.peopleEvery>0) {
         const float wt = worldTime();
+        // (a point read as its cell streams in: its place is not yet the world's - Reddock's points at -74944,5013,-304
+        // while the person stood at 70000,-11000; flagged, and the place taken again from a later StartGoto)
+        float me[3];
+        const bool isFar = hasP && posOf(entOfEntity(self),me) && std::hypot(me[0]-p[0],me[2]-p[2])>15000.f;
         Doing::Place* pl = nullptr;
         for(auto& q:d->places) if(q.name==d->gotoName && std::fabs(q.p[0]-p[0])<50.f && std::fabs(q.p[2]-p[2])<50.f) pl = &q;
+        if(pl==nullptr && !isFar)
+          for(auto& q:d->places) if(q.name==d->gotoName && q.isFar) { pl = &q; std::memcpy(q.p,p,sizeof(p)); q.isFar = false; }
         if(pl==nullptr && d->places.size()<40) { d->places.push_back({}); pl = &d->places.back(); pl->name = d->gotoName;
-                                                 std::memcpy(pl->p,p,sizeof(p)); pl->wtFirst = wt; }
+                                                 std::memcpy(pl->p,p,sizeof(p)); pl->wtFirst = wt; pl->isFar = isFar; }
         if(pl) { ++pl->n; pl->wtLast = wt; pl->state = d->state; }
         }
       }
