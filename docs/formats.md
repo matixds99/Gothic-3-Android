@@ -894,8 +894,8 @@ po `bCVector::Invert` (od słońca), GroundLight z (0, −1, 0). Domyślne pół
   / 1000 dla każdego elementu z czasem).
 - Przykład – lawa pieca rudy w Nordmarze (`G3_Nordmar_MineLava_01_A`): Diffuse = lerp(obrazek lawy przewijany 0,01/s w
   −v, ten sam obrazek 0,05/s w −v, alfa koloru wierzchołka); SelfIllumination = Diffuse × (alfa wierzchołka + stała
-  0,196); Normal = lerp dwóch map normalnych tak samo przewijanych; Specular nieważny. Jak `ge_default.fx` dodaje
-  SelfIllumination do światła – nieodczytane (port dodaje po oświetleniu, `[zgad]`).
+  0,196); Normal = lerp dwóch map normalnych tak samo przewijanych; Specular nieważny. `ge_default.fx` (Fix 1388): SelfIllumination
+  dodawane do koloru po świetle i połysku (nie w dodatkowym przebiegu świateł), potem mgła.
 
 **Shadery gry (`.fx` w archiwach, Fix 550–553; tekst nie trafia do repozytorium):**
 

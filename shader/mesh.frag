@@ -203,8 +203,9 @@ void main() {
   vec3  light  = hemisphere(n) * (inAO * (ne * 0.25 + 0.75)) + sunColor * (nl * lit) + (farK < 1.0 ? pointLights(inWorld, n, inLights) * (1.0 - farK) : vec3(0.0));
   vec3  color  = tex.rgb * light;
   // (Fix 1387) XFX_PS_SELFILLUMINATION (eCShaderDefault::GetDeclarations 0x10242cb0): the source of the material (the lava:
-  // the diffuse x (vertex alpha + 0.196), eCColorSrcCombiner Multiply of an Add) added to the lit colour, not lit
-  // [zgad: how ge_default.fx adds it - the text of the shader not read]
+  // the diffuse x (vertex alpha + 0.196), eCColorSrcCombiner Multiply of an Add) added to the lit colour, not lit.
+  // (Fix 1388) so ge_default.fx: added to the colour after the light and the gloss (not in the additional pass of the
+  // lights), before the fog - the order here (before our gloss) gives the same sum
   if(spec.layer.z > 0.5)
     color += tex.rgb * (spec.illum.w * clamp(inAO, 0.0, 1.0) + spec.illum.rgb);
   // (Fix 1159) the gloss (XFX_SPECULAR, CalcPhongSpecular of the game's shader): the colour of the material (its map or
