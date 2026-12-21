@@ -2781,7 +2781,7 @@ void Viewer::pointer(const MouseEvent& e, bool down, bool up) {
         // drawn again in the water is ours - the game's key handler in PS_Swim_Loop not read)
         if(world->onLog) world->onLog("weapon: not while swimming (PS_Swim)");
         }
-      else if(walk && world!=nullptr && (world->heroRuneInHand() || world->heroCasting() || (!magicSel.empty() && !world->heroArmed()))) {
+      else if(walk && world!=nullptr && ((world->heroRuneInHand() && !world->heroRuneHiding()) || world->heroCasting() || (!magicSel.empty() && !world->heroArmed()))) {
         world->heroCastDrop("the weapon key");   // (Fix 1324) at once, not after the cast
         // PS_Magic: the key of the weapon puts the rune away (HoldRight_End), PS_Normal (GUESSED key: the handler was not read).
         // (Fix 1107) the chosen spell too (before it stayed chosen: the blow button drew it into the hand again), and in
@@ -7988,7 +7988,14 @@ void Viewer::useQuick(int i) {
       // (the weapon stayed, the shield in the hand), and the next tap only took that choice back - the rune never came
       // out or never went away. Now: the weapon goes away at once and the rune comes into the hand; the same rune in
       // the hand (or its cast going on) - put away, the cast dropped
-      const bool sameInHand = magicSel==name && (world->heroRuneInHand() || world->heroCasting());
+      // (Fix 1325) also a rune in the hand without the choice (back in the hand after a cast: PS_Magic_Reload) is put away
+      // by its slot; the rune on its way back (HoldRight_End) is drawn again
+      const bool sameInHand = (magicSel==name && (world->heroRuneInHand() || world->heroCasting())) ||
+                              (magicSel.empty() && world->heroRuneInHand() && !world->heroRuneHiding());
+      log(std::string("- the rune's slot: chosen ") + (magicSel.empty() ? "none" : magicSel) + ", in the hand " +
+          (world->heroRuneInHand() ? (world->heroRuneHiding() ? "going back (HoldRight_End)" : "yes") : "no") +
+          ", casting " + (world->heroCasting() ? "yes" : "no") + ", weapon " + (world->heroArmed() ? "drawn" : "away") +
+          " -> " + (sameInHand ? "put away" : "drawn") + " (Fix 1325)");
       if(sameInHand) {
         world->heroCastDrop("the rune's quick slot again");
         runePutAway("the rune put away (the same quick slot)");

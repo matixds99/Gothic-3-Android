@@ -349,6 +349,9 @@ Spis sekcji: Walka: śmierć, ogłuszenie, ciosy, wartości · Statusy i ochrony
   - `SendPerceptionPreach`: zasięg 2000 cm; strażnik bramy = NPC z punktem straży;
   - głaz orków: faza = długość ruchu albo 3 s;
   - `_AI_EnjoyItems`: bez ruchu używania (tylko przedmiot w ręce);
+  - `_AI_Enjoy` na siedząco (Fix 1325, nasze): przedmiot bez własnego ruchu siedzenia z nim w plikach jest losowany
+    ponownie z listy `FUN_1000b010`, a bez żadnego takiego ruchu postać siedzi z pustymi rękami. Na PC: nieodczytane,
+    jaki ruch gra daje do przedmiotu bez pasującego pliku;
   - `HasSVMBlock("Speech")`: według próbek `svm_<głos>_speech*`;
   - `OnSleep`: „strefa SI typu 1” = dom prywatny bohatera;
   - akcja 122 Ambient = stanie;

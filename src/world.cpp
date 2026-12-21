@@ -4564,6 +4564,10 @@ void World::loadNpcs() {
         if(f.find("_none_none_")!=std::string::npos) sc += 2;
         if(f.find("_n_fwd_")!=std::string::npos)     sc += 1;
         if(f.find("_begin")!=std::string::npos || f.find("_end_")!=std::string::npos) sc -= 5;
+        // (Fix 1325) roasting: the loop of the action itself (_p0_fry_loop_, the stick held out over the fire) - the
+        // one the hero roasts with (PS_Interact_Campfire, startHeroInteract). Before, a file of the state with
+        // _none_none_ could score higher and Milten held the meat out beside the fire ("roasting the air")
+        if(std::string(a)=="fry" && f.find("_p0_fry_loop_")!=std::string::npos) sc += 10;
         if(sc>bestScore || (sc==bestScore && f<best)) { bestScore = sc; best = f; }
         }
       const int k = best.empty() ? -1 : day(best);

@@ -462,25 +462,41 @@ void World::setFollowPose(size_t i, const char* act, float yaw) {
   // ambient: a bowl or a cup) where the files have one. The user: on the PC Diego and Gorn ate or drank at the fire
   npcs[i].followItem.clear();
   if(a=="sitground" || a=="stand" || a=="sitbench") {
-    const std::string item = routineEnjoyItem(npcs[i]);
-    npcs[i].followItem = item;
+    std::string item = routineEnjoyItem(npcs[i]);
     if(a=="sitground") {
-      std::string l = item;
-      for(auto& ch:l) ch = char(std::tolower(static_cast<unsigned char>(ch)));
-      std::vector<const char*> want;
-      // (Fix 1323) the thing's own word first (It_FakeWine -> wine ...), then the kind of the motion
-      if(l.find("rice")!=std::string::npos)       want = {"rice","bowl","food"};
-      else if(l.find("bread")!=std::string::npos) want = {"bread","food","bowl"};
-      else if(l.find("apple")!=std::string::npos) want = {"apple","food","bowl"};
-      else if(l.find("meat")!=std::string::npos)  want = {"meat","food","bowl"};
-      else if(l.find("joint")!=std::string::npos) want = {"joint","pipe","cup"};
-      else if(l.find("wine")!=std::string::npos)  want = {"wine","bottle","cup","mug"};
-      else                                        want = {"cup","mug","bottle","wine"};
-      for(const char* w:want) {
-        auto it = npcTaskMotion.find(std::string("sitground_")+w);
-        if(it!=npcTaskMotion.end() && it->second>0) { npcs[i].followAct = it->second; break; }
-        }
+      // (Fix 1325) the thing and the motion of sitting with it must match: before, a thing without a motion of its
+      // own took the bowl's or the plain sitting (hands in the lap) and the thing (an apple) hung in the air before
+      // the chest. Only the thing's own words now (Fix 1323 also took "food"/"bowl" for anything); a thing with no
+      // motion in the files: FUN_1000b010 picked again among its other things (GetRandomNumber - the pick is random
+      // in the game too), and with none at all the person sits with empty hands [nasze]
+      auto words = [](const std::string& it) -> std::vector<const char*> {
+        std::string l = it;
+        for(auto& ch:l) ch = char(std::tolower(static_cast<unsigned char>(ch)));
+        if(l.find("rice")!=std::string::npos)  return {"rice","bowl"};
+        if(l.find("bread")!=std::string::npos) return {"bread"};
+        if(l.find("apple")!=std::string::npos) return {"apple"};
+        if(l.find("meat")!=std::string::npos)  return {"meat"};
+        if(l.find("joint")!=std::string::npos || l.find("pipe")!=std::string::npos) return {"joint","pipe"};
+        if(l.find("wine")!=std::string::npos)  return {"wine","bottle"};
+        return {"cup","mug"};
+        };
+      auto motionOf = [&](const std::string& it) {
+        for(const char* w:words(it)) {
+          auto m = npcTaskMotion.find(std::string("sitground_")+w);
+          if(m!=npcTaskMotion.end() && m->second>0) return m->second;
+          }
+        return 0;
+        };
+      int m = motionOf(item);
+      const std::string first = item;
+      for(int k=0; k<16 && m<=0; ++k) { item = routineEnjoyItem(npcs[i]); m = motionOf(item); }
+      if(m>0) npcs[i].followAct = m;
+      else    item.clear();
+      if(onLog && item!=first)
+        onLog("follow: " + npcs[i].e.name + " _AI_Enjoy " + first + ": no motion of sitting with it in the files, " +
+              (item.empty() ? std::string("sits with empty hands") : "takes " + item) + " (Fix 1325)");
       }
+    npcs[i].followItem = item;
     if(onLog) onLog("follow: " + npcs[i].e.name + " ZS_HangAround_" + npcs[i].followSub + ": _AI_Enjoy " + item + ", motion " +
                     std::to_string(npcs[i].followAct) + " (Fix 1322)");
     }
