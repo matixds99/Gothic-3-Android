@@ -30,6 +30,8 @@ class StoryWalk {
       // whether the port carries out a command of the infos (Viewer: kInfoCommandsDone, the bound scripts)
       std::function<bool(const std::string&)>        commandDone;
       std::set<std::string>      dead;           // persons dead at the start (lower case entity names)
+      // (Fix 1380) whether an entity is a person of the world (Viewer: World::npcByEntity); unset: everyone is
+      std::function<bool(const std::string&)>        isPerson;
       // (Fix 1374) scripts of things of the world that change quests when used (a bookstand UseFunc of Script_Game.dll,
       // as the port carries it out): run once the game event they need is known; quests: name -> 1 Running, 2 Success
       struct Script {

@@ -54,6 +54,8 @@ Zasady:
 - `IsDropped` dla innych źródeł upuszczania; bohater nie wyrzuca przedmiotów (`DropStack`).
 - Liczniki `OnNPCDefeated` (typ 3 poza areną).
 
+- Wielki piec `Erzofen` (droga Adanosa, `Adanos_DestroyArtefacts`): włożenie artefaktów Adanosa do pieca w grze – jak gra je przenosi (skrypt użycia, DLL) nieodczytane, port tego nie obsługuje (Fix 1380 – tylko przejście fabuły).
+
 ## Interakcje, rzemiosło, przedmioty
 
 - Ruchy czynności: żyła rudy, kłoda, bęben, ruszt, beczka, tablica (dziś tylko obrót i efekt od razu).

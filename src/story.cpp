@@ -308,6 +308,7 @@ struct StoryWalk::Sim {
   std::map<std::string,std::string> dead;        // lower case person -> why
   std::string                   curInfo;         // (Fix 1378) the info being told
   std::set<size_t>              scriptsRun;      // (Fix 1374) Options::scripts already used
+  std::set<std::string>         objectGiven;     // (Fix 1380) quests whose items were put into their thing once
   std::vector<char>             taken, dirty;
   std::vector<size_t>           queue;
   std::set<size_t>              prio;            // the closure of the goal: told first
@@ -563,6 +564,23 @@ struct StoryWalk::Sim {
       const auto* d = D.quest(q);
       if(d==nullptr) continue;
       const std::string lq = lower(q);
+      if(d->type==0 && !d->destination.empty() && !isHero(d->destination) && O.isPerson && !O.isPerson(d->destination) &&
+         !D.hasFinisher(q) && objectGiven.insert(lq).second) {
+        // (Fix 1380) items for a thing of the world with no Delivery info (Adanos_DestroyArtefacts: the artefacts into
+        // the furnace Erzofen): the game counts them when they come into its inventory (OnReceiveItem 0x10158c70 from
+        // InsertStack / TransferItemsTo) - by using the thing [zgad: how the game moves them is not read]
+        for(size_t k=0; k<d->delivery.size(); ++k) {
+          const int want = k<d->amounts.size() ? std::max(1,d->amounts[k]) : 1;
+          const int need = want - st.counter(q,k);
+          if(need<=0) continue;
+          if(itemFn(d->delivery[k])<need) heroGets(d->delivery[k],need-itemFn(d->delivery[k]));
+          assume("object",d->delivery[k] + " x" + std::to_string(need) + " put into " + d->destination + " for quest " + q);
+          addItem(d->delivery[k],-need);
+          receive("PC_Hero",d->destination,d->delivery[k],need);
+          any = true;
+          }
+        continue;
+        }
       if(d->type==0) {
         // (Fix 1208) to PC_Hero: his DeliveryCounters count what he received (OnReceiveItem), not what he holds
         const bool toHero = isHero(d->destination);

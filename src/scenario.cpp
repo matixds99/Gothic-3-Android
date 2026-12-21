@@ -964,6 +964,7 @@ void Viewer::storyTest(const std::string& args, const char* from) {
   opt.eventSource = [this](const std::string& e) { return storyEventSource(e); };
   opt.commandDone = [this](const std::string& c) { return infoCommandDone(c); };
   opt.scripts = storyScripts();
+  opt.isPerson = [this](const std::string& e) { return world->npcByEntity(e)>=0; };
   if(here) {
     opt.start = talkState;
     for(auto& e:inventory) opt.items[lower(e.tmpl.name)] += e.count;
