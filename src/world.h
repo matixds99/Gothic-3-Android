@@ -601,6 +601,10 @@ class World {
       }
     bool           npcSitting(size_t i) const { return i<npcs.size() && npcs[i].walk==2 && seatedAction(npcs[i]); }
     // (Fix 1310) at the place it was given by setFollowPose (standing or sitting there)
+    // (Fix 1311) ZS_Smalltalk of two the story picks (the friends at the fire with a freed slave): a leader with its lines
+    // and a partner, standing and facing each other for secs (ZS_Smalltalk_Leader_Loop: 120 s)
+    bool           startChat(size_t leader, size_t partner, float secs);
+    bool           npcChatting(size_t i) const { return i<npcs.size() && npcs[i].chatWith>=0; }
     bool           npcAtGivenPlace(size_t i) const { return i<npcs.size() && npcs[i].followHold && npcs[i].follow==0 && npcs[i].walk==2; }
     int            npcType(size_t i) const { return i<npcs.size() ? (npcs[i].typeSet>=0 ? npcs[i].typeSet : npcs[i].e.npcType) : 0; }
     int            npcAlignment(size_t i) const { return i<npcs.size() ? npcs[i].alignment : -1; }
@@ -1632,6 +1636,7 @@ class World {
       Float3                                idleBack;
       float                                 idleBackYaw = 0;
       int                                   chatWith = -1;
+      bool                                  chatForced = false;   // (Fix 1311) a talk the story began (startChat): not ended by its routine
       float                                 chatT = 0, chatTurnT = 0;
       bool                                  chatLeader = false;  // ZS_Smalltalk_Leader (else _Partner)
       uint16_t                              smalltalkUsed = 0;   // the Smalltalk_00..09 lines said (one of each first)

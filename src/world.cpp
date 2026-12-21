@@ -7847,11 +7847,31 @@ void World::smalltalkPair(Npc& n, bool near) {
     }
   }
 
+bool World::startChat(size_t a, size_t b, float secs) {
+  if(a>=npcs.size() || b>=npcs.size() || a==b) return false;
+  auto& n = npcs[a]; auto& o = npcs[b];
+  if(n.chatWith>=0 || o.chatWith>=0 || n.hostile || o.hostile || n.fight!=0 || o.fight!=0 || n.down() || o.down() ||
+     n.follow!=0 || o.follow!=0 || int(a)==talkNpc || int(b)==talkNpc) return false;
+  n.chatWith = int(b); o.chatWith = int(a);
+  n.chatForced = o.chatForced = true;
+  n.chatPairedTick = o.chatPairedTick = std::max(1u,animTick);
+  n.chatLeader = true; o.chatLeader = false;
+  n.chatT = o.chatT = secs;
+  n.chatTurnT = 0.5f; o.chatTurnT = 3.5f;
+  if(seatedAction(n)) n.action = 0;      // up to talk (ZS_Smalltalk: standing)
+  if(seatedAction(o)) o.action = 0;
+  n.walk = o.walk = 2;
+  o.path.clear();
+  if(onLog) onLog("smalltalk: " + n.e.name + " (leader, ZS_Smalltalk) and " + o.e.name + " (ZS_Smalltalk_Partner), " +
+                  std::to_string(int((o.pos-n.pos).length())) + " cm apart (story)");
+  return true;
+  }
+
 void World::idleLife(Npc& n, float dt, bool near) {
   const size_t self = size_t(&n-npcs.data());
   (void)near;
   if(n.chatWith<0) return;
-  if(!idleOne(n) && n.task!="ZS_HangAround") {
+  if(!n.chatForced && !idleOne(n) && n.task!="ZS_HangAround") {
     n.chatWith = -1;
     return;
     }
@@ -7860,8 +7880,13 @@ void World::idleLife(Npc& n, float dt, bool near) {
     Npc* o = size_t(n.chatWith)<npcs.size() ? &npcs[size_t(n.chatWith)] : nullptr;
     const float ox = o ? o->pos.x-n.pos.x : 0, oz = o ? o->pos.z-n.pos.z : 0;
     n.chatT -= dt;
-    if(o==nullptr || n.chatT<=0 || o->chatWith!=int(self) || o->walk!=2 || !idleOne(*o) || ox*ox+oz*oz>400.f*400.f) {
-      if(o && o->chatWith==int(self)) { o->chatWith = -1; o->idleT = 10.f+lifeRnd()*20.f; }
+    // (Fix 1311) a talk of the story: ended by a fight or a flight, not by the routine (the friend is held at its place)
+    const bool forcedOk = n.chatForced && o!=nullptr && o->chatForced && !n.hostile && !o->hostile && n.fight==0 &&
+                          o->fight==0 && !n.down() && !o->down() && o->flee==0 && n.flee==0;
+    if(o==nullptr || n.chatT<=0 || o->chatWith!=int(self) || o->walk!=2 || (!forcedOk && !idleOne(*o)) ||
+       (n.chatForced && !forcedOk) || ox*ox+oz*oz>(n.chatForced ? 600.f*600.f : 400.f*400.f)) {
+      if(o && o->chatWith==int(self)) { o->chatWith = -1; o->chatForced = false; o->idleT = 10.f+lifeRnd()*20.f; }
+      n.chatForced = false;
       n.chatWith = -1;
       n.idleT = 10.f+lifeRnd()*20.f;
       return;
@@ -11928,6 +11953,7 @@ void World::updateNpcs(const Float3& hero, float dt, uint8_t frame) {
     else if(!n.knocked && n.e.kind.empty() && n.fight==0 && int(&n-npcs.data())!=talkNpc && dt>0) {
       if(!n.defender && ransackStep(n,dt,n.ch && d<=roi)) {}
       else if(n.follow!=0) followHero(n,hero,dt,n.ch && d<=roi);
+      else if(n.chatForced && n.chatWith>=0 && n.walk==2) idleLife(n,dt,n.ch && d<=roi);   // (Fix 1311) a talk of the story
       else            planDay(n,dt,n.ch && d<=roi);
       }
     else if(!n.knocked && n.e.kind=="orc" && n.ch && d<=roi && !inRaid(n) && n.fight==0 &&

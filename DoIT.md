@@ -296,6 +296,10 @@ Spis sekcji: Walka: śmierć, ogłuszenie, ciosy, wartości · Statusy i ochrony
 
 ## SI, rutyny, stworzenia, nawigacja
 
+- **[zgad]** (Fix 1311) Przyjaciele przy ognisku Hamlara po bitwie o Ardeę: co 240 s zamieniają się miejscami, a co 90 s ten,
+  który stoi, rozmawia 120 s z najbliższym uwolnionym niewolnikiem (`FreeSlave_xx`, do 7 m). Z loggera PC wiadomo tylko,
+  że zamiana jest (między 40 s a 320 s po bitwie) i że Gorn i Milten rozmawiali z FreeSlave_05. Odstępy czasu zgadnięte.
+  Na miejscu pieczenia mięso piecze tylko Milten, reszta siedzi tam na ziemi (na PC Gorn siedział) – też zgadnięte.
 - **[zgad]** (Fix 1226) Stada ptaków (`gCFlock_PS`): lądowanie bez fizyki (opadanie 300 cm/s, ląduje 30 cm nad ziemią),
   lot trzymany 30 cm nad ziemią, prędkość najwyżej 1000 cm/s (właściwość innego zestawu nieodczytana), ciało bohatera
   w sferze stada z 50 cm. Brak: `StartAni`/`FallAni`/`MoveAni`, kolizje ptaków z przeszkodami w locie (tylko punkt

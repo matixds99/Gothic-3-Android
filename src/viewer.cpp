@@ -12988,6 +12988,55 @@ void Viewer::storyUpdate() {
     }
   // (Fix 1306) the friends back to their places at the fire once a fight or the robbing of the bodies of the raiders is
   // over (they stood where it ended: Milten and Diego by the fire, not sitting; Gorn behind the huts); every 3 s
+  // (Fix 1311) as on the PC (the logger, 21.12): ZS_HangAround picks another point of the fire now and then - about
+  // 40 s after the battle Gorn stood, Diego sat on the ground, Milten roasted; at 320 s Gorn sat on the ground where
+  // Milten had roasted and Diego stood where Gorn had. The places go round among the three every 240 s [zgad: the
+  // time]; only Milten roasts (the others sit on the ground at the roasting place) [zgad]
+  if(friendSpots.size()>=2 && friendSwapT==0.f) friendSwapT = now+240.f;
+  if(friendSpots.size()>=2 && now>=friendSwapT) {
+    friendSwapT = now+240.f;
+    bool allIdle = true;
+    for(auto& sp:friendSpots) {
+      const int i = world->npcByEntity(sp.who);
+      if(i<0 || !world->npcIdleForPlace(size_t(i)) || world->npcChatting(size_t(i))) allIdle = false;
+      }
+    if(allIdle) {
+      const auto first = friendSpots.front();
+      for(size_t k=0; k+1<friendSpots.size(); ++k) {
+        friendSpots[k].pos = friendSpots[k+1].pos; friendSpots[k].yaw = friendSpots[k+1].yaw; friendSpots[k].base = friendSpots[k+1].base;
+        }
+      friendSpots.back().pos = first.pos; friendSpots.back().yaw = first.yaw; friendSpots.back().base = first.base;
+      for(auto& sp:friendSpots) {
+        sp.act = sp.base=="fry" && sp.who!="Milten" ? "sitground" : sp.who=="Milten" && sp.base=="fry" ? "fry" : sp.base;
+        const int i = world->npcByEntity(sp.who);
+        if(i<0) continue;
+        world->setFollow(size_t(i),4,sp.pos);
+        world->setFollowPose(size_t(i),sp.act.c_str(),sp.yaw);
+        if(world->onLog) world->onLog("story: " + sp.who + " to another place at the fire (" + sp.act + ", ZS_HangAround; Fix 1311)");
+        }
+      }
+    }
+  // (Fix 1311) the one standing talks with a freed slave nearby (the PC: Gorn ZS_Smalltalk with FreeSlave_05, Milten
+  // ZS_Smalltalk_Partner with him later) - every 90 s [zgad], 120 s long (ZS_Smalltalk_Leader_Loop)
+  if(!friendSpots.empty() && now>=friendChatT) {
+    friendChatT = now+90.f;
+    for(auto& sp:friendSpots) {
+      if(sp.act!="stand") continue;
+      const int i = world->npcByEntity(sp.who);
+      if(i<0 || !world->npcAtGivenPlace(size_t(i)) || world->npcChatting(size_t(i)) || !world->npcIdleForPlace(size_t(i))) continue;
+      const Float3 p = world->npcPos(size_t(i));
+      int best = -1; float bd = 700.f;
+      for(int s=1; s<=12; ++s) {
+        char nm[16]; std::snprintf(nm,sizeof(nm),"FreeSlave_%02d",s);
+        const int j = world->npcByEntity(nm);
+        if(j<0 || !world->npcAlive(size_t(j)) || world->npcChatting(size_t(j)) || !world->npcIdleForPlace(size_t(j))) continue;
+        const Float3 q = world->npcPos(size_t(j));
+        const float d = std::hypot(q.x-p.x,q.z-p.z);
+        if(d<bd) { bd = d; best = j; }
+        }
+      if(best>=0) world->startChat(size_t(i),size_t(best),120.f);
+      }
+    }
   if(!friendSpots.empty() && now>=friendSpotT) {
     friendSpotT = now+3.f;
     for(auto& sp:friendSpots) {
@@ -13079,7 +13128,7 @@ void Viewer::storyUpdate() {
       if(atFireSeat) face = fireYaw;
       const char* act = orig ? origAct : atFireSeat ? "sitground" : w=="Milten" ? "fry" : onBench ? "sitbench" : "sitground";
       world->setFollowPose(size_t(i),act,face);
-      friendSpots.push_back({w,act,to,face});   // (Fix 1306) kept: back to it after a fight or the robbing of bodies
+      friendSpots.push_back({w,act,to,face,act});   // (Fix 1306) kept: back to it after a fight or the robbing of bodies
       if(world->onLog) world->onLog(std::string("story: ") + who + " to the fire at " + std::to_string(int(to.x)) + "," +
                                     std::to_string(int(to.y)) + "," + std::to_string(int(to.z)) + ", now " +
                                     std::to_string(int(world->npcPos(size_t(i)).x)) + "," + std::to_string(int(world->npcPos(size_t(i)).y)) + "," +

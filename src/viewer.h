@@ -667,9 +667,10 @@ class Viewer final : public Tempest::Window {
     bool                     gathered = false;
     // (Fix 1306) the places of the friends at the fire of Ardea (Gorn, Diego, Milten): back to them after a fight or the
     // robbing of the bodies (they stood where these ended)
-    struct FriendSpot { std::string who, act; Float3 pos; float yaw = 0; };
+    struct FriendSpot { std::string who, act; Float3 pos; float yaw = 0; std::string base; };   // base: the act of the place itself (Fix 1311)
     std::vector<FriendSpot>  friendSpots;
     float                    friendSpotT = 0;
+    float                    friendSwapT = 0, friendChatT = 0;   // (Fix 1311) the next change of places / talk with a freed slave
     uint64_t                 mobCheckAt = 0;     // (Fix 1153) the next OnFollowPlayer look at the mob (MobEnabled) members
     bool                     mobFireclanLogged = false;
     uint64_t                 shAt = 0;           // the next look at the infos of sh   // the friends sent to the fire of Ardea in this session (again after loading)
