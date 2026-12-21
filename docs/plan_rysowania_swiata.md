@@ -290,3 +290,58 @@ Do zrobienia (tylko „Wysokie”/„Bardzo wysokie”):
 - Domyślne ustawienia i „Niskie”/„Średnie” bez zmian; bezpieczne rysowanie (poziomy 1–4) może wyłączyć nowości.
 - Do logu: wersja sterownika obok nazwy GPU (dopisana do istniejącej linii `GPU:`), żeby testy z dwóch sterowników
   dało się odróżnić.
+
+## 13. Plan: profil „Ultra” (21.12.2026)
+
+Pomysł użytkownika po teście na sterowniku Turnip (112–120 fps na „Bardzo wysokich”, Adreno 840). Podział:
+
+- **„Niskie” … „Bardzo wysokie”** – tylko wartości gry (`ge3.ini [Options.*]`, `[Option.Sliders]`, sekcja 8), czyli to, co
+  daje oryginał. Nasze dodatki z nich wychodzą.
+- **„Ultra”** – piąty profil, w całości `[nasze]`: wszystko ponad oryginał, dla mocnych telefonów (Turnip, nowe Adreno).
+  W ustawieniach i w DoIT.md opisany wprost jako dodatek portu, nie ustawienie gry.
+
+Stan profili dziś (`Viewer::applyQualityProfile`): odległość {1,2,2,3}, tekstury {1,2,2,2}, trawa {0,1,2,3}, cienie
+{0,1,1,1}, relief 1, efekty {1,2,2,2}, filtrowanie 1, rozdzielczość 3D {55%, 70%, 70%, 85%}; drzewa ×1,5 / ×2 na
+„Wysokich” / „Bardzo wysokich” (Fix 1300).
+
+### 13.1 Krok U1 – sam profil i drzewa
+
+1. `ActQuality` / „Jakość grafiki”: piąta pozycja „ultra” (`q` 0..4, `settings.quality` zapisywane jak dotąd; stare
+   `settings.ini` bez zmian). Test wydajności (`benchSteps`) dostaje „Profil: ultra”.
+2. „Ultra” = „Bardzo wysokie” + dodatki niżej. Przy ręcznej zmianie suwaka profil przechodzi na „własne” (jak dziś).
+3. Drzewa: mnożnik granic LoD z Fix 1300 przeniesiony z „Wysokich”/„Bardzo wysokich” do „Ultra” (×2, potem próba ×3);
+   „Wysokie”/„Bardzo wysokie” wracają do granic ×1. Cienie drzew ×1 (jak Fix 1300).
+4. Drzewa za ostatnim poziomem LoD rysowane do końca odległości widzenia w najtańszej postaci (bez cienia) – sprawdzić
+   najpierw, czy dziś znikają (log `trees_lod`, `too_small`), i czy gra robi to samo (`eCSpeedTreeRenderBuffer` 0x10206dd0).
+5. Kontrola: zrzut w tym samym miejscu co dla „Bardzo wysokich” (wzgórza pod Ardeą / wybrzeże), fps z linii `profile:`.
+
+### 13.2 Krok U2 – rozdzielczość i odległość
+
+1. Rozdzielczość 3D „Ultra” 100 % (na 2608x1200 bez skalowania; większe ekrany – Fix 1287 przelicza po liczbie pikseli).
+2. Odległość widzenia 2 km (opcja „2 km”, dziś tylko ręcznie).
+3. Horyzont (świat niskiej szczegółowości): sprawdzić, czy łaty `.xlmsh` mają lasy (daleki las z nagrania Winlatora);
+   jeśli tak – rysować je na „Ultra” do `DistanceLow` gry „High” (100000 cm).
+
+### 13.3 Krok U3 – trawa
+
+1. Zasięg trawy ponad 75 m gry (`VegetationViewRange` „VeryHigh”): 90–100 m `[nasze]`.
+2. Przerzedzanie (Fix 1268) od 1/2 i 3/4 zasięgu zamiast 1/3 i 2/3.
+3. Kontrola czasu: trawa była najdroższą rzeczą na sterowniku telefonu (5,2 → 9,9 ms GPU).
+
+### 13.4 Krok U4 – tekstury i filtrowanie
+
+1. Tekstury poziom 3 („pełne”, bez zrzucania poziomów mip) – najpierw odczytać `TextureQuality` 3 gry (`imagequality.ini`,
+   LOD-Quality, sekcja 12.2). Pamięć: `process_rss_kib` w linii `profile:` do ~1,5 GB.
+2. Anizotropia 16× (`TextureFilter` 4 gry na „VeryHigh”), jeśli Tempest pozwala ustawić poziom (dziś tylko wł./wył.).
+
+### 13.5 Krok U5 – cienie
+
+1. Mapa cieni 4096 zamiast 2048 (pamięć 64 MB przy 32 bitach – sprawdzić format).
+2. Dalsze cienie drzew i małych obiektów: progi Fix 1261 (`kShadowSmallFar` 15 m, `kShadowPeopleFar` 30 m) ×2 na „Ultra”.
+
+### 13.6 Zasady
+
+- Każdy krok osobną poprawką; po każdym zrzut i log na Turnipie. Dalej tylko gdy fps zostaje blisko 120 (limit ekranu).
+- Na sterowniku telefonu „Ultra” może być za ciężkie – opis opcji mówi to wprost; bezpieczne rysowanie (poziomy 1–4)
+  wyłącza dodatki „Ultra” tak jak inne nowości.
+- Turnip nie daje znaczników czasu GPU (`gpu_ms none`) – miarą są fps, `frame_ms_p95` i `uncapped_estimate_fps`.
