@@ -5497,10 +5497,21 @@ void World::armNpc(Npc& n) {
   // ending: Trophies_Monster_TS_Trophy_Wolf.tple ends like Wolf_Wolf.tple and came first
   const std::string me = "_" + g3::lowerName(n.e.name) + ".tple";
   std::vector<uint8_t> tdata;
+  std::string tfile;
   for(auto& f:vfs.find(me)) {
     if(!f.ends_with(me) || f.find("_ts_")!=std::string::npos) continue;
     auto d = vfs.read(f);
-    if(g3::npcTemplateLevel(d)>=0) { tdata = std::move(d); break; }
+    if(g3::npcTemplateLevel(d)>=0) { tdata = std::move(d); tfile = f; break; }
+    }
+  // (Fix 1353) a creature: which template file, its Level / LevelMax and treasure sets (once per kind of name)
+  if(onLog && !n.e.kind.empty() && !tdata.empty()) {
+    static std::unordered_set<std::string> told;
+    if(told.insert(g3::lowerName(n.e.name)).second) {
+      std::string sets;
+      for(auto& ts:g3::npcTemplateTreasure(tdata)) sets += " " + ts;
+      onLog("npc " + n.e.name + ": template " + tfile + ", Level " + std::to_string(g3::npcTemplateLevel(tdata)) + ", LevelMax " +
+            std::to_string(g3::templateLong(tdata,"LevelMax")) + ", treasure sets:" + (sets.empty() ? std::string(" none") : sets) + " (Fix 1353)");
+      }
     }
   if(tdata.empty()) {
     assureNaturalWeapon();
@@ -5599,9 +5610,25 @@ void World::armNpc(Npc& n) {
     if(lts.find("weaponry")==std::string::npos)
       continue;
     const std::string want = "_" + lts + ".tple";
+    bool setFile = false;
     for(auto& f:vfs.find(want)) {
       if(!f.ends_with(want)) continue;
+      setFile = true;
       auto d = vfs.read(f);
+      // (Fix 1353) a creature's weapon set: what of it is an item and what is not (once per set)
+      if(onLog && !n.e.kind.empty()) {
+        static std::unordered_set<std::string> toldSets;
+        if(toldSets.insert(lts).second) {
+          std::string l;
+          for(auto& g:g3::treasureGuids(d)) {
+            auto it = itemsByGuid.find(g);
+            if(it==itemsByGuid.end()) l += " " + g.substr(0,8) + " (no item)";
+            else l += " " + it->second.name + " (model " + (it->second.mesh.empty() ? std::string("-") : it->second.mesh) +
+                      ", DamageAmount " + std::to_string(it->second.damage) + ")";
+            }
+          onLog("npc " + n.e.name + ": weapon set " + ts + " (" + f + "):" + (l.empty() ? std::string(" no entries read") : l) + " (Fix 1353)");
+          }
+        }
       for(auto& g:g3::treasureGuids(d)) {
         auto it = itemsByGuid.find(g);
         if(it==itemsByGuid.end() || it->second.mesh.empty() || it->second.damage<=0) continue;
@@ -5625,6 +5652,7 @@ void World::armNpc(Npc& n) {
         if(n.weapon) return;
         }
       }
+    if(!setFile && onLog && !n.e.kind.empty()) onLog("npc " + n.e.name + ": weapon set " + ts + ": no file *" + want + " (Fix 1353)");
     }
   // (Fix 1352: also with no weapon treasure set at all - the ogres have none, the check was inside the loop over the
   // weapon sets and never ran for them)

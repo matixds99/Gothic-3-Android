@@ -17,6 +17,8 @@ Sections:
   6. other files: the first bytes (kind of header) by extension, with names of the rare ones
 
 --only REGEX: only the files whose path matches (a quick test, e.g. --only "Templates/Objects").
+--files PROP,PROP...: also section 7, file by file (of those --only lets through): the values of these properties
+  (e.g. --files Level,LevelMax,TreasureSet1,TreasureSet2,Species,HitPointsMax,DamageAmount,Mesh).
 --dir FOLDER: loose files (taken out of the archives, e.g. an unpacked probki_*.zip) instead of the archives.
 Termux: termux-setup-storage once, pkg install python. Takes a few minutes for the whole game.
 """
@@ -152,6 +154,10 @@ def main():
         i = args.index("--out"); out = args[i + 1]; del args[i:i + 2]
     if "--only" in args:
         i = args.index("--only"); only = re.compile(args[i + 1], re.I); del args[i:i + 2]
+    perfile = None
+    if "--files" in args:
+        i = args.index("--files"); perfile = [x.strip() for x in args[i + 1].split(",") if x.strip()]; del args[i:i + 2]
+    perfileRows = []
     loose = None
     if "--dir" in args:
         i = args.index("--dir"); loose = args[i + 1]; del args[i:i + 2]
@@ -251,7 +257,13 @@ def main():
         wi = parts.index("g3_world_01") if "g3_world_01" in parts else -1
         region = parts[wi + 1] if 0 <= wi < len(parts) - 2 else None
         blend = mask = None
+        row = {} if perfile else None
         for cls, props in blocks(d, S, end):
+            if row is not None:
+                for pn, pt, raw in props:
+                    if pn in perfile and pn not in row:
+                        v = decode(pt, raw, S)
+                        row[pn] = "?" if v is None else ("<text>" if isinstance(v, str) and not NAMEISH.match(v) else fmt(v))
             c = kind[cls]
             c[0] += 1
             if region and ext == ".lrentdat":
@@ -265,6 +277,8 @@ def main():
                         mask = raw[0]
         if ext == ".xshmat":
             materials[(blend, mask)].append(os.path.splitext(base)[0])
+        if row:
+            perfileRows.append((base, row))
 
     with open(out, "w", encoding="utf-8") as f:
         w = f.write
@@ -330,6 +344,10 @@ def main():
             w(f"{ext or '(none)'}: " + "; ".join(
                 f"{k} {c}" + ("" if k == "GENOMFLE" or c > 50 else " [" + " ".join(headNames[ext][k]) + "]")
                 for k, c in heads[ext].most_common()) + "\n")
+        if perfile:
+            w("\n== 7. file by file: " + ", ".join(perfile) + "\n")
+            for base, row in perfileRows:
+                w(base + ": " + ", ".join(f"{k} {row[k]}" for k in perfile if k in row) + "\n")
     print(f"done in {time.time() - t0:.0f} s: {out}")
 
 
