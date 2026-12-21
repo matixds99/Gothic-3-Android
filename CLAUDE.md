@@ -147,8 +147,20 @@ Scratchpad bywa czyszczony. Wtedy poprosić o DLL ponownie i dekompilować od no
 
 ## Układ kodu
 
-- `src/world.cpp/.h` – świat, postacie, SI i walka (`updateNpcs`), animacje bohatera, kolizje, rysowanie.
-- `src/viewer.cpp/.h` – sterowanie, kamera, HUD, menu, rozmowy, dziennik, zapis/wczytanie, historia (`storyUpdate`).
+- `src/world.cpp/.h` – świat, postacie (wczytywanie, `updateNpcs`), animacje bohatera, kolizje, rysowanie.
+  Logika postaci w osobnych plikach (klasa `World`, Fix 1315):
+  - `src/npc_day.cpp` – plan dnia (`planDay`), miejsca siedzące, Smalltalk, `SetRoutine`/`SetTask`, punkty rutyn;
+  - `src/routine.cpp` – stany rutyn z DLL u celu (`ZS_HangAround`, `ZS_Smith`…);
+  - `src/npc_perception.cpp` – reakcje na bohatera (`ZS_ObserveSuspect`, strefy, broń, obrażenia);
+  - `src/npc_flee.cpp` – przeszukiwanie ciał i ucieczka;
+  - `src/npc_follow.cpp` – drużyna, prowadzenie, miejsca wskazane przez fabułę, przyjaciele bohatera;
+  - `src/creatures.cpp` – stworzenia i stada ptaków;
+  - `src/chests.cpp` – skrzynie, zamki, łupy, kieszenie, towary handlarzy;
+  - `src/battles.cpp` – bitwy miast i Ardei; `src/enclaves.cpp` – miasta (PSEnclave), strefy z właścicielem;
+  - `src/world_local.h` – stałe wspólne dla tych plików.
+- `src/viewer.cpp/.h` – sterowanie, kamera, HUD, menu, rozmowy, dziennik, zapis/wczytanie.
+  - `src/viewer_crime.cpp` – kradzieże, przestępstwa, strażnicy, bramy, strefy miast;
+  - `src/viewer_story.cpp` – fabuła (`storyUpdate`: Ardea, przyjaciele przy ognisku).
 - `src/dialog.cpp/.h` – warunki rozmów i zadań (`gEInfoCondType`), cele zadań.
 - `src/g3/` – formaty plików gry (pak, xact, xmot, ximg, infos, przedmioty) i `rules.h` (wzory skryptów).
 - `shader/` – GLSL (świat: `mesh.vert/frag`, woda, niebo, UI).

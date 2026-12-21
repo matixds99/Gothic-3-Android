@@ -1,0 +1,10 @@
+// Constants and small helpers shared by world.cpp and the files split out of it (npc_*.cpp, creatures.cpp, chests.cpp,
+// enclaves.cpp, battles.cpp) - Fix 1315. Only for those .cpp files, after world.h.
+#pragma once
+#include "world.h"
+
+namespace {
+// the post of Hamlar in Ardea (he stands there, facing the way of the gate)
+[[maybe_unused]] const Float3 hamlarPost{89461.f,5153.f,-10869.f};
+[[maybe_unused]] constexpr float hamlarPostYaw = -1.621737f;
+}
