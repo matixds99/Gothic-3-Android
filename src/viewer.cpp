@@ -3351,7 +3351,13 @@ void Viewer::setSettingsFile(const std::string& file) {
     // (Fix 1065) the mark is made here, at the start (the crash came before the first frame was drawn); passed: ".gpuskin_ok"
     std::error_code ec;
     if(settings.gpuSkin!=0 && !std::filesystem::exists(settingsFile+".gpuskin_ok",ec)) {
-      if(std::filesystem::exists(settingsFile+".gpuskin_trial",ec)) {
+      // (Fix 1319) only a start that crashed (its crash mark, main.cpp) puts the people on the processor: one closed or
+      // killed before 300 frames of the world (left in the menu) did it too, and every start after it was slower and
+      // drew the people otherwise - the trial then begins again
+      const bool crashed = std::filesystem::exists(settingsFile+".crashed",ec);
+      if(std::filesystem::exists(settingsFile+".gpuskin_trial",ec) && !crashed)
+        gpuSkinTrialOn = true;
+      else if(std::filesystem::exists(settingsFile+".gpuskin_trial",ec)) {
         settings.gpuSkin = 0;
         std::filesystem::remove(settingsFile+".gpuskin_trial",ec);
         gpuSkinFellBack = true;
@@ -6231,6 +6237,14 @@ bool Viewer::saveGame(int i) {
             out << "\n";
             }
           }
+      // (Fix 1319) the knocked out: lying where they fell, they get up after loading as they would have
+      if(world!=nullptr)
+        for(size_t i=0; i<world->npcCount(); ++i) {
+          if(!world->npcKnockedOut(i)) continue;
+          const Float3 p = world->npcPos(i);
+          out << "knocked=" << i << "\n";
+          out << "body=" << i << " " << p.x << " " << p.y << " " << p.z << " " << world->npcYaw(i) << "\n";
+          }
       // A knocked-out NPC survives: save its emptied or generated inventory without marking it dead.
       if(world!=nullptr)
         for(size_t i=0; i<world->npcCount(); ++i) {
@@ -6768,7 +6782,7 @@ bool Viewer::loadGame(int i, const std::string& path) {
   std::unordered_set<uint64_t> taken;
   std::vector<World::LandedSave> landedSaved;
   std::vector<std::pair<std::string,bool>> secs;   // sectors switched by the story
-  std::vector<size_t> dead, looted, livingLooted;                 // the fallen, the searched
+  std::vector<size_t> dead, looted, livingLooted, knockedSaved;                 // the fallen, the searched
   struct Body { size_t i; Float3 p; float yaw; };
   std::vector<Body> bodies;                         // where they lie
   std::vector<std::pair<size_t,std::vector<std::pair<std::string,int>>>> bodyLoot;   // what is still on them
@@ -6824,6 +6838,7 @@ bool Viewer::loadGame(int i, const std::string& path) {
     if(k=="dead") dead.push_back(size_t(std::strtoull(v.c_str(),nullptr,10)));
     if(k=="looted") { dead.push_back(size_t(std::strtoull(v.c_str(),nullptr,10))); looted.push_back(dead.back()); }
     if(k=="livinglooted") livingLooted.push_back(size_t(std::strtoull(v.c_str(),nullptr,10)));
+    if(k=="knocked") knockedSaved.push_back(size_t(std::strtoull(v.c_str(),nullptr,10)));   // (Fix 1319)
     if(k=="body") {
       std::istringstream ss(v);
       size_t i = 0; Float3 p; float y = 0;
@@ -6964,6 +6979,9 @@ bool Viewer::loadGame(int i, const std::string& path) {
     world->setLivingNpcLooted(i);
   for(auto& b:bodies)
     world->setNpcBodyAt(b.i,b.p,b.yaw);
+  // (Fix 1319) the knocked out lie again where they lay (their own time to get up, as after a blow)
+  for(auto i:knockedSaved)
+    if(world->knockNpc(i) && world->onLog) world->onLog("load: " + world->npcEntity(i) + " knocked out, as when saved (Fix 1319)");
   for(auto& [i,l]:bodyLoot)
     world->setNpcLoot(i,std::move(l));
   world->setChestStates(std::move(chestsSaved));

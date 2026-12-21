@@ -83,7 +83,7 @@ void World::readEnclaveGuids() {
   // of Fix 1283 gave little: the archive is read one piece at a time): kept in Gothic3Android/cache-enklawy.txt, its
   // first line the key (the archives, the files, the people), read from there when the key is the same
   const std::string cacheFile = cacheDir.empty() ? std::string() : cacheDir + "/cache-enklawy.txt";
-  const std::string cacheKey  = "g3 enclaves v2 archives " + std::to_string(vfs.archives()) + " files " + std::to_string(vfs.files()) +
+  const std::string cacheKey  = "g3 enclaves v" + std::to_string(kCacheVersion) + " archives " + std::to_string(vfs.archives()) + " files " + std::to_string(vfs.files()) +
                                 " people " + std::to_string(npcs.size());
   auto restOf = [](const char* line, int skip) {
     std::string r(line+skip);

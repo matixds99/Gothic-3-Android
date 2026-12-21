@@ -5810,7 +5810,9 @@ std::vector<char> World::navDoorsClosed(std::vector<std::string>* which) const {
 // (Fix 1285) the cache files of init (Gothic3Android/cache-*.txt): what is read once from every file of the world comes
 // out the same at every start of the same files of the game
 std::string World::cacheKey(const char* what) const {
-  return std::string("g3 ") + what + " v2 archives " + std::to_string(vfs.archives()) + " files " + std::to_string(vfs.files()) +
+  // (Fix 1319) the build of the port in the key too (World::kCacheVersion): a cache written by an older port (a reading
+  // changed since - Fix 1294 took the world matrix of the points) is read again from the files, not trusted
+  return std::string("g3 ") + what + " v" + std::to_string(kCacheVersion) + " archives " + std::to_string(vfs.archives()) + " files " + std::to_string(vfs.files()) +
          " people " + std::to_string(npcs.size());
   }
 

@@ -799,6 +799,9 @@ class World {
     bool           orcsHostile = true;      // the raiders of Ardea attack (the beginning of the story)
     float          hourNow = 9.f;           // the hour of the day (the plans of the people)
     // (Fix 1314) the hero at a chest (kneeling to it, its window open): those attacking him wait (ZS_Attack_WaitForDialog)
+    // (Fix 1319) the version of what the caches of init hold (cache-enklawy/-miejsca/-ucieczka.txt): raise it whenever the
+    // reading of the enclaves, the creature places or the flee points changes, so the old caches are built again
+    static constexpr int kCacheVersion = 3;
     bool           heroAtChest = false;
     int            talkNpc = -1;            // the person the hero talks to (stays where it is)   // set by the viewer: in the game, not in talks or menus
     // armour: the body of an armour template (G3_Hero_Body_Paladin.fxa) with its texture variant; empty: his own
@@ -809,6 +812,9 @@ class World {
     bool           npcLooted(size_t i) const { return i<npcs.size() && npcs[i].looted; }
     void           setNpcLooted(size_t i);
     void           setLivingNpcLooted(size_t i);
+    // (Fix 1319) one lying knocked out (not dead): kept in saves - before, after loading it stood again at once (the
+    // raiders of Ardea knocked out by the friends got up in the village and the friends fought them after every load)
+    bool           npcKnockedOut(size_t i) const { return i<npcs.size() && npcs[i].knocked && !npcs[i].down() && !npcs[i].summoned && !npcs[i].puppet; }
     bool           npcSaveLivingLoot(size_t i) const {
       return i<npcs.size() && !npcs[i].down() && !npcs[i].summoned && !npcs[i].puppet && !npcs[i].infoSpawned;
       }
