@@ -855,6 +855,11 @@ class World {
       freed = false;
       freedKnown = false;
       crimes.clear();
+      // (Fix 1375) the raid roster again: the militia comes back from the world files below (the slaves of the sector
+      // of Ardea as defenders), and the roster that takes them out of the raid (Fix 871/1196) ran only once a game -
+      // after loading a saved game (the scenario copy) Slave_01..08 fought the orcs again (scenarios.txt of 21.12)
+      raidersLooked = false;
+      raiders.clear();
       for(auto& n:npcs) {
         n.hostile = n.startHostile; n.ally = n.startAlly; n.flee = 0; n.fleePoint = -1; n.militia = n.startMilitia;
         n.fight = 0; n.hp = n.hpMax = 0; n.looted = false; n.armed = false; n.lootMade = false; n.loot.clear();
