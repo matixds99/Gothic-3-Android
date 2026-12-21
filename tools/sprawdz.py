@@ -64,7 +64,7 @@ def record(d, q, nmesh):
     return mi, f[0], f[1], f[2], strict
 
 
-ONE = struct.pack("<f", 1.0)
+W15 = re.compile(rb"[\x7f\x80]\x3f")
 
 
 def prop_blocks(d, S, end):
@@ -84,15 +84,16 @@ def prop_blocks(d, S, end):
 
 
 def entities(d, end):
-    """(Fix 1359) the matrix pairs of tools/g3node.find_entities, looked for only where a matrix can begin: 60 bytes
-    before a float 1.0 (its [15])"""
+    """(Fix 1359, 1360) the matrix pairs of tools/g3node.find_entities, looked for only where a matrix can begin: its
+    [15] lies within 1e-3 of 1.0 (is_matrix), so its two high bytes are 7F 3F or 80 3F, 62 bytes after its start.
+    (Fix 1359 looked for the exact float 1.0 and missed the world matrices whose [15] is 0.9999...)"""
     out, p = [], 14
     unpack = struct.unpack_from
     while True:
-        x = d.find(ONE, p + 60, end)
-        if x < 0:
+        m = W15.search(d, p + 62, end)
+        if not m:
             return out
-        c = x - 60
+        c = m.start() - 62
         if c + 128 <= end and abs(unpack("<f", d, c + 12)[0]) <= 1e-5 and abs(unpack("<f", d, c + 76)[0]) <= 1e-5:
             a = unpack("<16f", d, c)
             if g3node.is_matrix(a):
@@ -211,7 +212,7 @@ def main():
     cells = sorted(k for k in arch if re.fullmatch(r"g3_world_01_x-?\d+y-?\d+z-?\d+_cstat\.node", k) and (not only or only.search(k)))
     port_files, port_rows, port_missing = read_content(content) if content else ({}, {}, {})
 
-    L = [f"Gothic 3 Android: sprawdzenie zawartości świata (Fix 1355-1359), {time.strftime('%Y-%m-%d %H:%M')}",
+    L = [f"Gothic 3 Android: sprawdzenie zawartości świata (Fix 1355-1360), {time.strftime('%Y-%m-%d %H:%M')}",
          f"Data: {data_dir}", f"content.txt: {content or 'brak (tylko własny odczyt plików)'}", f"plików komórek: {len(cells)}", ""]
     diff = collections.defaultdict(list)
     tot = collections.Counter()
@@ -238,8 +239,7 @@ def main():
             tot["blocks"] += v["blocks"]
             if v["rows"]: counted_ok += 1
             else:
-                counted_bad += 1
-                diff["roślin: lista siatek bez bloków rekordów"].append(f"{k}: siatek {v['meshes']}")
+                counted_bad += 1        # (Fix 1360) a list of meshes with no plants: empty, the port has none there either
         if v["loose"]:
             tot["loose"] += v["loose"]
             diff["roślin: rekordy poza blokami (port je weźmie, gdy przejdą jego test)"].append(f"{k}: {v['loose']}")
