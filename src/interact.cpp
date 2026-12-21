@@ -88,6 +88,22 @@ bool World::usePose(const Focus& f, Float3& at, float& yaw, std::string& why, co
   return true;
   }
 
+bool World::usePoseNear(int useType, const Float3& near, float radius, Float3& at, float& yaw, std::string& why, const Float3* from) const {
+  Focus f;
+  float best = radius*radius;
+  for(auto& [k,c]:cells) {
+    if(!c.loaded) continue;
+    for(size_t i=0; i<c.uses.size(); ++i) {
+      if(c.uses[i].use!=useType) continue;
+      const Float3 d = c.uses[i].pos-near;
+      const float d2 = d.x*d.x+d.z*d.z;
+      if(d2<best) { best = d2; f.valid = true; f.use = true; f.cell = k; f.item = i; f.pos = c.uses[i].pos; }
+      }
+    }
+  if(!f.valid) { why = "no use " + std::to_string(useType) + " within " + std::to_string(int(radius)) + " cm"; return false; }
+  return usePose(f,at,yaw,why,from);
+  }
+
 void World::engineNavPose(const float m[16], const float pos[3], const float rot[4], Float3& at, float& yaw) {
   at = Float3{pos[0]*m[0]+pos[1]*m[4]+pos[2]*m[8]+m[12], pos[0]*m[1]+pos[1]*m[5]+pos[2]*m[9]+m[13],
               pos[0]*m[2]+pos[1]*m[6]+pos[2]*m[10]+m[14]};

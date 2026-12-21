@@ -1116,6 +1116,11 @@ class World {
     // gCNavOffset_PS of a thing used (Cell::uses): where its user stands, the way he looks; false: none in its record
     // (Fix 1233) from: where the hero stands - a fire to roast at (UseType 88) is used from the side he comes from
     bool  usePose(const Focus& f, Float3& at, float& yaw, std::string& why, const Float3* from = nullptr) const;
+    // (Fix 1329) the pose of the hero's use of the nearest thing of this UseType within radius of near (usePose, from)
+    bool  usePoseNear(int useType, const Float3& near, float radius, Float3& at, float& yaw, std::string& why, const Float3* from) const;
+    // (Fix 1329) the file of the hero's interaction motion (World::act: 0 begin, 1 loop, 2 end, 3 ambient) of a word
+    std::string heroActFile(const std::string& word, int k) const { auto it = heroActFiles.find(word+"#"+std::to_string(k)); return it==heroActFiles.end() ? std::string() : it->second; }
+    std::unordered_map<std::string,std::string> heroActFiles;
     // Fix 872: the gCNavOffset_PS pose of the bookstand of a loaded cell standing at pos (within 30 cm): where the
     // reader of a routine (ZS_Study_Bookstand, ZS_Trader_Bookstand, ZS_Alchemy_Bookstand) stands and looks
     bool  bookstandPoseAt(const Float3& pos, Float3& at, float& yaw, std::string& why) const;

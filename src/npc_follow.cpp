@@ -479,6 +479,8 @@ void World::setFollowPose(size_t i, const char* act, float yaw) {
         if(l.find("meat")!=std::string::npos)  return {"meat"};
         if(l.find("joint")!=std::string::npos || l.find("pipe")!=std::string::npos) return {"joint","pipe"};
         if(l.find("wine")!=std::string::npos)  return {"wine","bottle"};
+        if(l.find("beer")!=std::string::npos)  return {"beer","mug","cup","bottle"};
+        if(l.find("water")!=std::string::npos) return {"water","bottle","cup","mug"};
         return {"cup","mug"};
         };
       std::string word;
@@ -496,8 +498,27 @@ void World::setFollowPose(size_t i, const char* act, float yaw) {
         std::string l = it;
         for(auto& ch:l) ch = char(std::tolower(static_cast<unsigned char>(ch)));
         return l.find("rice")!=std::string::npos || l.find("bread")!=std::string::npos ||
-               l.find("apple")!=std::string::npos || l.find("meat")!=std::string::npos;
+               l.find("apple")!=std::string::npos || l.find("meat")!=std::string::npos ||
+               l.find("beer")!=std::string::npos || l.find("water")!=std::string::npos;   // (Fix 1329) the user's drinks too
         };
+      // (Fix 1329) the friends at the fire (a place given by the story): bread, an apple, beer or water - the user's
+      // choice [nasze: the game's FUN_1000b010 gives its own random thing], each a different one, only a thing with
+      // its template and its motion of sitting with it in the files
+      {
+        static const char* fireThings[] = {"It_FakeBread","It_FakeApple","It_Beer","It_Water","It_Bread","It_Apple"};
+        std::vector<std::string> cand;
+        for(const char* t:fireThings) {
+          bool taken = false;
+          for(size_t o=0; o<npcs.size(); ++o) if(o!=i && npcs[o].followHold && npcs[o].followItem==t) taken = true;
+          std::string keep = word;
+          const bool ok = !taken && findItemTemplate(t)!=nullptr && motionOf(t)>0;
+          word = keep;
+          if(ok) cand.push_back(t);
+          }
+        if(!cand.empty()) item = cand[std::min(cand.size()-1,size_t(lifeRnd()*float(cand.size())))];
+        if(onLog) onLog("follow: " + npcs[i].e.name + " at the fire: " + std::to_string(cand.size()) + " of bread / apple / beer / water " +
+                        "with a model and a motion, takes " + item + " (Fix 1329)");
+      }
       int m = motionOf(item);
       const std::string first = item;
       for(int k=0; k<32 && (m<=0 || !food(item)); ++k) {

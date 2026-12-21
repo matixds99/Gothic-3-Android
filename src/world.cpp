@@ -1094,6 +1094,8 @@ void World::loadHeroMotions() {
         if(!l.empty())  m[1] = motion(prefixOf(l),false);
         if(!e.empty())  m[2] = motion(prefixOf(e),true);
         if(!am.empty()) m[3] = motion(prefixOf(am),false);
+        // (Fix 1329) the files kept: a person doing the same (Milten roasting) takes the hero's own motion
+        heroActFiles[word+"#0"] = b; heroActFiles[word+"#1"] = l; heroActFiles[word+"#2"] = e; heroActFiles[word+"#3"] = am;
         a.act[word] = m;
         if(word=="bookstand") {
           if(a.bookBegin<0) a.bookBegin = m[0];
@@ -4569,6 +4571,12 @@ void World::loadNpcs() {
         // _none_none_ could score higher and Milten held the meat out beside the fire ("roasting the air")
         if(std::string(a)=="fry" && f.find("_p0_fry_loop_")!=std::string::npos) sc += 10;
         if(sc>bestScore || (sc==bestScore && f<best)) { bestScore = sc; best = f; }
+        }
+      // (Fix 1329) roasting: the very file the hero roasts with (PS_Interact_Campfire, the loop of his "fry" - the
+      // user: the hero roasts right, Milten beside the fire)
+      if(std::string(a)=="fry") {
+        const std::string hf = heroActFile("fry",1);
+        if(!hf.empty()) best = hf;
         }
       const int k = best.empty() ? -1 : day(best);
       if(k>=0) { npcTaskMotion[a] = k; got += std::string(" ") + a + "=" + best; }

@@ -474,21 +474,15 @@ void Viewer::storyUpdate() {
         int side = -1;
         std::string why;
         Float3 fp;
-        if(world->nearestUse(88,gather,300.f,fp) && world->interactPoseAt(fp,88,firePose,firePoseYaw,side,why,&to)) {
-          // (Fix 1322) as the hero's roasting (World::usePose, Fix 1233): the pose's distance from the middle of the
-          // fire, on the side of its place, turned to the middle - the yaw of the pose itself turned him sideways
-          const float r = std::hypot(firePose.x-fp.x,firePose.z-fp.z);
-          // (Fix 1327) the pose's own yaw relative to the way to the middle, kept: the motion of roasting holds the stick
-          // out to the side, so the game's pose sits him turned - Fix 1322 faced him at the middle and the meat went
-          // beside the fire (the user: "smaży powietrze"; the thing pointing into the fire was his staff)
-          const float rel = std::remainder(firePoseYaw-std::atan2(fp.x-firePose.x,fp.z-firePose.z),6.2831853f);
-          const float dx = to.x-fp.x, dz = to.z-fp.z, dl = std::hypot(dx,dz);
-          if(r>20.f && dl>1.f) firePose = Float3{fp.x+dx/dl*r,firePose.y,fp.z+dz/dl*r};
-          firePoseYaw = std::atan2(fp.x-firePose.x,fp.z-firePose.z)+rel;
-          why += ", the pose's yaw " + std::to_string(int(rel*57.2958f)) + " deg off the middle kept (Fix 1327)";
+        // (Fix 1329) the hero's own pose of roasting (World::usePose of PS_Interact_Campfire: the first gCNavOffset_PS
+        // of the fire turned round it to his side, the pose's yaw off the middle kept - Fix 1233 / 1327), from the side
+        // of Milten's place on the PC. The user: the hero roasts right, Milten beside the fire - before, the pose was
+        // chosen among all of the fire's poses (interactPoseAt) and could be another one than the hero's
+        (void)side; (void)fp;
+        if(world->usePoseNear(88,gather,300.f,firePose,firePoseYaw,why,&to)) {
           to = firePose; atFirePose = true;
           if(world->onLog) world->onLog("story: Milten roasts at the pose of the fire " + std::to_string(int(to.x)) + "," + std::to_string(int(to.z)) +
-                                        ", yaw " + std::to_string(int(firePoseYaw*57.2958f)) + " deg (" + why + "; Fix 1321)");
+                                        ", yaw " + std::to_string(int(firePoseYaw*57.2958f)) + " deg (" + why + "; the hero's usePose, Fix 1329)");
           }
         }
       const bool orig = origAct!=nullptr;
