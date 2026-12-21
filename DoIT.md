@@ -851,6 +851,8 @@ Spis sekcji: Walka: śmierć, ogłuszenie, ciosy, wartości · Statusy i ochrony
     zdejmowana jest założona tarcza; tarcza nie daje się założyć do broni innej niż jednoręczna.
   - **[zrobione, ograniczone danymi]** Stworzenia bez broni z zestawu skarbów dostają ukryte statystyki broni
     naturalnej (`Fist`, `TrollFist`, miecz demona lub topór ogra), jeśli jej szablon znaleziono w danych gry.
+    Fix 1352: także bez żadnego zestawu z bronią (ogry), a broń z modelem jest trzymana w ręce. **[zgad]** Które
+    gatunki dostają który przedmiot (po nazwie) – nie potwierdzone w DLL.
     Znalezionych statystyk broni nie zastępuje fallback, gdy nie udało się załadować jej modelu; brakujący
     `DamageType` jest jawnie logowany, a istniejący typ obrażeń pozostaje bez zmian.
   - **[częściowo]** Dwie bronie 1H (Fix 1165): druga broń do lewej ręki według `FUN_10002550` (przypadki 2 i 9) i

@@ -5474,6 +5474,17 @@ void World::armNpc(Npc& n) {
     n.weaponUseType = t->useType;
     if(t->damageType>0)
       n.weaponDamageType = t->damageType;
+    // Fix 1352: an item with a model (the ogre's morning star, the demon's sword) is held in the hand, as a weapon of
+    // the treasure sets is; the fists (Fist, TrollFist) have none and stay hidden
+    if(!t->mesh.empty() && !n.weapon) {
+      n.weapon     = mesh(t->mesh);
+      n.weaponMesh = t->mesh;
+      n.weaponBlade = t->blade;
+      n.weaponBladeFrom = {t->bladeFrom[0],t->bladeFrom[1],t->bladeFrom[2]};
+      n.weaponBladeTo = {t->bladeTo[0],t->bladeTo[1],t->bladeTo[2]};
+      if(onLog) onLog("npc " + n.e.name + ": natural weapon " + t->name + " held in the hand (model " + t->mesh +
+                      (n.weapon ? "" : ", not loaded") + ", Fix 1352)");
+      }
     if(onLog) {
       const std::string damageType = t->damageType>0 ? std::to_string(t->damageType) :
                                      "unavailable; retained " + std::to_string(n.weaponDamageType);
@@ -5614,8 +5625,16 @@ void World::armNpc(Npc& n) {
         if(n.weapon) return;
         }
       }
-    if(!n.weapon && !weaponTemplateFound)
-      assureNaturalWeapon();
+    }
+  // (Fix 1352: also with no weapon treasure set at all - the ogres have none, the check was inside the loop over the
+  // weapon sets and never ran for them)
+  if(!n.weapon && !weaponTemplateFound) {
+    if(onLog && !n.e.kind.empty()) {
+      std::string sets;
+      for(auto& ts:g3::npcTemplateTreasure(tdata)) sets += " " + ts;
+      onLog("npc " + n.e.name + ": no weapon in its treasure sets (" + (sets.empty() ? std::string(" none") : sets) + " ) - its natural weapon (Fix 1352)");
+      }
+    assureNaturalWeapon();
     }
   }
 
