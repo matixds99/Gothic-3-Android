@@ -3292,6 +3292,13 @@ void Viewer::setSettingsFile(const std::string& file) {
     if(k=="fpslimit") settings.fpsLimit = std::clamp(v,0,3);
     if(k=="look")    settings.look    = std::clamp(v,0,3);
     if(k=="music")   settings.music   = std::clamp(v,0,1);
+    // (Fix 1318) the volumes; an old file with the music off: its volume 0
+    if(k=="music" && v==0) settings.vol[2] = 0;
+    if(k=="vol_master")  settings.vol[0] = std::clamp(v,0,20);
+    if(k=="vol_voice")   settings.vol[1] = std::clamp(v,0,20);
+    if(k=="vol_music")   { settings.vol[2] = std::clamp(v,0,20); settings.music = settings.vol[2]>0 ? 1 : 0; }
+    if(k=="vol_effects") settings.vol[3] = std::clamp(v,0,20);
+    if(k=="vol_ambient") settings.vol[4] = std::clamp(v,0,20);
     if(k=="tts")     settings.tts     = std::clamp(v,0,2);
     if(k=="tts_speed") settings.ttsSpeed = std::clamp(v,0,5);
     if(k=="ui")      settings.ui      = std::clamp(v,0,3);
@@ -3385,6 +3392,11 @@ void Viewer::saveSettings() const {
       << "fpslimit=" << settings.fpsLimit << "\n"
       << "look="    << settings.look    << "\n"
       << "music="   << settings.music   << "\n"
+      << "vol_master=" << settings.vol[0] << "\n"
+      << "vol_voice=" << settings.vol[1] << "\n"
+      << "vol_music=" << settings.vol[2] << "\n"
+      << "vol_effects=" << settings.vol[3] << "\n"
+      << "vol_ambient=" << settings.vol[4] << "\n"
       << "tts="     << settings.tts     << "\n"
       << "tts_speed=" << settings.ttsSpeed << "\n"
       << "ui="      << settings.ui      << "\n"
@@ -3657,7 +3669,7 @@ void Viewer::orbitCamera(float dt) {
 namespace {
 enum MenuAction {
   ActNew=1, ActContinue, ActOptions, ActAbout, ActExit, ActResume, ActMainMenu, ActBack, ActSaveMenu, ActLoadMenu,
-  ActGrass, ActTexFilter, ActShadows, ActDay, ActFps, ActFpsLimit, ActLook, ActMusic, ActTts, ActTtsSpeed, ActUi, ActSpeed, ActTest, ActVideos, ActWait, ActAltBalance, ActDifficulty,
+  ActGrass, ActTexFilter, ActShadows, ActDay, ActFps, ActFpsLimit, ActLook, ActMusic, ActTts, ActTtsSpeed, ActVolMaster, ActVolVoice, ActVolMusic, ActVolEffects, ActVolAmbient, ActUi, ActSpeed, ActTest, ActVideos, ActWait, ActAltBalance, ActDifficulty,
   ActDistance, ActRelief, ActSpecular, ActFarZone, ActTextures, ActHints, ActConsole, ActQuality, ActBright, ActContrast, ActEffects, ActUiScale, ActScriptReport, ActPartyTeleport, ActWisp, ActLogMode, ActQuickBar, ActPotionButtons, ActThreads, ActRenderScale, ActWorldOnly, ActGpuSkin, ActCharButton, ActQuickSaveButtons, ActScenarios, ActStory, ActRain, ActFog, ActQuickLoot, ActSunLight, ActOcclusion, ActBench, ActRTest,
   ActOptGroup = 100,     // + the group (7 of them)
   ActWispTake = 120      // (Fix 1020) + the option of what the wisp takes (10)      // + the group (6 of them): before, the next action after it was taken for a group
@@ -4281,6 +4293,15 @@ void Viewer::menuAction(int a) {
       break;
     case ActLook:     settings.look    = (settings.look+1)%4;    saveSettings(); break;
     case ActMusic:    settings.music   = (settings.music+1)%2;   saveSettings(); break;
+    // (Fix 1318) the volumes: the next step of 5 % (a slider sets the step itself, optSet)
+    case ActVolMaster: case ActVolVoice: case ActVolMusic: case ActVolEffects: case ActVolAmbient: {
+      const int k = a-ActVolMaster;
+      settings.vol[k] = (settings.vol[k]+1)%21;
+      if(k==2) settings.music = settings.vol[2]>0 ? 1 : 0;
+      applyVolumes();
+      saveSettings();
+      break;
+      }
     case ActTts:
       settings.tts = (settings.tts+1)%3;
       if(settings.tts==0) Tts::stop(); else Tts::start();
@@ -12937,6 +12958,7 @@ void Viewer::talkNext() {
         }
       // the voice and the mouth begin at the same moment (the voice began before the movement of its mouth was read)
       if(!talk.voice.isEmpty())
+        talk.voice.setVolume(volOf(1));   // (Fix 1318)
         talk.voice.play();
       // the log of its quest: who said what
       if(!in.quest.empty() && !in.suppressLog && world->dialogs().quest(in.quest)!=nullptr)
@@ -13286,7 +13308,7 @@ void Viewer::commentUpdate(float dt) {
           }
         world->npcSpeak(c.npc,std::move(keys),true,true);   // (Fix 1045) a line of a talk the scripts play
         }
-      if(!c.voice.isEmpty()) c.voice.play();
+      if(!c.voice.isEmpty()) { c.voice.setVolume(volOf(1)); c.voice.play(); }   // (Fix 1318)
       if(world->onLog) world->onLog("comment: " + world->npcEntity(c.npc) + " says " + l.text + (c.voice.isEmpty() ? " (no voice file)" : ""));
       return;
       }
@@ -14121,7 +14143,17 @@ void Viewer::paintOptions(Painter& p) {
       add(text("HUD_Performance_TextureFiltering","Filtrowanie tekstur"),{"liniowe","anizotropowe"},&st.texFilter,ActTexFilter);
       break;
     case 2:
-      add("Muzyka",onoff,&st.music,ActMusic);
+      {
+        // (Fix 1318) the volumes as on the PC (HUD_Menu_Options_Audio: Głośność ogólna, głosów, muzyki, efektów,
+        // otoczenia): sliders of 0..100 %, 5 % a step
+        std::vector<std::string> pc;
+        for(int k=0; k<=20; ++k) pc.push_back(std::to_string(k*5)+"%");
+        add("Głośność ogólna",pc,&st.vol[0],ActVolMaster);
+        add("Głośność głosów",pc,&st.vol[1],ActVolVoice);
+        add("Głośność muzyki",pc,&st.vol[2],ActVolMusic);
+        add("Głośność efektów",pc,&st.vol[3],ActVolEffects);
+        add("Głośność otoczenia",pc,&st.vol[4],ActVolAmbient);
+      }
       // (Fix 1120) the reader of the talks: the speech synthesizer of the phone [ours, as in OpenGothic-Android]
       add("Lektor dialogów",{off,"linie bez nagrań","wszystkie linie"},&st.tts,ActTts,true);
       add("Tempo lektora",{"70%","85%","100%","115%","130%","150%"},&st.ttsSpeed,ActTtsSpeed);
@@ -14319,8 +14351,18 @@ bool Viewer::optPointer(float x, float y, bool down, bool up) {
   return true;
   }
 
+// (Fix 1318) the volumes of the options: the general one on the device, the music and the sounds of the world in the
+// ambience (its loops each frame), the music of the title; the rest when each sound starts (volOf)
+void Viewer::applyVolumes() {
+  if(!sound) return;
+  sound->setGlobalVolume(volOf(0));
+  if(ambience) ambience->setGains(volOf(2),volOf(4),volOf(3));
+  if(!music.isEmpty()) music.setVolume(0.6f*volOf(2));
+  }
+
 // World audio and music.
 void Viewer::updateSounds(float dt) {
+  applyVolumes();      // (Fix 1318) the volumes of the options on what plays now
   if(world==nullptr)
     return;
   if(!ambience) {
@@ -14375,7 +14417,7 @@ void Viewer::updateSounds(float dt) {
   if(screen==Screen::Loading) {
     // Don't choose new tracks from the partially loaded world. Keep the old playback running.
     ambience->update(dt,hour,lis,fw,false,started && settings.music!=0 && !musicSeq,true);
-    if(musicSeq) musicSeq->process(started && settings.music!=0 ? 0.4f : 0.f,lis);
+    if(musicSeq) musicSeq->process(started && settings.music!=0 ? 0.4f*volOf(2) : 0.f,lis);
     return;
     }
   {
@@ -14503,7 +14545,7 @@ void Viewer::updateSounds(float dt) {
     // the volume of the music: OURS 0.4 (the game's music volume of its options not read); quiet in the menus
     // (Fix 1180) Keep the world music audible in the console too.
     const bool musicOn = worldOn || screen==Screen::Console;
-    musicSeq->process(musicOn && started && settings.music!=0 ? 0.4f : 0.f,lis);
+    musicSeq->process(musicOn && started && settings.music!=0 ? 0.4f*volOf(2) : 0.f,lis);
     }
   else if(world!=nullptr) {
     const auto triggers = world->takeMusicTriggers();
@@ -14570,7 +14612,7 @@ void Viewer::updateMusic() {
         if(!sound)
           sound = std::make_unique<SoundDevice>();   // one device: the ambience and the videos use it too
         music = sound->load(*snd);
-        music.setVolume(0.6f);
+        music.setVolume(0.6f*volOf(2));   // (Fix 1318)
         }
       }
     catch(const std::exception& e) {
@@ -14583,6 +14625,7 @@ void Viewer::updateMusic() {
     try {
       if(auto snd = deathJob.get(); heroDiedAt!=0 && settings.music && snd && !snd->isEmpty() && sound) {
         deathMusic = sound->load(*snd);
+        deathMusic.setVolume(volOf(2));
         deathMusic.play();
         }
       }
@@ -14666,6 +14709,7 @@ void Viewer::updateLevelUpSound() {
       levelUpPending = false;
       return;
       }
+    levelUpEffect.setVolume(volOf(3));
     levelUpEffect.play();
     levelUpPending = false;
     if(world->onLog) world->onLog(std::string("level-up sound: playing ") + file + (levelUpSoundOnly ? " for a quest done (Fix 1235)" : ""));
@@ -14770,7 +14814,7 @@ void Viewer::playEffectSound(const World::FightSound& event) {
     playing.setPosition(event.pos.x,event.pos.y,event.pos.z);
     if(event.maxDistance>0.f)
       playing.setMaxDistance(event.maxDistance);
-    playing.setVolume(volume);
+    playing.setVolume(volume*volOf(3));   // (Fix 1318) effects
     playing.play();
     }
   catch(const std::exception& e) {
@@ -14814,7 +14858,7 @@ void Viewer::updateBookSpeech(float dt) {
     return;
     }
   if(bookSpeech.paused) {
-    if(!bookSpeech.voice.isEmpty() && !bookSpeech.voice.isFinished()) bookSpeech.voice.play();
+    if(!bookSpeech.voice.isEmpty() && !bookSpeech.voice.isFinished()) { bookSpeech.voice.setVolume(volOf(1)); bookSpeech.voice.play(); }
     bookSpeech.paused = false;
     }
   bookSpeech.elapsed += dt;
@@ -14878,7 +14922,7 @@ void Viewer::updateBookSpeech(float dt) {
         break;
         }
       }
-    if(!bookSpeech.voice.isEmpty()) bookSpeech.voice.play();
+    if(!bookSpeech.voice.isEmpty()) { bookSpeech.voice.setVolume(volOf(1)); bookSpeech.voice.play(); }
     return;
     }
   stopBookSpeech(bookSpeech.hadContent);
@@ -14915,7 +14959,7 @@ float Viewer::playShout(const std::string& voice, const std::string& keyIn, cons
       if(!variant.empty() && (variant.size()<2 || variant.front()!='_' ||
                              variant.find_first_not_of("0123456789",1)!=std::string::npos)) continue;
       file = sample;
-      playFile(file,at,1.f,false);
+      playFile(file,at,1.f,false,true);
       if(world->onLog) world->onLog("theft voice fallback: " + world->npcEntity(size_t(who)) + " -> " + file);
       break;
       }
@@ -14958,11 +15002,11 @@ std::string Viewer::playFrom(const std::string& pre, const std::string& tail, co
     return {};
   shoutPick = shoutPick*1664525u+1013904223u;
   const std::string f = list[size_t(shoutPick>>8)%list.size()];
-  playFile(f,at,loud,fight);
+  playFile(f,at,loud,fight,svm);
   return f;
   }
 
-void Viewer::playFile(const std::string& f, const Float3& at, float loud, bool fight) {
+void Viewer::playFile(const std::string& f, const Float3& at, float loud, bool fight, bool voice) {
   if(!sound || world==nullptr || f.empty())
     return;
   const float dx = at.x-heroPos.x, dz = at.z-heroPos.z, d = std::sqrt(dx*dx+dz*dz);
@@ -14995,7 +15039,7 @@ void Viewer::playFile(const std::string& f, const Float3& at, float loud, bool f
       }
     if(snd->isEmpty()) return;
     list2.push_back(sound->load(*snd));
-    list2.back().setVolume(vol);
+    list2.back().setVolume(vol*(voice ? volOf(1) : volOf(3)));   // (Fix 1318) voices or effects
     list2.back().play();
     }
   catch(const std::exception& e) {
@@ -15633,6 +15677,7 @@ void Viewer::playJingle(const std::string& file) {
     return;
     }
   jingle = sound->load(*jingleSnd);
+  jingle.setVolume(volOf(2));
   jingle.play();
   // the music of the fight out at once, the other music quiet meanwhile
   const float len = std::max(3.f,float(jingle.timeLength())/1000.f);

@@ -69,6 +69,9 @@ class Ambience {
     // the loop of the weather state now (eCWeatherStates LoopSample: rain, the wind of Nordmar and Varant) at the
     // volume eCWeatherAdmin::Process gives it ((blend-0.5)*2 x LoopVolume); "" or 0: silent
     void weatherLoop(const std::string& file, float volume);
+    // (Fix 1318) the volumes of the options (0..1): the music of exploring and fighting, the sounds of the world
+    // (backgrounds, birds, weather, fire), the steps
+    void setGains(float music, float ambient, float effects) { gainMusic = music; gainAmbient = ambient; gainEffects = effects; }
 
   private:
     struct Loop {
@@ -81,6 +84,7 @@ class Ambience {
     const Tempest::Sound*     sound(const std::string& file);
     const Tempest::Sound*     soundLater(const std::string& file, bool& wait);
     void                      updateLoop(Loop& l, float dt, const float at[3]);
+    float                     gainMusic = 1.f, gainAmbient = 1.f, gainEffects = 1.f;
     void                      oneShot(const std::string& file, const float at[3], float volume, float maxDist);
     std::string               pick(const std::vector<std::string>& v);
     void                      updateMusic(float dt, float dayness, const float listener[3], bool on, bool music);

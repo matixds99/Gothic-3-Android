@@ -797,8 +797,10 @@ class Viewer final : public Tempest::Window {
       int fps     = 1;   // counter on/off
       int fpsLimit = 0;  // frame limit: 0 none, 1 30, 2 45, 3 60 (ours: the PC game has no such option)
       int look    = 1;   // camera sensitivity 0..3
-      int music   = 1;   // music of the menu on/off
-      int tts      = 0;   // (Fix 1120) the reader of the talks: 0 off, 1 the lines without a recording, 2 all (recordings silent)
+      int music   = 1;   // music of the menu on/off (Fix 1318: kept as volume of the music > 0)
+      // (Fix 1318) the volumes of the game's options (Głośność ogólna, głosów, muzyki, efektów, otoczenia): 0..20,
+      // 5 % a step - 0 general (the device), 1 voices (talks, SVM, books), 2 music, 3 effects, 4 surroundings
+      int vol[5]  = {20,20,20,20,20};      int tts      = 0;   // (Fix 1120) the reader of the talks: 0 off, 1 the lines without a recording, 2 all (recordings silent)
       int ttsSpeed = 2;   // its speed: 70 / 85 / 100 / 115 / 130 / 150 %
       int ui      = 1;   // size of the controls: 0 small, 1 medium, 2 large, 3 very large
       int speed   = 1;   // fast-forward: 0 x1.5, 1 x2, 2 x2.5, 3 x3
@@ -996,7 +998,9 @@ class Viewer final : public Tempest::Window {
     std::unordered_map<std::string,uint64_t> sfxLast;   // when each sound was last played
     uint64_t                 sfxFar = 0;
     std::string              playFrom(const std::string& pre, const std::string& tail, const Float3& at, float loud, bool fight, bool svm = false);   // the file played
-    void                     playFile(const std::string& f, const Float3& at, float loud, bool fight);
+    void                     playFile(const std::string& f, const Float3& at, float loud, bool fight, bool voice = false);
+    // (Fix 1318) a volume of the options, 0..1 (0 general, 1 voices, 2 music, 3 effects, 4 surroundings)
+    float                    volOf(int k) const { return float(std::clamp(settings.vol[std::clamp(k,0,4)],0,20))/20.f; }
     // a person with nothing to say answers with a line of its voice (SVM: leave me alone ...), sharper the more
     // often the hero bothers it; false: its voice has no such line
     bool                     brushOff(size_t npc, const std::string& title);
@@ -1213,6 +1217,7 @@ class Viewer final : public Tempest::Window {
       }
     std::string              saveDir;
     void                     saveSettings() const;
+    void                     applyVolumes();        // (Fix 1318)
     void                     applySettings();
     // the frame limit of the options (30/45/60): waits until the frame's time has come before it is shown
     void                     paceFrame();

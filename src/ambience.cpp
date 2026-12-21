@@ -160,7 +160,8 @@ void Ambience::updateLoop(Loop& l, float dt, const float at[3]) {
   if(l.fx.isEmpty())
     return;                // fading out a piece that was let go
   l.fx.setPosition(at[0],at[1],at[2]);
-  l.fx.setVolume(l.vol);
+  const bool isMusic = &l==&musicDay || &l==&musicNight || &l==&musicFight;
+  l.fx.setVolume(l.vol*(isMusic ? gainMusic : gainAmbient));   // (Fix 1318) the volumes of the options
   if(!l.playing || l.fx.isFinished()) {
     l.fx.play();
     l.playing = true;
@@ -291,7 +292,7 @@ void Ambience::oneShot(const std::string& file, const float at[3], float volume,
     return;
   fx.setPosition(at[0],at[1],at[2]);
   fx.setMaxDistance(maxDist);
-  fx.setVolume(volume);
+  fx.setVolume(volume*gainAmbient);   // (Fix 1318)
   fx.play();
   playing.push_back(std::move(fx));
   }
@@ -406,7 +407,7 @@ void Ambience::step(int gait, int surface, const float feet[3]) {
   for(const std::string& key:{g+"_"+side+"_"+s, std::string("walk_")+side+"_"+s, g+"_"+side+"_earth"}) {
     auto it = steps.find(key);
     if(it!=steps.end() && !it->second.empty()) {
-      oneShot(pick(it->second),feet,gait==0 ? 0.45f : 0.6f,2500.f);
+      oneShot(pick(it->second),feet,(gait==0 ? 0.45f : 0.6f)*(gainAmbient>0.f ? gainEffects/gainAmbient : 0.f),2500.f);   // (Fix 1318) the steps: effects
       return;
       }
     }
@@ -496,7 +497,7 @@ void Ambience::ambientSounds(float dt, int climate, const int counts[6], const s
         const float vol = a.volume*std::min(1.f,a.minDistance/std::max(dist,1.f));
         fx.setPosition(t[0],t[1],t[2]);
         fx.setMaxDistance(std::max(a.maxDistance,dist+1.f));
-        fx.setVolume(vol);
+        fx.setVolume(vol*gainAmbient);   // (Fix 1318)
         fx.play();
         ambPlaying.push_back(std::move(fx));
         if(log && ambLogged<30) {
