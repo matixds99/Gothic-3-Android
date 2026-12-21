@@ -85,35 +85,39 @@ def vegetation(d, S, end):
                 why=collections.Counter())
     if not meshes:
         return info
-    # the first record after the list, then every 44 bytes while records follow
-    start = None
-    for q in range(after, min(end, after + 4096)):
-        if record(d, q, len(meshes)) and record(d, q + REC, len(meshes)):
-            start = q
-            break
-    if start is None:
-        return info
-    if start >= 4:
-        info["counted"] = struct.unpack_from("<I", d, start - 4)[0]
-    q = start
-    while True:
-        r = record(d, q, len(meshes))
-        if not r:
-            break
-        mi, x, y, z, strict = r
-        info["rows"] += 1
-        if strict:
-            info["strict"] += 1
-            s = info["sums"][meshes[mi]]
-            s[0] += 1; s[1] += x; s[2] += y; s[3] += z
-        else:
-            info["skipped"] += 1
-            f = struct.unpack_from("<9f", d, q + 4)
-            if d[q + 43] != 0xFF: info["why"]["colour alpha not 0xff"] += 1
-            if not (0.05 < f[7] < 20 and 0.05 < f[8] < 20): info["why"]["scale outside 0.05..20"] += 1
-            if abs(f[0]) >= 5e5 or abs(f[2]) >= 5e5: info["why"]["position beyond 5000 m"] += 1
-        q += REC
-    info["tail"] = end - q
+    # (Fix 1356) the plants are not one table: they come in blocks (grid nodes of eCVegetation_PS), each a u32 count
+    # and that many records. Every block after the mesh list is read: a u32 N followed by N records in a row
+    info.update(blocks=0, gaps=0, loose=0)
+    q = after
+    nm = len(meshes)
+    while q + 4 + REC <= end:
+        n = struct.unpack_from("<I", d, q)[0]
+        if 0 < n <= (end - q - 4) // REC and record(d, q + 4, nm) and all(record(d, q + 4 + k * REC, nm) for k in (n - 1, n // 2)):
+            rows = [record(d, q + 4 + k * REC, nm) for k in range(n)]
+            if all(rows):
+                if info["counted"] is None: info["counted"] = n
+                info["blocks"] += 1
+                for k, (mi, x, y, z, strict) in enumerate(rows):
+                    info["rows"] += 1
+                    if strict:
+                        info["strict"] += 1
+                        s = info["sums"][meshes[mi]]
+                        s[0] += 1; s[1] += x; s[2] += y; s[3] += z
+                    else:
+                        info["skipped"] += 1
+                        at = q + 4 + k * REC
+                        f = struct.unpack_from("<9f", d, at + 4)
+                        if d[at + 43] != 0xFF: info["why"]["colour alpha not 0xff"] += 1
+                        if not (0.05 < f[7] < 20 and 0.05 < f[8] < 20): info["why"]["scale outside 0.05..20"] += 1
+                        if abs(f[0]) >= 5e5 or abs(f[2]) >= 5e5: info["why"]["position beyond 5000 m"] += 1
+                q += 4 + n * REC
+                continue
+        # a record outside a block (the port's search would take it, if it passes its test)
+        r = record(d, q, nm)
+        if r and r[4]:
+            info["loose"] += 1
+        q += 1
+    info["tail"] = 0
     return info
 
 
@@ -135,7 +139,7 @@ def read_content(path):
 def find_content(data_dir, explicit):
     if explicit:
         return explicit
-    for c in (os.path.join(data_dir, "..", "Gothic3Android", "content.txt"), STORAGE + "/Download/content.txt", "content.txt"):
+    for c in (os.path.join(data_dir, "..", "Gothic3Android", "content.txt"), os.path.join(data_dir, "..", "Gothic3Android", "saves", "content.txt"), STORAGE + "/Download/content.txt", "content.txt"):
         if os.path.isfile(c):
             return c
     return None
@@ -175,11 +179,16 @@ def main():
         v = vegetation(d, S, end)
         tot["rows"] += v["rows"]; tot["strict"] += v["strict"]; tot["skipped"] += v["skipped"]
         why.update(v["why"])
-        if v["rows"]:
-            if v["counted"] == v["rows"]: counted_ok += 1
+        if v["meshes"]:
+            tot["vegfiles"] += 1
+            tot["blocks"] += v["blocks"]
+            if v["rows"]: counted_ok += 1
             else:
                 counted_bad += 1
-                diff["roślin: u32 przed tabelą inny niż liczba rekordów"].append(f"{k}: u32 {v['counted']}, rekordów w rzędzie {v['rows']}, za tabelą {v.get('tail')} B")
+                diff["roślin: lista siatek bez bloków rekordów"].append(f"{k}: siatek {v['meshes']}")
+        if v["loose"]:
+            tot["loose"] += v["loose"]
+            diff["roślin: rekordy poza blokami (port je weźmie, gdy przejdą jego test)"].append(f"{k}: {v['loose']}")
         if v["skipped"]:
             diff["roślin pominiętych przez port (rekord w tabeli, test portu nie przechodzi)"].append(
                 f"{k}: {v['skipped']} z {v['rows']} ({', '.join(f'{a} {b}' for a, b in v['why'].items())})")
@@ -200,14 +209,15 @@ def main():
         for mesh, s in st.items():
             own_rows[("S", k, mesh)] = tuple(s)
         tot["static"] += sum(s[0] for s in st.values())
-        tot["blocks"] += len(blocks)
+        tot["meshblocks"] += len(blocks)
         if k not in port_files and content:
             diff["plik komórki nie w content.txt"].append(k)
 
     L.append(f"Rośliny (eCVegetation_PS): rekordów w tabelach {tot['rows']}, z nich port przyjmuje {tot['strict']}, pomija {tot['skipped']}"
              + (f" ({', '.join(f'{a}: {b}' for a, b in why.items())})" if why else ""))
-    L.append(f"  u32 przed tabelą = liczba rekordów: w {counted_ok} plikach, inaczej w {counted_bad}")
-    L.append(f"Obiekty stałe (macierz encji + eCVisualMesh*_PS z ResourceFileName i StaticLightingType): {tot['static']}, bloków siatek {tot['blocks']}")
+    L.append(f"  plików z roślinami {tot['vegfiles']}, bloków (u32 N + N rekordów) {tot['blocks']}; pliki z blokami {counted_ok}, bez {counted_bad}; "
+             f"rekordów poza blokami {tot['loose']}")
+    L.append(f"Obiekty stałe (macierz encji + eCVisualMesh*_PS z ResourceFileName i StaticLightingType): {tot['static']}, bloków siatek {tot['meshblocks']}")
 
     if content:
         cmp = collections.Counter()
