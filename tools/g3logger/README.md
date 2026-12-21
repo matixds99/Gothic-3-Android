@@ -69,6 +69,23 @@ logger znalazł potrzebne funkcje silnika (0 = brak, wtedy postacie bez linii `w
 bohatera jest znana po nazwie dopiero wtedy, gdy raz była blisko albo pojawiła się w wywołaniu skryptu – dlatego
 logger trzeba mieć włączony od początku najazdu.
 
+## Co robią postacie przy bohaterze (walka w Ardei, rutyny)
+
+Co `NearEverySeconds` s (domyślnie 10) logger wypisuje każdą postać w promieniu `NearRadius` cm (domyślnie 1000 = 10 m)
+od bohatera: jej stan SI, zadanie, rutynę, dokąd idzie (ostatni `StartGoto` z miejscem i czasem) i jej cel walki:
+
+```
+ 130.000 near: 4 people within 1000 cm of the hero at 88010,5105,-11200
+ 130.000 near Gorn at 88364,5105,-11080 (380 cm): state ZS_Attack (6 s, with Orc_GameStartRaider_Scout_04) task ZS_Attack routine Start goto Orc_GameStartRaider_Scout_04 at 88900,5110,-10950 (1 s ago) target Orc_GameStartRaider_Scout_04
+ 130.000 near Hamlar at 89120,5140,-9750 (900 cm): state ZS_HangAround (40 s, with -) task ZS_HangAround routine Start goto - target -
+```
+
+Postać jest „znana”, gdy raz weszła w stan skryptów (`ZS_*`) albo silnik ustawił jej stan, zadanie, rutynę, cel lub
+drogę – dlatego logger trzeba mieć włączony od początku. Odpowiedniki w logu portu: `fight:`, `routine:`, `day:`, `follow:`.
+
+**Test w Ardei:** nowa gra, walka z najazdem orków, potem zostań 2–3 minuty przy ognisku Hamlara i przejdź się po wiosce
+(kowadło, ławy, chaty). Odeślij `G3Logger\g3dll-log.txt`; porównam linie `near` z tym, co robią postacie w porcie.
+
 ## Co rysuje silnik (porównanie wydajności z portem)
 
 Co `RenderStatsEverySeconds` s (domyślnie 5) linia:

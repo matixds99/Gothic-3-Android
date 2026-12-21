@@ -64,6 +64,10 @@ struct Settings {
   char watch[512]    = "Milten,Diego,Gorn,Lester,Orc_GameStartRaider,Ardea_Orkboss";
   int  watchEvery    = 5;        // s (0: off)
   int  watchJump     = 2000;     // cm between two reads: written as a jump (a teleport out of sight)
+  // the people near the hero (the AI of a fight, the routines): every nearEvery s each one within nearRadius cm - its
+  // state, task, routine, where it goes (the last StartGoto) and its target; to compare with the port
+  int  nearEvery     = 10;       // s (0: off)
+  int  nearRadius    = 1000;     // cm
   };
 
 Settings    S;
@@ -259,6 +263,27 @@ bool  inWatch = false;
 
 bool watchName(const char* n) { return S.watch[0] && n && n[0] && listHas(S.watch,n); }
 
+// what every person does (any radius): the last state, task, routine, StartGoto and target - for the lines "near"
+struct Doing {
+  std::string state, task, routine, gotoName, target, with;
+  float gotoPos[3] = {};
+  bool  hasGoto = false;
+  DWORD stateAt = 0, gotoAt = 0;
+  };
+std::unordered_map<std::string,Doing> doing;
+DWORD nearAt = 0;
+bool  inNear = false;
+
+// (under the lock or not: takes it itself; a CRITICAL_SECTION may be entered again by its thread)
+Doing* doingOf(void* ent) {
+  if(ent==nullptr) return nullptr;
+  char n[96];
+  nameOf(ent,n,sizeof(n));
+  if(!n[0] || std::strcmp(n,"-")==0) return nullptr;
+  if(doing.size()>=30000 && doing.find(n)==doing.end()) return nullptr;
+  return &doing[n];
+  }
+
 // the record of a watched name (added when new); nullptr: not watched
 Watched* watchRec(const char* n) {
   if(!watchName(n)) return nullptr;
@@ -392,6 +417,60 @@ void watchTick() {
   inWatch = false;
   }
 
+// every nearEvery s (on the thread of the game, outside the lock): each person within nearRadius of the hero - what it
+// does and where it goes. A person is one that has run a state of the scripts (doing has its name)
+void nearTick() {
+  if(S.nearEvery<=0 || inNear || !updateLists || !arrEntities) return;
+  const DWORD now = GetTickCount();
+  if(nearAt!=0 && now-nearAt<DWORD(S.nearEvery)*1000u) return;
+  nearAt = now;
+  void* he = hero();
+  float h[3];
+  if(!he || !posOf(he,h)) return;
+  inNear = true;
+  updateLists();
+  struct Row { std::string name; float p[3]; float d; };
+  std::vector<Row> rows;
+  const uint8_t* data = reinterpret_cast<const uint8_t*>(arrEntities[0]);
+  const uint32_t n = arrEntities[1];
+  for(uint32_t k=0; k<n && k<20000 && readable(data+k*0xa8,4); ++k) {
+    void* e = *reinterpret_cast<void* const*>(data+k*0xa8);
+    if(!readable(e,0x140) || e==he) continue;
+    float p[3];
+    if(!posOf(e,p)) continue;
+    const float dx = p[0]-h[0], dy = p[1]-h[1], dz = p[2]-h[2];
+    const float d = std::sqrt(dx*dx+dy*dy+dz*dz);
+    if(d>float(S.nearRadius)) continue;
+    char nm[96];
+    nameOf(e,nm,sizeof(nm));
+    Row r; r.name = nm; std::memcpy(r.p,p,sizeof(p)); r.d = d;
+    rows.push_back(r);
+    }
+  EnterCriticalSection(&lock);
+  char line[900];
+  int people = 0;
+  for(auto& r:rows) if(doing.count(r.name)) ++people;
+  std::snprintf(line,sizeof(line),"near: %d people within %d cm of the hero at %.0f,%.0f,%.0f",people,S.nearRadius,h[0],h[1],h[2]);
+  writeLine(line);
+  for(auto& r:rows) {
+    auto it = doing.find(r.name);
+    if(it==doing.end()) continue;
+    const Doing& d = it->second;
+    char go[200] = "-";
+    if(!d.gotoName.empty())
+      std::snprintf(go,sizeof(go),"%s at %.0f,%.0f,%.0f (%u s ago)",d.gotoName.c_str(),d.gotoPos[0],d.gotoPos[1],d.gotoPos[2],
+                    unsigned((now-d.gotoAt)/1000u));
+    std::snprintf(line,sizeof(line),"near %s at %.0f,%.0f,%.0f (%.0f cm): state %s (%u s, with %s) task %s routine %s goto %s target %s",
+                  r.name.c_str(),r.p[0],r.p[1],r.p[2],r.d,d.state.empty() ? "?" : d.state.c_str(),
+                  d.stateAt ? unsigned((now-d.stateAt)/1000u) : 0u,d.with.empty() ? "-" : d.with.c_str(),
+                  d.task.empty() ? "?" : d.task.c_str(),d.routine.empty() ? "?" : d.routine.c_str(),go,
+                  d.target.empty() ? "-" : d.target.c_str());
+    writeLine(line);
+    }
+  LeaveCriticalSection(&lock);
+  inNear = false;
+  }
+
 // a watched character enters a state: written when the state changes (any radius); ZS_Flee* always, with the
 // places of other and target (under the lock)
 void watchState(void* self, void* other, void* tgt, const char* state) {
@@ -484,6 +563,13 @@ extern "C" void* __cdecl g3_enter(uint32_t* frame) {
     watchSeen(self); watchSeen(other); watchSeen(tgt);
     if(sc.kind==State) watchState(self,other,tgt,sc.name.c_str());
     }
+  if(S.nearEvery>0 && sc.kind==State)
+    if(Doing* d = doingOf(self)) {
+      char b[96];
+      if(d->state!=sc.name) d->stateAt = GetTickCount();
+      d->state = sc.name;
+      d->with = other ? nameOf(other,b,sizeof(b)) : "-";
+      }
   int skipped = 0;
   if(write) write = nearHero(self) && fresh(i,self,other,skipped);
   if(write && sc.kind!=Function) {
@@ -501,6 +587,7 @@ extern "C" void* __cdecl g3_enter(uint32_t* frame) {
   statsLine();
   LeaveCriticalSection(&lock);
   watchTick();
+  nearTick();
   // (too deep: the call goes on unwatched, its end not seen)
   if(depth<0 || depth>=512) return sc.fn;
   Frame& f = frames[depth];
@@ -622,10 +709,20 @@ void watchNote(void* ent, const char* state, const char* routine) {
 
 void THISCALL hSetState(void* self, const char* s) {
   watchNote(entOfPs(self),str(s),nullptr);
+  if(S.nearEvery>0) {
+    EnterCriticalSection(&lock);
+    if(Doing* d = doingOf(entOfPs(self))) { if(d->state!=str(s)) d->stateAt = GetTickCount(); d->state = str(s); }
+    LeaveCriticalSection(&lock);
+    }
   exitLine(1,entOfPs(self),reinterpret_cast<void*>(uintptr_t(hashStr(s))),"SetState %s",str(s));
   oSetState(self,s);
   }
 void THISCALL hSetTask(void* self, const char* s) {
+  if(S.nearEvery>0) {
+    EnterCriticalSection(&lock);
+    if(Doing* d = doingOf(entOfPs(self))) d->task = str(s);
+    LeaveCriticalSection(&lock);
+    }
   exitLine(2,entOfPs(self),reinterpret_cast<void*>(uintptr_t(hashStr(s))),"SetTask %s",str(s));
   oSetTask(self,s);
   }
@@ -646,6 +743,14 @@ bool THISCALL hStartGoto(void* self, void* target, int mode) {
   void* t = entOfEntity(target);
   const bool hasP = posOf(t,p);
   const bool r = oStartGoto(self,target,mode);
+  if(S.nearEvery>0) {
+    EnterCriticalSection(&lock);
+    if(Doing* d = doingOf(entOfEntity(self))) {
+      d->gotoName = nameOf(t,b,sizeof(b)); d->hasGoto = hasP; d->gotoAt = GetTickCount();
+      if(hasP) std::memcpy(d->gotoPos,p,sizeof(p));
+      }
+    LeaveCriticalSection(&lock);
+    }
   exitLine(5,entOfEntity(self),t,"StartGoto %s (%.0f,%.0f,%.0f) walk mode %d = %d",nameOf(t,b,sizeof(b)),
            hasP ? p[0] : 0.f,hasP ? p[1] : 0.f,hasP ? p[2] : 0.f,mode,int(r));
   return r;
@@ -679,6 +784,11 @@ void THISCALL hSaySvm(void* self, void* listener, const char* svm, int flag) {
 void THISCALL hSetTarget(void* self, void* target) {
   char b[64];
   void* t = entOfEntity(target);
+  if(S.nearEvery>0) {
+    EnterCriticalSection(&lock);
+    if(Doing* d = doingOf(entOfPs(self))) d->target = nameOf(t,b,sizeof(b));
+    LeaveCriticalSection(&lock);
+    }
   exitLine(11,entOfPs(self),t,"SetCurrentTarget %s",nameOf(t,b,sizeof(b)));
   oSetTarget(self,target);
   }
@@ -695,6 +805,11 @@ void* THISCALL hAttitude(void* self, const int* v) {
 bool THISCALL hSetRoutine(void* self, const void* name) {
   const bool r = oSetRoutine(self,name);
   if(r) watchNote(entOfPs(self),nullptr,strRef(name));
+  if(r && S.nearEvery>0) {
+    EnterCriticalSection(&lock);
+    if(Doing* d = doingOf(entOfPs(self))) d->routine = strRef(name);
+    LeaveCriticalSection(&lock);
+    }
   exitLine(14,entOfPs(self),reinterpret_cast<void*>(uintptr_t(hashStr(strRef(name)))),"SetRoutine %s = %d",strRef(name),int(r));
   return r;
   }
@@ -930,6 +1045,8 @@ void loadSettings() {
   S.renderEvery  = int(GetPrivateProfileIntA(sec,"RenderStatsEverySeconds",S.renderEvery,ini.c_str()));
   S.watchEvery   = int(GetPrivateProfileIntA(sec,"WatchEverySeconds",S.watchEvery,ini.c_str()));
   S.watchJump    = int(GetPrivateProfileIntA(sec,"WatchJumpCm",S.watchJump,ini.c_str()));
+  S.nearEvery    = int(GetPrivateProfileIntA(sec,"NearEverySeconds",S.nearEvery,ini.c_str()));
+  S.nearRadius   = int(GetPrivateProfileIntA(sec,"NearRadius",S.nearRadius,ini.c_str()));
   char buf[1024];
   GetPrivateProfileStringA(sec,"Watch","\x01",buf,sizeof(buf),ini.c_str());
   if(buf[0]!=1) std::snprintf(S.watch,sizeof(S.watch),"%s",buf);       // (Watch= empty: nobody watched)
