@@ -12986,6 +12986,25 @@ void Viewer::storyUpdate() {
   if(!talkState.known.count("G3A_ArdeaFreed")) {
     return;
     }
+  // (Fix 1306) the friends back to their places at the fire once a fight or the robbing of the bodies of the raiders is
+  // over (they stood where it ended: Milten and Diego by the fire, not sitting; Gorn behind the huts); every 3 s
+  if(!friendSpots.empty() && now>=friendSpotT) {
+    friendSpotT = now+3.f;
+    for(auto& sp:friendSpots) {
+      const int i = world->npcByEntity(sp.who);
+      if(i<0 || !world->npcAlive(size_t(i)) || !world->npcIdleForPlace(size_t(i))) continue;
+      if(talkState.known.count("G3A_Party_"+g3::lowerName(sp.who))) continue;      // with the hero
+      const std::string rt = world->npcRoutines(size_t(i));
+      if(rt.find('*')!=std::string::npos && rt[0]!='*') continue;                    // sent on by an info
+      const Float3 p = world->npcPos(size_t(i));
+      const float d = std::hypot(p.x-sp.pos.x,p.z-sp.pos.z);
+      if(d<400.f && world->npcSitting(size_t(i))) continue;   // there (or as near as it got)
+      if(d>6000.f) continue;                                                         // away from Ardea
+      world->setFollow(size_t(i),4,sp.pos);
+      world->setFollowPose(size_t(i),sp.act.c_str(),sp.yaw);
+      if(world->onLog) world->onLog("story: " + sp.who + " back to its place at the fire (" + sp.act + ", " + std::to_string(int(d)) + " cm; Fix 1306)");
+      }
+    }
   if(now<storyAt)
     return;
   // A queued conversation approach must not take precedence over the after-battle routine.
@@ -13007,7 +13026,9 @@ void Viewer::storyUpdate() {
     // was sent to the fire of the village. The three at the fire: Milten roasts at it, Diego sits on the ground, Gorn on
     // the nearest bench (within 15 m; none: on the ground) - the user's description of the original
     Float3 bench;
-    const bool haveBench = world->nearestUse(84,gather,1500.f,bench);
+    // (Fix 1306) the bench by the fire itself (8 m): 15 m took one behind the huts
+    const bool haveBench = world->nearestUse(84,gather,800.f,bench);
+    friendSpots.clear();
     for(const char* who : {"Gorn","Diego","Milten"}) {
       const int i = world->npcByEntity(who);
       const Float3 np = i>=0 ? world->npcPos(size_t(i)) : Float3{};
@@ -13036,7 +13057,9 @@ void Viewer::storyUpdate() {
       if(world->groundHeight(to.x,to.z,to.y+300.f,gy) && std::fabs(gy-to.y)<600.f) to.y = gy;
       world->setFollow(size_t(i),4,to);
       const float face = std::atan2(gather.x-to.x,gather.z-to.z);     // facing the fire
-      world->setFollowPose(size_t(i),w=="Milten" ? "fry" : onBench ? "sitbench" : "sitground",face);
+      const char* act = w=="Milten" ? "fry" : onBench ? "sitbench" : "sitground";
+      world->setFollowPose(size_t(i),act,face);
+      friendSpots.push_back({w,act,to,face});   // (Fix 1306) kept: back to it after a fight or the robbing of bodies
       if(world->onLog) world->onLog(std::string("story: ") + who + " to the fire at " + std::to_string(int(to.x)) + "," +
                                     std::to_string(int(to.y)) + "," + std::to_string(int(to.z)) + ", now " +
                                     std::to_string(int(world->npcPos(size_t(i)).x)) + "," + std::to_string(int(world->npcPos(size_t(i)).y)) + "," +

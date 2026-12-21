@@ -593,6 +593,13 @@ class World {
     // the witnesses of theft and the owners of zones (Varek) - only the animals and monsters are no people
     bool           npcPerson(size_t i) const { return i<npcs.size() && (npcs[i].e.kind.empty() || npcs[i].e.kind=="orc"); }
     bool           npcHostile(size_t i) const { return i<npcs.size() && npcs[i].hostile; }
+    // (Fix 1306) free to be sent to its place: out of the fight, not robbing a body, not led or following, not talking
+    bool           npcIdleForPlace(size_t i) const {
+      if(i>=npcs.size()) return false;
+      const auto& n = npcs[i];
+      return !n.hostile && n.fight==0 && n.follow==0 && n.ransack<0 && !n.down();
+      }
+    bool           npcSitting(size_t i) const { return i<npcs.size() && npcs[i].walk==2 && seatedAction(npcs[i]); }
     int            npcType(size_t i) const { return i<npcs.size() ? (npcs[i].typeSet>=0 ? npcs[i].typeSet : npcs[i].e.npcType) : 0; }
     int            npcAlignment(size_t i) const { return i<npcs.size() ? npcs[i].alignment : -1; }
     void           setNpcAlignment(size_t i, int a) { if(i<npcs.size()) npcs[i].alignment = a; }   // SetPAL of a talk
