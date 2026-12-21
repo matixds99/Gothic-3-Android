@@ -11612,9 +11612,23 @@ void Viewer::sleepApply(int hourTo, const std::string& why) {
 // who sees him (1500 cm and a ray)
 // Fix 970: a talk or a comment the scripts started (ZS_Talk, StartComment) begins here, outside any running script
 // Keep their infos available to talkBegin; only NPC initiation is suppressed.
+// (Fix 1337) Before, the hero's friends (Hamlar, Gorn, Diego, Milten, Lester) never spoke to him by themselves: their
+// important infos (gEInfoType 1, AssessTalk -> ZS_Talk) and comments waited in the choices of the talk and they said
+// them only when picked there (the user: in the raid of Ardea they spoke to him in the middle of the fight). Now they
+// start them as the game does, only not while a fight goes on: the hero or the friend fights, or a hostile person
+// within 20 m [nasze: the game's own guard against a talk in a battle not read - the perception of a fighting
+// person does not run, as here]
 bool Viewer::manualTalkOnly(size_t n) const {
   const std::string who = g3::lowerName(world->npcEntity(n));
-  return who=="hamlar" || who=="gorn" || who=="diego" || who=="milten" || who=="lester";
+  const bool friendOfHero = who=="hamlar" || who=="gorn" || who=="diego" || who=="milten" || who=="lester";
+  if(!friendOfHero) return false;
+  const bool held = world->battleNear(n,2000.f);
+  if(held && world->onLog) {
+    static uint64_t last = 0;
+    const uint64_t now = Application::tickCount();
+    if(now-last>10000) { last = now; world->onLog("talk: " + world->npcEntity(n) + " waits with what it has to say: a fight near the hero (Fix 1337)"); }
+    }
+  return held;
   }
 
 void Viewer::startPendingTalks() {

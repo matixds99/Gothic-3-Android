@@ -598,6 +598,16 @@ class World {
     // the witnesses of theft and the owners of zones (Varek) - only the animals and monsters are no people
     bool           npcPerson(size_t i) const { return i<npcs.size() && (npcs[i].e.kind.empty() || npcs[i].e.kind=="orc"); }
     bool           npcHostile(size_t i) const { return i<npcs.size() && npcs[i].hostile; }
+    // (Fix 1337) a fight near the hero: he fights, the person fights, or a hostile person alive and fighting within r cm
+    bool           battleNear(size_t i, float r) const {
+      if(heroInFight() || (i<npcs.size() && npcs[i].fight!=0)) return true;
+      for(const auto& o:npcs) {
+        if(o.off || o.down() || (!o.hostile && o.fight==0)) continue;
+        const float dx = o.pos.x-heroAt.x, dz = o.pos.z-heroAt.z;
+        if(dx*dx+dz*dz<r*r) return true;
+        }
+      return false;
+      }
     // (Fix 1306) free to be sent to its place: out of the fight, not robbing a body, not led or following, not talking
     bool           npcIdleForPlace(size_t i) const {
       if(i>=npcs.size()) return false;
