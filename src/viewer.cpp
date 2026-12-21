@@ -2781,7 +2781,8 @@ void Viewer::pointer(const MouseEvent& e, bool down, bool up) {
         // drawn again in the water is ours - the game's key handler in PS_Swim_Loop not read)
         if(world->onLog) world->onLog("weapon: not while swimming (PS_Swim)");
         }
-      else if(walk && world!=nullptr && (world->heroRuneInHand() || !magicSel.empty())) {
+      else if(walk && world!=nullptr && (world->heroRuneInHand() || world->heroCasting() || (!magicSel.empty() && !world->heroArmed()))) {
+        world->heroCastDrop("the weapon key");   // (Fix 1324) at once, not after the cast
         // PS_Magic: the key of the weapon puts the rune away (HoldRight_End), PS_Normal (GUESSED key: the handler was not read).
         // (Fix 1107) the chosen spell too (before it stayed chosen: the blow button drew it into the hand again), and in
         // the middle of a cast once the cast is over (before: nothing, or the weapon drawn)
@@ -2789,6 +2790,7 @@ void Viewer::pointer(const MouseEvent& e, bool down, bool up) {
         }
       else if(walk && world!=nullptr) {
         const bool armed = world->heroArmed();
+        magicSel.clear();   // (Fix 1324) a choice of a rune never drawn (the weapon was in the hand) goes with it
         if(world->heroToggleWeapon())
           drawEffects(!armed);
         }
@@ -7981,16 +7983,26 @@ void Viewer::useQuick(int i) {
         castSelected();
         return;
         }
-      // (Fix 973, [ours]) chosen here, cast with the magic button: the same slot again puts it away
-      if(magicSel==name) {
+      // (Fix 973/1324, [ours]) the rune's slot: the first tap draws it, the next one puts it away - by what the hand
+      // holds, not only by the choice (magicSel): before, a tap with a weapon drawn chose the rune without drawing it
+      // (the weapon stayed, the shield in the hand), and the next tap only took that choice back - the rune never came
+      // out or never went away. Now: the weapon goes away at once and the rune comes into the hand; the same rune in
+      // the hand (or its cast going on) - put away, the cast dropped
+      const bool sameInHand = magicSel==name && (world->heroRuneInHand() || world->heroCasting());
+      if(sameInHand) {
+        world->heroCastDrop("the rune's quick slot again");
         runePutAway("the rune put away (the same quick slot)");
-        log("-> put away (the magic button hidden)");
+        log("-> put away (PS_Normal, Fix 1324)");
         }
       else {
+        world->heroCastDrop("another rune from the quick slot");
+        if(world->heroArmed()) { world->heroHolsterNow(); log("- the weapon away first (Fix 1324)"); }
+        if(world->heroRuneInHand() && magicSel!=name) world->heroMagicLeave("another rune from the quick slot",false);
+        runePutAwayPending = false;
         magicSel = name;
         toast = e.title; toastUntil = Application::tickCount()+1500;
-        if(!world->heroArmed() && !world->heroCasting()) world->heroRuneDraw(name);   // (Fix 991) in his hand at once
-        log("-> PS_Magic: chosen, in the hand, cast with the magic button");
+        world->heroRuneDraw(name);   // (Fix 991) in his hand at once
+        log("-> PS_Magic: in the hand, cast with the attack button (Fix 1324)");
         }
       return;
       }
@@ -8005,7 +8017,8 @@ void Viewer::useQuick(int i) {
     // (Fix 1255) a rune / scroll in the hand (PS_Magic): the weapon of the quick slot takes its place - FUN_10002550 puts
     // the hands' item away before the weapon goes into them. Before, the weapon was drawn beside the scroll, the scroll
     // stayed in the left hand, and once the weapon was put away the chosen scroll came back into the hand (magicSel)
-    if(world->heroCasting()) { log("- nothing during a cast (PS_Magic_Cast)"); return; }
+    // (Fix 1324) during a cast too: the cast dropped, the weapon taken (before: nothing during a cast)
+    if(world->heroCasting()) { world->heroCastDrop("a weapon from the quick slot"); log("- the cast dropped (Fix 1324)"); }
     if(world->heroRuneInHand() || !magicSel.empty()) {
       const std::string was = magicSel;
       magicSel.clear();

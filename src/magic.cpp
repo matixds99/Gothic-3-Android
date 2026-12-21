@@ -399,7 +399,9 @@ void World::heroRuneDraw(const std::string& item) {
     const std::string mn = itemMeshName(item);
     if(!mn.empty()) heroRuneMesh = mesh(mn);
     }
-  if(heroRuneShown || !heroAnim) return;      // (Fix 1105) no model: the stance and the motion still
+  // (Fix 1324) the rune going back (HoldRight_End, heroRuneHideLeft) and drawn again: drawn anew - before it stayed
+  // shown only until the end of the putting away and was gone from the hand
+  if(!heroAnim || (heroRuneShown && heroRuneHideLeft<=0.f)) return;      // (Fix 1105) no model: the stance and the motion still
   heroRuneShown = true;
   heroRuneHideLeft = 0;
   auto it = heroCastClips.find("holdright");
@@ -454,6 +456,15 @@ void World::heroCastAbort(const char* why) {
   heroCastReloadLeft = std::max(0.f,heroCast.s->t.reloadDelay);
   if(onLog) onLog("magic: PS_Magic_Summon_Abort 0x1007c2f0 (" + std::string(why) + "): _AI_StartCastPhase(3) - " + heroCast.s->t.name + " aborted, " +
                   std::to_string(back) + " mana given back, effects stopped, PS_Magic_Reload");
+  heroCast = HeroCast{};
+  }
+
+void World::heroCastDrop(const char* why) {
+  if(heroCast.phase==0) return;
+  if(heroCast.phase==2 && heroCast.s) { heroCastAbort(why); return; }
+  for(uint32_t id:heroCast.fx) particles.stop(id);
+  if(heroAnim) heroAnim->fightClip = -1;
+  if(onLog) onLog(std::string("magic: the cast dropped (") + why + ", phase " + std::to_string(heroCast.phase) + ", Fix 1324)");
   heroCast = HeroCast{};
   }
 

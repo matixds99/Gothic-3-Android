@@ -1983,6 +1983,9 @@ class World {
     bool heroCastStart(const std::string& item, const std::string& spellGuid, int itemCategory, bool permanent,
                        int focusNpc, std::string& why);
     bool heroCasting() const { return heroCast.phase!=0; }
+    // (Fix 1324) whatever cast is going on dropped at once (the raise, the loading, the recover): its motion stopped, its
+    // effects stopped, the mana of a loading cast given back - a weapon or the rune's slot chosen in the middle of it
+    void heroCastDrop(const char* why);
     // (Fix 1188) MagicTeleport (0x100573d0) ran in the Cast phase: HoldStacks(FindStackIndex(2), -1) empties the right hand and
     // AniState 2 (Stand) - the rest of the cast motion and PS_Magic_Reload -> PS_Magic_Loop do not follow (magicUpdate)
     void heroCastCutByTeleport() { if(heroCast.phase!=0) heroCastCut = true; }
@@ -2154,6 +2157,7 @@ class World {
     bool heroMagic = false;          // PS_Magic: the rune in the hand
     void heroMagicEnter(const std::string& spell);
     void heroCastAbort(const char* why);
+
     void heroCastEndTeleported();   // (Fix 1188) MagicTeleport ended the cast (src/magic.cpp)
     bool animalFormAllowed(int npc) const;
     bool duskToDawnBlocked(std::string& why) const;
