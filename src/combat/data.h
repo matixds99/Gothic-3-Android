@@ -89,6 +89,7 @@ struct FighterData {
   int   spMax      = 100;
   bool  canParade  = true;       // CanParade of the scripts: people, orcs, skeletons, zombies, minecrawlers
   bool  shield     = false;      // a shield (rules::hitStrength: -1)
+  bool  weaponDrawn = true;      // (Fix 1317) combat mode: its weapon in the hand (reelOf: without it every blow a stumble)
   bool  staffParade = false;    // HasStaffMagicParade (0x1000dc20): a staff in the hand and Perk_StaffMagic (the hero) / gEClass 1 (an NPC)
   bool  shieldPerk2 = false;     // the hero has Perk_Shield_2: his shield halves the stamina a parade costs
   bool  dualWield  = false;      // (Fix 1165) a 1H in each hand (FUN_100040f0(2,2)): speeds, hit force, damage, parade

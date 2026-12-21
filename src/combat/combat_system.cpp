@@ -1304,6 +1304,9 @@ Outcome CombatSystem::resolve(Fighter& att, Fighter& vic, const Vec3& point, boo
 
   DamageInput di;
   di.attacker = &att.data; di.weapon = &att.weapon; di.victim = &vic.data; di.action = att.action;
+  // (Fix 1317) OnHit (0x1002ce6e..): without its weapon drawn (combat mode 0, 0x10003240) the one struck only stumbles -
+  // the field was never filled (always drawn): the hero at a chest, his weapon away, was sat down by a HackAttack
+  di.victimArmed = vic.data.weaponDrawn;
   di.phase = att.dur>0 && att.t/att.dur>0.5f ? 2 : 1;
   if(missile_) { di.missile = true; di.hitMultiplier = missile_->hitMultiplier; di.head = missile_->head; di.phase = 1;
                  di.spell = missile_->spell; di.manaUsed = missile_->manaUsed; di.deityPerk = missile_->perk; di.projectile = missile_->projectile;

@@ -2634,6 +2634,7 @@ void World::fightUpdate(float dt, Float3& heroPos, float& heroYaw, HeroFight& hf
   // knows the game; the branch of CanBeKilled 0x1002da00 for the player below level 3 is not used)
   hd.canBeKilled = true;
   hd.unconsciousTime = 5.f;                                   // FUN_10007790: the player 5 s
+  hd.weaponDrawn = hf.armed;                                  // (Fix 1317) reelOf: the weapon away - a stumble
   hd.canParade = hf.armed && !heroRangedDrawn(); hd.shield = hf.shield; hd.shieldPerk2 = hf.shieldPerk2; hd.dualWield = hf.dual && !hf.shield; hd.staffParade = hf.staffParade; hd.radius = 40.f; hd.height = 180.f; hd.team = 0;
   if(F.heroMass<0.f) {
     std::string why;
