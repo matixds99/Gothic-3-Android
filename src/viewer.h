@@ -481,7 +481,6 @@ class Viewer final : public Tempest::Window {
     // copy of the state of the talks - from the start of a new game, or from the state now ("here": the bag, the dead,
     // the talks and quests of this game). The log (STORY ...) and Gothic3Android/story.txt; the game is not touched
     void                     storyTest(const std::string& args, const char* from);
-    void                     contentTest(const char* from);   // (Fix 1355)
     // whether the port carries out a command of the infos (kInfoCommandsDone of gamescript.cpp or a bound script)
     bool                     infoCommandDone(const std::string& command) const;
     void                     scenarioTick(float dt);

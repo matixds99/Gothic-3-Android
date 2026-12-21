@@ -1004,11 +1004,6 @@ class World {
     // 0x105fda34 {4, 2, 1} by eEVegetationQuality); the view range of VegetationViewRange (fViewDistance_Low 4000,
     // _Medium 5000, _High 6500, _VeryHigh 7500 cm - eCVegetation_PS UseDefaultViewRange true in the game's data)
     void setVegetation(int quality, float range);
-    // (Fix 1355, ours) "test content": every static cell file (_CStat.node) parsed again on a thread, exactly as the
-    // cells load it; per file and mesh the number of placed objects and plants and the sum of their positions, and
-    // the meshes whose files are missing, into the given file (compared with the game files by tools/sprawdz.py)
-    bool contentReport(const std::string& file);
-    void contentReportPoll();
 
     // (Fix 1168) the alpha dissolve of the plants for the scene (SceneUbo fog z, w): FadeOutStart and ViewRange
     float vegetationFadeStart() const { return vegRange>0.f && vegStride>0 ? vegFadeStart : 0.f; }
@@ -2425,7 +2420,6 @@ class World {
   private:
     int64_t                   prefetchKey = INT64_MIN;
     std::future<CellFile>     prefetch;
-    std::future<std::string>  contentJob;   // (Fix 1355) the summary line of contentReport, logged when done
     // (Fix 1069) files read ahead on a thread, taken (once) instead of reading them on this one
     std::unordered_map<std::string,std::vector<uint8_t>> preRead;
     std::unordered_map<std::string,g3::Mesh>             preMesh;

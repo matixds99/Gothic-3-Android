@@ -1437,7 +1437,7 @@ std::vector<g3::NpcEntry> g3::loadNpcEntities(const std::vector<uint8_t>& d, boo
     if(e.body.empty() || e.head.empty()) {
       // (Fix 1363) neither a person nor a creature by its files - but a character all the same when its record has
       // gCNPC_PS (Species): 279 of 290 meatbugs of SysDyn, a troll, a bloodfly, orcs of Trelis and Montera were lost
-      // here (tools/sprawdz.py). Kept without files; its kind comes from its name in World::loadNpcs
+      // here (a comparison with the game files, Fix 1355-1365). Kept without files; its kind comes from its name in World::loadNpcs
       if(e.species) {
         e.head.clear(); e.headAnim.clear(); e.body.clear(); e.motion.clear(); e.kind.clear(); e.hair.clear(); e.beard.clear();
         e.headVariant.clear(); e.headFromPart = false; e.headSwitch = -1; e.bodySwitch = -1;
