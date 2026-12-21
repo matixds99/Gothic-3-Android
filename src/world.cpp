@@ -4246,6 +4246,8 @@ void World::loadNpcs() {
     if(!skip) files.push_back(f);
     }
   size_t fromSys = 0, hidden = 0, creatures = 0, noBody = 0;
+  size_t noNpcPs = 0, byNameKept = 0, byNameLost = 0;     // (Fix 1362, 1363)
+  std::string noNpcPsNames, byNameLostNames;
   std::map<std::string,int> offSectors, gothaBodies;
   size_t undeadN = 0, corpsesN = 0;
   std::map<std::string,size_t> notPeople;     // entities read as people by their strings, but effects or objects
@@ -4352,6 +4354,18 @@ void World::loadNpcs() {
           continue;
           }
       }
+      // (Fix 1362) no gCNPC_PS in its record (no Species): not a character but a point or a thing that got the
+      // strings of a neighbour - the routine points Pace and Boss of Silden, Anchor_Roam_* of the herds, Guard, Forge,
+      // arrows and bolts stood in the world as people (they smoked and drank in the log). tools/sprawdz.py: 9963 of
+      // the 9993 have it. Not the dead laid out by the story (Gotha_Patrol_Down, Gotha_Hang: bodies, kept)
+      {
+        const std::string ln = g3::lowerName(e.name);
+        if(!e.species && ln.find("_down")==std::string::npos && ln.find("hang")==std::string::npos) {
+          ++noNpcPs;
+          if(noNpcPsNames.size()<1200) noNpcPsNames += " " + e.name;
+          continue;
+          }
+      }
       // kept out of the world (templates, the dead of other chapters): far below or outside
       if(e.m[13]<-30000.f || e.m[13]>60000.f || std::fabs(e.m[12])>400000.f || std::fabs(e.m[14])>400000.f)
         continue;
@@ -4406,6 +4420,15 @@ void World::loadNpcs() {
             onLog("creature by its name: " + e.name + " -> " + tok + " (G3_" + w + "_Body_01)");
           break;
           }
+        }
+      // (Fix 1363) a character read without its files and with no kind by its name: left out (the log names it)
+      if(e.bodyByName) {
+        if(e.kind.empty()) {
+          ++byNameLost;
+          if(byNameLostNames.size()<1200) byNameLostNames += " " + e.name;
+          continue;
+          }
+        ++byNameKept;
         }
       if(e.kind.empty() && e.body.empty()) {
         // neither a person nor a creature (the log names them, by the first word of the name)
@@ -4486,6 +4509,13 @@ void World::loadNpcs() {
       }
     }
   logLayerProfiles(layerProfiles,"npc_lrentdat",onLog);
+  if(onLog) {
+    onLog("people: " + std::to_string(noNpcPs) + " entities without gCNPC_PS (no Species) left out, not characters:" +
+          (noNpcPsNames.empty() ? std::string(" none") : noNpcPsNames) + " (Fix 1362)");
+    onLog("people: characters (gCNPC_PS) with no body files in their record: " + std::to_string(byNameKept) +
+          " given the body of their kind by name, " + std::to_string(byNameLost) + " left out:" +
+          (byNameLostNames.empty() ? std::string(" none") : byNameLostNames) + " (Fix 1363)");
+    }
   if(onLog) {
     size_t alignment = 0, species = 0, routines = 0, parties = 0, leaders = 0;
     for(const auto& n:npcs) {

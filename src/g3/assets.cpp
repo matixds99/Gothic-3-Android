@@ -1434,8 +1434,19 @@ std::vector<g3::NpcEntry> g3::loadNpcEntities(const std::vector<uint8_t>& d, boo
       else if(e.motion.empty() && ends(t,".xmot"))
         e.motion = t;
       }
-    if(e.body.empty() || e.head.empty())
+    if(e.body.empty() || e.head.empty()) {
+      // (Fix 1363) neither a person nor a creature by its files - but a character all the same when its record has
+      // gCNPC_PS (Species): 279 of 290 meatbugs of SysDyn, a troll, a bloodfly, orcs of Trelis and Montera were lost
+      // here (tools/sprawdz.py). Kept without files; its kind comes from its name in World::loadNpcs
+      if(e.species) {
+        e.head.clear(); e.headAnim.clear(); e.body.clear(); e.motion.clear(); e.kind.clear(); e.hair.clear(); e.beard.clear();
+        e.headVariant.clear(); e.headFromPart = false; e.headSwitch = -1; e.bodySwitch = -1;
+        e.bodyByName = true;
+        std::memcpy(e.m,m.data(),64);
+        out.push_back(std::move(e));
+        }
       continue;      // neither a person nor a creature
+      }
     if(e.body=="G3_Hero_Body_Player.fxa") {
       continue;
       }

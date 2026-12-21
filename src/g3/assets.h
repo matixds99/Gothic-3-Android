@@ -186,6 +186,9 @@ struct NpcEntry {
   std::vector<std::string> routines;
   // a teacher: gCDialog_PS TeachEnabled (teaches from the start), gCNPC_PS TeachAttribs (STR, DEX, HP ...) and
   // TeachSkills (the GUIDs of the templates of the perks and spells it teaches)
+  // (Fix 1363) a character (gCNPC_PS) whose body files were not found in its record: kept without a body, World::loadNpcs
+  // gives it the body of its kind by its name (Meatbug_12 -> G3_Meatbug_Body_01) or leaves it out
+  bool bodyByName = false;
   bool teach = false;
   bool trade = false;        // gCDialog_PS TradeEnabled: trades from the start
   std::vector<std::string> teachAttribs, teachSkills;

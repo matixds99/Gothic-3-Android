@@ -175,6 +175,12 @@ def vegetation(d, S, end, blocks):
     return info
 
 
+def norm(name):
+    """(Fix 1364) a file name without its letters outside ASCII: the port writes kapdun_präsentation as UTF-8, the
+    archive gives it as cp1252"""
+    return "".join(c for c in name if ord(c) < 128)
+
+
 def read_content(path):
     files, rows, missing, people = {}, {}, {}, {}
     for line in open(path, encoding="utf-8", errors="replace"):
@@ -182,9 +188,9 @@ def read_content(path):
         if not w or w[0].startswith("#"):
             continue
         if w[0] == "F":
-            files[w[1]] = w[2:]
+            files[norm(w[1])] = w[2:]
         elif w[0] in KINDS and len(w) >= 7:
-            rows[(w[0], w[1], w[2])] = (int(w[3]), float(w[4]), float(w[5]), float(w[6]))
+            rows[(w[0], norm(w[1]), w[2])] = (int(w[3]), float(w[4]), float(w[5]), float(w[6]))
         elif w[0] == "M" and len(w) >= 3:
             missing[w[1]] = int(w[2])
         elif w[0] == "P" and len(w) >= 3:
@@ -219,7 +225,7 @@ def main():
     files = sorted(k for k in arch if (cell_rx.fullmatch(k) or k.endswith(("_shyb.node", ".lrentdat"))) and (not only or only.search(k)))
     port_files, port_rows, port_missing, port_people = read_content(content) if content else ({}, {}, {}, {})
 
-    L = [f"Gothic 3 Android: sprawdzenie zawartości świata (Fix 1355-1361), {time.strftime('%Y-%m-%d %H:%M')}",
+    L = [f"Gothic 3 Android: sprawdzenie zawartości świata (Fix 1355-1364), {time.strftime('%Y-%m-%d %H:%M')}",
          f"Data: {data_dir}", f"content.txt: {content or 'brak (tylko własny odczyt plików)'}",
          f"plików: {len(files)} (komórek {sum(1 for k in files if cell_rx.fullmatch(k))})", ""]
     diff = collections.defaultdict(list)
@@ -233,13 +239,17 @@ def main():
         if ci % 200 == 0:
             print(f"{ci}/{len(files)} plików, {time.time() - t0:.0f} s", flush=True)
         data, e = arch[k]
+        k = norm(k)
         try:
             d = g3pak.extract(data, e)
+            if not d.startswith(b"GENOMFLE"):
+                diff["informacja: pliki nie w formacie GENOMFLE (port też ich nie czyta)"].append(f"{k}: {len(d)} B, początek {d[:8]!r}")
+                continue
             end, S = genomfle.strings(d)
             pblocks = prop_blocks(d, S, end)
             v = vegetation(d, S, end, pblocks)
         except Exception as ex:      # noqa: BLE001 - one bad file is named, the others go on
-            diff["nieczytelne"].append(f"{k}: {type(ex).__name__} {ex}")
+            diff["informacja: nieczytelne dla skryptu (zła tablica napisów albo archiwum)"].append(f"{k}: {type(ex).__name__} {str(ex)[:90]}")
             continue
         tot["rows"] += v["rows"]; tot["strict"] += v["strict"]; tot["skipped"] += v["skipped"]
         why.update(v["why"])
@@ -277,10 +287,13 @@ def main():
             diffic = 0
             sets = []
             species = False
+            anim = False
             j = bi
             while j < len(pblocks) and pblocks[j][0] < nxt:
                 props = pblocks[j][1]
                 names = {n for n, t, raw in props}
+                if "ResourceFilePath" in names or ("ResourceFileName" in names and "StaticLightingType" in names):
+                    anim = True         # (Fix 1364) a model of any kind (bows, crossbows: animated .fxa) for It_*
                 if mesh is None and "ResourceFileName" in names and "StaticLightingType" in names:
                     for n, t, raw in props:
                         if n == "ResourceFileName" and len(raw) == 2:
@@ -293,10 +306,12 @@ def main():
                     elif n == "UseType" and len(raw) == 6: use = struct.unpack_from("<I", raw, 2)[0]
                     elif n == "Status" and len(raw) == 6 and "gELockStatus" in t: lock = struct.unpack_from("<I", raw, 2)[0]
                     elif n == "Status" and len(raw) == 6 and "gEDoorStatus" in t: door = struct.unpack_from("<I", raw, 2)[0]
-                    elif n == "Difficulty" and len(raw) == 4: diffic = struct.unpack("<i", raw)[0]
+                    elif n == "Difficulty" and len(raw) == 4:
+                        v = struct.unpack("<i", raw)[0]
+                        if v >= 0: diffic = v       # (Fix 1364) as the port: -1 leaves it 0
                     elif len(n) == 12 and n.startswith("TreasureSet") and t == "bCString" and len(raw) == 2:
                         x = struct.unpack("<H", raw)[0]
-                        if x < len(S) and S[x]: sets.append(S[x].lower())
+                        if x < len(S) and S[x].strip(): sets.append(S[x].strip().lower())   # (Fix 1364) "ts_... " with a space
                     elif n == "Species": species = True
                 j += 1
             x = struct.unpack_from("<H", d, p - 2)[0] if p >= 2 else 0xFFFF
@@ -308,7 +323,7 @@ def main():
             if lock is not None: add("K", f"{lock}/{diffic}", m)
             if door is not None: add("D", str(door), m)
             for t in sets: add("T", t, m)
-            if name.startswith("it_") and mesh: add("O", name, m)
+            if name.startswith("it_") and anim: add("O", name, m)
             # a person: an entity away from the origin (its parts are kept near 0,0,0) with gCNPC_PS (Species)
             part = abs(m[12]) < 300 and abs(m[13]) < 300 and abs(m[14]) < 300
             if npc_file and species and not part:
@@ -372,10 +387,19 @@ def main():
             port_read = collections.Counter()
             for (t, f, item), got in port_rows.items():
                 if t == "N": port_read[item] += got[0]
+            dropped = 0
             for name, n in sorted(port_read.items()):
                 w = port_people.get(name, 0)
                 if w < n and name != "pc_hero":
-                    diff["postaci: port czyta z pliku, w świecie ich nie ma (albo mniej)"].append(f"{name}: z plików {n}, w świecie {w}")
+                    # (Fix 1364) only characters (gCNPC_PS in the files) count as lost; the others are things the port
+                    # read as people and left out on purpose (Fix 1362)
+                    if own_read.get(name, 0) > w:
+                        diff["postaci: z gCNPC_PS w plikach, w świecie ich nie ma (albo mniej)"].append(
+                            f"{name}: w plikach {own_read[name]}, port przeczytał {n}, w świecie {w}")
+                    else:
+                        dropped += n - w
+            if dropped:
+                L.append(f"Port odczytał jako postacie i odrzucił {dropped} encji bez gCNPC_PS (punkty, kotwice, przedmioty, efekty)")
             for name, w in sorted(port_people.items()):
                 if port_read.get(name, 0) == 0:
                     diff["postaci: w świecie, nie z plików postaci (inne źródło)"].append(f"{name}: {w}")
