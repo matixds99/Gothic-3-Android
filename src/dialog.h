@@ -127,6 +127,8 @@ class Dialogs {
     static std::vector<std::string> questLogTextParts(const std::string& text);
     size_t size() const { return infos.size(); }
     bool   has(const std::string& owner) const;
+    static bool         sharedNews(const g3::Info& in);              // (Fix 1346) the hero's infos of the news of crimes
+    std::vector<size_t> importantOf(const std::string& owner) const; // its infos and the shared news ones
     // all the infos of an owner, open or not
     std::vector<const g3::Info*> all(const std::string& owner) const;
     const g3::Info*              byName(const std::string& name) const { for(auto& i:infos) if(i.name==name) return &i; return nullptr; }

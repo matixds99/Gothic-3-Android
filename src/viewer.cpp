@@ -13335,17 +13335,24 @@ const Viewer::InfoAsked& Viewer::infoOf(size_t n) {
   a.round = zonesAt;
   const std::string who = world->npcEntity(n);
   const auto& D = world->dialogs();
-  if(!D.has(who)) { a.important = a.comment = false; return a; }    // (no infos at all: nothing to ask)
+  // (no infos at all: nothing to ask - but a guard or a boss: the hero's infos of the news of crimes, Fix 1346)
+  if(!D.has(who) && world->npcType(n)!=1 && world->npcType(n)!=2) { a.important = a.comment = false; return a; }
   talkState.place = world->cityAt(world->npcPos(n));
   guardContext(n,who);
   auto items = [this](const std::string& x) { return itemCount(x); };
   a.important = D.hasImportantInfo(who,talkState,items);
   a.comment = !a.important && D.commentInfo(who,talkState,items)!=nullptr;
+  // (Fix 1346) a guard / boss with news: the hero's shared info of the news (PC_Hero, 31 / 32) opens for it
+  if((talkState.guardNews || talkState.bossNews) && a.important && world->onLog)
+    if(const g3::Info* in = D.important(who,talkState,items); in!=nullptr && Dialogs::sharedNews(*in) &&
+       crimeLogged.insert("gnopen/"+who+"/"+in->name).second)
+      world->onLog("talk: " + who + " has news of crimes: the hero's info " + in->name + " (condition " + std::to_string(in->cond) +
+                   ", GetInfoList takes the player's infos) is open - it comes to talk (Fix 1346)");
   // (Fix 1345) a guard with news of crimes (HasGuardNews) that still does not come: its EnclaveCrime infos and why closed
   if(talkState.guardNews && !a.important && world->onLog && crimeLogged.insert("gnclosed/"+who).second) {
     std::string l;
-    for(const g3::Info* in : D.all(who))
-      if(in->cond==31) {
+    for(size_t k : D.importantOf(who))
+      if(const g3::Info* in = &D.all()[k]; in->cond==31) {
         const std::string why = D.whyClosed(*in,talkState,items);
         l += " " + in->name + " (type " + std::to_string(in->type) + (why.empty() ? ", open" : ", closed: " + why) + ")";
         }

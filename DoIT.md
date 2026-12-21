@@ -399,6 +399,7 @@ Spis sekcji: Walka: śmierć, ogłuszenie, ciosy, wartości · Statusy i ochrony
   portu. Od Fix 1140 bez drugiego liczenia, gdy strefy startu i celu leżą w różnych sieciach (status 9).
 
 ## Prawo i porządek: przestępstwa, kradzież, pokoje, miasta
+- **[zgad]** (Fix 1346) Z ważnych rozmów bohatera (`PC_Hero`, typ 1) do każdej postaci dołączane są tylko te z warunkiem 31/32 (wieści o przestępstwach). Co dokładnie `GetInfoList` dołącza – nieodczytane.
 - **[zgad]** (Fix 1340) Blok SVM `GuardAndBoss` (`HasSVMBlock`, potrzebny `HasGuardNews`) = głos ma nagrania `KnownTheft`/`FirstTheft`/`KnownMurder`/`FirstMurder`. Bloków SVM port nie czyta.
 - **[zgad]** (Fix 915) Reakcja na intruza (minięcie strażnika bramy bez reputacji 75): reaguje cała strona strażników w 30 m (też król i niewolnicy w zamku Vengardu). Kto naprawdę reaguje w `ZS_ReactToZone` – do sprawdzenia z nagraniem z PC.
 - **[nasze]** (Fix 1260) Przyjaciele bohatera (Gorn, Milten, Lester, Lares, Lee, Diego, po nazwie encji) mają go za neutralnego: nie atakują za przestępstwo (kradzież, skrzynia, morderstwo, powalenie, strefa); tylko pojedynek (17) i arena (18). Na prośbę gracza – w żadnym trybie gry się na niego nie rzucali; reguły z DLL nie odczytano.

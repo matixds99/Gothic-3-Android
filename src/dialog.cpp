@@ -381,10 +381,11 @@ bool Dialogs::open(const g3::Info& in, const State& st, const ItemCount& items) 
     case 18:                    // PickPocket (0x101c3370): the player has Perk_PickPocket_1, the person's PickedPocket
                                 // (gCDialog_PS +0x2c) is not set, one of its TreasureSet1..5 has the distribution 7
       return itemsOk && ctx && st.pickPocket;
+    // (Fix 1346: the only infos of these two are the hero's - PC_Hero, Important - asked of the person in the talk)
     case 31:                    // EnclaveCrime: the script HasGuardNews (Script_Game 0x100bcf00) of the person
-      return itemsOk && ctx && st.guardNews;
+      return itemsOk && (ctx || sharedNews(in)) && st.guardNews;
     case 32:                    // PoliticalCrime: HasBossNews (0x100bd050)
-      return itemsOk && ctx && st.bossNews;
+      return itemsOk && (ctx || sharedNews(in)) && st.bossNews;
     case 2:                     // Hello: only while the person has not talked to the player yet (TalkedToPlayer of
                                 // its gCDialog_PS, set when a talk with it ends: talkEnded)
       return itemsOk && st.known.count("G3A_Talked_"+lower(in.owner))==0;
@@ -543,14 +544,31 @@ bool Dialogs::open(const g3::Info& in, const State& st, const ItemCount& items) 
     }
   }
 
+// Fix 1346: the infos of the news of crimes (31 EnclaveCrime, 32 PoliticalCrime) exist only as the hero's (PC_Hero,
+// Important): gCInfoManager_PS::GetInfoList takes the player's infos with the person's, so a guard with HasGuardNews
+// (a boss with HasBossNews) has them open as its own. Only these two conditions of the hero's Important infos are
+// taken [guess: the others of the hero's would make everyone speak to him - which of them the game lets in is not read]
+bool Dialogs::sharedNews(const g3::Info& in) {
+  return (in.cond==31 || in.cond==32) && in.type==1 && lower(in.owner)=="pc_hero";
+  }
+
+std::vector<size_t> Dialogs::importantOf(const std::string& owner) const {
+  std::vector<size_t> r;
+  if(auto it = byOwner.find(lower(owner)); it!=byOwner.end()) r = it->second;
+  if(lower(owner)!="pc_hero")
+    if(auto h = byOwner.find("pc_hero"); h!=byOwner.end())
+      for(auto i:h->second) if(sharedNews(infos[i])) r.push_back(i);
+  return r;
+  }
+
 const g3::Info* Dialogs::important(const std::string& owner, const State& st, const ItemCount& items) const {
-  auto it = byOwner.find(lower(owner));
-  if(it==byOwner.end())
+  const std::vector<size_t> list = importantOf(owner);
+  if(list.empty())
     return nullptr;
   // (Fix 841: GetInfoList removes NothingToSay 50 when anything else but End 51 is open - those two only when
   // nothing else is)
   const g3::Info* last = nullptr;
-  for(auto i:it->second) {
+  for(auto i:list) {
     const auto& in = infos[i];
     if((in.type==1 || in.type==2) && open(in,st,items)) {
       if(in.cond!=50 && in.cond!=51) return &in;
@@ -563,11 +581,11 @@ const g3::Info* Dialogs::important(const std::string& owner, const State& st, co
 // gEInfoType (Game.dll's names in order): 0 Refuse, 1 Important, 2 News, 3 Info, 4 Parent, 5 Comment. Open: not told
 // (or End 51) and AreConditionsFulfilled - Dialogs::open
 bool Dialogs::hasImportantInfo(const std::string& owner, const State& st, const ItemCount& items) const {
-  auto it = byOwner.find(lower(owner));
-  if(it==byOwner.end())
+  const std::vector<size_t> list = importantOf(owner);
+  if(list.empty())
     return false;
   bool imp = false;
-  for(auto i:it->second) {
+  for(auto i:list) {
     const auto& in = infos[i];
     if(in.type==1 && open(in,st,items)) imp = true;
     else if(in.type==0 && in.cond!=50 && lower(in.owner)!="pc_hero" && open(in,st,items)) return false;
