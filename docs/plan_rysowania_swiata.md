@@ -304,6 +304,9 @@ Stan profili dziś (`Viewer::applyQualityProfile`): odległość {1,2,2,3}, teks
 {0,1,1,1}, relief 1, efekty {1,2,2,2}, filtrowanie 1, rozdzielczość 3D {55%, 70%, 70%, 85%}; drzewa ×1,5 / ×2 na
 „Wysokich” / „Bardzo wysokich” (Fix 1300).
 
+**Stan (Fix 1301):** zrobione U1 (bez rysowania drzew za ostatnim LoD), U2 (bez lasów horyzontu), U3, U5. Zostało: U1.4,
+U2.3, U4 (tekstury 3, anizotropia). „Wysokie”/„Bardzo wysokie” znów same wartości gry.
+
 ### 13.1 Krok U1 – sam profil i drzewa
 
 1. `ActQuality` / „Jakość grafiki”: piąta pozycja „ultra” (`q` 0..4, `settings.quality` zapisywane jak dotąd; stare

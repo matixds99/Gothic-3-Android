@@ -131,6 +131,7 @@ class Viewer final : public Tempest::Window {
     Tempest::RenderPipeline  psoShadow;
     Tempest::RenderPipeline  psoGrassDepth, psoGrassColor;   // (Fix 1267) the plants in two passes
     Tempest::ZBuffer         shadowMap;
+    uint32_t                 shadowRes = 2048;   // (Fix 1301) the size of shadowMap (Ultra: 4096)
     std::array<Tempest::UniformBuffer<SceneUbo>,MaxFramesInFlight> sceneUbo;
     float                    clock = 0;   // seconds, for the waves
     float                    hour  = 9.f; // time of day (0..24): one hour of the game per minute

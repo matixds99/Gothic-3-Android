@@ -1379,7 +1379,7 @@ void Viewer::drawShadows(Encoder<CommandBuffer>& enc, SceneUbo& s) {
   // rotation of the light; the centre snapped to whole texels, so the shadows do not shimmer when moving
   Mat4 rot = Mat4::lookTo(Float3{0,0,0},sun*-1.f,Float3{0,0,1});
   Float3 lc = rot.transformPoint(c);
-  const float texel = 2.f*kShadowHalf/float(kShadowRes);
+  const float texel = 2.f*kShadowHalf/float(shadowRes);   // (Fix 1301) 4096 on Ultra
   lc.x = std::floor(lc.x/texel)*texel;
   lc.y = std::floor(lc.y/texel)*texel;
   Mat4 ortho;
@@ -3274,7 +3274,7 @@ void Viewer::setSettingsFile(const std::string& file) {
     if(k=="layout") { layout2 = v>=2; layout3 = v>=3; }
     // (Fix 1056) the four levels of the game's options; the three of before (0 near, 1 as the game, 2 far) as 1, 2, 3
     if(k=="grass")   settings.grass   = std::clamp(v,0,2)+1;
-    if(k=="vegetation") settings.grass = std::clamp(v,0,3);
+    if(k=="vegetation") settings.grass = std::clamp(v,0,4);   // (Fix 1301) 4: Ultra, 100 m
     if(k=="shadows") settings.shadows = v>0 ? 1 : 0;     // (Fix 1266) on/off; the old 1 medium / 2 high: on
     if(k=="distance") settings.distance = std::clamp(v,0,4);
     if(k=="relief")  settings.relief  = std::clamp(v,0,1);
@@ -3311,7 +3311,7 @@ void Viewer::setSettingsFile(const std::string& file) {
     if(k=="wisp") settings.wisp = std::clamp(v,0,1);
     if(k=="wisptake") settings.wispTake = v & 0x3FF;
     if(k=="difficulty") settings.difficulty = std::clamp(v,0,2);
-    if(k=="quality")  settings.quality  = std::clamp(v,-1,3);
+    if(k=="quality")  settings.quality  = std::clamp(v,-1,4);   // (Fix 1301) 4: Ultra
     if(k=="bright")   settings.bright   = std::clamp(v,0,4);
     if(k=="contrast") settings.contrast = std::clamp(v,0,2);
     if(k=="effects")  settings.effects  = std::clamp(v,0,2);
@@ -3438,9 +3438,10 @@ void Viewer::applySettings() {
     {
     // (Fix 1056) the profiles of ge3.ini: Low (VegetationQuality 0, VegetationViewRange 1), Medium (1, 2), High (3, 3),
     // VeryHigh (3, 4); the ranges fViewDistance_Low/_Medium/_High/_VeryHigh
-    static const int   vq[4] = {0,1,3,3};
-    static const float vr[4] = {4000.f,5000.f,6500.f,7500.f};
-    const int g = std::clamp(settings.grass,0,3);
+    // (Fix 1301) [nasze] the fifth: Ultra, the full grass to 100 m (above the game's VeryHigh)
+    static const int   vq[5] = {0,1,3,3,3};
+    static const float vr[5] = {4000.f,5000.f,6500.f,7500.f,10000.f};
+    const int g = std::clamp(settings.grass,0,4);
     world->setVegetation(vq[g],vr[g]);
     world->setTextureFilter(settings.texFilter);
     if(world->onLog) world->onLog("vegetation (ge3.ini Options): VegetationQuality " + std::to_string(vq[g]) + " (every " +
@@ -3470,16 +3471,27 @@ void Viewer::applySettings() {
     // (Fix 1071) ObjectDetails of ge3.ini [Options.Low..VeryHigh] = 1..4 with the profile of the options; own settings: by the
     // view distance (near 1, medium 2, far 3)
     {
-      const int od = settings.quality>=0 ? settings.quality+1 : std::min(settings.distance+1,4);
+      const int od = settings.quality>=0 ? std::min(settings.quality+1,4) : std::min(settings.distance+1,4);
       if(world->objectDetails!=od) world->setObjectDetails(od);
     }
+    // (Fix 1301) [nasze] the Ultra profile (docs/plan_rysowania_swiata.md, 13): what is above the game's VeryHigh - the trees
+    // keep their full crown 3x farther, the grass thins from 1/2 and 3/4 of its range, the shadows of small things and of the
+    // people reach 2x farther, the shadow map 4096 (below)
+    if(world->ultra!=(settings.quality==4)) {
+      world->ultra        = settings.quality==4;
+      world->treeLodScale = world->ultra ? 3.f : 1.f;
+      if(world->onLog) world->onLog(std::string("ultra profile: ") + (world->ultra ? "on" : "off") +
+                                    " (trees LoD x3, grass thinning from 1/2 and 3/4 of its range, shadows of small things and people x2, shadow map 4096; Fix 1301)");
+      }
     world->animDetail = std::min(settings.distance,2);   // (Fix 1046) the view distance also sets how often far people are posed
     world->setFarZone(settings.farZone);
     if(world->onLog) world->onLog(std::string("far zone: ") + (settings.farZone==0 ? "off" : settings.farZone==1 ? "on" : "on, tinted") +
                                   " (border 4000 cm = 40 m, band +-400 cm, +3 mip levels; no relief / shadow lookups / point lights beyond it)");
     }
   device.waitIdle();
-  const uint32_t res = settings.shadows>0 ? 2048 : 16;   // (Fix 1266) on: the map 2048 (1024 cost the same, Fix 1264)
+  // (Fix 1266) on: the map 2048 (1024 cost the same, Fix 1264); (Fix 1301) Ultra: 4096
+  const uint32_t res = settings.shadows>0 ? (settings.quality==4 ? 4096u : 2048u) : 16u;
+  shadowRes = std::max(res,2048u);
   shadowMap = device.zbuffer(TextureFormat::Depth32F,res,res);
   shadowClearedOff = false;
   shadowValid = false;
@@ -4150,7 +4162,7 @@ void Viewer::menuAction(int a) {
                                                                                                         : Screen::Main;
       break;
     case ActExit:     SystemApi::exit(); break;
-    case ActGrass:    settings.grass   = (settings.grass+1)%4; settings.quality = -1;   applySettings(); saveSettings(); break;
+    case ActGrass:    settings.grass   = (settings.grass+1)%5; settings.quality = -1;   applySettings(); saveSettings(); break;
     case ActTexFilter: settings.texFilter = 1-settings.texFilter; settings.quality = -1; applySettings(); saveSettings(); break;
     case ActShadows:  settings.shadows = 1-settings.shadows; settings.quality = -1; applySettings(); saveSettings(); break;
     case ActDistance: settings.distance = (settings.distance+1)%5; settings.quality = -1; applySettings(); saveSettings(); break;
@@ -4178,13 +4190,14 @@ void Viewer::menuAction(int a) {
     case ActQuality: {
       // the profiles of ge3.ini: Low (DistanceHigh 1, TextureQuality 1, VegetationQuality 0, ShadowQuality 0), Medium
       // (2, 2, 1, 1), High (3, 2, 3, 3), VeryHigh (3, 3, 3, 4) - on ours: distance, textures, grass, shadows, relief
-      settings.quality = (settings.quality+1)%4;
+      settings.quality = (settings.quality+1)%5;   // (Fix 1301) 4: Ultra
       applyQualityProfile(settings,settings.quality);   // (Fix 1270) the profiles from the performance test
       if(world!=nullptr && world->onLog) {
         static const char* names[] = {"Low","Medium","High","VeryHigh"};
         static const int gDH[] = {1,2,3,3}, gDL[] = {1,2,3,3}, gOD[] = {1,2,3,4}, gTQ[] = {1,2,2,3}, gTF[] = {0,1,2,4}, gVQ[] = {0,1,3,3}, gVR[] = {1,2,3,4},
                          gSQ[] = {0,1,3,4}, gBL[] = {0,1,1,2}, gDOF[] = {0,0,1,1};
-        const int q = settings.quality;
+        const int q = std::min(settings.quality,3);   // (Fix 1301) Ultra: the game's VeryHigh and ours above it
+        if(settings.quality==4) world->onLog("quality profile Ultra (ours, Fix 1301): VeryHigh + distance 2 km, 3D 100%, grass 100 m, trees LoD x3, shadow map 4096");
         world->onLog(std::string("quality profile ") + names[q] + " (ge3.ini [Options." + names[q] + "]: DistanceHigh " + std::to_string(gDH[q]) +
                      ", DistanceLow " + std::to_string(gDL[q]) + ", ObjectDetails " + std::to_string(gOD[q]) + ", TextureQuality " + std::to_string(gTQ[q]) +
                      ", TextureFilter " + std::to_string(gTF[q]) + ", VegetationQuality " + std::to_string(gVQ[q]) + ", VegetationViewRange " +
@@ -15343,7 +15356,8 @@ void Viewer::paintOptions(Painter& p) {
   const std::string off = text("HUD_Slider_Value_Off","wył.");
   const std::vector<std::string> onoff = {off,on};
   const std::vector<std::string> prof = {text("HUD_Performance_Low","niska"),text("HUD_Performance_Medium","średnia"),
-                                         text("HUD_Performance_High","wysoka"),text("HUD_Performance_VeryHigh","bardzo wysoka")};
+                                         text("HUD_Performance_High","wysoka"),text("HUD_Performance_VeryHigh","bardzo wysoka"),
+                                         "ultra"};   // (Fix 1301) ours, above the game
   auto& st = settings;
   switch(optionsPage) {
     case 1:
@@ -15354,7 +15368,7 @@ void Viewer::paintOptions(Painter& p) {
       add("Efekty",{off,text("HUD_Slider_Value_Bloom","Bloom"),"HDR"},&st.effects,ActEffects);
       add("Deszcz",onoff,&st.rain,ActRain);
       add("Mgła",onoff,&st.fog,ActFog);
-      add("Trawa",{"brak","rzadka, 50 m","pełna, 65 m","pełna, 75 m"},&st.grass,ActGrass,true);
+      add("Trawa",{"brak","rzadka, 50 m","pełna, 65 m","pełna, 75 m","ultra, 100 m"},&st.grass,ActGrass,true);
       add("Cienie",{"wyłączone","włączone"},&st.shadows,ActShadows);   // (Fix 1269) on/off: "Cienie", not the game's "Jakość cieni"
       add("Odległość widzenia",{"mała","średnia","duża","1 km","2 km"},&st.distance,ActDistance);
       add("Relief tekstur",onoff,&st.relief,ActRelief,true);
@@ -16912,11 +16926,11 @@ void Viewer::startNewGame() {
 std::vector<std::pair<std::string,std::function<void(Viewer::Opts&)>>> Viewer::benchSteps() const {
   std::vector<std::pair<std::string,std::function<void(Opts&)>>> v;
   v.push_back({"Twoje ustawienia",[](Opts&){}});
-  static const char* prof[] = {"Profil: niska","Profil: średnia","Profil: wysoka","Profil: bardzo wysoka"};
-  for(int q=0; q<4; ++q)
+  static const char* prof[] = {"Profil: niska","Profil: średnia","Profil: wysoka","Profil: bardzo wysoka","Profil: ultra"};
+  for(int q=0; q<5; ++q)
     v.push_back({prof[q],[q](Opts& o) { applyQualityProfile(o,q); }});
-  static const char* gr[] = {"brak","rzadka 50 m","pełna 65 m","pełna 75 m"};
-  for(int i=0; i<4; ++i) v.push_back({std::string("Trawa: ")+gr[i],[i](Opts& o){ o.grass = i; }});
+  static const char* gr[] = {"brak","rzadka 50 m","pełna 65 m","pełna 75 m","ultra 100 m"};
+  for(int i=0; i<5; ++i) v.push_back({std::string("Trawa: ")+gr[i],[i](Opts& o){ o.grass = i; }});
   static const char* sh[] = {"wyłączone","włączone"};
   for(int i=0; i<2; ++i) v.push_back({std::string("Cienie: ")+sh[i],[i](Opts& o){ o.shadows = i; }});
   static const char* di[] = {"mała","średnia","duża","1 km","2 km"};
@@ -16937,15 +16951,17 @@ std::vector<std::pair<std::string,std::function<void(Viewer::Opts&)>>> Viewer::b
 // Low ~120 fps, Medium ~90, High ~65, Very high ~55. [ours: the game's ge3.ini profiles were made for its PC]; any option
 // changed by hand: own (-1)
 void Viewer::applyQualityProfile(Opts& o, int q) {
-  q = std::clamp(q,0,3);
-  static const int dist[]   = {1,2,2,3};    // medium, large, large, 1 km
-  static const int tex[]    = {1,2,2,2};    // textures (from the next start)
-  static const int grass[]  = {0,1,2,3};    // none, sparse 50 m, full 65 m, full 75 m
-  static const int shad[]   = {0,1,1,1};
-  static const int rel[]    = {1,1,1,1};
-  static const int fx[]     = {1,2,2,2};    // Bloom, HDR
-  static const int tf[]     = {1,1,1,1};
-  static const int rscale[] = {3,2,2,1};    // 55%, 70%, 70%, 85%
+  // (Fix 1301) [nasze] the fifth, Ultra: 2 km, the grass to 100 m, 3D 100% (+ the trees, grass thinning, shadows of
+  // applySettings) - for the strong phones and Turnip, above the game's VeryHigh
+  q = std::clamp(q,0,4);
+  static const int dist[]   = {1,2,2,3,4};    // medium, large, large, 1 km, 2 km
+  static const int tex[]    = {1,2,2,2,2};    // textures (from the next start)
+  static const int grass[]  = {0,1,2,3,4};    // none, sparse 50 m, full 65 m, full 75 m, Ultra 100 m
+  static const int shad[]   = {0,1,1,1,1};
+  static const int rel[]    = {1,1,1,1,1};
+  static const int fx[]     = {1,2,2,2,2};    // Bloom, HDR
+  static const int tf[]     = {1,1,1,1,1};
+  static const int rscale[] = {3,2,2,1,0};    // 55%, 70%, 70%, 85%, 100%
   o.distance = dist[q]; o.textures = tex[q]; o.grass = grass[q]; o.shadows = shad[q]; o.relief = rel[q];
   o.effects = fx[q]; o.texFilter = tf[q]; o.renderScale = rscale[q];
   }

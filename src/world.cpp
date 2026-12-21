@@ -13827,11 +13827,10 @@ void World::setObjectDetails(int od) {
   // of the .spt hold 0.25 / 0.3 - no distances - so the port's 60..200 m stand in, Fix 1055) x 1.5 / x 2. How the engine
   // places these limits is not read (CSpeedTreeRT +0x40 / +0x44 set by the parser only); the trees of the Winlator recording
   // stand full on the far hills
-  treeLodScale = objectDetails>=4 ? 2.f : objectDetails==3 ? 1.5f : 1.f;
   if(onLog)
     onLog("object details " + std::to_string(objectDetails) + ": ScreenObjectDistanceCulling " + std::to_string(screenCull) +
           ", GlobalVisualLoDFactor " + std::to_string(globalLoD) + (screenCull>0.f ? "" : " (no culling of small objects read: sizeCull of the port)") +
-          " (Fix 1071), the LoD limits of the trees x" + std::to_string(treeLodScale).substr(0,4) + " (Fix 1300)");
+          " (Fix 1071)");
   }
 
 // (Fix 1071) Engine.dll: eCFrustumFilter::CalculateAreaFactor (0x101ac5a0) A = pi * (radius / depth)^2 in 0..1 (depth: the
@@ -15149,7 +15148,8 @@ void World::drawShadow(Encoder<CommandBuffer>& enc, const RenderPipeline& pso, c
   const float sy = std::sqrt(lvp.m[1]*lvp.m[1]+lvp.m[5]*lvp.m[5]+lvp.m[9]*lvp.m[9]);
   const bool ortho = lvp.m[3]==0.f && lvp.m[7]==0.f && lvp.m[11]==0.f && sx>0.f && sy>0.f;
   size_t outOfMapN = 0, smallN = 0, peopleFarN = 0;
-  constexpr float kShadowSmallR = 50.f, kShadowSmallFar = 1500.f, kShadowPeopleFar = 3000.f;   // (Fix 1261) [ours: the values]
+  constexpr float kShadowSmallR = 50.f;
+  const float kShadowSmallFar = ultra ? 3000.f : 1500.f, kShadowPeopleFar = ultra ? 6000.f : 3000.f;   // (Fix 1261) [ours: the values]; (Fix 1301) Ultra x2
   auto outOfMap = [&](const Float3& c, float r) {
     if(!ortho) return false;
     const Float3 q = lvp.transformPoint(c);
@@ -15399,7 +15399,7 @@ void World::draw(Encoder<CommandBuffer>& enc, const RenderPipeline& pso, const R
     };
   if(sceneDepth==nullptr) {
     viewCam = camPos;     // (Fix 1268) for vegThin
-    vegThinA = vegRange/3.f; vegThinB = vegRange*2.f/3.f;
+    vegThinA = vegRange/(ultra ? 2.f : 3.f); vegThinB = vegRange*(ultra ? 0.75f : 2.f/3.f);   // (Fix 1301) Ultra: from 1/2 and 3/4
     std::memcpy(viewPlanes,planes,sizeof(viewPlanes));
     viewPlanesSet = true;
     }
