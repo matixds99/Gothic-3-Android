@@ -1,6 +1,7 @@
 #include "story.h"
 
 #include <algorithm>
+#include <cctype>
 #include <chrono>
 #include <cstdlib>
 
@@ -217,6 +218,36 @@ std::vector<StoryWalk::Branch> StoryWalk::branches() const {
     if(auto it = againstSide.find(side); it!=againstSide.end())
       for(auto& q:it->second)
         if(auto f = finishers.find(q); f!=finishers.end()) b.avoid.insert(f->second.begin(),f->second.end());
+    blockersOf(cl,b.avoid);
+    for(size_t i:cl) b.avoid.erase(i);
+    out.push_back(std::move(b));
+    }
+  // (Fix 1376) the three ways of the end, Innos, Adanos, Beliar: the quests named after the god (Innos_*, Adanos_*,
+  // Beliar_* - the naming of the data, not a property of the quest files: [zgad] that it covers each way whole); the
+  // finishers of the other two gods' quests avoided
+  static const char* gods[] = {"innos","adanos","beliar"};
+  for(const char* g:gods) {
+    Branch b;
+    b.name = std::string("god:") + char(std::toupper(g[0])) + (g+1);
+    std::set<size_t> cl;
+    size_t own = 0;
+    for(auto& qn:D.questNames()) {
+      const std::string lq = lower(qn);
+      const auto us = lq.find('_');
+      if(us==std::string::npos) continue;
+      const std::string pre = lq.substr(0,us);
+      if(pre==g) {
+        ++own;
+        if(auto it = finishers.find(lq); it!=finishers.end())
+          for(size_t i:it->second) { b.goal.push_back(i); closure(i,cl); }
+        }
+      else if(pre=="innos" || pre=="adanos" || pre=="beliar") {
+        if(auto it = finishers.find(lq); it!=finishers.end()) b.avoid.insert(it->second.begin(),it->second.end());
+        }
+      }
+    if(own==0) continue;          // no quests of this god in the data
+    b.what = "droga " + b.name.substr(4) + ": zadania " + b.name.substr(4) + "_* (" + std::to_string(own) +
+             "), bez zakończeń zadań pozostałych bogów";
     blockersOf(cl,b.avoid);
     for(size_t i:cl) b.avoid.erase(i);
     out.push_back(std::move(b));
@@ -821,6 +852,20 @@ std::vector<std::string> StoryWalk::report(const Options& opt, const std::vector
       for(auto& q:a) if(std::find(r.questsDone.begin(),r.questsDone.end(),q)==r.questsDone.end()) minus.push_back(q);
       out.push_back(h + "względem 'all': ukończone dodatkowo (" + std::to_string(plus.size()) + "): " + list(plus,M/2,", ") +
                     "; nieukończone (" + std::to_string(minus.size()) + "): " + list(minus,M/2,", "));
+      }
+    if(r.name.rfind("god:",0)==0) {
+      // (Fix 1376) the god's own quests in this way: which ended, which did not (and how far they got)
+      const std::string pre = lower(r.name.substr(4)) + "_";
+      std::vector<std::string> ok, notOk;
+      auto has = [](const std::vector<std::string>& v, const std::string& q) { return std::find(v.begin(),v.end(),q)!=v.end(); };
+      for(auto& qn:D.questNames()) {
+        if(lower(qn).rfind(pre,0)!=0) continue;
+        if(has(r.questsDone,qn)) ok.push_back(qn);
+        else notOk.push_back(qn + (has(r.questsFailed,qn) ? " (nieudane)" : has(r.questsRunning,qn) ? " (aktywne)" : " (nie rozpoczęte albo zamknięte)"));
+        }
+      out.push_back(h + "ZADANIA BOGA ukończone " + std::to_string(ok.size()) + " z " + std::to_string(ok.size()+notOk.size()) + ": " +
+                    list(ok,M,", ") + "; nieukończone: " + list(notOk,M,", ") + "; zakończenie gry: " +
+                    (r.endings.empty() ? std::string("NIE") : "tak (" + list(r.endings,4,", ") + ")"));
       }
     if(!r.goalMissed.empty()) out.push_back(h + "CEL GAŁĘZI NIEOSIĄGNIĘTY (" + std::to_string(r.goalMissed.size()) + "): " + list(r.goalMissed,M/2,"; "));
     out.push_back(h + "AKTYWNE ZADANIA, KTÓRE SIĘ NIE ZAMYKAJĄ (" + std::to_string(r.stuckQuests.size()) + "): " + list(r.stuckQuests,M,"; "));

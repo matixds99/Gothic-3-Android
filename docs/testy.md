@@ -47,7 +47,7 @@ Trwa sekundy (na komputerze z 4600 sztucznymi rozmowami i 17 gałęziami ok. 0,7
 4. **Gałęzie** (każda na osobnej kopii): `all` – wszystko, co się otworzy, w kolejności danych; `side:<strona>` dla każdej
    strony z `PoliticalSuccess` zadań – cel: rozmowy kończące jej zadania, pomijane: kończące zadania z `PoliticalFailure`
    tej strony i rozmowy ustawiające to, co zamyka cel (`ConditionPlayerKnowsNot` w łańcuchu celu, porażka/anulowanie
-   potrzebnych zadań); `end:<osoba>/<rozmowa>` dla każdej rozmowy z `EndGame` (do 12) – pomijane pozostałe zakończenia i to,
+   potrzebnych zadań); `god:Innos` / `god:Adanos` / `god:Beliar` (Fix 1376: zadania `<Bóg>_*` jako cel, zakończenia zadań pozostałych bogów omijane; linia `ZADANIA BOGA`); `end:<osoba>/<rozmowa>` dla każdej rozmowy z `EndGame` (do 12) – pomijane pozostałe zakończenia i to,
    co zamyka to jedno.
 
 ### Wynik (`story.txt`)

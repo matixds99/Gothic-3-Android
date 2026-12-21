@@ -500,6 +500,38 @@ int main() {
   }
 
   {
+    // Fix 1376: the ways of the gods - each god's quests (named <God>_*) walked as a branch, the finishers of the other
+    // gods' quests avoided; two that shut each other out are finished each in its own branch only
+    auto info = [](const char* name, const char* owner, uint32_t cond, const char* quest) {
+      g3::Info in; in.name = name; in.owner = owner; in.cond = cond; in.type = 3; in.quest = quest; return in;
+      };
+    std::vector<g3::Info> v;
+    auto i1 = info("I1","Rhobar",6,"Innos_Q"); i1.knowsNot = {"B1"}; v.push_back(i1);
+    v.push_back(info("I2","Rhobar",8,"Innos_Q"));
+    auto b1 = info("B1","Zuben",6,"Beliar_Q"); b1.knowsNot = {"I1"}; v.push_back(b1);
+    v.push_back(info("B2","Zuben",8,"Beliar_Q"));
+    Dialogs d;
+    d.loadQuest("[Quest]\nName=Innos_Q\nType=1\n");
+    d.loadQuest("[Quest]\nName=Beliar_Q\nType=1\n");
+    d.load(v);
+    StoryWalk walk(d);
+    StoryWalk::Options opt;
+    const auto brs = walk.branches();
+    const StoryWalk::Branch* in = nullptr; const StoryWalk::Branch* be = nullptr; bool adanos = false;
+    for(auto& b:brs) { if(b.name=="god:Innos") in = &b; if(b.name=="god:Beliar") be = &b; if(b.name=="god:Adanos") adanos = true; }
+    check(in && be && !adanos,"story walk: the branches of the gods (Innos, Beliar; no Adanos without quests) were not made");
+    if(in && be) {
+      auto has = [](const std::vector<std::string>& q, const char* x) { return std::find(q.begin(),q.end(),x)!=q.end(); };
+      const auto ri = walk.run(opt,*in), rb = walk.run(opt,*be);
+      check(has(ri.questsDone,"Innos_Q") && !has(ri.questsDone,"Beliar_Q"),"story walk: the way of Innos did not finish Innos_Q only");
+      check(has(rb.questsDone,"Beliar_Q") && !has(rb.questsDone,"Innos_Q"),"story walk: the way of Beliar did not finish Beliar_Q only");
+      bool line = false;
+      for(auto& l:walk.report(opt,{ri,rb})) if(l.find("ZADANIA BOGA ukończone 1 z 1")!=std::string::npos) line = true;
+      check(line,"story walk: the report did not count the god's quests");
+      }
+  }
+
+  {
     // Fix 1213: Spawn of an info (IS_Running_ProcessInfo case 56, 0x100bae4d): where the template goes
     using g3::rules::infoSpawnPlan;
     const float ref[3] = {100,200,300}, pl[3] = {-5,-6,-7};
