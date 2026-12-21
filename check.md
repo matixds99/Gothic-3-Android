@@ -26,6 +26,7 @@ Zasady:
 - Stworzenia z ciałem po nazwie (Fix 1363): czy wyglądają jak w grze – zrzut chrząszczy z `SysDyn`.
 - Broń i HP demona, trolla, golema i smoka w porównaniu z PC (demon i troll: broń dobierana po nazwie).
 - Zwierzęta po pierwszym ciosie zawsze szarżują (`SprintAttack` → `PowerAttack`) – porównać z PC.
+- Fix 1375, `test raid` na początku nowej gry: `SCENARIO raid: PASS`; w logu po `loaded game` znów `raid roster: Slave_0N … stays out of the raid` i `raid roster: defenders 1 Hamlar`.
 - Pojedynek z Toporkiem: w logu po `AssessHit: last life of Topork` → `SendPerceptionDefeat` bez `AttackReason … 8`,
   potem `Defeat … AttackReason 17 -> 0`; orkowie nie atakują, Topork wraca do rutyny.
 - Najazd na Ardeę: w logu `-> Ardea [own ID …]`, `NotifyEnclave … reason 2 … = 1`, `IsDeadlyDamage PC_Hero -> Orc_GameStartRaider_* = 1`.
