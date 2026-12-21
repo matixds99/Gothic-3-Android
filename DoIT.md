@@ -1217,5 +1217,5 @@ podniesione przedmioty, sektory historii). Zgadywane: `QuickSlot` 1..9 → miejs
 - [nasze] Fix 1300: mnożnik granic LoD drzew 1,5 / 2 dla „Wysokich” / „Bardzo wysokich” (cienie ×1); prawdziwe granice LoD silnika nieodczytane.
 - [nasze] Fix 1301: profil „Ultra” (wszystkie wartości nasze: 2 km, 3D 100 %, trawa 100 m i przerzedzanie od 1/2, 3/4, drzewa LoD ×3, cienie małych rzeczy 30 m i ludzi 60 m, mapa cieni 4096). Zostało z planu: tekstury 3, anizotropia 16×, lasy horyzontu, drzewa za ostatnim LoD.
 - **[zgad]** Fix 1376: drogi bogów w przejściu fabuły po nazwie zadań (`Innos_*`, `Adanos_*`, `Beliar_*`); wybór filmu zakończenia (skrypt `Script_Game.dll`) nieodczytany – port przy `EndGame` puszcza tylko napisy końcowe.
-- **[zgad]** Fix 1379: zadanie zabicia innego boga dozwolone w drodze boga, gdy ofiara nie jest właścicielem rozmowy potrzebnej tej drodze (przybliżenie „kogo droga potrzebuje żywego”).
+- **[zgad]** Fix 1379/1382: zadanie zabicia innego boga dozwolone w drodze boga, gdy ofiara nie daje ani nie kończy zadań tego boga (przybliżenie „kogo droga potrzebuje żywego”; opis drogi Adanosa od gracza).
 - **[zgad]** Fix 1380: przejście fabuły wkłada przedmioty zadania „przynieś” do obiektu-celu (nie postaci, np. piec `Erzofen`) przez jego użycie; skrypt gry nieodczytany.

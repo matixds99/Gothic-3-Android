@@ -239,9 +239,16 @@ std::vector<StoryWalk::Branch> StoryWalk::branches() const {
       if(auto it = finishers.find(lq); it!=finishers.end())
         for(size_t i:it->second) { b.goal.push_back(i); closure(i,cl); }
       }
-    // the people this way talks to (the owners of the infos it needs): they must stay alive
+    // the people who give or end this god's quests: they must stay alive (Fix 1382: not every owner of an info the
+    // way needs - the closure takes in Rhobar and Zuben, whom the way of Adanos kills: "the banishing of all gods",
+    // Rhobar the servant of Innos, Zuben the servant of Beliar, the artefacts of Adanos in the ore furnace of Nordmar)
     std::set<std::string> needed;
-    for(size_t i:cl) needed.insert(lower(all[i].owner));
+    for(auto& qn:D.questNames()) {
+      const std::string lq = lower(qn);
+      if(prefix(lq)!=g) continue;
+      for(auto* m:{&starters,&finishers})
+        if(auto it = m->find(lq); it!=m->end()) for(size_t i:it->second) needed.insert(lower(all[i].owner));
+      }
     std::vector<std::string> keptOther, avoidedOther;
     for(auto& qn:D.questNames()) {
       const std::string lq = lower(qn), pre = prefix(lq);

@@ -512,7 +512,7 @@ int main() {
     v.push_back(info("B2","Zuben",8,"Beliar_Q"));
     v.push_back(info("K1","Lee",6,"Beliar_KillKan"));     // (Fix 1379) a kill of another god's way - Kan not needed by Innos
     v.push_back(info("K2","Lee",8,"Beliar_KillKan"));
-    v.push_back(info("K3","Lee",6,"Beliar_KillRhobar"));  // kills Rhobar, whom the way of Innos talks to
+    v.push_back(info("K3","Lee",6,"Beliar_KillRhobar"));  // kills Rhobar, who gives the quest of Innos (I1, I2)
     v.push_back(info("K4","Lee",8,"Beliar_KillRhobar"));
     Dialogs d;
     d.loadQuest("[Quest]\nName=Beliar_KillKan\nType=2\nDeliveryEntities=Kan\n");
@@ -529,7 +529,7 @@ int main() {
     // (Fix 1377) the beginning of the other god's quest avoided too (B1 is the Activator of Beliar_Q)
     check(in && in->avoid.count(2) && in->avoid.count(3),"story walk: the way of Innos did not avoid the beginning and the end of Beliar_Q");
     check(in && !in->avoid.count(4) && !in->avoid.count(5),"story walk: the way of Innos avoided a kill of a person it does not need (Fix 1379)");
-    check(in && in->avoid.count(6) && in->avoid.count(7),"story walk: the way of Innos did not avoid the kill of Rhobar, whom it talks to (Fix 1379)");
+    check(in && in->avoid.count(6) && in->avoid.count(7),"story walk: the way of Innos did not avoid the kill of Rhobar, who gives its quest (Fix 1379/1382)");
     if(in && be) {
       auto has = [](const std::vector<std::string>& q, const char* x) { return std::find(q.begin(),q.end(),x)!=q.end(); };
       const auto ri = walk.run(opt,*in), rb = walk.run(opt,*be);
