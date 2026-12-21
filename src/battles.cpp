@@ -118,14 +118,8 @@ bool World::ardeaFreed() {
       if((n.town!="ardea" && n.sector.find("ardea")==std::string::npos) || !n.e.kind.empty() || !n.militia || n.defender)
         continue;
       if(n.alignment<0) {
-        const std::string suffix = "_" + g3::lowerName(n.e.name) + ".tple";
-        for(const auto& file:vfs.find(suffix)) {
-          if(!file.ends_with(suffix) || file.find("_ts_")!=std::string::npos) continue;
-          const auto data = vfs.read(file);
-          if(g3::npcTemplateLevel(data)<0) continue;
-          n.alignment = g3::npcTemplateEnum(data,"PoliticalAlignment");
-          break;
-          }
+        if(const std::string file = npcTemplateFile(n.e.name); !file.empty())
+          n.alignment = g3::npcTemplateEnum(vfs.read(file),"PoliticalAlignment");
         }
       // Fix 871: nobody of Ardea but Hamlar rises against the raid by the port's own rule. The log of the PC
       // (g3logger) at the start: the orcs ZS_RevolutionAttack, the slaves, Gorn, Milten, Diego ZS_HangAround, Hamlar

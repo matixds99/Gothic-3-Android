@@ -1142,14 +1142,9 @@ struct World::FightImpl : combat::ICombatWorldQuery, combat::ICombatEvents {
       if(it==mass.end()) {
         float m = -1.f;
         // its template as armNpc finds it: <folder>_<name>.tple with a character in it (not a treasure set)
-        const std::string me = "_" + key + ".tple";
-        for(auto& f:w.vfs.find(me)) {
-          if(!f.ends_with(me) || f.find("_ts_")!=std::string::npos) continue;
-          const auto d = w.vfs.read(f);
-          if(g3::npcTemplateLevel(d)<0) continue;
+        if(const std::string f = w.npcTemplateFile(templ); !f.empty()) {
           float v = 0;
-          if(g3::templateFloat(d,"TotalMass",v) && v>0.f) m = v;
-          break;
+          if(g3::templateFloat(w.vfs.read(f),"TotalMass",v) && v>0.f) m = v;
           }
         it = mass.emplace(key,m).first;
         }

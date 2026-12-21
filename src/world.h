@@ -894,6 +894,10 @@ class World {
     bool  dropHeroOffWeapon(const std::string& meshName, const char* why);   // (Fix 1165) the second 1H of the left hand
     void  setTakenItems(const std::unordered_set<uint64_t>& t);   // the cells load again (update / loading screen)
     const g3::ItemTemplate* itemByName(const std::string& name) const;
+    // (Fix 1354) the template of a character by its name: <folder>_<name>.tple with a character in it (Level of
+    // gCNPC_PS), not a treasure set; a base template Monster/Master_<name> only when there is no other. Empty: none
+    std::string npcTemplateFile(const std::string& name) const;
+    mutable std::unordered_map<std::string,std::string> npcTemplateFiles;
     // (Fix 986) a template GUID of a PC savegame's inventory: an item or a skill (kind "item", "skill"), as the hero's
     // start inventory is read
     // (Fix 990) found only as a file (its GUID further in the header than the item and skill indices read): the file

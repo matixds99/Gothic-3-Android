@@ -3103,14 +3103,8 @@ bool World::teacher(size_t i, bool& enabled, std::vector<std::string>& attribs, 
   enabled = n.e.teach; attribs = n.e.teachAttribs; skills = n.e.teachSkills;
   if(attribs.empty() && skills.empty()) {
     // (its template: <folder>_<name>.tple, as armNpc finds it)
-    const std::string me = "_" + g3::lowerName(n.e.name) + ".tple";
-    for(auto& f:vfs.find(me)) {
-      if(!f.ends_with(me) || f.find("_ts_")!=std::string::npos) continue;
-      auto d = vfs.read(f);
-      if(g3::npcTemplateLevel(d)<0) continue;
-      g3::templateTeach(d,enabled,attribs,skills);
-      break;
-      }
+    if(const std::string f = npcTemplateFile(n.e.name); !f.empty())
+      g3::templateTeach(vfs.read(f),enabled,attribs,skills);
     }
   return enabled || !attribs.empty() || !skills.empty();
   }
@@ -5449,6 +5443,30 @@ const World::MotionSet* World::setOf(const NpcChar& c) const {
   return nullptr;
   }
 
+// Fix 1354: the creatures' base templates (Templates/Monster/Master: monster_master_master_<kind>.tple - Level 0,
+// HitPointsMax 100, no treasure sets) end like their own (ogre_ogre.tple: Level 40, TS_Weaponry_Ogre) and the search
+// took the base one when it came first: the ogres fought at level 1 with their fists. A "master" template only when
+// there is no other (skan.py --files of the user: 30 of them, one per kind)
+std::string World::npcTemplateFile(const std::string& name) const {
+  const std::string key = g3::lowerName(name);
+  if(auto it = npcTemplateFiles.find(key); it!=npcTemplateFiles.end()) return it->second;
+  const std::string me = "_" + key + ".tple";
+  std::string best, master;
+  for(auto& f:vfs.find(me)) {
+    if(!f.ends_with(me) || f.find("_ts_")!=std::string::npos) continue;
+    const std::string base = f.substr(f.find_last_of("/\\")==std::string::npos ? 0 : f.find_last_of("/\\")+1);
+    const bool isMaster = g3::lowerName(base).find("master_")!=std::string::npos;
+    if(isMaster ? !master.empty() : !best.empty()) continue;
+    if(g3::npcTemplateLevel(vfs.read(f))<0) continue;
+    (isMaster ? master : best) = f;
+    if(!best.empty()) break;
+    }
+  if(best.empty()) best = master;
+  else if(!master.empty() && onLog) onLog("npc " + name + ": template " + best + ", not the base " + master + " (Fix 1354)");
+  npcTemplateFiles[key] = best;
+  return best;
+  }
+
 // The weapon of a character: the first item of its weapon treasure sets (TS_Weaponry_*) that has a model and damage
 void World::armNpc(Npc& n) {
   n.armed = true;
@@ -5494,15 +5512,10 @@ void World::armNpc(Npc& n) {
       }
     };
   // its template: <folder>_<name>.tple with a character in it (Level of gCNPC_PS). Not the treasure set of the same
-  // ending: Trophies_Monster_TS_Trophy_Wolf.tple ends like Wolf_Wolf.tple and came first
-  const std::string me = "_" + g3::lowerName(n.e.name) + ".tple";
+  // ending (Trophies_Monster_TS_Trophy_Wolf.tple ends like Wolf_Wolf.tple), nor the base Monster_Master (Fix 1354)
   std::vector<uint8_t> tdata;
-  std::string tfile;
-  for(auto& f:vfs.find(me)) {
-    if(!f.ends_with(me) || f.find("_ts_")!=std::string::npos) continue;
-    auto d = vfs.read(f);
-    if(g3::npcTemplateLevel(d)>=0) { tdata = std::move(d); tfile = f; break; }
-    }
+  const std::string tfile = npcTemplateFile(n.e.name);
+  if(!tfile.empty()) tdata = vfs.read(tfile);
   // (Fix 1353) a creature: which template file, its Level / LevelMax and treasure sets (once per kind of name)
   if(onLog && !n.e.kind.empty() && !tdata.empty()) {
     static std::unordered_set<std::string> told;
