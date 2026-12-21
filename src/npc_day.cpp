@@ -323,6 +323,10 @@ bool World::routineSpotOccupied(const Npc& n, const Float3& at) const {
 // Near: it walks there and then sits, sleeps or stands; far: it is there at once.
 void World::planDay(Npc& n, float dt, bool near) {
   if(partyStep(n,dt,near)) return;
+  // (Fix 1316) a place given by the story (setFollowPose: the friends at the fire of Ardea) and reached: it stays as it
+  // was put there - sitting, roasting or standing. stayHere left phase -1, so the plan of the day below took it up again
+  // the next frame: the action 0 and the task of the world file - they stood at the fire instead of sitting
+  if(n.stayed && n.followHold && n.follow==0 && n.walk==2) return;
   if(n.defender && n.walk!=1 && (n.pos-hamlarPost).length()>=25.f) n.phase = -1;
   if(!n.defender && !n.placesLooked && !n.sector.empty()) {
     const auto a = n.sector.find("_01_"), b = n.sector.find("_npc");
