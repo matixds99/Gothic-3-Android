@@ -131,3 +131,5 @@ Zasady:
 - Fix 1434: kocioł – wywar zasłania chochlę, nie wystaje poza ścianę; czy wysokość dobra (linia `cauldron …: the soup [ours] at …`).
 - Fix 1435: kolor wywaru zbliżony do G2 NB (zgaszony szarozielony), bąbelki gładkie.
 - Fix 1436: dwa miecze – szybkie stuknięcia dają zwykłe ciosy na zmianę (`Attack P0>p1`, potem `P1>p0`), nie „świder”; cios mocy dopiero przy przytrzymaniu. W logu linie `attack key let go after N ms` i `attack key during the blow`.
+- Fix 1437: puszczenie przycisku w ciosie mocy (do 0,2 s zwykły cios, do 0,5 s `SimpleWhirl`), puszczenie w `PierceAttack` do 0,7 s – `QuickAttack`; linie `attack key let go N ms into …`.
+- Fix 1438: dwa miecze, szybkie stuknięcia – cios mocy za każdym razem; jedna broń bez zmian.

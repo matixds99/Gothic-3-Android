@@ -2023,17 +2023,40 @@ int main() {
     tp.run(0.05f); tp.cs.setAttackHeld(tp.hero,false); tp.run(0.1f);
     expect(tp.cs.view(tp.hero).state==State::Windup || tp.cs.view(tp.hero).state==State::Strike,"a short tap with the parade is the plain Attack");
   }
-  // Fix 1436: the touch screen's threshold of the PowerAttack (200 ms, the game 100 ms): a finger's tap of 150 ms is the
-  // plain Attack (-10 stamina), held 300 ms the PowerAttack (-20)
-  for(int held=0; held<2; ++held) {
-    Duel th(5000,80.f,false);
-    auto t = th.cs.tuning(); t.powerHold = 0.2f; th.cs.setTuning(t);
-    const float sp0 = th.cs.resources(th.hero)->sp();
-    th.cs.input(th.hero,Action::Attack); th.cs.setAttackHeld(th.hero,true);
-    th.run(held ? 0.3f : 0.15f); th.cs.setAttackHeld(th.hero,false); th.run(0.05f);
-    const int spent = int(sp0-th.cs.resources(th.hero)->sp()+0.5f);
-    std::printf("  touch tap %d ms: stamina -%d\n",held ? 300 : 150,spent);
-    expect(held ? spent>=20 : (spent>=9 && spent<=12),held ? "a press of 300 ms on the touch screen is the PowerAttack" : "a tap of 150 ms on the touch screen is the plain Attack");
+  // Fix 1437 (replaces the 200 ms of Fix 1436): OnPlayerAction (0x10062480) - the key past 100 ms the PowerAttack; let go
+  // within 0.2 s of it the Attack, up to 0.5 s the SimpleWhirl with a 1H, later the power blow goes on
+  {
+    const float press[3] = {0.2f,0.45f,0.8f};
+    const Action want[3] = {Action::Attack,Action::SimpleWhirl,Action::PowerAttack};
+    const char* what[3] = {"let go 0.1 s into the PowerAttack: the Attack","let go 0.35 s into it with a 1H: the SimpleWhirl",
+                           "let go 0.7 s into it: the PowerAttack goes on"};
+    for(int i=0; i<3; ++i) {
+      Duel th(5000,80.f,false);
+      WeaponData sw1; sw1.fist = false; sw1.damage = 30; sw1.damageType = 2; sw1.useType = 2;
+      th.cs.setWeapon(th.hero,sw1);
+      th.cs.input(th.hero,Action::Attack); th.cs.setAttackHeld(th.hero,true);
+      th.run(press[i]); th.cs.setAttackHeld(th.hero,false); th.run(0.02f);
+      std::printf("  press %d ms: action %d\n",int(press[i]*1000.f),int(th.cs.view(th.hero).action));
+      // (the third: the test's power blow is over by then and the held key chains the next blow - only no SimpleWhirl)
+      expect(i<2 ? th.cs.view(th.hero).action==want[i] : th.cs.view(th.hero).action!=Action::SimpleWhirl,what[i]);
+      }
+  }
+  // Fix 1438 (ours): with two 1H and dualTapPower a tap during the blow is the next PowerAttack; with one weapon the Attack
+  for(int dual=0; dual<2; ++dual) {
+    Duel dt(5000,80.f,false);
+    auto t = dt.cs.tuning(); t.dualTapPower = true; dt.cs.setTuning(t);
+    FighterData hd; hd.name = "PC_Hero"; hd.hero = true; hd.level = 5; hd.strength = 40; hd.hpMax = 200; hd.spMax = 100;
+    hd.dualWield = dual==1; dt.cs.setData(dt.hero,hd);
+    dt.cs.input(dt.hero,Action::Attack); dt.cs.setAttackHeld(dt.hero,true); dt.run(0.03f); dt.cs.setAttackHeld(dt.hero,false);
+    dt.run(0.05f);
+    dt.cs.input(dt.hero,Action::Attack); dt.cs.setAttackHeld(dt.hero,true); dt.run(0.03f); dt.cs.setAttackHeld(dt.hero,false);
+    Action next = Action::None;
+    for(int k=0; k<200 && next==Action::None; ++k) {
+      dt.run(0.01f);
+      const Action now = dt.cs.view(dt.hero).action;
+      if(now!=Action::Attack && now!=Action::None) next = now;
+      }
+    expect(dual ? next==Action::PowerAttack : next!=Action::PowerAttack,dual ? "two 1H: a quick tap during a blow gives the PowerAttack (Fix 1438)" : "one weapon: a quick tap during a blow is no PowerAttack (Fix 1438)");
     }
   // Fix 955: the protection of a person (GetProtectionFire etc. 0x100348c0): (LevelMax +10 Hard / -10 Easy, at least 1) x 1.5, at most 80
   expect(g3::rules::npcProtection(10)==15 && g3::rules::npcProtection(10,2)==30 && g3::rules::npcProtection(10,0)==1 &&

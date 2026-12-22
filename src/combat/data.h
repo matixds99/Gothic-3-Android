@@ -258,6 +258,12 @@ struct Tuning {
   // (PropertyDurationPressedMSecs > 100, OnPlayerAction 0x10062480); the port's touch screen sets 200 ms - OURS (a tap of
   // a finger lasts 80 - 150 ms, a click of a mouse less: the second of two taps came out as the power blow)
   float powerHold = 0.1f;
+  // (Fix 1437) the key let go in PS_Melee_PowerAttack up to 0.5 s of it (_DAT_10107468): past whirlTap (0.2 s) the
+  // SimpleWhirl with a 1H, before it the Attack; in PS_Melee_PierceAttack / _FinishingAttack up to 0.7 s
+  // (DAT_10107634) the QuickAttack (OnPlayerAction 0x10062480)
+  float powerLetGoWhirl = 0.5f, quickLetGo = 0.7f;
+  // (Fix 1438) OURS, set by the port: with two 1H a tap while a blow plays is the next PowerAttack, not the Attack
+  bool  dualTapPower = false;
   float harmAfterPierce = 0.8f, harmAfterWhirl = 0.25f, finishKillAfter = 1.2f, finishReach = 300.f;
   float hitArc       = 1.3090f;       // a target within ±75 deg before him (the focus of the port, Fix 169) - ours
   float lungeStopGap = 10.f;          // the step of a blow ends this far from the body it goes for (cm) - ours

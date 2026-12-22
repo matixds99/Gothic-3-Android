@@ -147,6 +147,12 @@ void CombatSystem::input(FighterId id, Action a) {
   if(id==player_ && (isAttack(a) || a==Action::Dodge) &&
      (f->state==State::Windup || f->state==State::Strike || f->state==State::Recover)) {
     f->comboInput.clear();
+    // (Fix 1438) [nasze] the user's wish: with two 1H quick taps (a tap while a blow plays) give the PowerAttack (the
+    // twirl of both blades) every time; the game keeps the Attack. One weapon as the game
+    if(a==Action::Attack && f->data.dualWield && tuning_.dualTapPower) {
+      a = Action::PowerAttack;
+      log("fight: " + f->data.name + " two 1H: a quick tap during the blow -> PowerAttack next (ours, Fix 1438)");
+      }
     f->comboInput.push_back(a);
     if(a==Action::Attack)
       log("fight: " + f->data.name + " attack key during the blow (" + (f->state==State::Windup ? "Raise" : f->state==State::Strike ? "Hit" : "Recover") +
@@ -187,6 +193,30 @@ void CombatSystem::setAttackHeld(FighterId id, bool held) {
       // let go before the special attack began: a tap shorter than 201 ms is the plain Attack (0x10062480)
       f->pendingSpecialT = -1.f;
       f->in.push(Action::Attack,clock_);
+      }
+    else if(f->action==Action::PowerAttack && (f->state==State::Windup || f->state==State::Strike) &&
+            f->blowT<=tuning_.powerLetGoWhirl) {
+      // (Fix 1437) OnPlayerAction (0x10062480), the key let go in PS_Melee_PowerAttack: within 0.2 s of the state
+      // (_DAT_101076c8) FullStop and PS_Melee_Attack; up to 0.5 s (_DAT_10107468) with a 1H or UseType 0x18 in the hand
+      // (FUN_100041a0) FullStop and PS_Melee_SimpleWhirl, with another weapon PS_Melee_Attack; later the power blow goes on
+      const bool whirl = f->blowT>tuning_.whirlTap && !f->weapon.fist && (f->weapon.useType==2 || f->weapon.useType==0x18);
+      log("fight: " + f->data.name + " attack key let go " + std::to_string(int(f->blowT*1000.f)) + " ms into PowerAttack -> " +
+          (whirl ? "SimpleWhirl" : "Attack") + " (OnPlayerAction 0x10062480: <= 200 ms Attack, <= 500 ms SimpleWhirl with a 1H, Fix 1437)");
+      f->comboInput.clear();
+      f->action = Action::None;
+      enter(*f,State::Idle,nullptr);
+      startAction(*f,whirl ? Action::SimpleWhirl : Action::Attack);
+      }
+    else if((f->action==Action::PierceAttack || f->action==Action::FinishingAttack) && f->blowT<=tuning_.quickLetGo &&
+            (f->state==State::Windup || f->state==State::Strike)) {
+      // (Fix 1437) the key let go in PS_Melee_PierceAttack / _FinishingAttack within 0.7 s of the state (DAT_10107634):
+      // FullStop and PS_Melee_QuickAttack
+      log("fight: " + f->data.name + " attack key let go " + std::to_string(int(f->blowT*1000.f)) + " ms into " +
+          (f->action==Action::PierceAttack ? "PierceAttack" : "FinishingAttack") + " -> QuickAttack (OnPlayerAction 0x10062480, under 700 ms, Fix 1437)");
+      f->comboInput.clear();
+      f->action = Action::None;
+      enter(*f,State::Idle,nullptr);
+      startAction(*f,Action::QuickAttack);
       }
     else if(f->action==Action::HackAttack && f->blowT<=tuning_.whirlTap &&
             (f->state==State::Windup || f->state==State::Strike)) {

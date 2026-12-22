@@ -2758,7 +2758,15 @@ tarczę: `UseType` 3, 5, 6, 8, 0xc, 0x33 i 0x34. Tarcza (`UseType` 9) jest dopus
 **Przycisk ataku na dotyku (Fix 1436).** Gra: przycisk bez parady trzymany > 100 ms to `PowerAttack`
 (`PropertyDurationPressedMSecs`, `OnPlayerAction` 0x10062480), puszczony wcześniej – `Attack`. Port na ekranie dotykowym:
 próg 200 ms **[nasze]** (`Tuning::powerHold`), bo stuknięcie palcem trwa 80–150 ms i przy dwóch mieczach drugie
-stuknięcie dawało cios mocy zamiast kolejnego ciosu.
+stuknięcie dawało cios mocy zamiast kolejnego ciosu. Fix 1437: znowu 100 ms jak w grze, z regułą puszczenia
+przycisku (ta sama funkcja, przycisk puszczony w stanie):
+- `PS_Melee_PowerAttack`: czas stanu ≤ 0,2 s (`_DAT_101076c8`, double) → `FullStop`, `PS_Melee_Attack`; ≤ 0,5 s
+  (`_DAT_10107468`) i `FUN_100041a0` (w ręce `UseType` 2 albo 0x18) → `FullStop`, `PS_Melee_SimpleWhirl`, inna broń →
+  `PS_Melee_Attack`; dłużej – bez zmian;
+- `PS_Melee_PierceAttack` / `PS_Melee_FinishingAttack`: czas stanu ≤ 0,7 s (`DAT_10107634`) → `FullStop`,
+  `PS_Melee_QuickAttack`;
+- `PS_Melee_HackAttack`: ≤ 0,2 s → `PS_Melee_WhirlAttack` (było już wcześniej).
+Fix 1438 **[nasze]**: przy dwóch broniach 1H stuknięcie w trakcie ciosu to następny `PowerAttack` (prośba użytkownika).
 
 **Broń naturalna NPC.** `AssureItems` używa statystyk z szablonu przedmiotu znalezionego w danych gry. Jeżeli szablon
 broni z zestawu skarbów istnieje, ale modelu nie udało się załadować, fallback broni naturalnej nie nadpisuje jej

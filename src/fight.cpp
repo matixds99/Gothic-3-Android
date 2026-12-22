@@ -2759,11 +2759,13 @@ void World::fightUpdate(float dt, Float3& heroPos, float& heroYaw, HeroFight& hf
     }
   if(!fightImpl) {
     fightImpl.reset(new FightImpl(*this));
-    // (Fix 1436) [nasze] the touch screen: the attack key a PowerAttack only past 200 ms (the game 100 ms)
+    // (Fix 1437) the PowerAttack past 100 ms again, as the game: let go soon it turns into the Attack or the
+    // SimpleWhirl (OnPlayerAction 0x10062480) - the 200 ms of Fix 1436 was ours
+    // (Fix 1438) [nasze] with two 1H quick taps during a blow: the PowerAttack each time (the user's wish)
     auto t = fightImpl->cs->tuning();
-    t.powerHold = 0.2f;
+    t.dualTapPower = true;
     fightImpl->cs->setTuning(t);
-    if(onLog) onLog("fight: the attack key a PowerAttack past 200 ms on the touch screen (the game 100 ms, PropertyDurationPressedMSecs; ours, Fix 1436)");
+    if(onLog) onLog("fight: two 1H - a tap during a blow is the next PowerAttack (ours, Fix 1438); the key let go in a PowerAttack as the game (Fix 1437)");
     }
   auto& F  = *fightImpl;
   auto& cs = *F.cs;
