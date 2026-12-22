@@ -11331,6 +11331,16 @@ void Viewer::scriptSelfTest() {
     // Fix 939: the user (PC): a shot or a blow that only knocks a person down brings the others in only to knock the hero down; the
     // Enemy reason (12) finishes him after a killing - the witness has memorised a Murder (LastPlayerCrime 4, MemorizePlayerCrime 13)
     if(const auto r = attackReasons.find(n); r!=attackReasons.end() && r->second==12) {
+      // (Fix 1411) the outlaws: GetOutlawAttitude (Script_Game.dll 0x1000e900, the first answer of GetAttitude 0x1000e3b0)
+      // gives 4 (hostile) when one side has PoliticalAlignment 7 (Outlaw) and the other neither 7 nor 9 - the bandits are
+      // the hero's enemies by nature, not witnesses of a fight, and HasAttackReasonToKill (Enemy 12) finishes him. The
+      // user (PC, 22.12): the bandits always kill. Before, the bandits knocked him out, went off and attacked again when
+      // he got up, over and over (the log: Ardea_OutNovice_01..03, four times)
+      int outlaw = 0;
+      if(scriptDll && scriptDll->callFunction("GetOutlawAttitude",ScriptDll::npcHandle(n),ScriptDll::kHero,0,outlaw) && outlaw==4) {
+        if(world->onLog) world->onLog("fight: " + world->npcEntity(n) + ": AttackReason Enemy (12), GetOutlawAttitude 4 (0x1000e900: an outlaw) - HasAttackReasonToKill: finishes the hero (Fix 1411)");
+        return true;
+        }
       int crime = 0;
       if(!scriptDll || !scriptDll->callFunction("GetPlayerCrime",ScriptDll::npcHandle(n),ScriptDll::kHero,0,crime) || crime!=4) return false;
       }

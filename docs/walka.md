@@ -5542,3 +5542,11 @@ za każdym razem bohater przyłapany i powalony.
 `world time` z loggera to godzina gry (12.05 = 12:03). Pozycje punktów w `places` z chwili, gdy bohater wchodził do
 Reddock, są błędne (punkty innych miejsc albo jeszcze niewczytane, np. `Sit_Ground at -74944,5013,-304`). Prawidłowe
 są te późniejsze, np. `Smalltalk at 74731,3043,-14876`. Logger oznacza je teraz jako `far` (Fix 1313).
+
+## Bandyci dobijają (Fix 1411)
+
+- `GetOutlawAttitude` (`Script_Game.dll` 0x1000e900), wołana na początku `GetAttitude` (0x1000e3b0): gdy `PoliticalAlignment`
+  jednej strony = 7 (Outlaw), a drugiej ≠ 7 i ≠ 9, a ta druga to człowiek lub ork (`FUN_10010f20`: `Species` 0 lub 5) → 4 (wrogi).
+- Port: powód Enemy (12) dobija powalonego bohatera, gdy `GetOutlawAttitude(NPC, bohater)` = 4 (bandyci); w pozostałych
+  przypadkach jak w Fix 939 (tylko po morderstwie, `GetPlayerCrime` 4).
+- `ZS_Attack_End` przy powaleniu bohatera (Fix 978) tylko dla postaci w zasięgu `Entity.ROI`.

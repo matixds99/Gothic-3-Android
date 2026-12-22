@@ -1693,6 +1693,13 @@ struct World::FightImpl : combat::ICombatWorldQuery, combat::ICombatEvents {
         if(!n.hostile || n.down() || n.off || n.follow!=0 || n.spellFoe>=0) continue;
         if(!(n.e.kind.empty() || n.e.kind=="orc")) continue;
         if(raidFighter(n)) continue;     // (Fix 1197) the raid goes on: it was not going for the hero
+        // (Fix 1411) only those the engine runs (Entity.ROI round the hero): the undead of the whole world are hostile by
+        // nature - the hero knocked out by the poison sent ZS_Attack_End to ~300 skeletons, zombies and mummies far
+        // away (the log, 22.12: 600 lines, one frame of 1.4 s)
+        {
+          const float dx = n.pos.x-w.heroAt.x, dz = n.pos.z-w.heroAt.z;
+          if(dx*dx+dz*dz > w.roi*w.roi) continue;
+        }
         n.hostile = false; n.fight = 0;
         for(auto& sl:slots) if(sl.npc==i) { cs->setTarget(sl.id,combat::kNone); cs->clearInput(sl.id); }
         if(w.onAttackEndHeroDown) w.onAttackEndHeroDown(i);
