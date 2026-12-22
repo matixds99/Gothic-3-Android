@@ -443,7 +443,7 @@ Spis sekcji: Walka: śmierć, ogłuszenie, ciosy, wartości · Statusy i ochrony
 - **[nasze]** (Fix 1260) Przyjaciele bohatera (Gorn, Milten, Lester, Lares, Lee, Diego, po nazwie encji) mają go za neutralnego: nie atakują za przestępstwo (kradzież, skrzynia, morderstwo, powalenie, strefa); tylko pojedynek (17) i arena (18). Na prośbę gracza – w żadnym trybie gry się na niego nie rzucali; reguły z DLL nie odczytano.
 
 - **[nasze]** (Fix 1450) Intruz miasta puszczony, gdy bohater jest ≥ 5 m poza strefami z właścicielem (poziom ≥ 2), mierzone do krawędzi strefy (życzenie użytkownika). Gra: `OnAttack` 0x100147c0 – nastawienie strefy, w której bohater stoi (≠ 3 → `WaitForFlee`), bez progu 5 m; port wciąż trzyma intruza bramą (Fix 915). `World::heroOutsideOwnedZones`.
-- **[nasze]** (Fix 1451) Strażnik bramy patrzy na bohatera z 20 m i zagaduje z 2 m (gra: rozmowa w 500 cm, `DAT_10107420`; obracania się nie ma) – życzenie użytkownika. `kGuardSpeak` w `src/viewer_crime.cpp`.
+- **[nasze]** (Fix 1451) Strażnik bramy patrzy na bohatera z 4 m (Fix 1452; było 20 m) i zagaduje z 2 m (gra: rozmowa w 500 cm, `DAT_10107420`; obracania się nie ma) – życzenie użytkownika. `kGuardSpeak` w `src/viewer_crime.cpp`.
 - **[brak]** `FinishingAttack` (`Action` 15), `LastFightAgainstPlayer`, efekty stanu
   (`HasStatusEffects`) i jakość przedmiotu (`GetQuality`). `IsDropped` rozpoznaje przedmioty upuszczone przez NPC,
   także po wczytaniu zapisu; pozostałe źródła upuszczania nie są jeszcze obsługiwane.

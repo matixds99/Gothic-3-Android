@@ -784,6 +784,7 @@ void Viewer::rallyGateRaid(const std::string& town, int side) {
     world->onLog("guard raid: " + town + " pursues the hero with " + std::to_string(joined) + " new defenders");
   }
 
+static constexpr float kGuardWatch = 400.f;   // (Fix 1452) [nasze] a gate guard turns to the hero this near (was 20 m)
 static constexpr float kGuardSpeak = 200.f;   // (Fix 1451) [nasze] a gate guard speaks to the hero this near (the DLL: 500 cm)
 
 void Viewer::guardsUpdate() {
@@ -881,15 +882,15 @@ void Viewer::guardsUpdate() {
         }
       }
     const float dHero = dist(np,heroPos);
-    // (Fix 1451) [nasze] the gate guard watches the hero coming (the user, 22.12): within 20 m (0x10107480, the range of
-    // AssessActivePerception's first look at the player) it turns to him; it speaks to him at 2 m, not at the 500 cm of
-    // AssessActivePerception (0x100295f0, DAT_10107420) - the user's wish. Behind / Active stay at 500 cm as the DLL
-    if(st!=4 && dHero<2000.f && !admitted) {
+    // (Fix 1451-1452) [nasze] the gate guard watches the hero coming (the user, 22.12): within 4 m it turns to him (20 m
+    // was too far, the user); it speaks to him at 2 m, not at the 500 cm of AssessActivePerception (0x100295f0,
+    // DAT_10107420) - the user's wish. Behind / Active stay at 500 cm as the DLL
+    if(st!=4 && dHero<kGuardWatch && !admitted) {
       world->npcFace(i,heroPos);
       if(world->onLog && guardWatchLogged.insert(lo).second)
-        world->onLog("guard " + who + ": watches the hero coming (" + std::to_string(int(dHero)) + " cm; speaks at 200 cm - ours, Fix 1451)");
+        world->onLog("guard " + who + ": watches the hero coming (" + std::to_string(int(dHero)) + " cm; speaks at 200 cm - ours, Fix 1451-1452)");
       }
-    else if(dHero>=2500.f) guardWatchLogged.erase(lo);
+    else if(dHero>=kGuardWatch+100.f) guardWatchLogged.erase(lo);
     if(dHero<500.f) {
       // Fix 916: Behind also at a town gate (PC: leaving through the gate, the guard no longer speaks - only in front of it)
       // Fix 1009 [zgad]: the hero on the town's side of the guard point (nearer the town's middle - the mean place of
