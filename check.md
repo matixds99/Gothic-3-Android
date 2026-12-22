@@ -113,3 +113,4 @@ Zasady:
 - Fix 1416: Vengard – Keldron przy kowadle (nie w nim), drwal przy koźle piłuje kłodę, piekący przy ognisku trzyma mięso nad ogniem; w logu `its object loaded, set to its pose of use` i `roasting: … (Fix 1330/1416)`.
 - Fix 1417: Geldern – po minięciu drugiego ostrzeżenia `intruder: geldern: … people start ZS_ReactToZone`, bez natychmiastowego `the hero left the town's zone`; Grok/orkowie reagują.
 - Fix 1418: iskry kowala i wióry spod piły przy narzędziu, opadają (w logu szablonów `acceleration`, `collision`; gdy przyspieszenie 0 – sprawdzić z PC).
+- Fix 1419: przyjść do Vengardu z daleka – Keldron i drwal przy obiektach (log `its object loaded, set to its pose of use`).

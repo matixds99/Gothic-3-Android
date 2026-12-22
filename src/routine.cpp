@@ -811,8 +811,11 @@ bool World::routineStep(Npc& n, float dt, bool near) {
   n.rtnStateT += dt;
   // (Fix 1416) at its point before the object's cell was loaded (the people set behind the loading screen): it stood on
   // the point's own place - the middle of the anvil, of the saw horse's log. Once the object is there, its pose of use
-  // (gCNavOffset_PS / outside the station) as routineStart takes it; tried each second, 20 times
-  if(n.rtnStage==2 && n.walk==2 && n.rtnPoint>=0 && size_t(n.rtnPoint)<ipoints.size() && !n.rtnPosed && n.rtnPoseTries<20) {
+  // (gCNavOffset_PS / outside the station) as routineStart takes it; tried each second while the hero is within 80 m
+  // (Fix 1419: the cells load round the hero - the 20 tries of Fix 1416 ran out before he came to Vengard from afar,
+  // and Keldron stayed in the anvil)
+  const bool poseNear = std::hypot(n.pos.x-heroAt.x,n.pos.z-heroAt.z)<8000.f;
+  if(n.rtnStage==2 && n.walk==2 && n.rtnPoint>=0 && size_t(n.rtnPoint)<ipoints.size() && !n.rtnPosed && poseNear && n.rtnPoseTries<30) {   // 30 tries counted only near (a point with no object stops asking)
     n.rtnPoseT += dt;
     if(n.rtnPoseT>=1.f) {
       n.rtnPoseT = 0;
