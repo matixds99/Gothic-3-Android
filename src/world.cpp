@@ -10173,7 +10173,33 @@ bool World::uiSlideIsSheet(const std::string& name) {
             }
           return out;
           };
-        const auto rr = runs(true), cr = runs(false);
+        auto rr = runs(true), cr = runs(false);
+        // (Fix 1441) pictures that touch with no black between them make one run (g3_hud_slides_43: the rows one run of
+        // 792, the loading screen showed a picture and the one under it). A run longer than 1.4 x a picture is parted
+        // into as many as fit, the pictures 4 : 3 as on the other sheets (352 x 262 on _40 and _41)
+        auto split = [](std::vector<std::pair<uint32_t,uint32_t>>& v, float one) {
+          if(one<32.f) return 0;
+          std::vector<std::pair<uint32_t,uint32_t>> out;
+          int parted = 0;
+          for(auto& r:v) {
+            const float len = float(r.second-r.first);
+            const int n = len>one*1.4f ? std::max(2,int(std::lround(len/one))) : 1;
+            if(n>1) ++parted;
+            for(int i=0; i<n; ++i)
+              out.push_back({r.first+uint32_t(len*float(i)/float(n)),r.first+uint32_t(len*float(i+1)/float(n))});
+            }
+          v = out;
+          return parted;
+          };
+        auto median = [](const std::vector<std::pair<uint32_t,uint32_t>>& v, float dflt) {
+          std::vector<float> l;
+          for(auto& r:v) l.push_back(float(r.second-r.first));
+          if(l.empty()) return dflt;
+          std::sort(l.begin(),l.end());
+          return l[l.size()/2];
+          };
+        int parted = split(cr,std::min(median(cr,float(cw)),float(cw)*1.1f));
+        parted += split(rr,std::min(median(cr,float(cw))*0.75f,float(ch)*1.1f));
         std::string where;
         for(int c:cells) {
           const float mx = (float(c%3)+0.5f)*float(cw), my = (float(c/3)+0.5f)*float(ch);
@@ -10185,7 +10211,8 @@ bool World::uiSlideIsSheet(const std::string& name) {
               }
           }
         if(onLog) onLog("gui slide " + key + ": " + std::to_string(cells.size()) + " pictures in its grid of 3 x 3 (Fix 1126); " +
-                        std::to_string(rr.size()) + " x " + std::to_string(cr.size()) + " runs of lit rows x columns, the pictures at" +
+                        std::to_string(rr.size()) + " x " + std::to_string(cr.size()) + " runs of lit rows x columns" +
+                        (parted ? " (" + std::to_string(parted) + " parted: pictures touching, Fix 1441)" : std::string()) + ", the pictures at" +
                         (where.empty() ? std::string(" - (the grid)") : where) + " (Fix 1427)");
         }
       if(onLog) onLog("gui slide " + key + " (" + vfs.archiveName(key) + "): the right third " + std::to_string(dark*100/std::max(1,n)) +

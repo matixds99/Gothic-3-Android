@@ -121,7 +121,7 @@ Zasady:
 - ~~Fix 1424: zagadać Keldrona, drwala, Sebastiana przy pulpicie – ruch wyjścia, rozmowa twarzą do bohatera, po rozmowie powrót do czynności z ruchem wejścia.~~ działa (użytkownik 22.12)
 - ~~Fix 1425: zagadać Sebastiana przy pulpicie – kończy czytanie (ruch od tyłu), potem odwraca się; po rozmowie podchodzi do pulpitu z ruchem wejścia. Kowal/drwal: widoczny ruch wyjścia przed rozmową.~~ działa (użytkownik 22.12)
 - ~~Fix 1426: podejść do skrzyni Sebastiana, gdy czyta – kończy czytanie, potem się odwraca i ostrzega; po reakcji wraca do pulpitu.~~ działa po Fix 1433 (użytkownik 22.12)
-- Fix 1427: ekran wczytywania z arkuszem `g3_hud_slides_39` (Quest Pack) – obrazek bez paska u góry; w logu linia `the pictures at` z prostokątami.
+- ~~Fix 1427: ekran wczytywania z arkuszem `g3_hud_slides_39` (Quest Pack) – obrazek bez paska u góry~~ – arkusze `_40`/`_41` dobrze, `_43` źle (obrazki bez czarnego paska), poprawka Fix 1441.
 - Fix 1428: podejść do kotła (np. w Ben Sala) i odesłać log – linia `material graph g3_objects_interact_cauldron_01_a.xshmat` z drzewem SelfIllumination.
 - Fix 1429: kocioł, złoto, posągi – połysk odbicia; w logu `SelfIllumination the reflection: cube {…}` (jaki plik ma próbnik sześcienny).
 - ~~Fix 1430: Sebastian przy pulpicie (nie w środku); przy skrzyni Sebastian kończy czytanie i po reakcji wraca z ruchem wejścia; strażnicy bez „resetu”.~~ działa po Fix 1433 (użytkownik 22.12)
@@ -135,3 +135,4 @@ Zasady:
 - Fix 1438: dwa miecze, szybkie stuknięcia – cios mocy za każdym razem; jedna broń bez zmian.
 - Fix 1439: dwa miecze – szybkie stuknięcia (ok. 6/s) świder bez przerw, wolne (ok. 2/s) ciosy na zmianę; linie `two 1H: a quick tap (N ms after the last)`.
 - Fix 1440: dwa miecze, szybkie stuknięcia – świder zawsze w tę samą stronę (`P0_PowerAttack_*_R`), także po zwykłym ciosie; linia `the twirl of quick taps from P0`.
+- Fix 1441: ekran wczytywania z arkuszem `g3_hud_slides_43` – jeden obrazek w ramce, bez fragmentu następnego; w logu `g3_hud_slides_43 … 3 x 2 runs … (1 parted …)`.
