@@ -10382,8 +10382,6 @@ const World::GpuMesh* World::mesh(const std::string& name) {
         m = std::move(*pre);
       else
         m = g3::loadMesh(data);
-      if(!key.ends_with(".xact"))
-        applyLightmap(key.ends_with(".xlmsh") && lodFirst<lodNames.size() ? g3::lowerName(lodNames[lodFirst]) : key,m);
       if(m.fileBoxOff>100.f && onLog && boxLogged<20) {
         ++boxLogged;
         onLog("mesh " + key + ": its vertices reach " + std::to_string(int(m.fileBoxOff)) + " cm out of the box in the file (box from the vertices)");
@@ -10406,6 +10404,7 @@ const World::GpuMesh* World::mesh(const std::string& name) {
         part.first = uint32_t(ibo.size());
         part.count = uint32_t(sm.indices.size());
         const uint32_t base = uint32_t(vbo.size());
+        gm->subVerts.push_back(uint32_t(sm.vertices.size()));     // (Fix 1393) the elements of its lightmaps
         vbo.insert(vbo.end(),sm.vertices.begin(),sm.vertices.end());
         for(auto i:sm.indices)
           ibo.push_back(base+i);
@@ -10607,71 +10606,125 @@ const World::GpuMesh* World::mesh(const std::string& name) {
   return ret;
   }
 
-// (Fix 1392) the static light of a placed object baked into its vertices (ge_default.fx XFX_VERTEXLIGHTMAP / XFX_LIGHTMAP:
-// vSpec = vCol1 x 4, the colours of its .xlmp in Lightmaps.pak, one per element of the mesh and vertex). The file names the
-// object by a GUID that the sector files do not hold as such (not found in the samples of 22.12), so only a mesh with a
-// single lightmap - placed once in the world - gets it (3152 of the 3369 meshes with lightmaps; the stones placed
-// thousands of times not). Of a Mixed lightmap (eELightmapType 1) only the vertex colours: its pictures (eCLightmapBitmap,
-// pieces of texture on lightmap coordinates) are not drawn, so a vertex with no light of its own keeps the port's
-// lights (the static point lights of the object) [zgad: in the game the picture lights it]
-void World::applyLightmap(const std::string& meshFile, g3::Mesh& m) {
+// (Fix 1392/1393) the static light of a placed object baked into its vertices (ge_default.fx XFX_VERTEXLIGHTMAP / XFX_LIGHTMAP:
+// vSpec = vCol1 x 4): the colours of its .xlmp in Lightmaps.pak, one per element (submesh) of its mesh and vertex. The file
+// is <mesh>_{GUID}.xlmp with the GUID of the entity (g3::PlacedObject::guid, read in the compiled cells - all 9 samples
+// of 22.12 found there), so each placing of a stone placed thousands of times has its own. Of a Mixed lightmap
+// (eELightmapType 1) only the vertex colours: its pictures (eCLightmapBitmap, pieces of texture on lightmap coordinates)
+// are not drawn, so a vertex with no light of its own keeps the port's lights (the static point lights of the object)
+// [zgad: in the game the picture lights it]
+uint32_t World::lightmapInPool(const std::string& file, const GpuMesh& gm) {
+  if(auto it = lmAtOf.find(file); it!=lmAtOf.end())
+    return it->second;
+  g3::VertexLightmap L;
+  std::string why;
+  const bool ok = g3::loadVertexLightmap(vfs.read(file),L,why);
+  bool fits = ok && L.colours.size()==gm.subVerts.size();
+  for(size_t e=0; fits && e<L.colours.size(); ++e)
+    fits = L.colours[e].empty() || L.colours[e].size()==gm.subVerts[e];
+  if(!fits) {
+    ++lightmapBad;
+    if(onLog && lightmapLogged<40) {
+      ++lightmapLogged;
+      std::string c, v;
+      for(auto& e:L.colours) c += " " + std::to_string(e.size());
+      for(auto n:gm.subVerts) v += " " + std::to_string(n);
+      onLog("lightmap " + file + ": does not fit (" + (ok ? "colours" + c + ", vertices" + v : "not read: " + why) + ") (Fix 1393)");
+      }
+    lmAtOf[file] = 0;
+    return 0;
+    }
+  const uint32_t at = uint32_t(lmPool.size());
+  size_t lit = 0, n = 0;
+  for(size_t e=0; e<gm.subVerts.size(); ++e) {
+    for(size_t v=0; v<gm.subVerts[e]; ++v) {
+      uint32_t c = v<L.colours[e].size() ? (L.colours[e][v] & 0xFFFFFFu) : 0u;
+      uint32_t w = 0;
+      if(v<L.colours[e].size() && (c!=0 || L.type!=1)) w = c+1u;   // Mixed and black: lit by its picture in the game
+      if(c!=0) ++lit;
+      lmPool.push_back(w);
+      ++n;
+      }
+    }
+  ++lightmapUsed;
+  if(onLog && lightmapLogged<40) {
+    ++lightmapLogged;
+    onLog("lightmap " + file + ": " + std::string(L.type==1 ? "Mixed" : "PerVertex") + ", " + std::to_string(L.colours.size()) + " elements, " +
+          std::to_string(n) + " vertices, " + std::to_string(lit) + " lit" + (L.bitmaps ? ", " + std::to_string(L.bitmaps) + " pictures not drawn" : std::string()) +
+          (why.empty() ? std::string() : " (" + why + ")") + " (Fix 1393)");
+    }
+  lmAtOf[file] = at+1u;
+  return at+1u;
+  }
+
+void World::attachLightmap(Instance& in, const std::string& meshFile, const std::string& guid) {
   if(!lightmapIndexed) {
     lightmapIndexed = true;
     for(auto& f:vfs.find(".xlmp")) {
       const std::string l = g3::lowerName(f);
       const auto b = l.rfind("_{");
-      if(b==std::string::npos || !l.ends_with(".xlmp")) continue;
-      lightmapFiles[l.substr(0,b)].push_back(f);
+      if(b==std::string::npos || !l.ends_with("}.xlmp")) continue;
+      std::string base = l;
+      if(const auto sl = base.find_last_of("/\\"); sl!=std::string::npos) base.erase(0,sl+1);
+      const auto bb = base.rfind("_{");
+      lightmapFiles[base.substr(0,base.size()-5)] = f;     // "<stem>_{guid}"
+      ++lightmapMeshes[base.substr(0,bb)];
       }
-    if(onLog) onLog("lightmaps (Fix 1392): " + std::to_string(lightmapFiles.size()) + " meshes with vertex lightmaps in Lightmaps.pak");
+    if(onLog) onLog("lightmaps (Fix 1393): " + std::to_string(lightmapFiles.size()) + " vertex lightmaps of " + std::to_string(lightmapMeshes.size()) +
+                    " meshes in Lightmaps.pak, each placed object its own by the GUID of its entity");
     }
+  if(in.mesh==nullptr || meshFile.empty())
+    return;
   std::string stem = g3::lowerName(meshFile);
   if(const auto sl = stem.find_last_of("/\\"); sl!=std::string::npos) stem.erase(0,sl+1);
   if(const auto dot = stem.rfind('.'); dot!=std::string::npos) stem.resize(dot);
-  auto it = lightmapFiles.find(stem);
-  if(it==lightmapFiles.end()) return;
-  if(it->second.size()!=1) {
-    ++lightmapShared;
-    if(onLog && lightmapLogged<30) {
-      ++lightmapLogged;
-      onLog("lightmap of " + stem + ": " + std::to_string(it->second.size()) + " files (placed so many times) - which one is whose not known, none used (Fix 1392)");
+  auto it = guid.empty() ? lightmapFiles.end() : lightmapFiles.find(stem + "_{" + guid + "}");
+  if(it==lightmapFiles.end()) {
+    // a mesh with lightmaps whose placing has none (its GUID not read, or not compiled with light)
+    if(lightmapMeshes.count(stem)) {
+      ++lightmapMissing;
+      if(onLog && lightmapLogged<40) {
+        ++lightmapLogged;
+        onLog("lightmap of " + stem + (guid.empty() ? ": the GUID of its entity not read" : " {" + guid + "}: none in Lightmaps.pak") + " (Fix 1393)");
+        }
       }
     return;
     }
-  g3::VertexLightmap L;
-  std::string why;
-  const bool ok = g3::loadVertexLightmap(vfs.read(it->second[0]),L,why);
-  bool fits = ok && L.colours.size()==m.subMeshes.size();
-  for(size_t e=0; fits && e<L.colours.size(); ++e)
-    fits = L.colours[e].empty() || L.colours[e].size()==m.subMeshes[e].vertices.size();
-  if(!fits) {
-    ++lightmapBad;
-    if(onLog && lightmapLogged<30) {
-      ++lightmapLogged;
-      std::string c;
-      for(auto& e:L.colours) c += " " + std::to_string(e.size());
-      std::string v;
-      for(auto& sm:m.subMeshes) v += " " + std::to_string(sm.vertices.size());
-      onLog("lightmap of " + stem + ": does not fit (" + (ok ? "colours" + c + ", vertices" + v : "not read: " + why) + ") (Fix 1392)");
-      }
-    return;
+  // the pool full (cells come and go): built anew from the objects of the cells loaded now [nasze: 8 M colours, 32 MB]
+  if(lmPool.size()>size_t(8)*1024*1024) {
+    lmPool.clear();
+    lmAtOf.clear();
+    ++lmGen;
+    ++lightmapRebuilt;
+    size_t again = 0;
+    for(auto& [k,c]:cells)
+      for(auto& o:c.instances)
+        if(o.lmFile!=0 && o.mesh!=nullptr) { o.lmAt = lightmapInPool(lmNames[o.lmFile-1],*o.mesh); ++again; }
+    if(onLog) onLog("lightmaps: the pool built anew for the cells loaded (" + std::to_string(again) + " objects, " +
+                    std::to_string(lmPool.size()) + " colours) (Fix 1393)");
     }
-  size_t lit = 0, n = 0;
-  for(size_t e=0; e<L.colours.size(); ++e)
-    for(size_t v=0; v<L.colours[e].size(); ++v) {
-      const uint32_t c = L.colours[e][v] & 0xFFFFFFu;
-      ++n;
-      if(c==0 && L.type==1) continue;      // Mixed: lit by its picture in the game, the port's lights here
-      m.subMeshes[e].vertices[v].lm = float(c+1u);
-      if(c!=0) ++lit;
-      }
-  ++lightmapUsed;
-  lightmapVerts += n;
-  if(onLog && lightmapLogged<30) {
-    ++lightmapLogged;
-    onLog("lightmap of " + stem + ": " + std::string(L.type==1 ? "Mixed" : "PerVertex") + ", " + std::to_string(L.colours.size()) + " elements, " +
-          std::to_string(n) + " vertices, " + std::to_string(lit) + " lit" + (L.bitmaps ? ", " + std::to_string(L.bitmaps) + " pictures not drawn" : std::string()) +
-          (why.empty() ? std::string() : " (" + why + ")") + " (Fix 1392)");
+  in.lmAt = lightmapInPool(it->second,*in.mesh);
+  if(in.lmAt!=0) {
+    auto [ni,added] = lmNameIdx.try_emplace(it->second,uint32_t(lmNames.size()+1));
+    if(added) lmNames.push_back(it->second);
+    in.lmFile = ni->second;
+    }
+  }
+
+// (Fix 1393) the pool on the graphics card for the instance buffer of this slot: grown with room and sent whole when
+// built anew, else only the colours added since (the older ones are what the frames in flight read)
+void World::uploadLightmaps(uint8_t slot) {
+  const size_t want = std::max<size_t>(lmPool.size(),1)*sizeof(uint32_t);
+  if(lmCap[slot]<want || lmBufGen[slot]!=lmGen) {
+    const size_t cap = std::max<size_t>(want+want/2,size_t(256*1024));
+    lmBuf[slot] = device.ssbo(Tempest::BufferHeap::Upload,Tempest::Uninitialized,cap);
+    lmCap[slot] = cap;
+    lmSent[slot] = 0;
+    lmBufGen[slot] = lmGen;
+    }
+  if(lmSent[slot]<lmPool.size()) {
+    lmBuf[slot].update(lmPool.data()+lmSent[slot],lmSent[slot]*sizeof(uint32_t),(lmPool.size()-lmSent[slot])*sizeof(uint32_t));
+    lmSent[slot] = lmPool.size();
     }
   }
 
@@ -11347,6 +11400,8 @@ bool World::loadCellStep(int64_t key, Cell& c, int64_t budgetUs) {
     const auto& o = c.pending[c.pendingNext++];
       const size_t instBefore = c.instances.size();
       addObject(c,o.mesh,o.m,o.vegetation ? kVegetationRange : 0.f,o.shapeMaterial,o.vegetation ? o.vegColor : 0xffffffffu);
+      if(!o.vegetation && c.instances.size()>instBefore)
+        attachLightmap(c.instances[instBefore],o.mesh,o.guid);     // (Fix 1393)
       if(o.useType==101)
         addDoor(c,o,c.instances.size()>instBefore ? instBefore : SIZE_MAX);
       addEntityExtras(c,o);
@@ -11473,6 +11528,8 @@ void World::addLocationObject(Cell& c, const g3::PlacedObject& o) {
       }
     const size_t before = c.instances.size();
     addObject(c,o.mesh,o.m,0.f,o.shapeMaterial);
+    if(c.instances.size()>before)
+      attachLightmap(c.instances[before],o.mesh,o.guid);         // (Fix 1393)
     if(o.useType==106 && c.instances.size()>before && !c.chests.empty() && c.chests.back().loc==size_t(&o-c.locations.data()))
       c.chests.back().inst = before;      // its model: the lid moves when it is opened
     if(o.useType==101)
@@ -12192,6 +12249,7 @@ void World::draw(Encoder<CommandBuffer>& enc, const RenderPipeline& pso, const R
     enc.setBinding(2,scene);
     enc.setBinding(3,shadowMap,shadowSampler);
     enc.setBinding(5,instBuf[instSlot]);
+    enc.setBinding(10,lmBuf[instSlot]);    // (Fix 1393) the lightmaps of the placed objects
     push.model[7] = 0.f;   // (Fix 1168) not read by mesh_inst.vert: the plant mark is in each instance
     // (Fix 1267) the plants apart in two passes (their depth, then their colour on it) where the alpha-tested parts are
     // drawn: the solid pass without steps (0) or its second step (2)
@@ -12236,6 +12294,7 @@ void World::draw(Encoder<CommandBuffer>& enc, const RenderPipeline& pso, const R
         enc.setBinding(2,scene);
         enc.setBinding(3,shadowMap,shadowSampler);
         enc.setBinding(5,instBuf[instSlot]);
+        enc.setBinding(10,lmBuf[instSlot]);
         for(const auto& g:instGroups)
           if(g.veg && (passMaskOf(*g.mesh) & want)) drawGroup(g,pass==1);
         }
@@ -12364,6 +12423,8 @@ void World::draw(Encoder<CommandBuffer>& enc, const RenderPipeline& pso, const R
             }
           // (Fix 1268) a plant that the thinning drops a little farther: its alpha x extra.z (mesh_inst.vert -> mesh.frag)
           if(in->maxDist>0.f && vegRange>0.f) d.extra[2] = vegThin(*in);
+          // (Fix 1393) its lightmap: the colours of the most detailed level only (a lower level has other vertices)
+          if(in->lmAt!=0 && gm==in->mesh) d.extra[3] = float(in->lmAt);
           instData.push_back(d);
           ++instGroups.back().n;
           }
@@ -12380,6 +12441,7 @@ void World::draw(Encoder<CommandBuffer>& enc, const RenderPipeline& pso, const R
                             " KB (" + std::to_string(instData.size()) + " instances, " + std::to_string(instGroups.size()) + " meshes)");
             }
           buf.update(instData.data(),0,bytes);
+          uploadLightmaps(instSlot);      // (Fix 1393)
           instReady = true;
           if(onLog && !instLogged) {
             instLogged = true;

@@ -32,7 +32,6 @@ layout(location = 1) in vec3 inNormal;
 layout(location = 2) in vec2 inUV;
 layout(location = 3) in float inAO;
 layout(location = 4) in float inBlend;
-layout(location = 5) in float inLm;    // (Fix 1392) the baked static light: 0 none, else 1 + (R << 16 | G << 8 | B)
 
 layout(location = 0) out vec3  outNormal;
 layout(location = 1) out vec2  outUV;
@@ -87,5 +86,5 @@ void main() {
   outVeg      = 0.0;
   outLights   = uint(max(push.model[1][3], 0.0) + 0.5) >> 1;
   outTint     = vec3(1.0);   // (Fix 1253) only the instanced plants carry a colour
-  outLm       = vec4(0.0);   // (Fix 1392) the people: no lightmap (StaticLightingType of the world objects)
+  outLm       = vec4(0.0);   // (Fix 1392) the people: no lightmap
   }

@@ -32,10 +32,14 @@ layout(binding = 2, std140) uniform Scene {
 
 struct InstData {
   mat4 model;   // the model matrix of the instance, its 4th column (0,0,0,1)
-  vec4 extra;   // (spare)
+  vec4 extra;   // x, y: the leaves of a tree, z: the thinning of a plant, w: (Fix 1392) 1 + its lightmap in lmCol, 0 none
   };
 layout(binding = 5, std430) readonly buffer Inst {
   InstData inst[];
+  };
+// (Fix 1392) the vertex lightmaps of the placed objects in sight: 1 + R << 16 | G << 8 | B per vertex, 0 none
+layout(binding = 10, std430) readonly buffer Lightmaps {
+  uint lmCol[];
   };
 
 layout(location = 0) in vec3 inPos;
@@ -43,7 +47,6 @@ layout(location = 1) in vec3 inNormal;
 layout(location = 2) in vec2 inUV;
 layout(location = 3) in float inAO;
 layout(location = 4) in float inBlend;
-layout(location = 5) in float inLm;    // (Fix 1392) the baked static light: 0 none, else 1 + (R << 16 | G << 8 | B)
 
 layout(location = 0) out vec3  outNormal;
 layout(location = 1) out vec2  outUV;
@@ -107,11 +110,17 @@ void main() {
   // (Fix 1253) [0][3]: the colour of the plant's entry (eCVegetation_GridNode::CacheInGeometry, Engine.dll 0x1027d830,
   // writes it into each vertex) as R x 65536 + G x 256 + B, + 1; 0: none
   outTint     = vec3(1.0);
-  // (Fix 1392) XFX_VERTEXLIGHTMAP of ge_default.fx: vSpec.rgb = vCol1.rgb x 4 (the colour of a .xlmp of Lightmaps.pak)
+  // (Fix 1392) XFX_VERTEXLIGHTMAP of ge_default.fx: vSpec.rgb = vCol1.rgb x 4, the colours of the .xlmp of this placed
+  // object (Lightmaps.pak, <mesh>_{GUID of its entity}): extra.w = 1 + where its colours begin in lmCol (one per vertex
+  // of the mesh, gl_VertexIndex), 0 none; a colour 0 = none of its own (Mixed: lit by a picture of the lightmap)
   outLm       = vec4(0.0);
-  if(inLm > 0.5) {
-    uint c = uint(inLm - 0.5);
-    outLm  = vec4(vec3(float((c >> 16) & 255u), float((c >> 8) & 255u), float(c & 255u)) * (4.0 / 255.0), 1.0);
+  float lmAt  = inst[gl_InstanceIndex].extra.w;
+  if(lmAt > 0.5) {
+    uint c = lmCol[uint(lmAt - 0.5) + uint(gl_VertexIndex)];
+    if(c != 0u) {
+      c -= 1u;
+      outLm = vec4(vec3(float((c >> 16) & 255u), float((c >> 8) & 255u), float(c & 255u)) * (4.0 / 255.0), 1.0);
+      }
     }
   if(M[0][3] > 0.5) {
     uint c  = uint(M[0][3] - 0.5);

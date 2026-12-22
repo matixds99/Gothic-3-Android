@@ -1078,6 +1078,17 @@ std::vector<PlacedObject> g3::loadSectorObjects(const std::vector<uint8_t>& d, S
       uint16_t x = 0;
       if(ents[i].first>=2) std::memcpy(&x,d.data()+ents[i].first-2,2);
       if(x<S.size()) o.name = S[x];
+      // (Fix 1393) the GUID of the entity: 39 bytes before its matrices, after u16 0x53, u16 1 (the 9 samples of the
+      // compiled cells of 22.12: each the GUID of a lightmap of Lightmaps.pak, <mesh>_{GUID}.xlmp)
+      const size_t p = ents[i].first;
+      static const uint8_t mark[4] = {0x53,0,1,0};
+      if(p>=43 && std::memcmp(d.data()+p-43,mark,4)==0) {
+        const uint8_t* g = d.data()+p-39;
+        char b[40];
+        std::snprintf(b,sizeof(b),"%02x%02x%02x%02x-%02x%02x-%02x%02x-%02x%02x-%02x%02x%02x%02x%02x%02x",
+                      g[3],g[2],g[1],g[0],g[5],g[4],g[7],g[6],g[8],g[9],g[10],g[11],g[12],g[13],g[14],g[15]);
+        o.guid = b;
+        }
     }
     bool has = false;
     if(mi<meshes.size() && meshes[mi].first<next) {

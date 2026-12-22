@@ -1295,6 +1295,7 @@ class World {
       float                             lodNear = 0, lodFar = 0;
       // (Fix 1071) a mesh of an .xlmsh: its lower levels (stage 1, 2, ...), as eCRenderLoDMesh holds them
       std::vector<const GpuMesh*>       lodLevels;
+      std::vector<uint32_t>             subVerts;   // (Fix 1393) the vertices of each submesh, in the order of the vbo
       uint8_t lodAt(float dist) const {
         if(lodFar<=lodNear) return 0;
         const float l = 1.f-(dist-lodNear)/(lodFar-lodNear);
@@ -1314,6 +1315,8 @@ class World {
       float          ghost = -1.f;   // >= 0: seen through a screen pattern with that alpha (the ghost of a soul travel)
       uint32_t       vegIndex = 0;   // (Fix 1056) a plant of eCVegetation_PS: its number in its cell (the density)
       bool           smallCull = false;  // (Fix 1071) a static object of a cell: culled when small on the screen (CullSmallObjects)
+      uint32_t       lmAt = 0;           // (Fix 1393) 1 + where its lightmap begins in lmPool, 0 none
+      uint32_t       lmFile = 0;         // (Fix 1393) 1 + its .xlmp in lmNames (the pool built anew), 0 none
       };
 
     const GpuMesh*            mesh(const std::string& name);
@@ -2604,13 +2607,24 @@ class World {
     bool                            blendLogged = false;
     std::set<std::string>           blendNoAlpha;  // blended pictures without alpha (log)
     std::set<std::string>           materialGraphLogged;  // (Fix 1386) materials with a scroller / combiner (log)
-    // (Fix 1392) the vertex lightmaps of Lightmaps.pak by the stem of their mesh (<mesh>_{GUID}.xlmp): put on a mesh when
-    // it has exactly one (placed once); which entity a GUID names is not found in the sector files yet
-    std::unordered_map<std::string,std::vector<std::string>> lightmapFiles;
+    // (Fix 1392/1393) the vertex lightmaps of Lightmaps.pak (<mesh>_{GUID of the entity}.xlmp): each placed object its own,
+    // its colours in lmPool (one per vertex of its mesh), on the graphics card in lmBuf (binding 10 of mesh_inst.vert)
+    std::unordered_map<std::string,std::string> lightmapFiles;   // "<mesh stem>_{guid}" (lower case) -> the file
+    std::unordered_map<std::string,uint32_t>    lightmapMeshes;  // the stems and their counts (log)
     bool                            lightmapIndexed = false;
-    size_t                          lightmapUsed = 0, lightmapShared = 0, lightmapBad = 0, lightmapVerts = 0;
+    size_t                          lightmapUsed = 0, lightmapMissing = 0, lightmapBad = 0, lightmapRebuilt = 0;
     int                             lightmapLogged = 0;
-    void                            applyLightmap(const std::string& meshFile, g3::Mesh& m);
+    std::vector<uint32_t>           lmPool;            // 1 + RGB per vertex, 0 none
+    std::vector<std::string>        lmNames;           // the files of lmFile
+    std::unordered_map<std::string,uint32_t> lmNameIdx;
+    std::unordered_map<std::string,uint32_t> lmAtOf;   // file -> 1 + its place in lmPool
+    uint32_t                        lmGen = 0;         // the pool built anew
+    std::array<Tempest::StorageBuffer,3> lmBuf;
+    std::array<size_t,3>            lmCap{}, lmSent{};
+    std::array<uint32_t,3>          lmBufGen{};
+    void                            attachLightmap(Instance& in, const std::string& meshFile, const std::string& guid);
+    uint32_t                        lightmapInPool(const std::string& file, const GpuMesh& gm);
+    void                            uploadLightmaps(uint8_t slot);
     int                             graphLogged = 0;      // (Fix 1387)
     const Tempest::RenderPipeline*  blendPso = nullptr;   // alpha blended parts
     const Tempest::RenderPipeline*  addPso   = nullptr;   // parts adding light

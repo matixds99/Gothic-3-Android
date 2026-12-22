@@ -18,7 +18,6 @@ layout(location = 1) in vec3 inNormal;
 layout(location = 2) in vec2 inUV;
 layout(location = 3) in float inAO;
 layout(location = 4) in float inBlend;
-layout(location = 5) in float inLm;    // (Fix 1392) the baked static light: 0 none, else 1 + (R << 16 | G << 8 | B)
 
 layout(location = 0) out vec3  outNormal;
 layout(location = 1) out vec2  outUV;
@@ -71,10 +70,5 @@ void main() {
   outVeg      = float(bits & 1u);
   outLights   = bits >> 1;
   outTint     = vec3(1.0);   // (Fix 1253) only the instanced plants carry a colour
-  // (Fix 1392) XFX_VERTEXLIGHTMAP of ge_default.fx: vSpec.rgb = vCol1.rgb x 4 (the colour of a .xlmp of Lightmaps.pak)
-  outLm       = vec4(0.0);
-  if(inLm > 0.5) {
-    uint c = uint(inLm - 0.5);
-    outLm  = vec4(vec3(float((c >> 16) & 255u), float((c >> 8) & 255u), float(c & 255u)) * (4.0 / 255.0), 1.0);
-    }
+  outLm       = vec4(0.0);   // (Fix 1392) the lightmaps only in mesh_inst.vert (each placed object its own)
   }

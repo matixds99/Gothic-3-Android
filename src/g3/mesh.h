@@ -12,9 +12,6 @@ struct Vertex {
   float uv[2];
   float ao;      // baked ambient occlusion of the game (alpha of the vertex colour), 0..1
   float blend;   // weight of the second texture of blended terrain materials (alpha of stream 4), 0..1
-  // (Fix 1392) the static light baked for this vertex (vCol1 of ge_default.fx, a .xlmp of Lightmaps.pak): 0 none, else
-  // 1 + (R << 16 | G << 8 | B) of its colour - a whole number below 2^24, exact in a float (shader/mesh.vert unpacks it)
-  float lm = 0;
   };
 
 struct SubMesh {
