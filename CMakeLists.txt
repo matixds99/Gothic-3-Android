@@ -60,7 +60,7 @@ add_library(g3combat STATIC
 target_include_directories(g3combat PUBLIC src)
 
 set(APP_SOURCES src/main.cpp src/particles.cpp src/precipitation.cpp src/viewer.cpp src/console.cpp src/scenario.cpp src/story.cpp src/gamescript.cpp src/world.cpp src/fight.cpp src/ambience.cpp src/music.cpp src/dialog.cpp src/video.cpp
-                src/gamedll.cpp src/performance.cpp src/debuglog.cpp src/ranged.cpp src/weapon_trails.cpp src/dropitems.cpp src/magic.cpp src/transform.cpp src/routine.cpp src/interact.cpp src/tts.cpp
+                src/gamedll.cpp src/performance.cpp src/debuglog.cpp src/ranged.cpp src/weapon_trails.cpp src/hero_torch.cpp src/dropitems.cpp src/magic.cpp src/transform.cpp src/routine.cpp src/interact.cpp src/tts.cpp
                 src/npc_day.cpp src/npc_perception.cpp src/npc_flee.cpp src/npc_follow.cpp src/creatures.cpp src/chests.cpp src/battles.cpp src/enclaves.cpp
                 src/viewer_crime.cpp src/viewer_story.cpp
                 lib/bink/video.cpp lib/bink/frame.cpp)

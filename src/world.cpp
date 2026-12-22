@@ -1646,6 +1646,10 @@ const World::GpuMesh* World::heroDraw() const {
   }
 
 void World::animateHero(float dt, const HeroState& st, uint8_t frame) {
+  if(heroTorchShown && !heroVisible) {   // (Fix 1453) the hero not drawn: the torch's flame out with him
+    for(uint32_t id:heroTorchFx) particles.finish(id);
+    heroTorchFx.clear(); heroTorchShown = false; heroTorchLightOn = false;
+    }
   if(!heroAnim || !heroVisible)
     return;
   auto& a = *heroAnim;
@@ -2220,9 +2224,12 @@ void World::animateHero(float dt, const HeroState& st, uint8_t frame) {
         }
       a.heldLLocal = m;
       }
+    // (Fix 1453) the torch: in the left hand while a 1H (or a rune) is in the hand, else in the right one (ours); the
+    // second 1H and the shield stay on the back then (FUN_10002550 case 2: the torch keeps the left hand)
+    heroTorchLeft = heroTorch!=nullptr && ((a.inHand && a.rangedKind==0) || heroRuneInHand());
     // (Fix 1165) the second 1H changes over with the first: in the left hand while the weapon is in the hand
     {
-      const int os = a.inHand && a.rangedKind==0 ? a.offHand : a.offBack;
+      const int os = a.inHand && a.rangedKind==0 && !heroTorchLeft ? a.offHand : a.offBack;
       a.offOk = os>=0;
       if(os>=0) {
         const g3::Affine g = a.skeleton.global(a.mats,os);
@@ -2250,7 +2257,7 @@ void World::animateHero(float dt, const HeroState& st, uint8_t frame) {
         }
     }
     // the shield changes over with the sword: on the forearm while the weapon is in the hand
-    const int ss = a.inHand && a.rangedKind==0 ? a.shieldHand : a.shieldBack;
+    const int ss = a.inHand && a.rangedKind==0 && !heroTorchLeft ? a.shieldHand : a.shieldBack;
     a.shieldBackOk = ss>=0;
     if(ss>=0) {
       const g3::Affine g = a.skeleton.global(a.mats,ss);
@@ -2260,6 +2267,17 @@ void World::animateHero(float dt, const HeroState& st, uint8_t frame) {
           m.m[r*4+c] = g.r[c][r];
       m.m[12] = g.t[0]; m.m[13] = g.t[1]; m.m[14] = g.t[2];
       a.shieldLocal = m;
+      }
+    // (Fix 1453) the torch at the slot of its hand
+    if(heroTorch!=nullptr) {
+      const int ts = heroTorchLeft ? (a.offHand>=0 ? a.offHand : a.leftHandSlot) : (a.rangedKind!=0 ? a.meleeHandSlot : a.handSlot);
+      if(ts>=0) {
+        const g3::Affine g = a.skeleton.global(a.mats,ts);
+        Mat4 m;
+        m.m[12] = g.t[0]; m.m[13] = g.t[1]; m.m[14] = g.t[2];
+        heroTorchPose(m);
+        }
+      heroTorchTick(ts>=0);
       }
   }
 
@@ -2349,6 +2367,7 @@ void World::nearLights(const Float3& p, float night, SceneUbo& ubo) const {
         near.push_back({d-f.radius,&f});
       }
     }
+  if(heroTorchLightOn) near.push_back({-1e9f,&heroTorchLight});   // (Fix 1453) the torch in his hand: always among them
   std::sort(near.begin(),near.end(),[](const Near& a, const Near& b){ return a.d<b.d; });
   const size_t n = std::min<size_t>(near.size(),kMaxLights);
   // the same by day and by night (the game: no fade by the time; by day the sun drowns them in the tone mapping)
@@ -12270,6 +12289,8 @@ void World::drawShadow(Encoder<CommandBuffer>& enc, const RenderPipeline& pso, c
   for(int k=0; k<2; ++k)
     if(Instance hd; heroHeldInstance(k,hd))
       one(hd);
+  if(Instance tc; heroTorchInstance(tc))   // (Fix 1453)
+    one(tc);
   for(auto& pr:projectiles)
     if(Instance in; projectileInstance(pr,in))
       one(in);
@@ -12786,6 +12807,8 @@ void World::draw(Encoder<CommandBuffer>& enc, const RenderPipeline& pso, const R
       for(int k=0; k<2; ++k)
         if(Instance hd; heroHeldInstance(k,hd))
           drawList({hd},false);
+      if(Instance tc; heroTorchInstance(tc))   // (Fix 1453)
+        drawList({tc},false);
       }
     drawCells(waterPass ? waterPso : basePso);
     drawList(horizon,true);
@@ -12819,6 +12842,8 @@ void World::draw(Encoder<CommandBuffer>& enc, const RenderPipeline& pso, const R
       for(int k=0; k<2; ++k)
         if(Instance hd; heroHeldInstance(k,hd))
           drawList({hd},false);
+      if(Instance tc; heroTorchInstance(tc))   // (Fix 1453)
+        drawList({tc},false);
       }
     // the arrows and bolts in flight and stuck (src/ranged.cpp)
     if(!waterPass && !projectiles.empty()) {

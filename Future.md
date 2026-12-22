@@ -60,6 +60,7 @@ Zasady:
 
 ## Interakcje, rzemiosło, przedmioty
 
+- Pochodnia (Fix 1453): ruchy gry z pochodnią (`Hero_Stand_Torch_None_P0_HoldLeft_Begin/End`, `Hero_Stand_Torch_1H_P0..P3_*`, `Hero_Sneak_Torch_None`), pochodnia u NPC w nocy, zapis pochodni w ręce w zapisie gry.
 - Ruchy czynności: żyła rudy, kłoda, bęben, ruszt, beczka, tablica (dziś tylko obrót i efekt od razu).
 - Rzemiosło: ruchy z bronią w ręku, `End` po zamknięciu okna, dźwięk stołu alchemicznego, jakość poza ostrzeniem.
 - Skrypt przedmiotu (`gCItem_PS::ExecuteScript`: `SetGameEvent`, `RunQuest`, `AddQuestLog` przy użyciu).

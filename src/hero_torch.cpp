@@ -1,0 +1,133 @@
+// The burning torch in the hero's hand (Fix 1453).
+//
+// Script_Game.dll FUN_10002550 (taking a stack into the hands; docs/walka.md "Pochodnia w ręce"):
+//   - gEUseType 0x18 Torch: the torch goes into the slot of the LEFT hand (the slot 2); the stack of the right hand
+//     (slot 1) stays when FUN_10002d80 > 0; the torch already in the left hand: the left hand emptied (put away);
+//   - a 1H (2) taken with the torch in the left hand: the torch stays there, the sword into the right hand;
+//   - 2H (3), Fist (8), Halberd (0x33), Axe (0x34): the left hand emptied; Bow / CrossBow (5/6): the bow into the left
+//     hand; Staff (0xc): both hands - the torch goes away in each case;
+//   - the motions of the game hold it in the left hand: Hero_Stand_Torch_None_P0_HoldLeft_Begin / _End,
+//     Hero_Stand_Torch_1H_P0..P3_* (the torch and a drawn 1H), Hero_Sneak_Torch_None.
+// The port, by the user's wish (22.12) [nasze]: without a weapon drawn the torch is in the RIGHT hand, a 1H drawn moves it
+// into the left one and putting the weapon away gives it back to the right. The Torch motion sets are not used yet: the
+// torch is held upright in the hand slot (the flame up) whatever the arm does [nasze]. Its flame and smoke: the effect
+// of the template (gCEffect_PS of It_Torch_Burning.tple), else eff_item_torch_01 - the effect of the game's wall torches
+// (its flame and VFX_Env_Smoke_Torch_01). Its light: eCPointLight_PS of the template when it has one, else the port's
+// light of a torch (radius 750 cm, the colour 1, 0.75, 0.5 - World::addEntity).
+#include "world.h"
+#include "g3/items.h"
+
+#include <cmath>
+
+std::string World::setHeroTorch(const std::string& item, const std::string& why) {
+  for(uint32_t id:heroTorchFx) particles.finish(id);
+  heroTorchFx.clear();
+  heroTorchShown = false;
+  if(item.empty()) {
+    const bool was = heroTorch!=nullptr;
+    heroTorch = nullptr; heroTorchItem.clear(); heroTorchLightOn = false;
+    if(was && onLog) onLog("hero torch: put away (" + why + ", Fix 1453)");
+    return was ? "put away" : std::string();
+    }
+  const auto* t = findItemTemplate(item);
+  const GpuMesh* m = t!=nullptr && !t->mesh.empty() ? mesh(t->mesh) : nullptr;
+  if(m==nullptr) {
+    if(onLog) onLog("hero torch: " + item + " has no model (" + (t==nullptr ? std::string("no template") : t->mesh) + ") - not taken (Fix 1453)");
+    return "no model";
+    }
+  heroTorch = m; heroTorchItem = item;
+  // the burning end: the vertex farthest from the grip (the model's origin is where the hand holds it)
+  Float3 tip = m->center;
+  std::string tipFrom = "its middle";
+  if(!m->cpuPos.empty()) {
+    float best = -1.f;
+    for(const Float3& p:m->cpuPos) if(const float d = dot(p,p); d>best) { best = d; tip = p; }
+    tipFrom = "the farthest of " + std::to_string(m->cpuPos.size()) + " vertices";
+    }
+  else if(m->center.length()>1.f) tip = m->center + normalize(m->center)*m->radius;
+  heroTorchTip = tip;
+  // its effect and light: the template's own (gCEffect_PS Effect, eCPointLight_PS Range / Intensity) when it has them
+  heroTorchEffect.clear();
+  heroTorchLight = Cell::Fire{};
+  heroTorchLight.radius = 750.f; heroTorchLight.flame = 38.f;
+  heroTorchLight.color[0] = 1.f; heroTorchLight.color[1] = 0.75f; heroTorchLight.color[2] = 0.5f;
+  std::string strings;
+  const auto d = vfs.read(g3::lowerName(item)+".tple");
+  if(!d.empty()) {
+    for(auto& [k,v]:g3::templateStrings(d)) {
+      strings += " " + k + "=" + v;
+      if(heroTorchEffect.empty() && g3::lowerName(v).rfind("eff_",0)==0) heroTorchEffect = v;
+      }
+    if(const float r = g3::templateFloatOr(d,"Range",-1.f); r>0.f) { heroTorchLight.radius = r; heroTorchLight.read = true; }
+    if(const float in = g3::templateFloatOr(d,"Intensity",-1.f); in>0.f) { heroTorchLight.intensity = in; heroTorchLight.hasIntensity = true; heroTorchLight.read = true; }
+    }
+  const bool own = !heroTorchEffect.empty();
+  if(!own) heroTorchEffect = "eff_item_torch_01";
+  if(onLog) onLog("hero torch: " + item + " (" + t->mesh + ") in the hand (" + why + "): the burning end " + tipFrom + " at " +
+                  std::to_string(int(tip.x)) + "," + std::to_string(int(tip.y)) + "," + std::to_string(int(tip.z)) + ", effect " +
+                  heroTorchEffect + (own ? " (its template's)" : " (eff_item_torch_01 of the wall torches - the template has none)") +
+                  ", light " + std::to_string(int(heroTorchLight.radius)) + " cm" + (heroTorchLight.read ? " (its template's)" : " (the port's torch)") +
+                  "; the template's strings:" + (strings.empty() ? std::string(" none") : strings) + " (Fix 1453)");
+  return "in the hand";
+  }
+
+// The torch's pose in the hero's model space: at the slot of the hand, upright (the burning end up) [nasze]
+void World::heroTorchPose(const Mat4& slot) {
+  const Float3 u = normalize(heroTorchTip.length()>1.f ? heroTorchTip : Float3{0,1,0});
+  Float3 ref = std::fabs(u.y)<0.9f ? Float3{0,1,0} : Float3{1,0,0};
+  const Float3 a = normalize(cross(ref,u)), b = cross(u,a);
+  Mat4 r;
+  // (the model's axes a, u, b onto the hero's X, Y (up), Z)
+  const float av[3] = {a.x,a.y,a.z}, uv[3] = {u.x,u.y,u.z}, bv[3] = {b.x,b.y,b.z};
+  for(int i=0; i<3; ++i) { r.m[i*4+0] = av[i]; r.m[i*4+1] = uv[i]; r.m[i*4+2] = bv[i]; r.m[i*4+3] = 0; }
+  r.m[12] = slot.m[12]; r.m[13] = slot.m[13]; r.m[14] = slot.m[14];
+  heroTorchMat = r;
+  }
+
+bool World::heroTorchInstance(Instance& out) const {
+  if(heroTorch==nullptr || !heroTorchShown || !heroVisible || form.active || !heroAnim)
+    return false;
+  out.mesh   = heroTorch;
+  out.model  = heroTorchMat*heroModel;
+  out.center = out.model.transformPoint(heroTorch->center);
+  out.radius = heroTorch->radius;
+  return true;
+  }
+
+// Each frame after the pose: which hand, put away by a weapon for both hands / a bow (FUN_10002550), the flame and smoke
+// along with it, its light
+void World::heroTorchTick(bool slotOk) {
+  if(heroTorch==nullptr || !heroAnim) return;
+  auto& a = *heroAnim;
+  if(a.inHand && (a.rangedKind!=0 || heroHandUseType!=2)) {
+    setHeroTorch("",std::string("FUN_10002550: ") + (a.rangedKind!=0 ? "the bow / crossbow takes the left hand" : "a weapon of both hands empties the left one") +
+                    " (useType " + std::to_string(heroHandUseType) + ")");
+    if(onTorchPutAway) onTorchPutAway();
+    return;
+    }
+  // hidden while the hands hold something else (eating, the campfire, the anvil), swimming or transformed [zgad]
+  const bool show = slotOk && heroVisible && !form.active && !heroSwimming && heroHeldL==nullptr && heroHeldR==nullptr;
+  if(heroTorchLeft!=heroTorchLeftWas && onLog)
+    onLog(std::string("hero torch: into the ") + (heroTorchLeft ? "left hand (a 1H drawn - FUN_10002550 case 2)" : "right hand (the weapon put away, ours)") + " (Fix 1453)");
+  heroTorchLeftWas = heroTorchLeft;
+  const Float3 tip = (heroTorchMat*heroModel).transformPoint(heroTorchTip);
+  if(show!=heroTorchShown) {
+    heroTorchShown = show;
+    if(show) {
+      startEffect(heroTorchEffect,tip,"the hero's torch",false,&heroTorchFx);
+      if(onLog && !heroTorchFxLogged) {
+        heroTorchFxLogged = true;
+        onLog("hero torch: " + heroTorchEffect + " burns at its end: " + std::to_string(heroTorchFx.size()) + " emitters (flame and smoke, Fix 1453)");
+        }
+      }
+    else {
+      for(uint32_t id:heroTorchFx) particles.finish(id);
+      heroTorchFx.clear();
+      if(onLog) onLog("hero torch: hidden (the hands busy, swimming or transformed - Fix 1453)");
+      }
+    }
+  heroTorchLightOn = show;
+  if(!show) return;
+  for(uint32_t id:heroTorchFx) particles.moveTo(id,fx::V3{tip.x,tip.y,tip.z});
+  heroTorchLight.pos = tip;
+  }

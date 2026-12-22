@@ -701,7 +701,26 @@ Float3 Viewer::forward() const {
   return { std::sin(yaw)*std::cos(pitch), std::sin(pitch), std::cos(yaw)*std::cos(pitch) };
   }
 
+// (Fix 1453) the torch into the hero's hand, or put away when it is there (FUN_10002550 case 0x18: the torch in the left
+// hand again empties it). A weapon of both hands or a bow drawn goes away first (the game: they leave the left hand to
+// the torch only as a 1H does); a 1H drawn stays and the torch goes into the left hand; without a weapon it is in the
+// right hand (ours, the user's wish). True: taken into the hand
+bool Viewer::toggleTorch(const std::string& name, const char* from) {
+  if(world==nullptr) return false;
+  if(world->heroTorchName()==name) { world->setHeroTorch("",std::string(from) + " again (FUN_10002550 case 0x18: the left hand emptied)"); return false; }
+  if(itemCount(name)<=0) return false;
+  if(world->heroArmed() && (world->heroRangedDrawn() || world->heroHandUseType!=2)) {
+    world->heroHolsterNow();
+    if(world->onLog) world->onLog("hero torch: the weapon of both hands / the bow put away first (Fix 1453)");
+    }
+  world->setHeroTorch(name,from);
+  return world->heroTorchHeld();
+  }
+
 void Viewer::tick(float dt) {
+  // (Fix 1453) the torch gone from the inventory (dropped, sold, given): out of the hand
+  if(world!=nullptr && world->heroTorchHeld() && itemCount(world->heroTorchName())<=0)
+    world->setHeroTorch("","no longer in the inventory");
   Float3 f = forward();
   Float3 flat = normalize(Float3{f.x,0,f.z});
   Float3 right{flat.z,0,-flat.x};
@@ -4063,6 +4082,10 @@ void Viewer::menuAction(int a) {
         if(world->onLog) world->onLog("inventory: " + e.tmpl.name + (magicSel.empty() ? " put away" : " in the hand, cast with the magic button"));
         }
       }
+    else if(a==1317) {   // (Fix 1453) the torch
+      if(invSel>=0 && size_t(invSel)<inventory.size() && toggleTorch(inventory[size_t(invSel)].tmpl.name,"inventory"))
+        screen = Screen::Game;
+      }
     else if(a==1314) {
       if(invSel>=0 && size_t(invSel)<inventory.size())
         wearJewel(inventory[size_t(invSel)].tmpl.name);
@@ -6111,6 +6134,8 @@ void Viewer::paintInventory(Painter& p) {
     else if(e.tmpl.useType==15 && !tpRune)
       // (ours) every rune (magic, summon, druid's transformation) can be taken into the hand here, as from the quick bar
       button(vx+147,vy+358,140,magicSel==e.tmpl.name ? "Schowaj" : "Do ręki",1316);
+    else if(e.tmpl.useType==24)   // (Fix 1453) the torch into the hand / put away
+      button(vx+147,vy+358,140,world!=nullptr && world->heroTorchName()==e.tmpl.name ? "Schowaj" : "Do ręki",1317);
     else if(e.tmpl.category==1 && g3::lowerName(e.tmpl.name).find("_1h_")!=std::string::npos)
       button(vx+147,vy+358,140,weapon==e.tmpl.name || offWeapon==e.tmpl.name ? "Zdejmij" : "Załóż",1311);
     else if(isShield(e.tmpl))
@@ -6385,6 +6410,7 @@ void Viewer::resetGame() {
     world->setHeroWeapon("");
     world->setHeroShield("");
     world->setHeroOffWeapon("");
+    world->setHeroTorch("","a new inventory");   // (Fix 1453)
     // (Fix 1207) the start inventory is the hero's template, nothing received: the quests are not told
     itemQuestQuiet = true;
     talkState.nums["qreceipts"] = 1;       // a game of Fix 1207 on: the receipts are counted from the start
@@ -8039,7 +8065,8 @@ void Viewer::useQuick(int i) {
         }
       return;
       }
-    if(ut==8 || ut==24) { log("- the port has no " + std::string(ut==8 ? "fist item" : "torch in the hand") + " [brak]"); return; }
+    if(ut==24) { toggleTorch(name,"quick slot"); return; }   // (Fix 1453)
+    if(ut==8) { log("- the port has no fist item [brak]"); return; }
     if(ut==9) {
       if(shield!=name) equipShield(name);
       log("-> the shield into the left hand");

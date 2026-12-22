@@ -665,6 +665,8 @@ Spis sekcji: Walka: śmierć, ogłuszenie, ciosy, wartości · Statusy i ochrony
 
 ## Interakcje, rzemiosło, pulpity, handel, przedmioty
 
+- **[nasze]** (Fix 1453) Pochodnia bez broni w prawej ręce (gra: zawsze lewa, FUN_10002550 case 0x18) – życzenie użytkownika; trzymana pionowo w gnieździe dłoni (ruchy `Torch` nieużywane). **[zgad]** chowana przy pływaniu. Nie zapisuje się w zapisie gry.
+
 - **[nasze]** Fix 1169: okno smażenia zamyka się samo bez surowego mięsa (gra zostawia pustą stronę `OpenFry`).
 - **[brak]** Ruchy czynności (Fix 641): żyła rudy, kłoda, bęben, ruszt, beczka, tablica – bohater tylko się obraca,
   efekt (ruda, zdarzenie gry) od razu; nazwy ruchów akcji nieodczytane. Klucze nazw `FO_PickOre`, `FO_SawLog` … –

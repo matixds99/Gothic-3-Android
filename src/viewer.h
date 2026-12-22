@@ -519,6 +519,7 @@ class Viewer final : public Tempest::Window {
     std::map<std::string,float>  intruderGateD;          // Fix 1417: the hero's distance to that post when flagged
     std::map<std::string,Float3> intruderGate;           // Fix 1010: the guard post the hero passed (town -> its point)
     std::set<std::string>    gateSideLogged;             // Fix 1415: guard/side logged once
+    bool                     toggleTorch(const std::string& name, const char* from);   // (Fix 1453)
     std::set<std::string>    guardWatchLogged;           // (Fix 1451) the guard watching the hero (logged once per approach)
     std::set<std::string>    noIntruderLogged;           // Fix 1414: the towns logged as without the intruder rule
     std::set<std::string>    intruderWasIn;              // Fix 1042: the intruder has stood in the town's zone since the flag

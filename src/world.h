@@ -1286,6 +1286,11 @@ class World {
     // (Fix 1165) the second one-handed weapon (Perk_1H1H_1): on Slot_MeleeBackLeft, drawn into Slot_LeftHand_Weapon
     // with Hero_Stand_1H_1H_P0_Hold_Begin/_End; the hero's fight then takes the pair's motions (heroMovesDual)
     void setHeroOffWeapon(const std::string& mesh);
+    // (Fix 1453) the burning torch in his hand (src/hero_torch.cpp): "" puts it away; its state for the viewer
+    std::string setHeroTorch(const std::string& item, const std::string& why);
+    bool        heroTorchHeld() const { return heroTorch!=nullptr; }
+    const std::string& heroTorchName() const { return heroTorchItem; }
+    std::function<void()> onTorchPutAway;   // put away by the world (a weapon of both hands drawn)
     bool heroHasOffWeapon() const { return heroOffWeapon!=nullptr; }
     bool heroArmed() const { return heroAnim && (heroAnim->stance==1 || heroAnim->drawing==1); }
     // draws or puts away the weapon (with the motions); false when there is no weapon or no motions
@@ -2910,6 +2915,18 @@ class World {
       bool                             loaded = false;
       };
     std::unordered_map<int64_t, Cell> cells;
+    // (Fix 1453) the hero's torch (src/hero_torch.cpp)
+    const GpuMesh*                    heroTorch = nullptr;
+    std::string                       heroTorchItem, heroTorchEffect;
+    Float3                            heroTorchTip;              // its burning end (model space)
+    Mat4                              heroTorchMat;              // in the hero's model space
+    bool                              heroTorchLeft = false, heroTorchLeftWas = false, heroTorchShown = false;
+    bool                              heroTorchLightOn = false, heroTorchFxLogged = false;
+    std::vector<uint32_t>             heroTorchFx;
+    Cell::Fire                        heroTorchLight;
+    void                              heroTorchPose(const Mat4& slot);
+    void                              heroTorchTick(bool slotOk);
+    bool                              heroTorchInstance(Instance& out) const;
     size_t                            npcIdleEnd = 0;
     size_t                            npcGestureEnd = 0;  // then the motions of the day: walking, sitting, sleeping
     std::vector<std::string>          npcGestureKind;     // per gesture (from npcIdleEnd): ambient, angry, point...

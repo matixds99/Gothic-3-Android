@@ -5601,3 +5601,16 @@ są te późniejsze, np. `Smalltalk at 74731,3043,-14876`. Logger oznacza je ter
 
 Port (`src/weapon_trails.cpp`): ślad w stanach Windup/Strike/Recover ciosu, odcinek co klatkę (SpawnMode 0/1), ostrze z
 `WeaponData::bladeFrom/To` (OffsetLeft/Right albo granice modelu). Broń bez `eCStrip_PS` – ślad nasz (DoIT).
+
+## Pochodnia w ręce (Fix 1453)
+
+`Script_Game.dll` FUN_10002550 (wzięcie stosu do rąk; sloty: 1 prawa ręka, 2 lewa ręka; wynik do FUN_10002e50(lewa, prawa)):
+
+- `gEUseType` 0x18 Torch: pochodnia do lewej ręki; prawa zostaje, gdy FUN_10002d80 > 0; pochodnia już w lewej → lewa pusta (schowana);
+- 2 (1H) przy pochodni w lewej: pochodnia zostaje, miecz do prawej (z Perk_1H1H_1 drugi miecz nie wchodzi do lewej);
+- 3 (2H), 8 (pięść), 0x33 (halabarda), 0x34 (topór): lewa pusta; 5/6 (łuk, kusza): łuk do lewej; 0xc (kostur): obie ręce;
+- 9 (tarcza) i 0xf (runa): zob. kod; runa nie rusza lewej ręki.
+
+Ruchy gry: `Hero_Stand_Torch_None_P0_HoldLeft_Begin/End`, `Hero_Stand_Torch_1H_P0..P3_Hold*`, `Hero_Stand_Torch_Potion_*`,
+`Hero_Sneak_Torch_None_*` – pochodnia zawsze w lewej. Port: bez broni w prawej (życzenie użytkownika), pionowo w gnieździe
+dłoni, efekt szablonu albo `eff_item_torch_01`, światło 750 cm (`src/hero_torch.cpp`).
