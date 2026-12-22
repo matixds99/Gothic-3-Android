@@ -114,3 +114,4 @@ Zasady:
 - Fix 1417: Geldern – po minięciu drugiego ostrzeżenia `intruder: geldern: … people start ZS_ReactToZone`, bez natychmiastowego `the hero left the town's zone`; Grok/orkowie reagują.
 - Fix 1418: iskry kowala i wióry spod piły przy narzędziu, opadają (w logu szablonów `acceleration`, `collision`; gdy przyspieszenie 0 – sprawdzić z PC).
 - Fix 1419: przyjść do Vengardu z daleka – Keldron i drwal przy obiektach (log `its object loaded, set to its pose of use`).
+- Fix 1420: iskry przy obuchu młota na kowadle, wióry przy zębach piły na kłodzie (log `at the tool's lowest vertex`; gdy `middle (no vertices kept)` – model narzędzia bez wierzchołków w pamięci).

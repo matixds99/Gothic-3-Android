@@ -8670,10 +8670,25 @@ void World::updateNpcs(const Float3& hero, float dt, uint8_t frame) {
     if(n.toolL && c.leftSlot>=0) n.toolLLocal = slotPose(c.leftSlot);
     // (Fix 1418) the tool's lowest point over the loop of the smith's / the sawyer's work
     if(n.toolR && c.handSlot>=0 && n.action>0 && n.action==n.rtnLoop && (n.rtnSub=="ZS_Smith_Anvil" || n.rtnSub=="ZS_Woodwork_SawLog")) {
-      const Float3 cc = n.toolR->center;
+      // (Fix 1420) the tool's lowest vertex, not its middle: the hammer's face on the anvil, the saw's teeth in the log
+      // (the middle - of the handle, of the blade - put the sparks and shavings 30-40 cm over the place of touch);
+      // up to 64 of its vertices each frame. No vertices kept: its middle, as Fix 1418
       const float* m = n.toolRLocal.m;
-      const Float3 lc{cc.x*m[0]+cc.y*m[4]+cc.z*m[8]+m[12], cc.x*m[1]+cc.y*m[5]+cc.z*m[9]+m[13], cc.x*m[2]+cc.y*m[6]+cc.z*m[10]+m[14]};
-      if(!n.workHitOk || lc.y<n.workHit.y) { n.workHit = lc; n.workHitOk = true; }
+      auto toLocal = [m](const Float3& cc) {
+        return Float3{cc.x*m[0]+cc.y*m[4]+cc.z*m[8]+m[12], cc.x*m[1]+cc.y*m[5]+cc.z*m[9]+m[13], cc.x*m[2]+cc.y*m[6]+cc.z*m[10]+m[14]};
+        };
+      const auto& vp = n.toolR->cpuPos;
+      if(vp.empty()) {
+        const Float3 lc = toLocal(n.toolR->center);
+        if(!n.workHitOk || lc.y<n.workHit.y) { n.workHit = lc; n.workHitOk = true; }
+        }
+      else {
+        const size_t step = std::max<size_t>(1,vp.size()/64);
+        for(size_t k=0; k<vp.size(); k+=step) {
+          const Float3 lc = toLocal(vp[k]);
+          if(!n.workHitOk || lc.y<n.workHit.y) { n.workHit = lc; n.workHitOk = true; n.workHitVerts = true; }
+          }
+        }
       }
     // (Fix 1330) the meat of the roasting where the motion holds it, in the space of the person (sampled over its loop)
     if(n.fryFit && n.toolL && c.leftSlot>=0 && n.action>0 && n.fryFitN<240 &&

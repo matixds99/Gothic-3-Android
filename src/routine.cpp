@@ -406,7 +406,7 @@ void World::routineStart(Npc& n, const char* sub, int point, bool near) {
   n.rtnStateT = 0;
   if(point>=0) n.rtnPoint = point;
   n.rtnPosed = false; n.rtnPoseTries = 0; n.rtnPoseT = 0;
-  n.workHitOk = false;
+  n.workHitOk = false; n.workHitVerts = false;
   // (Fix 1416) roasting at a campfire point: fit the meat over the fire once the motion shows where it is held
   const bool fry = std::string(sub)=="ZS_HangAround_FryMeat";
   n.fryFit = fry; n.fryFitN = 0; n.fryFitSum = Float3{};
@@ -952,8 +952,9 @@ bool World::routineStep(Npc& n, float dt, bool near) {
         const Float3 l = n.workHit*n.scale;
         const float c = std::cos(n.yaw), s = std::sin(n.yaw);
         at = n.pos+Float3{l.x*c+l.z*s,l.y,-l.x*s+l.z*c};
-        if(onLog && workEffectLogged.insert("hit:"+n.e.name).second)
-          onLog("work effect (Fix 1418): " + n.e.name + " " + (saw ? "saw" : "anvil") + ": at the tool's lowest place " +
+        if(onLog && workEffectLogged.insert("hit2:"+n.e.name).second)
+          onLog("work effect (Fix 1418/1420): " + n.e.name + " " + (saw ? "saw" : "anvil") + ": at the tool's lowest " +
+                (n.workHitVerts ? "vertex " : "middle (no vertices kept) ") +
                 std::to_string(int(l.y)) + " cm over its feet, " + std::to_string(int(std::hypot(l.x,l.z))) + " cm before it");
         }
       if(dx*dx+dz*dz<2500.f*2500.f) workEffect(saw ? "saw" : "anvil",n.workSfxStep,at,n.e.name);

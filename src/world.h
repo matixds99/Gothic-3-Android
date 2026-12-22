@@ -1701,6 +1701,7 @@ class World {
       // the log), in the space of the person: where the sparks / shavings start
       Float3                                workHit;
       bool                                  workHitOk = false;
+      bool                                  workHitVerts = false;   // (Fix 1420) from the tool's vertices
       bool                                  toolOn = false;
       std::string                           toolTask, toolSub;
       bool                                  armed = false;      // weapon looked for
