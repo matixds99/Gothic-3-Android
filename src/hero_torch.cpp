@@ -22,7 +22,10 @@
 
 #include <cmath>
 
-static constexpr float kTorchFxScale = 0.5f;   // (Fix 1456) [nasze] the flame of the hand torch half the wall torch's
+static constexpr float kTorchFxScale = 0.4f;   // (Fix 1456/1457) [nasze] the flame of the hand torch (0.5, then 0.4 - the user)
+// (Fix 1457) [nasze] the flame this much farther along the torch than its end vertex: the user's picture (22.12) - its
+// bottom below the head of the torch, the right place the middle of the head (~10 cm higher)
+static constexpr float kTorchFlameLift = 10.f;
 
 // (Fix 1454) the game's motions of the torch (Hero_*_Torch_*) in place of the 1H ones while it is in the hand, or back
 void World::heroTorchSets(bool on) {
@@ -165,7 +168,7 @@ void World::heroTorchTick(bool slotOk) {
     onLog(std::string("hero torch: handed over into the ") + (heroTorchLeft ? "left hand (the weapon drawn - FUN_10002550 case 2)" : "right hand (the weapon put away, ours)") +
           (heroTorchGame() ? (heroTorchLeft ? ", Hero_Stand_Torch_1H motions" : ", the Torch motions mirrored") : std::string()) + " (Fix 1453/1455)");
   heroTorchLeftWas = heroTorchLeft;
-  const Float3 tip = (heroTorchMat*heroModel).transformPoint(heroTorchTip);
+  const Float3 tip = (heroTorchMat*heroModel).transformPoint(heroTorchTip + normalize(heroTorchTip)*kTorchFlameLift);
   if(show!=heroTorchShown) {
     heroTorchShown = show;
     if(show) {
