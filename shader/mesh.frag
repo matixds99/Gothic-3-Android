@@ -221,6 +221,16 @@ void main() {
   // lights), before the fog - the order here (before our gloss) gives the same sum
   if(spec.layer.z > 0.5)
     color += tex.rgb * (spec.illum.w * clamp(inAO, 0.0, 1.0) + spec.illum.rgb);
+  // (Fix 1429) the SelfIllumination of the reflection (eCColorSrcCubeSampler x the specular map: the soup of the cauldron,
+  // gold, statues): the port has no cube picture of the game - the sky light (hemisphere) in the mirrored direction x
+  // the map [zgad]
+  if(spec.layer.w > 0.5) {
+    vec3  ev = normalize(scene.camera.xyz - inWorld);
+    vec4  em = texture(specMap, inUV, farBias);
+    float ch = spec.layer.w - 2.0;
+    vec3  mk = ch < -0.5 ? em.rgb : vec3(em[int(ch + 0.5)]);
+    color += hemisphere(reflect(-ev, n)) * mk;
+    }
   // (Fix 1159) the gloss (XFX_SPECULAR, CalcPhongSpecular of the game's shader): the colour of the material (its map or
   // a constant) x the specular colour of the sun (eCDirectionalLight_PS SpecularColor = LightSpecularColor of the
   // weather, scene.sunSpec) x (R.E)^exponent, R the light mirrored on the normal, in the light and the shadow of the

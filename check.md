@@ -123,3 +123,5 @@ Zasady:
 - Fix 1426: podejść do skrzyni Sebastiana, gdy czyta – kończy czytanie, potem się odwraca i ostrzega; po reakcji wraca do pulpitu.
 - Fix 1427: ekran wczytywania z arkuszem `g3_hud_slides_39` (Quest Pack) – obrazek bez paska u góry; w logu linia `the pictures at` z prostokątami.
 - Fix 1428: podejść do kotła (np. w Ben Sala) i odesłać log – linia `material graph g3_objects_interact_cauldron_01_a.xshmat` z drzewem SelfIllumination.
+- Fix 1429: kocioł, złoto, posągi – połysk odbicia; w logu `SelfIllumination the reflection: cube {…}` (jaki plik ma próbnik sześcienny).
+- Fix 1430: Sebastian przy pulpicie (nie w środku); przy skrzyni Sebastian kończy czytanie i po reakcji wraca z ruchem wejścia; strażnicy bez „resetu”.

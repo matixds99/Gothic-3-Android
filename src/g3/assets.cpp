@@ -203,6 +203,7 @@ struct GraphElem {
   float       dir[2] = {0,0}, rate = 0;    // scroller
   uint32_t    combiner = 0;                // combiner
   float       color[3] = {1,1,1}, alpha = 1;   // constant
+  std::string props;                       // (Fix 1429) its properties, for the log (the cube sampler)
   };
 
 int graphProxies(const std::string& cls, uint16_t ver) {
@@ -247,6 +248,13 @@ std::vector<GraphElem> readGraph(const std::vector<uint8_t>& d, const std::vecto
           else if(nm=="CombinerType" && sz==6) std::memcpy(&e.combiner,v+2,4);
           else if(nm=="Color" && sz>=12) std::memcpy(e.color,v+sz-12,12);
           else if(nm=="Alpha" && sz==4) std::memcpy(&e.alpha,v,4);
+          if(cls=="eCColorSrcCubeSampler") {
+            e.props += (e.props.empty() ? "" : " ") + nm + "=";
+            if(sz==2 && u16at(p+10)<S.size()) e.props += S[u16at(p+10)];
+            else if(sz==4) { char b[32]; uint32_t iv; float fv; std::memcpy(&iv,v,4); std::memcpy(&fv,v,4); std::snprintf(b,sizeof(b),"%u/%.3g",iv,double(fv)); e.props += b; }
+            else e.props += std::to_string(sz) + "B";
+            if(nm=="ImageFilePath" && sz==2 && u16at(p+10)<S.size()) e.image = S[u16at(p+10)];
+            }
           (void)ti;
           }
         p += 10+sz;
@@ -365,6 +373,20 @@ void readColorGraph(const std::vector<uint8_t>& d, const std::vector<std::string
       const GraphElem* y = find(si->proxies[1]);
       if(isDiffuse(x))      ret.illum = factor(y,si->proxies[1].comp,ret.illumVertex,ret.illumConst);
       else if(isDiffuse(y)) ret.illum = factor(x,si->proxies[0].comp,ret.illumVertex,ret.illumConst);
+      // (Fix 1429) the reflection of the surroundings: eCColorSrcCubeSampler x a sampler (the specular map) - the soup of
+      // the cauldron, gold, the statues. Drawn by the port with its sky light in the mirrored direction in place of
+      // the cube picture [zgad: the cube map of the game - its own file or the sky - is not read yet]
+      const bool cx = x!=nullptr && x->cls=="eCColorSrcCubeSampler", cy = y!=nullptr && y->cls=="eCColorSrcCubeSampler";
+      const GraphElem* mask = cx ? y : cy ? x : nullptr;
+      if(!ret.illum && mask!=nullptr && mask->cls=="eCColorSrcSampler" && !mask->image.empty()) {
+        ret.envIllum  = true;
+        ret.envImage  = stem(mask->image);
+        if(const auto sl = ret.envImage.find_last_of("/\\"); sl!=std::string::npos) ret.envImage.erase(0,sl+1);
+        ret.envChan   = chan(cx ? si->proxies[1].comp : si->proxies[0].comp);
+        const GraphElem* cube = cx ? x : y;
+        note += " SelfIllumination the reflection: cube {" + cube->props + "} x " + ret.envImage + comps[ret.envChan+2] +
+                " (the port: its sky light mirrored, Fix 1429);";
+        }
       }
     if(ret.illum) {
       char b[160];
@@ -372,6 +394,7 @@ void readColorGraph(const std::vector<uint8_t>& d, const std::vector<std::string
                     comps[ret.layerBlendChannel+2],double(ret.illumConst[0]),double(ret.illumConst[1]),double(ret.illumConst[2]));
       note += b;
       }
+    else if(ret.envIllum) {}
     else {
       // (Fix 1428) what the node is made of, so that one log tells it (the user: no soup in the cauldron - its
       // SelfIllumination, a combiner, was not drawn and not described)
@@ -381,6 +404,7 @@ void readColorGraph(const std::vector<uint8_t>& d, const std::vector<std::string
         if(e==dif) t += "=diffuse";
         if(e->cls=="eCColorSrcCombiner") t += "#" + std::to_string(e->combiner);
         if(e->cls=="eCColorSrcSampler") t += "[" + e->image + "]";
+        if(e->cls=="eCColorSrcCubeSampler") t += "{" + e->props + "}";
         if(e->cls=="eCColorSrcConstant") { char b[64]; std::snprintf(b,sizeof(b),"(%.2f %.2f %.2f a %.2f)",double(e->color[0]),double(e->color[1]),double(e->color[2]),double(e->alpha)); t += b; }
         if(e->cls=="eCTexCoordSrcScroller") { char b[64]; std::snprintf(b,sizeof(b),"(%.2f %.2f x %.2f)",double(e->dir[0]),double(e->dir[1]),double(e->rate)); t += b; }
         if(depth<5 && !e->proxies.empty() && e!=dif) {
@@ -401,7 +425,7 @@ void readColorGraph(const std::vector<uint8_t>& d, const std::vector<std::string
   ret.graph = std::to_string(G.size()) + " elements:" + note;
   // (Fix 1390) one still layer and no SelfIllumination drawn: nothing the plain picture does not show - not a material of
   // the graph (the log of 22.12: 50 of 60 such, each with a buffer of its own for nothing)
-  if(ret.layers==1 && !ret.illum && ret.layer[0].scroll[0]==0 && ret.layer[0].scroll[1]==0 &&
+  if(ret.layers==1 && !ret.illum && !ret.envIllum && ret.layer[0].scroll[0]==0 && ret.layer[0].scroll[1]==0 &&
      note.find("not drawn")==std::string::npos)
     ret.layers = 0;
   }

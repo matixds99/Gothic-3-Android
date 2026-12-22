@@ -109,4 +109,5 @@ Zasady:
 - Instancjonowanie części modeli postaci (do 7000 wywołań na klatkę w miastach).
 - Kolizja w miastach (do 900 tys. trójkątów): promień budowy; kolizja z `.xnvmsh`.
 - Rzadsza aktualizacja dalekich postaci.
-- Wywar w kotle (`g3_objects_interact_cauldron_01_a`, SelfIllumination z kombinatora) – czeka na log z Fix 1428.
+- ~~Wywar w kotle (`g3_objects_interact_cauldron_01_a`, SelfIllumination z kombinatora) – czeka na log z Fix 1428.~~ Fix 1429 (przybliżenie)
+- Sześcienna tekstura odbić `eCColorSrcCubeSampler` (Fix 1429 rysuje zamiast niej światło nieba).

@@ -67,6 +67,10 @@ struct MaterialInfo {
   Layer       layer[2];
   int         layerBlendChannel = 3;       // the channel of the vertex colour mixing them (0..3, 3 = .a)
   bool        illum = false;               // a SelfIllumination of the diffuse colour
+  // (Fix 1429) a SelfIllumination of the reflection: the cube sampler x this map (its channel, -1 rgb)
+  bool        envIllum = false;
+  std::string envImage;
+  int         envChan = -1;
   float       illumVertex = 0;             // x the channel layerBlendChannel of the vertex colour
   float       illumConst[3] = {0,0,0};
   std::string graph;                       // what was read of the graph (log)

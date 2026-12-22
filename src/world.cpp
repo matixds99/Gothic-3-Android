@@ -3306,6 +3306,14 @@ void World::heroSpeak(std::vector<std::pair<float,int>> keys, bool log, bool ges
 
 // (Fix 1423/1424) at its work station (the anvil, the saw horse, the cauldron ...), at its pose of use: it stays turned to
 // the thing when talked to - the user: the smith turned to the hero and hammered the air
+// (Fix 1430) in a part of its routine at a work station (the anvil, the saw horse, the bookstand ...), posed there or not
+bool World::atWorkPart(const Npc& n) const {
+  if(n.walk!=2 || n.rtnStage!=2 || n.rtnPoint<0 || n.rtnStance.empty()) return false;
+  static const char* works[] = {"ZS_Smith","ZS_Woodwork","ZS_Cook","ZS_Alchemy","ZS_Grind","ZS_Digger","ZS_Barbecue","ZS_Lumberjack","ZS_Study","ZS_Trader_Bookstand","ZS_Trader_Bookshelf"};
+  for(const char* w:works) if(n.rtnSub.rfind(w,0)==0) return true;
+  return false;
+  }
+
 bool World::atWork(const Npc& n) {
   // (Fix 1424) talked to: it ends its work first (the way out), then turns to the hero
   if(n.rtnTalk) return !n.rtnQueue.empty();
@@ -4232,6 +4240,7 @@ const SpecMat* World::specularOf(const std::string& key, const g3::MaterialInfo&
     u.layer[2]  = info.illum ? 1.f : 0.f;
     u.illum[0]  = info.illumConst[0]; u.illum[1] = info.illumConst[1]; u.illum[2] = info.illumConst[2];
     u.illum[3]  = info.illumVertex;
+    u.layer[3]  = info.envIllum ? 2.f+float(info.envChan) : 0.f;   // (Fix 1429) 1: rgb, 2..5: .r .g .b .a of the map at 8
     };
   if(why.empty()) {
     SpecUbo u = {};
@@ -4254,6 +4263,12 @@ const SpecMat* World::specularOf(const std::string& key, const g3::MaterialInfo&
       }
     else if(sp.kind!=0) powFrom = "default (its source not usable)";
     auto sm = std::make_unique<SpecMat>();
+    // (Fix 1429) the mask of the reflection is the map at 8 too: the same picture as the gloss's, or the gloss's none
+    if(info.envIllum && mapName.empty()) mapName = info.envImage;
+    if(info.envIllum && g3::lowerName(mapName)!=g3::lowerName(info.envImage)) {
+      u.layer[3] = 0.f;
+      if(onLog) onLog("material " + key + ": the reflection's mask " + info.envImage + " is not the gloss's map " + mapName + " - not drawn (Fix 1429)");
+      }
     sm->map = mapName.empty() ? &white : texture(mapName);
     if(!mapName.empty() && sm->map==&white) why = "its map " + mapName + " not found";
     else {
@@ -4280,7 +4295,8 @@ const SpecMat* World::specularOf(const std::string& key, const g3::MaterialInfo&
     SpecUbo u = {};
     graphOf(u);
     auto sm = std::make_unique<SpecMat>();
-    sm->map = &white;
+    sm->map = info.envIllum ? texture(info.envImage) : &white;   // (Fix 1429) the mask of the reflection
+    if(sm->map==nullptr) sm->map = &white;
     sm->ubo = device.ubo(u);
     sm->uboPlain = device.ubo(u);
     sm->graph = true;

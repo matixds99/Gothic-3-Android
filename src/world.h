@@ -2928,6 +2928,7 @@ class World {
     // the states of the routines (src/routine.cpp)
     bool                              routineStep(Npc& n, float dt, bool near);
     bool                              atWork(const Npc& n);
+    bool                              atWorkPart(const Npc& n) const;   // (Fix 1430)
     // (Fix 1424-1426) the way out of the routine's part (put away, _End or _Begin backwards): set up / played on
     bool                              routineWayOut(Npc& n);
     bool                              routineWayOutStep(Npc& n, float dt);   // (Fix 1424) at its work station, turned to it

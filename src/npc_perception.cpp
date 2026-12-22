@@ -83,8 +83,14 @@ void World::npcZoneReact(size_t i, int kind) {
   n.zoneSeated = false;
   // (Fix 1426) at a part of its routine (the bookstand, the anvil ...): its way out first, as in a talk (Fix 1424/1425) -
   // the user: at Sebastian's chest he turned to the hero still reading
-  const bool wayOut = n.walk==2 && n.rtnStage==2 && !n.rtnSub.empty() && !n.rtnTalk && routineWayOut(n);
-  if(wayOut && onLog) onLog("zone: " + n.e.name + " " + n.rtnSub + ": the way out of it before reacting (Fix 1426)");
+  // (Fix 1430) only at a work station (the guards standing about went through it again and again, and after it
+  // routineReset put them back to the start of their state at once); the same part begun again after the reaction
+  // with its way in, as after a talk (World::routineStep, rtnTalk)
+  const bool wayOut = !n.rtnTalk && atWorkPart(n) && routineWayOut(n);
+  if(wayOut) {
+    n.rtnTalk = true; n.rtnTalkSub = n.rtnSub; n.rtnTalkPoint = n.rtnPoint;
+    if(onLog) onLog("zone: " + n.e.name + " " + n.rtnSub + ": the way out of it before reacting, begun again after it (Fix 1426/1430)");
+    }
   // _AI_StandUp: up from a seat (ZS_ObserveSuspect stays seated only when it sees him: above)
   leaveSeat(n); n.chatWith = -1; if(!wayOut) n.action = 0; n.walk = 2; n.path.clear();
   n.rtnWayOut = wayOut;
@@ -436,7 +442,6 @@ bool World::zoneStep(Npc& n, float dt, const Float3& hero, bool near) {
   if(n.rtnWayOut) {
     if(near && routineWayOutStep(n,dt)) { n.turning = false; return true; }
     n.rtnWayOut = false; n.actionReverse = false;
-    routineReset(n,true);
     }
   if(!near) return end("out of the hero's reach: OnEnterProcessingRange 0x100ab6c0 continues its routine");
   if(n.zone>=6) return reactStep(n,dt,hero);

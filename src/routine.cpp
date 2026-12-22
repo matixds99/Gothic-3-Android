@@ -427,7 +427,12 @@ void World::routineStart(Npc& n, const char* sub, int point, bool near) {
     if(!fry && interactPoseAt(ip.pos,ip.use,at,yaw,side,why,&n.target)) {
       n.rtnPosed = true;
       const float dx = at.x-n.pos.x, dz = at.z-n.pos.z;
-      if(dx*dx+dz*dz<80.f*80.f) {
+      // (Fix 1430) or standing on the point's own place (the object itself): Sebastian was set there at the start, 88 cm
+      // from the pose of the bookstand - over the 80 cm, so he stayed in the bookstand (rtnPosed set, never moved)
+      const bool onObject = std::hypot(ip.pos.x-n.pos.x,ip.pos.z-n.pos.z)<40.f;
+      if(dx*dx+dz*dz<80.f*80.f || onObject) {
+        if(onObject && dx*dx+dz*dz>=80.f*80.f && onLog)
+          onLog("routine: " + n.e.name + " " + sub + ": stood on its object, to its pose of use " + std::to_string(int(std::hypot(dx,dz))) + " cm away (Fix 1430)");
         if(near && onLog && std::fabs(n.pos.y-at.y)>20.f)
           onLog("routine: " + n.e.name + " " + sub + ": at its pose, height " + std::to_string(int(n.pos.y)) + " -> " +
                 std::to_string(int(at.y)) + " (the pose's own, Fix 878)");
