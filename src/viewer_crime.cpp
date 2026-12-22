@@ -857,7 +857,7 @@ void Viewer::guardsUpdate() {
         if(town!="kap_dun") {
         st = talkState.nums["guard."+lo] = 4;
         talkState.nums.erase("guardlast."+lo);
-        if(!town.empty() && world->townHasGuardedZone(town)) { intruderTowns.insert(town); intruderGate[town] = gp; }   // Fix 1414
+        if(!town.empty() && world->townHasGuardedZone(town)) { intruderTowns.insert(town); intruderGate[town] = gp; intruderGateD[town] = dGP; }   // Fix 1414 / 1417
         if(world->onLog) world->onLog("guard " + who + ": the hero walks past the second warning (" + std::to_string(int(dGP)) + " cm from the guard point, warned at " +
                                       std::to_string(gl->second) + ") - an intruder in " + town + ", no attack of the guard (Fix 1010)");
         continue;
@@ -901,7 +901,7 @@ void Viewer::guardsUpdate() {
       if(st==0 && (dist(np,gp)>dGP || fromInside)) {
         st = talkState.nums["guard."+lo] = 4;
         if(!town.empty() && !admitted && town!="kap_dun") {
-          if(world->townHasGuardedZone(town)) { intruderTowns.insert(town); intruderGate[town] = gp; }   // Fix 1010
+          if(world->townHasGuardedZone(town)) { intruderTowns.insert(town); intruderGate[town] = gp; intruderGateD[town] = dGP; }   // Fix 1010 / 1417
           else if(world->onLog && noIntruderLogged.insert(town).second)
             world->onLog("intruder: " + town + ": no AI zone of SecurityLevel 2 or 3 - GetZoneAttitudeToPlayer (0x1000f410) never 3, "
                          "no reputation rule, not an intruder (Fix 1414)");
@@ -1040,13 +1040,19 @@ void Viewer::intruderUpdate() {
             inside = hx*hx+hz*hz < gx*gx+gz*gz;
             }
           }
-        left = !inside && dx*dx+dz*dz > kLeaveGate*kLeaveGate;
+        // (Fix 1417) and farther from the post than when he was flagged: past the second warning of the Geldern guard
+        // the hero was 22 m before the post (the guard had come out to him), "out of the zone and 15 m from the post"
+        // at once - the intruder left the same frame and nobody inside (Grok) reacted
+        const auto fd = intruderGateD.find(town);
+        const float atFlag = fd!=intruderGateD.end() ? fd->second : 0.f;
+        left = !inside && dx*dx+dz*dz > kLeaveGate*kLeaveGate && std::sqrt(dx*dx+dz*dz) > atFlag+500.f;
         }
       }
     if(left || hasGateReputation(town) || (es!=talkState.nums.end() && es->second==1) || world->heroKnockedOut()) {
       if(world->onLog) world->onLog("intruder: " + town + ": " + (left ? "the hero left the town's zone" : "no longer an intruder (reputation, raid or the hero down)") + " (Fix 915)");
       intruderSince.erase(town);
       intruderGate.erase(town);
+      intruderGateD.erase(town);
       intruderWasIn.erase(town);
       it = intruderTowns.erase(it);
       continue;

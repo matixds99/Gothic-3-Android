@@ -8668,6 +8668,13 @@ void World::updateNpcs(const Float3& hero, float dt, uint8_t frame) {
       };
     if(n.toolR && c.handSlot>=0) n.toolRLocal = slotPose(c.handSlot);
     if(n.toolL && c.leftSlot>=0) n.toolLLocal = slotPose(c.leftSlot);
+    // (Fix 1418) the tool's lowest point over the loop of the smith's / the sawyer's work
+    if(n.toolR && c.handSlot>=0 && n.action>0 && n.action==n.rtnLoop && (n.rtnSub=="ZS_Smith_Anvil" || n.rtnSub=="ZS_Woodwork_SawLog")) {
+      const Float3 cc = n.toolR->center;
+      const float* m = n.toolRLocal.m;
+      const Float3 lc{cc.x*m[0]+cc.y*m[4]+cc.z*m[8]+m[12], cc.x*m[1]+cc.y*m[5]+cc.z*m[9]+m[13], cc.x*m[2]+cc.y*m[6]+cc.z*m[10]+m[14]};
+      if(!n.workHitOk || lc.y<n.workHit.y) { n.workHit = lc; n.workHitOk = true; }
+      }
     // (Fix 1330) the meat of the roasting where the motion holds it, in the space of the person (sampled over its loop)
     if(n.fryFit && n.toolL && c.leftSlot>=0 && n.action>0 && n.fryFitN<240 &&
        ((n.stayed && n.followHold && n.followSub=="FryMeat") || (n.rtnStage==2 && n.walk==2 && n.rtnSub=="ZS_HangAround_FryMeat"))) {   // Fix 1416: the routine's too

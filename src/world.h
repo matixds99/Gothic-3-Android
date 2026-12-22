@@ -1697,6 +1697,10 @@ class World {
       const GpuMesh*                        toolL = nullptr;
       const GpuMesh*                        toolR = nullptr;
       Mat4                                  toolLLocal, toolRLocal;
+      // (Fix 1418) the lowest place of the right hand's tool in the loop of the work (the hammer on the anvil, the saw in
+      // the log), in the space of the person: where the sparks / shavings start
+      Float3                                workHit;
+      bool                                  workHitOk = false;
       bool                                  toolOn = false;
       std::string                           toolTask, toolSub;
       bool                                  armed = false;      // weapon looked for

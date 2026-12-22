@@ -6354,7 +6354,7 @@ void Viewer::resetGame() {
   gameDay = 1;
   attr = Attributes{};
   gateFightReinforcements.clear();
-  intruderTowns.clear(); intruderSince.clear(); intruderGate.clear(); intruderWasIn.clear();   // Fix 1010: a loaded game starts with no intruder
+  intruderTowns.clear(); intruderSince.clear(); intruderGate.clear(); intruderGateD.clear(); intruderWasIn.clear();   // Fix 1010: a loaded game starts with no intruder
   talkState = Dialogs::State{};
   arenas.clear();
   crimeSeen.clear();
@@ -6947,7 +6947,7 @@ bool Viewer::loadGame(int i, const std::string& path) {
     musicSeq->keepLoadingPlayback();  // Before restoring sectors and NPCs, which can take time.
   gold = g; inventory = std::move(inv); quick = q; invSel = -1; stats = st; gameDay = day;
   gateFightReinforcements.clear();
-  intruderTowns.clear(); intruderSince.clear(); intruderGate.clear(); intruderWasIn.clear();   // Fix 1010: a loaded game starts with no intruder
+  intruderTowns.clear(); intruderSince.clear(); intruderGate.clear(); intruderGateD.clear(); intruderWasIn.clear();   // Fix 1010: a loaded game starts with no intruder
   attr = at; talkState = std::move(ts);
   arenas.clear();
   heroUse = HeroUse{};

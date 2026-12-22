@@ -516,6 +516,7 @@ class Viewer final : public Tempest::Window {
     std::unordered_set<size_t> gateFightReinforcements;
     std::map<size_t,uint64_t> intruderReactAt;
     std::set<std::string>    intruderTowns;              // Fix 915
+    std::map<std::string,float>  intruderGateD;          // Fix 1417: the hero's distance to that post when flagged
     std::map<std::string,Float3> intruderGate;           // Fix 1010: the guard post the hero passed (town -> its point)
     std::set<std::string>    gateSideLogged;             // Fix 1415: guard/side logged once
     std::set<std::string>    noIntruderLogged;           // Fix 1414: the towns logged as without the intruder rule

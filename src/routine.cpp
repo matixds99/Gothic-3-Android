@@ -406,6 +406,7 @@ void World::routineStart(Npc& n, const char* sub, int point, bool near) {
   n.rtnStateT = 0;
   if(point>=0) n.rtnPoint = point;
   n.rtnPosed = false; n.rtnPoseTries = 0; n.rtnPoseT = 0;
+  n.workHitOk = false;
   // (Fix 1416) roasting at a campfire point: fit the meat over the fire once the motion shows where it is held
   const bool fry = std::string(sub)=="ZS_HangAround_FryMeat";
   n.fryFit = fry; n.fryFitN = 0; n.fryFitSum = Float3{};
@@ -941,7 +942,18 @@ bool World::routineStep(Npc& n, float dt, bool near) {
       const float loop = std::max(0.5f,motionLen(n.action));
       n.workSfxT = saw ? loop*0.5f : loop;
       const float dx = n.pos.x-heroAt.x, dz = n.pos.z-heroAt.z;
-      if(dx*dx+dz*dz<2500.f*2500.f) workEffect(saw ? "saw" : "anvil",n.workSfxStep,n.pos+Float3{0,100.f,0},n.e.name);
+      // (Fix 1418) at the tool's lowest place of the loop (the hammer's head on the anvil, the saw on the log): before,
+      // 100 cm over its feet - the sparks and shavings flew from the chest. Not known yet (the first loop): as before
+      Float3 at = n.pos+Float3{0,100.f,0};
+      if(n.workHitOk) {
+        const Float3 l = n.workHit*n.scale;
+        const float c = std::cos(n.yaw), s = std::sin(n.yaw);
+        at = n.pos+Float3{l.x*c+l.z*s,l.y,-l.x*s+l.z*c};
+        if(onLog && workEffectLogged.insert("hit:"+n.e.name).second)
+          onLog("work effect (Fix 1418): " + n.e.name + " " + (saw ? "saw" : "anvil") + ": at the tool's lowest place " +
+                std::to_string(int(l.y)) + " cm over its feet, " + std::to_string(int(std::hypot(l.x,l.z))) + " cm before it");
+        }
+      if(dx*dx+dz*dz<2500.f*2500.f) workEffect(saw ? "saw" : "anvil",n.workSfxStep,at,n.e.name);
       ++n.workSfxStep;
       }
     }

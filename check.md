@@ -111,3 +111,5 @@ Zasady:
 - Fix 1414: Vengard – po minięciu strażnika bramy nikt nie reaguje jak na intruza (log `intruder: vangard: no AI zone … (Fix 1414)`); Faring/Montera nadal jak dotąd.
 - Fix 1415: Geldern – przy wejściu przez bramę strażnik zaczyna rozmowę odmowy (log `guard Orc_Geldern_Guard_01: the hero on the outer side … (Fix 1415)`, potem `starts refusal dialogue`); wyjście z miasta tą bramą bez zatrzymania.
 - Fix 1416: Vengard – Keldron przy kowadle (nie w nim), drwal przy koźle piłuje kłodę, piekący przy ognisku trzyma mięso nad ogniem; w logu `its object loaded, set to its pose of use` i `roasting: … (Fix 1330/1416)`.
+- Fix 1417: Geldern – po minięciu drugiego ostrzeżenia `intruder: geldern: … people start ZS_ReactToZone`, bez natychmiastowego `the hero left the town's zone`; Grok/orkowie reagują.
+- Fix 1418: iskry kowala i wióry spod piły przy narzędziu, opadają (w logu szablonów `acceleration`, `collision`; gdy przyspieszenie 0 – sprawdzić z PC).

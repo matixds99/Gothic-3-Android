@@ -242,7 +242,10 @@ bool g3::loadParticleTemplate(const std::vector<uint8_t>& d, ParticleTemplate& t
   log = "particles: " + std::to_string(t.maxParticles) + " max, " + std::to_string(int(t.particlesPerSecond)) + "/s, life " +
         std::to_string(t.lifetime[0]).substr(0,4) + "-" + std::to_string(t.lifetime[1]).substr(0,4) + " s, texture " +
         t.texture + ", draw style " + std::to_string(t.drawStyle) + ", facing " + std::to_string(t.facing) + ", curves " +
-        std::to_string(t.curvesRead) + "/5";
+        std::to_string(t.curvesRead) + "/5" +
+        // (Fix 1418) how they move: the acceleration (falling) and the ground collision
+        ", acceleration " + std::to_string(int(t.acceleration[0])) + "," + std::to_string(int(t.acceleration[1])) + "," +
+        std::to_string(int(t.acceleration[2])) + ", collision " + (t.useCollision ? "yes" : "no");
   return true;
   }
 
