@@ -42,11 +42,33 @@ bool World::npcInHouse(size_t i, long house) const {
   return house>=0 && i<npcs.size() && indoorOwnerZoneAt(npcs[i].pos)==house;
   }
 
+static constexpr float kIntruderLetGo = 500.f;   // (Fix 1450) cm outside the owned zones: the intruder let go (ours)
+
 long World::heroSecuredZone(int min) const {
   const long z = ownerZoneAt(heroAt);          // GetZone of AssessPlayerZone: any Type (Fix 622)
   if(z<0 || size_t(z)>=ownerZones.size()) return -1;
   const auto& o = ownerZones[size_t(z)];
   return !o.owner.empty() && o.security>=min ? z : -1;
+  }
+
+// (Fix 1450) how far the hero stands outside the owned zones of SecurityLevel >= min (cm along the ground; 0: inside one;
+// a big number: none near). The owned zones of a town are its Nav zones with an owner (gCAIZone_PS)
+float World::heroOutsideOwnedZones(int min) const {
+  if(heroSecuredZone(min)>=0) return 0.f;
+  float best = 1e9f;
+  for(const auto& r:ownerZones) {
+    if(r.owner.empty() || r.security<min || r.poly.size()<3) continue;
+    if(!r.unlimited && std::fabs(heroAt.y-r.y)>500.f) continue;
+    if(heroAt.x<r.minX-best || heroAt.x>r.maxX+best || heroAt.z<r.minZ-best || heroAt.z>r.maxZ+best) continue;
+    for(size_t a=0, b=r.poly.size()-1; a<r.poly.size(); b=a++) {
+      const auto& A = r.poly[a]; const auto& B = r.poly[b];
+      const float ex = B.x-A.x, ez = B.z-A.z, l2 = ex*ex+ez*ez;
+      const float t = l2>0.f ? std::clamp(((heroAt.x-A.x)*ex+(heroAt.z-A.z)*ez)/l2,0.f,1.f) : 0.f;
+      const float px = A.x+ex*t-heroAt.x, pz = A.z+ez*t-heroAt.z;
+      best = std::min(best,std::sqrt(px*px+pz*pz));
+      }
+    }
+  return best;
   }
 
 void World::npcZoneReact(size_t i, int kind) {
@@ -563,6 +585,16 @@ bool World::zoneStep(Npc& n, float dt, const Float3& hero, bool near) {
     placeNpc(n);
     }
   else n.walk = 2;
+  // (Fix 1450) [nasze] the hero 5 m or more outside the owned zones (the user, 22.12: out of the zone of Montera, still
+  // attacked - the town's intruder of the port, Fix 915, lasts until he is past its gate): it stops going to him and
+  // watches him (ZS_ObserveSuspect: over 700 cm away or nothing to watch after 4 s - its routine again)
+  if(heroTownIntruder && heroOutsideOwnedZones(2)>=kIntruderLetGo) {
+    n.zone = 1; n.zonePos = 0; n.zoneTaskT = 0; n.zoneStateT = 0; n.zoneFree = false; n.walk = 2;
+    n.task = "ZS_ObserveSuspect"; n.taskSub.clear();
+    if(onLog) onLog("zone: " + n.e.name + " lets the intruder go: the hero " + std::to_string(int(heroOutsideOwnedZones(2))) +
+                    " cm outside the owned zones (>= 500) - ZS_ObserveSuspect, then its routine (ours, Fix 1450)");
+    return true;
+    }
   // OnReactToZone: still in a room with an owner and a security level of 2 or more
   const bool still = heroSecuredZone(2)>=0 || heroTownIntruder;
   if(n.zonePos==0 && n.zoneTaskT>zoneTimes.task) {

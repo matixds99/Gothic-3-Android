@@ -1062,7 +1062,9 @@ void Viewer::intruderUpdate() {
       if(world->onLog) world->onLog("intruder: " + town + ": the hero is in the town past the gate guards without the reputation - the people react (ZS_ReactToZone, Fix 915)");
       }
     size_t reacted = 0;
-    for(size_t n=0; n<world->npcCount(); ++n) {
+    // (Fix 1450) [nasze] the hero 5 m or more outside the owned zones: nobody new goes for him (those reacting let him go)
+    const bool outside = world->heroOutsideOwnedZones(2)>=500.f;
+    for(size_t n=0; n<world->npcCount() && !outside; ++n) {
       if(!world->npcAlive(n) || world->npcDefeated(n)) continue;
       if(!world->npcPerson(n)) continue;
       if(world->npcPartyMember(n)) continue;

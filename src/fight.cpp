@@ -956,6 +956,15 @@ struct World::FightImpl : combat::ICombatWorldQuery, combat::ICombatEvents {
       // ZS_Attack_WaitOnShore
       if(selfTalking) { mv = AM::Loop; return Action::None; }
       if(foeSwimming && mv!=AM::WaitOnShore) { go(AM::WaitOnShore,"the foe swims or dives (OnAttack 0x100147c0)"); return Action::None; }
+      // OnAttack (0x100147c0): AttackReason 11 against the player whose zone has an attitude other than 3 - FullStop,
+      // ZS_Attack_WaitForFlee (it says YesGetLost, ZS_Attack_WaitForFlee 0x1001a230). Before only from Goto / Sprint (Fix 917);
+      // (Fix 1450) from each callback, as the DLL - the one fighting him by the zone's edge stops too
+      if(attackReason==11 && intruderGone && mv!=AM::WaitForFlee) {
+        fleeLast = 0;
+        if(species==0 || species==5) shout = "yesgetlost";
+        go(AM::WaitForFlee,"OnAttack 0x100147c0: the intruder out of the zone (Fix 1450)");
+        return Action::None;
+        }
       switch(mv) {
         case AM::StrafeLeft: case AM::StrafeRight: case AM::TurnLeft: case AM::TurnRight:
           // OnAttack_Strafe / OnAttack_Turn (0x10016a10, 0x10016e50): ends after the time of 0x10107488, no new choice before
@@ -3122,7 +3131,8 @@ void World::fightUpdate(float dt, Float3& heroPos, float& heroYaw, HeroFight& hf
       const int ar = npcAttackReason ? npcAttackReason(s.npc) : 0;
       b.attackReason = ar>0 ? ar : 12;
       b.gatePursuit = n.hostile && gateFightLethal && gateFightLethal(s.npc);
-      b.intruderGone = b.attackReason==11 && cs.target(s.id)==F.hero && !heroTownIntruder;
+      // (Fix 1450) [nasze] also the hero 5 m or more outside the owned zones (the town's intruder of the port lasts to its gate)
+      b.intruderGone = b.attackReason==11 && cs.target(s.id)==F.hero && (!heroTownIntruder || heroOutsideOwnedZones(2)>=500.f);
       b.canFinishDownedTarget = g3::rules::confirmedFinishingAttackReason(b.attackReason);
       b.chaseLimit = g3::rules::chaseGiveUp(std::max(0,n.species),heroSprinting && cs.target(s.id)==F.hero,aiModeCP);
       b.foeSwimming = heroSwimming && cs.target(s.id)==F.hero;

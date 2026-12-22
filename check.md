@@ -11,6 +11,7 @@ Zasady:
 
 ## Postacie i walka
 
+- Fix 1450: wejść do Montery bez reputacji, poczekać na „wynoś się”, wyjść 5 m poza strefę (albo uciec w trakcie walki). W logu `lets the intruder go …` i `the intruder out of the zone (Fix 1450)`; orkowie mają stanąć, popatrzeć i wrócić do rutyny. Na PC: z jakiej odległości od strefy naprawdę odpuszczają.
 - ~~Fix 1449: ogień i dym na środku ciała NPC (stojącego i leżącego) oraz na bohaterze (dać się podpalić, np. ogniem z pułapki albo czarem) – zrzuty.~~ – działa (test użytkownika 22.12, ostatecznie Fix 1449: „działa idealnie”)
 - ~~Fix 1448: dym 4,6 s po zgaszeniu i 30 cm wyżej – sprawdzić linię `burn smoke: puffs rise …` w logu i wygląd.~~ – działa (test użytkownika 22.12, ostatecznie Fix 1449: „działa idealnie”)
 - ~~Fix 1447: płomienie płonącej postaci w skali 1/3 – czy ok. 0,5 m wysokości (zrzut).~~ – „ogień jest już idealnie” (użytkownik, 22.12)
