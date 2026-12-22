@@ -1333,6 +1333,7 @@ class World {
       // (Fix 1071) a mesh of an .xlmsh: its lower levels (stage 1, 2, ...), as eCRenderLoDMesh holds them
       std::vector<const GpuMesh*>       lodLevels;
       std::vector<uint32_t>             subVerts;   // (Fix 1393) the vertices of each submesh, in the order of the vbo
+      uint32_t                          extraVerts = 0;   // (Fix 1434) the port's own vertices after the file's (no lightmap)
       uint8_t lodAt(float dist) const {
         if(lodFar<=lodNear) return 0;
         const float l = 1.f-(dist-lodNear)/(lodFar-lodNear);
@@ -2619,6 +2620,12 @@ class World {
     // (Fix 1432) the cube picture of the reflections (eCColorSrcCubeSampler: G3_Misc_Cubemap_01), unfolded to a picture of
     // longitude x latitude (Tempest has no cube textures) - bound at 11 for shader/mesh.frag
     Tempest::Texture2d envTex;
+    // (Fix 1434) [nasze] the soup of the cauldron: its picture and its scroll (the game shows none we have found)
+    Tempest::Texture2d soupTex;
+    std::unique_ptr<SpecMat> soupSpec;
+    int                soupLogged = 0;
+    void               addCauldronSoup(const std::string& key, const g3::Mesh& m, std::vector<g3::Vertex>& vbo,
+                                       std::vector<uint32_t>& ibo, GpuMesh& gm);
     bool               envTried = false, envOk = false;
     bool               loadEnvCube(const std::string& name);
     // the normal map of a picture (<name>_Normal_NN next to <name>_Diffuse_NN), or the flat one

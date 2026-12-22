@@ -1260,3 +1260,4 @@ podniesione przedmioty, sektory historii). Zgadywane: `QuickSlot` 1..9 → miejs
 - **[zgad]** Fix 1429: odbicie `eCColorSrcCubeSampler` rysowane światłem nieba (hemisfera) zamiast sześciennej tekstury gry.
 - **[zgad]** Fix 1432: układ ścian tekstury sześciennej w `.ximg` (wybierany gładszy z dwóch) i orientacja ścian D3D w osiach świata portu.
 - **[zgad]** Fix 1433: `ZS_ObserveSuspect` przy skrzyni nie kończy się po przekroczeniu `DAT_101074c4`, dopóki bohater jest przy skrzyni (koniec obserwacji na PC nieodczytany).
+- **[nasze]** Fix 1434: wywar w kotle (tarcza na 4/5 wysokości, obrazek i kolor z portu) – w plikach gry nie znaleziony.

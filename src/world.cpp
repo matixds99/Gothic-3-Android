@@ -10759,6 +10759,8 @@ const World::GpuMesh* World::mesh(const std::string& name) {
         }
       if(onLog && !gm->torchTips.empty())
         onLog("mesh " + key + ": " + std::to_string(gm->torchTips.size()) + " torch(es) modelled into it (material prop_torch), lit at night (Fix 1339)");
+      if(!vbo.empty() && key.find("interact_cauldron")!=std::string::npos)
+        addCauldronSoup(key,m,vbo,ibo,*gm);   // (Fix 1434)
       if(vbo.empty() || ibo.empty()) {
         gm.reset();
         } else {
@@ -10834,6 +10836,7 @@ uint32_t World::lightmapInPool(const std::string& file, const GpuMesh& gm) {
       ++n;
       }
     }
+  for(uint32_t v=0; v<gm.extraVerts; ++v) lmPool.push_back(0u);   // (Fix 1434) the port's own vertices: no light of the file
   ++lightmapUsed;
   if(onLog && lightmapLogged<40) {
     ++lightmapLogged;
@@ -12996,4 +12999,106 @@ bool World::loadEnvCube(const std::string& name) {
   log(b);
   (void)chain;
   return true;
+  }
+
+// (Fix 1434) [nasze] the soup of the cauldron (the user: the cauldron of the game is empty in the port, the ladle seen to
+// its end - fill it so that the ladle goes into the soup; the colour unknown: dark green with bubbles). No soup was found
+// in the files: the material of the cauldron (Fix 1429/1432) is the metal with its reflection. A disc at four fifths of the
+// height of the cauldron (from the top of its rim down to its lowest point), as wide as its wall there, facing up; its
+// picture made here (dark green, lighter bubbles), drawn with the scroll of the colour graph (Fix 1387) so that the
+// bubbles drift; lit by the scene, no collision. Its height and its colour are OURS
+void World::addCauldronSoup(const std::string& key, const g3::Mesh& m, std::vector<g3::Vertex>& vbo,
+                            std::vector<uint32_t>& ibo, GpuMesh& gm) {
+  if(soupSpec==nullptr) {
+    const int S = 128;
+    Pixmap pm(S,S,TextureFormat::RGBA8);
+    auto* px = reinterpret_cast<uint8_t*>(pm.data());
+    uint32_t seed = 12345u;
+    auto rnd = [&]() { seed = seed*1664525u+1013904223u; return float(seed>>8)/16777216.f; };
+    std::vector<float> lum(size_t(S*S),0.f);
+    // a soft murk: a few waves, tiling
+    for(int y=0; y<S; ++y)
+      for(int x=0; x<S; ++x) {
+        const float a = 6.2831853f*float(x)/float(S), b = 6.2831853f*float(y)/float(S);
+        lum[size_t(y*S+x)] = 0.5f+0.18f*std::sin(a*2.f+std::cos(b*3.f))+0.12f*std::sin(b*2.f+a);
+        }
+    // the bubbles: lighter rings with a dark middle, tiling
+    for(int k=0; k<38; ++k) {
+      const float cx = rnd()*float(S), cy = rnd()*float(S), r = 1.5f+rnd()*4.5f;
+      for(int y=-8; y<=8; ++y)
+        for(int x=-8; x<=8; ++x) {
+          const float dd = std::sqrt(float(x*x+y*y));
+          if(dd>r+1.f) continue;
+          const int X = (int(cx)+x+S)%S, Y = (int(cy)+y+S)%S;
+          const float ring = std::clamp(1.f-std::fabs(dd-r*0.8f)/1.2f,0.f,1.f);
+          lum[size_t(Y*S+X)] += ring*0.9f - (dd<r*0.5f ? 0.1f : 0.f);
+          }
+      }
+    for(int i=0; i<S*S; ++i) {
+      const float l = std::clamp(lum[size_t(i)],0.f,2.f);
+      px[i*4+0] = uint8_t(std::clamp(18.f+l*22.f,0.f,255.f));
+      px[i*4+1] = uint8_t(std::clamp(40.f+l*46.f,0.f,255.f));
+      px[i*4+2] = uint8_t(std::clamp(14.f+l*14.f,0.f,255.f));
+      px[i*4+3] = 255;
+      }
+    soupTex = device.texture(pm,true);
+    SpecUbo u = {};
+    u.layer[0]  = 1.f;                  // one layer of the colour, scrolled
+    u.scroll[0] = 0.010f; u.scroll[1] = 0.006f;
+    soupSpec = std::make_unique<SpecMat>();
+    soupSpec->map = &white;
+    soupSpec->ubo = device.ubo(u);
+    soupSpec->uboPlain = device.ubo(u);
+    soupSpec->graph = true;
+    }
+  // the cauldron's own wall: its top, its lowest point, and the distance of its vertices from the middle near the height
+  // of the soup (the inner wall: the nearest of them)
+  float top = -1e9f, bot = 1e9f, cx = 0, cz = 0;
+  size_t cnt = 0;
+  for(auto& sm:m.subMeshes)
+    for(auto& v:sm.vertices) { top = std::max(top,v.pos[1]); bot = std::min(bot,v.pos[1]); }
+  for(auto& sm:m.subMeshes)
+    for(auto& v:sm.vertices) if(v.pos[1]>top-15.f) { cx += v.pos[0]; cz += v.pos[2]; ++cnt; }
+  if(cnt==0 || top-bot<20.f) return;
+  cx /= float(cnt); cz /= float(cnt);
+  float rimR = 0;
+  for(auto& sm:m.subMeshes)
+    for(auto& v:sm.vertices) if(v.pos[1]>top-15.f) rimR = std::max(rimR,std::hypot(v.pos[0]-cx,v.pos[2]-cz));
+  const float y = bot+(top-bot)*0.8f;
+  float wall = rimR;
+  for(auto& sm:m.subMeshes)
+    for(auto& v:sm.vertices)
+      if(std::fabs(v.pos[1]-y)<12.f) {
+        const float d = std::hypot(v.pos[0]-cx,v.pos[2]-cz);
+        if(d>rimR*0.5f) wall = std::min(wall,d);
+        }
+  const float r = wall*0.99f;
+  if(r<10.f) return;
+  const uint32_t base = uint32_t(vbo.size()), seg = 32;
+  g3::Vertex c{};
+  c.pos[0] = cx; c.pos[1] = y; c.pos[2] = cz; c.nrm[1] = 1.f; c.uv[0] = 0.5f; c.uv[1] = 0.5f; c.ao = 1.f;
+  vbo.push_back(c);
+  for(uint32_t k=0; k<seg; ++k) {
+    const float a = 6.2831853f*float(k)/float(seg);
+    g3::Vertex v = c;
+    v.pos[0] = cx+r*std::cos(a); v.pos[2] = cz+r*std::sin(a);
+    v.uv[0] = 0.5f+0.5f*std::cos(a)*r/60.f; v.uv[1] = 0.5f+0.5f*std::sin(a)*r/60.f;   // a bubble about 2 - 8 cm
+    vbo.push_back(v);
+    }
+  Part part;
+  part.first = uint32_t(ibo.size());
+  for(uint32_t k=0; k<seg; ++k) {
+    // facing up, both windings (the side the culling keeps is not checked)
+    ibo.push_back(base); ibo.push_back(base+1+k); ibo.push_back(base+1+(k+1)%seg);
+    ibo.push_back(base); ibo.push_back(base+1+(k+1)%seg); ibo.push_back(base+1+k);
+    }
+  part.count   = uint32_t(ibo.size())-part.first;
+  part.tex     = &soupTex;
+  part.uvScale = 1.f;
+  part.spec    = soupSpec.get();
+  gm.parts.push_back(part);
+  gm.extraVerts += seg+1;
+  if(onLog && soupLogged++<4)
+    onLog("cauldron " + key + ": the soup [ours] at " + std::to_string(int(y-bot)) + " of " + std::to_string(int(top-bot)) +
+          " cm, radius " + std::to_string(int(r)) + " cm (the rim " + std::to_string(int(rimR)) + "), dark green with bubbles, drifting (Fix 1434)");
   }
