@@ -1786,6 +1786,10 @@ class World {
       // (Fix 1416) the routine's pose of use taken from its object (interactPoseAt) - until then the person stands on the
       // point's own place, which for a thing (anvil, saw horse) is its middle; retried while the object's cell loads
       bool                                  rtnPosed = false;
+      // (Fix 1424) talked to at its routine: the way out played, the talk, then the same part begun again
+      bool                                  rtnTalk = false;
+      std::string                           rtnTalkSub;
+      int                                   rtnTalkPoint = -1;
       int                                   rtnPoseTries = 0;
       float                                 rtnPoseT = 0;
       int                                   enjoyLogged = 0;
@@ -2917,6 +2921,7 @@ class World {
     void                              fleeEntities(std::vector<FleeEntity>& out) const;
     // the states of the routines (src/routine.cpp)
     bool                              routineStep(Npc& n, float dt, bool near);
+    bool                              atWork(const Npc& n);   // (Fix 1424) at its work station, turned to it
     // (Fix 1330 / 1416) roasting: where to set the person so the meat its motion holds is over the nearest campfire
     bool                              fryFitPose(Npc& n, Float3& to, float& yaw, const char* who);
     void                              routineReset(Npc& n, bool keepDest);

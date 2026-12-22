@@ -3304,6 +3304,22 @@ void World::heroSpeak(std::vector<std::pair<float,int>> keys, bool log, bool ges
           (a.lip ? std::string() : " (no animated head)"));
   }
 
+// (Fix 1423/1424) at its work station (the anvil, the saw horse, the cauldron ...), at its pose of use: it stays turned to
+// the thing when talked to - the user: the smith turned to the hero and hammered the air
+bool World::atWork(const Npc& n) {
+  // (Fix 1424) talked to: it ends its work first (the way out), then turns to the hero
+  if(n.rtnTalk) return !n.rtnQueue.empty();
+  if(n.walk!=2 || n.rtnStage!=2 || !n.rtnPosed || n.rtnPoint<0) return false;
+  static const char* works[] = {"ZS_Smith","ZS_Woodwork","ZS_Cook","ZS_Alchemy","ZS_Grind","ZS_Digger","ZS_Barbecue","ZS_Lumberjack","ZS_Study"};
+  for(const char* w:works)
+    if(n.rtnSub.rfind(w,0)==0) {
+      if(onLog && workFaceLogged.insert(n.e.name).second)
+        onLog("talk: " + n.e.name + " stays turned to its work (" + n.rtnSub + "), not to the hero (Fix 1423/1424)");
+      return true;
+      }
+  return false;
+  }
+
 void World::npcFace(size_t i, const Float3& at) {
   if(i>=npcs.size())
     return;
@@ -3311,15 +3327,7 @@ void World::npcFace(size_t i, const Float3& at) {
   if(n.walk==2 && seatedAction(n)) return;     // sitting or lying: it does not turn with the bench
   // (Fix 1423) at its work (the anvil, the saw horse, the cauldron, the alchemy table ...): it stays turned to the thing
   // - the user: talked to, the smith and the sawyer turned to the hero and hammered / sawed the air
-  if(n.walk==2 && n.rtnStage==2 && n.rtnPosed && n.rtnPoint>=0) {
-    static const char* works[] = {"ZS_Smith","ZS_Woodwork","ZS_Cook","ZS_Alchemy","ZS_Grind","ZS_Digger","ZS_Barbecue","ZS_Lumberjack"};
-    for(const char* w:works)
-      if(n.rtnSub.rfind(w,0)==0) {
-        if(onLog && workFaceLogged.insert(n.e.name).second)
-          onLog("talk: " + n.e.name + " stays turned to its work (" + n.rtnSub + "), not to the hero (Fix 1423)");
-        return;
-        }
-    }
+  if(atWork(n)) return;
   n.yawTarget = std::atan2(at.x-n.pos.x,at.z-n.pos.z);
   n.turning   = true;
   }
@@ -8241,7 +8249,8 @@ void World::updateNpcs(const Float3& hero, float dt, uint8_t frame) {
       }
     // the one the hero talks to looks at him the whole talk (its day turned it away again: the hero spoke to its back);
     // sitting or lying it stays as it is (at a work, the anvil, the field: it leaves the work and looks at him)
-    if(int(&n-npcs.data())==talkNpc && !n.down() && !n.knocked && !(n.walk==2 && seatedAction(n))) {
+    // (Fix 1424) nor at its work station: the anvil, the saw horse (atWork) - before, the smith turned and hammered the air
+    if(int(&n-npcs.data())==talkNpc && !n.down() && !n.knocked && !(n.walk==2 && seatedAction(n)) && !atWork(n)) {
       const float y = std::atan2(hero.x-n.pos.x,hero.z-n.pos.z);
       if(std::fabs(std::remainder(y-n.yaw,6.2831853f))>0.05f) { n.yawTarget = y; n.turning = true; }
       }
@@ -8264,6 +8273,10 @@ void World::updateNpcs(const Float3& hero, float dt, uint8_t frame) {
       n.path.clear();
       if(n.mistFace!=-2) npcFace(size_t(&n-npcs.data()),n.mistFace>=0 && size_t(n.mistFace)<npcs.size() ? npcs[size_t(n.mistFace)].pos : heroAt);   // SetAlignmentTarget
       }
+    // (Fix 1424) the one talked to at its routine: the way out of its part during the talk, the part again after it
+    // (World::routineStep); it is not in planDay while talked to
+    else if(!n.knocked && n.fight==0 && int(&n-npcs.data())==talkNpc && dt>0 && n.walk==2 && (n.rtnTalk || n.rtnStage==2))
+      routineStep(n,dt,n.ch && d<=roi);
     else if(!n.knocked && n.e.kind.empty() && n.fight==0 && int(&n-npcs.data())!=talkNpc && dt>0) {
       if(!n.defender && ransackStep(n,dt,n.ch && d<=roi)) {}
       else if(n.follow!=0) followHero(n,hero,dt,n.ch && d<=roi);

@@ -348,6 +348,7 @@ void World::routineReset(Npc& n, bool keepDest) {
   n.rtnQueue.clear(); n.rtnOutro = 0; n.rtnItemsHidden = false; n.rtnStance.clear(); n.rtnLoop = 0;   // (Fix 1332)
   if(!n.followHold) n.enjoyHold = n.enjoyBegin = n.enjoyLoop = n.enjoyEnd = n.enjoyTake = n.enjoyPut = n.enjoyPhase = 0;
   n.rtnFirst = true;
+  n.rtnTalk = false; n.rtnTalkSub.clear(); n.rtnTalkPoint = -1;   // (Fix 1424)
   if(!keepDest) { n.rtnHasDest = false; n.rtnBad = -1; n.rtnAnchor.clear(); }
   }
 
@@ -802,7 +803,52 @@ void World::routineFootsteps(Npc& n, const Float3& hero, bool near) {
 // DLL runs it (else World::idleLife, the Smalltalk of the points)
 bool World::routineStep(Npc& n, float dt, bool near) {
   if(!n.e.kind.empty() && n.e.kind!="orc") return false;
-  if(n.follow!=0 || n.stayed || n.hostile || n.fight!=0 || n.down() || int(&n-npcs.data())==talkNpc || n.puppet) return false;
+  // (Fix 1424) talked to at its routine (the user: Sebastian at the bookstand, the smith at the anvil - they went on at
+  // once / turned and hammered the air): the way out of its part (put away, _End / standing up, as when its time is
+  // over, Fix 1332), the talk standing, and after it the same part begun again at its point (its way in, Fix 1332)
+  const bool talked = int(&n-npcs.data())==talkNpc;
+  if(talked && !n.rtnTalk && n.rtnStage==2 && !n.rtnSub.empty() && n.walk==2 && n.fight==0 && !n.hostile) {
+    n.rtnTalk = true; n.rtnTalkSub = n.rtnSub; n.rtnTalkPoint = n.rtnPoint;
+    std::vector<int> q;
+    if(n.enjoyPut>0 && !n.rtnItemR.empty()) q.push_back(n.enjoyPut);
+    if(!n.rtnStance.empty())
+      if(auto it = npcTaskMotion.find(n.rtnStance+"#end"); it!=npcTaskMotion.end() && it->second>0) q.push_back(it->second);
+    n.enjoyHold = 0;
+    n.rtnQueue = q;
+    n.rtnLoop = 0;
+    n.action = q.empty() ? 0 : q.front();
+    n.rtnQueueT = q.empty() ? 0.f : motionLen(n.action);
+    if(onLog) onLog("routine: " + n.e.name + " " + n.rtnSub + " talked to: ends it, " + std::to_string(q.size()) + " motion(s) of the way out, "
+                    "then talks; begins it again after the talk (Fix 1424)");
+    }
+  if(n.rtnTalk) {
+    if(talked) {
+      if(!n.rtnQueue.empty()) {
+        n.rtnQueueT -= dt;
+        if(n.rtnQueueT<=0.f) {
+          const int done = n.rtnQueue.front();
+          n.rtnQueue.erase(n.rtnQueue.begin());
+          if(done==n.enjoyPut) n.rtnItemsHidden = true;
+          if(!n.rtnQueue.empty()) { n.action = n.rtnQueue.front(); n.rtnQueueT = motionLen(n.action); }
+          else { n.action = 0; n.rtnItemsHidden = true; }
+          }
+        return true;
+        }
+      return false;
+      }
+    // the talk is over: the same part again at its point
+    n.rtnTalk = false;
+    const std::string sub = n.rtnTalkSub;
+    const int point = n.rtnTalkPoint;
+    n.rtnTalkSub.clear(); n.rtnTalkPoint = -1;
+    n.rtnQueue.clear(); n.rtnItemsHidden = false;
+    if(!sub.empty() && partOf(sub.c_str())!=nullptr) {
+      if(onLog) onLog("routine: " + n.e.name + " the talk is over: " + sub + " begun again (Fix 1424)");
+      routineStart(n,sub.c_str(),point,near);
+      return true;
+      }
+    }
+  if(n.follow!=0 || n.stayed || n.hostile || n.fight!=0 || n.down() || talked || n.puppet) return false;
   if(n.chatWith>=0) return false;
   if(n.rtnMain.empty()) n.rtnMain = n.task;
   static const char* mains[] = {"ZS_HangAround","ZS_Break","ZS_Smith","ZS_Study","ZS_Trader","ZS_Alchemy","ZS_Woodwork",
