@@ -9470,7 +9470,8 @@ void Viewer::useArrive(const World::Focus& f) {
       // does not use the forge - the way into this state of the DLL is the user's wish
       u.state = "PS_Interact_Forge";
       emptyHands();
-      const std::string held = world->setHeroHeld("It_Sword","It_Hammer_Smith");
+      // (Fix 1462) [nasze] nothing in the hands (the user: the hammer held in the forge's pose looked wrong)
+      const std::string held = " nothing held (ours, Fix 1462)";
       u.anim = world->startHeroInteract("forge",8,&why);
       heroUse = u;
       log(u.state + " " + f.owner + ": _AI_HoldItems It_Hammer_Smith It_Sword:" + held + ", _AI_ChangeAction Forge (" + why + ")" + event() +
@@ -9488,7 +9489,7 @@ void Viewer::useArrive(const World::Focus& f) {
       u.sfxT = world->heroActLen("drinkwaterbarrel",0)+world->heroActLen("drinkwaterbarrel",1);
       heroUse = u;
       log(u.state + " " + f.owner + ": _AI_ChangeAction DrinkWaterBarrel (" + why + "), " + std::to_string(u.sfxT).substr(0,4) +
-          " s, then HitPoints +10 (Fix 1461)");
+          " s, then HitPoints +10 (Fix 1461)" + (u.anim ? std::string() : " - no motion of drinking found (hero_*_p0_drinkwaterbarrel_*), drunk at once (Fix 1462)"));
       if(!u.anim) {
         heroUse.sfxT = 0.f;      // no motions: drunk at once
         heroUse.t = 0.f;
