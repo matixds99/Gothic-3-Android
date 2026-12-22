@@ -11922,6 +11922,15 @@ void Viewer::fightTick(float dt) {
           at = focus.pos;
           by = std::hypot(at.x-heroPos.x,at.z-heroPos.z)<300.f;
           }
+        // (Fix 1431) by the chest while he stays within 3 m of it, the focus on it or not (the user: Sebastian and the
+        // watchers turned to the hero and back again and again - the focus left the chest for a moment, the watching
+        // ended "nothing more to watch", began anew half a second later)
+        if(by) { byChestAt = at; byChestOk = true; }
+        else if(byChestOk && std::hypot(byChestAt.x-heroPos.x,byChestAt.z-heroPos.z)<300.f) {
+          at = byChestAt; by = true;
+          if(!byChestLogged && world->onLog) { byChestLogged = true; world->onLog("chest: the focus off the chest, the hero still by it (within 3 m) - still watched (Fix 1431)"); }
+          }
+        else byChestOk = false;
         world->heroByChest = by;
         if(by && !lock && !world->heroInFight()) {
           for(size_t i=0; i<world->npcCount(); ++i) {

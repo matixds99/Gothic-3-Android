@@ -125,3 +125,4 @@ Zasady:
 - Fix 1428: podejść do kotła (np. w Ben Sala) i odesłać log – linia `material graph g3_objects_interact_cauldron_01_a.xshmat` z drzewem SelfIllumination.
 - Fix 1429: kocioł, złoto, posągi – połysk odbicia; w logu `SelfIllumination the reflection: cube {…}` (jaki plik ma próbnik sześcienny).
 - Fix 1430: Sebastian przy pulpicie (nie w środku); przy skrzyni Sebastian kończy czytanie i po reakcji wraca z ruchem wejścia; strażnicy bez „resetu”.
+- Fix 1431: stać przy skrzyni Sebastiana / Marla – obserwujący patrzą stale, bez obracania się w kółko; po odejściu wracają do czynności.

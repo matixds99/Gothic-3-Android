@@ -668,6 +668,9 @@ class Viewer final : public Tempest::Window {
     int                      transferAllLoot();
     std::map<std::string,std::pair<std::string,int>> spellTeachers;   // (Fix 1098) spell -> who teaches it, the gold
     uint64_t                 observeChestAt = 0;   // (Fix 1314) the next look for those who watch the hero at a chest
+    Float3                   byChestAt{};          // (Fix 1431) the chest he was last by: he stays by it while within 3 m
+    bool                     byChestOk = false;
+    bool                     byChestLogged = false;
     float                    chestHeroHp = -1;  // (Fix 1314) the hero's life while a chest is open: a blow closes it
     uint64_t                 chestPending = 0;  // a chest opened: when (its window waits for the kneeling and the lid)
     std::map<std::string,uint64_t> guardTalkAt;   // guard/info: when it last began the talk itself (20 s apart)
