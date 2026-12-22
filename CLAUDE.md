@@ -22,6 +22,9 @@ nie kopiowana.
 - **Bez widocznych teleportów**: postacie, które utkną, obchodzą przeszkodę normalnym krokiem.
 - **Walka i SI**: cel to dynamika jak na PC (nagrania z Winlatora) – NPC reaguje od razu, nikt nie stoi bezczynnie.
 
+- **Próbki wykorzystujemy w całości**: gdy użytkownik przysyła próbki, poza sprawą, dla której przyszły, sprawdzamy,
+  co jeszcze w nich jest, a czego port nie czyta albo nie używa (inne klasy, właściwości, polecenia efektów, encje,
+  materiały), i gdzie indziej w grze to samo by się przydało. Znalezione braki: od razu poprawka albo wpis w `Future.md`.
 - **`DoIT.md`**: lista tego, czego port jeszcze nie robi, zgadywanych wartości i naszych dodatków. Przed poprawką
   systemu zajrzeć tam; co wyłapiemy – dopisać; co zrobione – usunąć z listy.
 - **`Future.md` i `check.md` – warunek pracy.** `Future.md`: lista w punktach, czego port jeszcze nie ma; `check.md`:
