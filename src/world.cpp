@@ -8677,16 +8677,26 @@ void World::updateNpcs(const Float3& hero, float dt, uint8_t frame) {
       auto toLocal = [m](const Float3& cc) {
         return Float3{cc.x*m[0]+cc.y*m[4]+cc.z*m[8]+m[12], cc.x*m[1]+cc.y*m[5]+cc.z*m[9]+m[13], cc.x*m[2]+cc.y*m[6]+cc.z*m[10]+m[14]};
         };
+      // (Fix 1421) only places a working hand can have: 40-170 cm over the feet, within 160 cm of the body, a vertex
+      // within the tool's own sphere - a frame of the pose not yet set (the slot at the feet) had put the sparks on
+      // the ground by the wall and the shavings 2 m away (the user's pictures, 22.12)
+      auto handy = [](const Float3& lc) { return lc.y>40.f && lc.y<170.f && lc.x*lc.x+lc.z*lc.z<160.f*160.f; };
+      const Float3 mid = toLocal(n.toolR->center);
       const auto& vp = n.toolR->cpuPos;
-      if(vp.empty()) {
-        const Float3 lc = toLocal(n.toolR->center);
-        if(!n.workHitOk || lc.y<n.workHit.y) { n.workHit = lc; n.workHitOk = true; }
-        }
-      else {
-        const size_t step = std::max<size_t>(1,vp.size()/64);
-        for(size_t k=0; k<vp.size(); k+=step) {
-          const Float3 lc = toLocal(vp[k]);
-          if(!n.workHitOk || lc.y<n.workHit.y) { n.workHit = lc; n.workHitOk = true; n.workHitVerts = true; }
+      if(handy(mid)) {
+        if(vp.empty()) {
+          if(!n.workHitOk || mid.y<n.workHit.y) { n.workHit = mid; n.workHitOk = true; }
+          }
+        else {
+          const float r2 = n.toolR->radius*n.toolR->radius*1.1f+1.f;
+          const size_t step = std::max<size_t>(1,vp.size()/64);
+          for(size_t k=0; k<vp.size(); k+=step) {
+            const Float3 d = vp[k]-n.toolR->center;
+            if(d.x*d.x+d.y*d.y+d.z*d.z>r2) continue;
+            const Float3 lc = toLocal(vp[k]);
+            if(!handy(lc)) continue;
+            if(!n.workHitOk || lc.y<n.workHit.y) { n.workHit = lc; n.workHitOk = true; n.workHitVerts = true; }
+            }
           }
         }
       }

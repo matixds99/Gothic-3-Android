@@ -831,6 +831,7 @@ bool World::routineStep(Npc& n, float dt, bool near) {
           n.pos = at; n.target = at; n.targetYaw = yaw;
           n.yaw = n.yawTarget = yaw; n.turning = false;
           placeNpc(n);
+          n.workHitOk = n.workHitVerts = false;   // (Fix 1421) sampled again at the new pose
           }
         }
       }
@@ -952,8 +953,8 @@ bool World::routineStep(Npc& n, float dt, bool near) {
         const Float3 l = n.workHit*n.scale;
         const float c = std::cos(n.yaw), s = std::sin(n.yaw);
         at = n.pos+Float3{l.x*c+l.z*s,l.y,-l.x*s+l.z*c};
-        if(onLog && workEffectLogged.insert("hit2:"+n.e.name).second)
-          onLog("work effect (Fix 1418/1420): " + n.e.name + " " + (saw ? "saw" : "anvil") + ": at the tool's lowest " +
+        if(onLog && workEffectLogged.insert("hit3:"+n.e.name).second)
+          onLog("work effect (Fix 1418/1420/1421): " + n.e.name + " " + (saw ? "saw" : "anvil") + ": at the tool's lowest " +
                 (n.workHitVerts ? "vertex " : "middle (no vertices kept) ") +
                 std::to_string(int(l.y)) + " cm over its feet, " + std::to_string(int(std::hypot(l.x,l.z))) + " cm before it");
         }
