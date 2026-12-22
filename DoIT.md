@@ -1253,3 +1253,4 @@ podniesione przedmioty, sektory historii). Zgadywane: `QuickSlot` 1..9 → miejs
 - **[nasze]** Fix 1412: podnoszenie przedmiotu przerywane po 4 s (zabezpieczenie przed zablokowaniem bohatera).
 - **[zgad]** Fix 1415: strona bramy (wchodzi/wychodzi) od środka stref miasta o `SecurityLevel` 2–3, gdy punkt strażnika jest poza nimi; inaczej od średniego położenia mieszkańców (Fix 1009). Jak robi to gra (Behind/Front strażnika `ZS_Guard`), nieodczytane.
 - **[zgad]** Fix 1418: miejsce efektu pracy (iskry, wióry) = najniższe położenie narzędzia w pętli ruchu; w grze efekt przypięty do zdarzenia ruchu, nieodczytane.
+- **[zgad]** Fix 1422: miejsce iskier/wiórów = wierzch modelu kowadła / kozła z kłodą; w grze efekt przypięty do zdarzenia ruchu (kość?), nieodczytane.

@@ -958,6 +958,25 @@ bool World::routineStep(Npc& n, float dt, bool near) {
                 (n.workHitVerts ? "vertex " : "middle (no vertices kept) ") +
                 std::to_string(int(l.y)) + " cm over its feet, " + std::to_string(int(std::hypot(l.x,l.z))) + " cm before it");
         }
+      // (Fix 1422) better: on the object itself - the top of its model (the anvil's face, the log on the saw horse);
+      // the anvil: over its middle; the saw: before the person on the log, as far as the object's middle lies along
+      // the way it faces (the sawyer stands beside the log, its middle off to the side). The tool's lowest point
+      // (Fix 1418-1421) put both 30-50 cm too high and too far (Keldron 127 cm up, 93 before; the user's video 22.12)
+      if(n.rtnPoint>=0 && size_t(n.rtnPoint)<ipoints.size()) {
+        const auto& ip = ipoints[size_t(n.rtnPoint)];
+        Float3 obj; float top = 0; std::string mesh;
+        if(useObjectTop(ip.pos,ip.use,obj,top,mesh) && top>n.pos.y+20.f && top<n.pos.y+180.f) {
+          if(saw) {
+            const Float3 fwd{std::sin(n.yaw),0.f,std::cos(n.yaw)};
+            const float along = std::clamp((obj.x-n.pos.x)*fwd.x+(obj.z-n.pos.z)*fwd.z,30.f,150.f);
+            at = Float3{n.pos.x+fwd.x*along,top,n.pos.z+fwd.z*along};
+            }
+          else at = Float3{obj.x,top,obj.z};
+          if(onLog && workEffectLogged.insert("top:"+n.e.name).second)
+            onLog("work effect (Fix 1422): " + n.e.name + " " + (saw ? "saw" : "anvil") + ": on the top of " + mesh + ", " +
+                  std::to_string(int(top-n.pos.y)) + " cm over its feet, " + std::to_string(int(std::hypot(at.x-n.pos.x,at.z-n.pos.z))) + " cm from it");
+          }
+        }
       if(dx*dx+dz*dz<2500.f*2500.f) workEffect(saw ? "saw" : "anvil",n.workSfxStep,at,n.e.name);
       ++n.workSfxStep;
       }

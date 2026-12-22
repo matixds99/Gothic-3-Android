@@ -199,6 +199,29 @@ bool World::interactPoseAt(const Float3& pos, int use, Float3& at, float& yaw, i
   return false;
   }
 
+bool World::useObjectTop(const Float3& pos, int use, Float3& at, float& top, std::string& meshName) {
+  const Cell::Stand* best = nullptr;
+  float bd = 30.f*30.f;
+  for(auto& [k,c]:cells) {
+    if(!c.loaded) continue;
+    for(auto* list:{&c.uses,&c.anvils})
+      for(auto& b:*list) {
+        if(use>=0 && b.use!=use) continue;
+        const float dx = b.pos.x-pos.x, dz = b.pos.z-pos.z, d = dx*dx+dz*dz;
+        if(d>bd || std::fabs(b.pos.y-pos.y)>60.f) continue;
+        bd = d; best = &b;
+        }
+    }
+  if(best==nullptr || best->mesh.empty()) return false;
+  const GpuMesh* gm = mesh(best->mesh);
+  if(gm==nullptr || gm->top<=0.f) return false;
+  const float sy = std::sqrt(best->m[4]*best->m[4]+best->m[5]*best->m[5]+best->m[6]*best->m[6]);
+  at = best->pos;
+  top = best->m[13] + gm->top*(sy>0.01f ? sy : 1.f);
+  meshName = best->mesh;
+  return true;
+  }
+
 bool World::bookstandPoseAt(const Float3& pos, Float3& at, float& yaw, std::string& why) const {
   for(auto& [k,c]:cells) {
     if(!c.loaded) continue;

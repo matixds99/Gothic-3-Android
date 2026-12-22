@@ -1208,6 +1208,9 @@ class World {
     // the object with gCNavOffset_PS of a loaded cell standing at pos (within 30 cm; use -1: any): its user's pose
     // and AniDirection; false: none there or no gCNavOffset_PS
     bool  interactPoseAt(const Float3& pos, int use, Float3& at, float& yaw, int& aniDir, std::string& why, const Float3* from = nullptr) const;
+    // (Fix 1422) the object of use at a point: its place and the height of its top (the anvil's face, the log on the
+    // saw horse) from the highest point of its model; false: not loaded / no model
+    bool  useObjectTop(const Float3& pos, int use, Float3& at, float& top, std::string& mesh);
     // its place and the way its user faces it (the seats: the z axis of the object, as the beds)
     bool  useSeat(const Focus& f, Float3& at, float& yaw) const;
     // Fix 832: a door. PS_Interact (0x1006da40, UseType 0x65): CanOpen (0x1006cfe0, the lock as of the chests) and an
