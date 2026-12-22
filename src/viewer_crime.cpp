@@ -784,6 +784,8 @@ void Viewer::rallyGateRaid(const std::string& town, int side) {
     world->onLog("guard raid: " + town + " pursues the hero with " + std::to_string(joined) + " new defenders");
   }
 
+static constexpr float kGuardSpeak = 200.f;   // (Fix 1451) [nasze] a gate guard speaks to the hero this near (the DLL: 500 cm)
+
 void Viewer::guardsUpdate() {
   if(world==nullptr || screen!=Screen::Game)
     return;
@@ -878,7 +880,17 @@ void Viewer::guardsUpdate() {
         continue;
         }
       }
-    if(dist(np,heroPos)<500.f) {
+    const float dHero = dist(np,heroPos);
+    // (Fix 1451) [nasze] the gate guard watches the hero coming (the user, 22.12): within 20 m (0x10107480, the range of
+    // AssessActivePerception's first look at the player) it turns to him; it speaks to him at 2 m, not at the 500 cm of
+    // AssessActivePerception (0x100295f0, DAT_10107420) - the user's wish. Behind / Active stay at 500 cm as the DLL
+    if(st!=4 && dHero<2000.f && !admitted) {
+      world->npcFace(i,heroPos);
+      if(world->onLog && guardWatchLogged.insert(lo).second)
+        world->onLog("guard " + who + ": watches the hero coming (" + std::to_string(int(dHero)) + " cm; speaks at 200 cm - ours, Fix 1451)");
+      }
+    else if(dHero>=2500.f) guardWatchLogged.erase(lo);
+    if(dHero<500.f) {
       // Fix 916: Behind also at a town gate (PC: leaving through the gate, the guard no longer speaks - only in front of it)
       // Fix 1009 [zgad]: the hero on the town's side of the guard point (nearer the town's middle - the mean place of
       // its people - than the guard point is) comes from inside: leaving, not entering - Behind, no refusal (Faring:
@@ -890,7 +902,16 @@ void Viewer::guardsUpdate() {
       bool fromInside = false, byZone = false;
       Float3 c;
       if(!town.empty() && !world->inTownGuardedZone(town,gp) && world->townZoneCentre(town,c)) byZone = true;
-      if(!town.empty() && (byZone || world->townCentre(town,c))) {
+      // (Fix 1451) a post inside the town's guarded zones (Montera): the hero comes from inside when he stands in those
+      // zones - the people's mean place (Fix 1009) lay near the gate of Montera, so the hero 5 m before the gate was taken
+      // for one leaving (Behind, no warning, an intruder: the user's log 22.12, 1658 cm from it, the post 3987 cm)
+      if(!town.empty() && !byZone && world->townHasGuardedZone(town)) {
+        fromInside = world->inTownGuardedZone(town,heroPos);
+        if(world->onLog && gateSideLogged.insert(lo+(fromInside?"/zin":"/zout")).second)
+          world->onLog("guard " + who + ": the hero " + (fromInside ? "inside" : "outside") + " " + town + "'s guarded zones - " +
+                       (fromInside ? "on the town's side" : "before the gate") + " (Fix 1451)");
+        }
+      else if(!town.empty() && (byZone || world->townCentre(town,c))) {
         const float hx = heroPos.x-c.x, hz = heroPos.z-c.z, gx = gp.x-c.x, gz = gp.z-c.z;
         fromInside = hx*hx+hz*hz < gx*gx+gz*gz;
         if(world->onLog && gateSideLogged.insert(lo+(fromInside?"/in":"/out")).second)
@@ -910,6 +931,7 @@ void Viewer::guardsUpdate() {
         }
       talkState.place = world->cityAt(np);
       guardContext(i,who);
+      if(dHero>=kGuardSpeak) continue;   // (Fix 1451) [nasze] it speaks at 2 m (watching till then)
       if(const g3::Info* in = D.important(who,talkState,items); in!=nullptr && in->cond!=50 && in->cond!=51) {
         uint64_t& at = guardTalkAt[lo+"/"+in->name];
         if(at==0 || now-at>=20000) {
