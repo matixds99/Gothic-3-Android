@@ -22,6 +22,8 @@
 
 #include <cmath>
 
+static constexpr float kTorchFxScale = 0.5f;   // (Fix 1456) [nasze] the flame of the hand torch half the wall torch's
+
 // (Fix 1454) the game's motions of the torch (Hero_*_Torch_*) in place of the 1H ones while it is in the hand, or back
 void World::heroTorchSets(bool on) {
   if(!heroAnim) return;
@@ -168,6 +170,21 @@ void World::heroTorchTick(bool slotOk) {
     heroTorchShown = show;
     if(show) {
       startEffect(heroTorchEffect,tip,"the hero's torch",false,&heroTorchFx);
+      // (Fix 1456) [nasze] the user (22.12): the flame too big and left behind as he walked - the flame's particles go
+      // with the torch (the smoke's stay in the air, a trail as it should be), the whole effect at kTorchFxScale
+      int flames = 0, smokes = 0;
+      for(uint32_t id:heroTorchFx) {
+        particles.setScale(id,kTorchFxScale);
+        bool smoke = false;
+        for(const auto& e:particles.emitters()) if(e.id==id && e.t!=nullptr) smoke = g3::lowerName(e.t->name).find("smoke")!=std::string::npos;
+        particles.setAttached(id,!smoke);
+        ++(smoke ? smokes : flames);
+        }
+      if(onLog && !heroTorchAttachLogged) {
+        heroTorchAttachLogged = true;
+        onLog("hero torch: " + std::to_string(flames) + " flame emitters carried with it, " + std::to_string(smokes) + " smoke left in the air, the effect x" +
+              std::to_string(kTorchFxScale).substr(0,4) + " (ours, Fix 1456)");
+        }
       if(onLog && !heroTorchFxLogged) {
         heroTorchFxLogged = true;
         onLog("hero torch: " + heroTorchEffect + " burns at its end: " + std::to_string(heroTorchFx.size()) + " emitters (flame and smoke, Fix 1453); the end " +

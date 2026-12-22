@@ -54,6 +54,7 @@ struct Emitter {
   V3       pos;                      // where it was started
   V3       from;                     // previous point for a fast moving emitter
   bool     smoothMove = false;
+  bool     attached = false;          // (Fix 1456) its live particles move with it (a flame carried in a hand)
   bool     turned = false;           // (Fix 1423) the local frame of its entity: start place and velocity turned by yaw
   float    scale = 1;                // (Fix 1447) ours: the effect smaller (its start place, velocity, acceleration, size)
   float    yaw = 0;
@@ -85,6 +86,7 @@ class Particles {
     // an emitter carried along (a runtime effect of an entity that walks: its new particles start at p)
     void moveTo(uint32_t id, const V3& p, bool continuous = false);
     void setYaw(uint32_t id, float yaw);
+    void setAttached(uint32_t id, bool on);    // (Fix 1456) ours: the live particles carried along by moveTo
     void setScale(uint32_t id, float scale);   // (Fix 1447) ours: the whole effect so many times smaller / bigger   // (Fix 1423) the emitter in the frame of its entity (turned about y)
 
     void update(float dt, const Ground& ground);

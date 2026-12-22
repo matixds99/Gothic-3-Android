@@ -2934,7 +2934,7 @@ class World {
     Float3                            heroTorchTip;              // its burning end (model space)
     Mat4                              heroTorchMat;              // in the hero's model space
     bool                              heroTorchLeft = false, heroTorchLeftWas = false, heroTorchShown = false;
-    bool                              heroTorchLightOn = false, heroTorchFxLogged = false;
+    bool                              heroTorchLightOn = false, heroTorchFxLogged = false, heroTorchAttachLogged = false;
     std::vector<uint32_t>             heroTorchFx;
     Cell::Fire                        heroTorchLight;
     void                              heroTorchPose(const Mat4& slot);

@@ -63,8 +63,16 @@ uint32_t Particles::start(const g3::ParticleTemplate& t, int texture, const V3& 
   return list.back().id;
   }
 
+void Particles::setAttached(uint32_t id, bool on) {
+  for(auto& e:list) if(e.id==id) { e.attached = on; return; }
+  }
+
 void Particles::moveTo(uint32_t id, const V3& p, bool continuous) {
   for(auto& e:list) if(e.id==id) {
+    if(e.attached) {
+      const float dx = p.x-e.pos.x, dy = p.y-e.pos.y, dz = p.z-e.pos.z;
+      for(auto& s:e.slots) if(!s.dead) { s.pos.x += dx; s.pos.y += dy; s.pos.z += dz; }
+      }
     if(!e.smoothMove) e.from = e.pos;
     e.pos = p;
     e.smoothMove = continuous;
