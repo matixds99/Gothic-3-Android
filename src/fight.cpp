@@ -1959,10 +1959,10 @@ void World::startBodyEffect(const std::string& name, size_t npc, const Float3& a
   caps.resize(fx.size(),-1);
   const auto* hc = npc<npcs.size() ? &npcs[npc].hitCaps : nullptr;
   auto picked = hc ? bodyCapsPicked(hc->size()) : std::vector<int16_t>();
-  // (Fix 1445) [nasze] the fire of a burning person on 3 bones, not 6: on 6 the flames covered the whole body (the user's
-  // picture 22.12: too much fire); the smoke rises with it (startBurnSmoke)
+  // (Fix 1445-1446) [nasze] the fire of a burning person on 1 bone (the middle of those picked), not 6: on 6 the flames
+  // covered the whole body, on 3 still too much (the user, 22.12: a third of it); the smoke rises with it (startBurnSmoke)
   const bool fire = name=="eff_magic_firespell_target_01";
-  if(fire && picked.size()>3) { std::vector<int16_t> t; for(size_t j=0;j<3;++j) t.push_back(picked[j*picked.size()/3+picked.size()/6]); picked = t; }
+  if(fire && picked.size()>1) picked = {picked[picked.size()/2]};
   if(picked.empty()) {
     startEffect(name,at,why,true,&fx);
     caps.resize(fx.size(),-1);

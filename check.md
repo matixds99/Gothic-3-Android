@@ -11,6 +11,7 @@ Zasady:
 
 ## Postacie i walka
 
+- Fix 1446: ogień na 1 kości – czy teraz dobrze.
 - Fix 1445: ogień na 3 kościach i dym już w trakcie palenia – czy proporcja ognia i dymu dobra (zrzut).
 - Fix 1444, dym po wypaleniu: podpalić kogoś mieczem ognistym i poczekać, aż zgaśnie. W logu `burn smoke: <postać> smokes on N bone(s) …`. Sprawdzić, czy dym widać, czy nie jest za gęsty ani za jasny i czy znika po ok. 3 s.
 - ~~Fix 1442–1443, ślad broni i strzał: zadać kilka ciosów mieczem, dwiema broniami 1H i strzelić z łuku. W logu `items: N templates with eCStrip_PS …` (ile szablonów i których broni / strzał), `weapon trail: …` przy pierwszym ciosie każdej broni, `ranged trail: …` przy pierwszym strzale. Sprawdzić, czy wstęga ciągnie się za ostrzem, nie jest za jasna i znika po ciosie. Na PC (Winlator) zobaczyć, czy zwykły miecz bez `eCStrip_PS` ma jakiś ślad – jeśli nie, nasz ślad **[nasze]** wyłączyć albo dać do ustawień. Z logu odczytać też, czy `SpawnMode` 1 (odcinek co klatkę) przy 30–60 kl./s daje podobną długość jak na PC.~~ – działa (test użytkownika 22.12: ślady broni i strzał w grze w porządku)
