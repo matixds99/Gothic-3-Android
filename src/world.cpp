@@ -3310,7 +3310,7 @@ bool World::atWork(const Npc& n) {
   // (Fix 1424) talked to: it ends its work first (the way out), then turns to the hero
   if(n.rtnTalk) return !n.rtnQueue.empty();
   if(n.walk!=2 || n.rtnStage!=2 || !n.rtnPosed || n.rtnPoint<0) return false;
-  static const char* works[] = {"ZS_Smith","ZS_Woodwork","ZS_Cook","ZS_Alchemy","ZS_Grind","ZS_Digger","ZS_Barbecue","ZS_Lumberjack","ZS_Study"};
+  static const char* works[] = {"ZS_Smith","ZS_Woodwork","ZS_Cook","ZS_Alchemy","ZS_Grind","ZS_Digger","ZS_Barbecue","ZS_Lumberjack","ZS_Study","ZS_Trader_Bookstand","ZS_Trader_Bookshelf"};
   for(const char* w:works)
     if(n.rtnSub.rfind(w,0)==0) {
       if(onLog && workFaceLogged.insert(n.e.name).second)
@@ -8426,7 +8426,7 @@ void World::updateNpcs(const Float3& hero, float dt, uint8_t frame) {
     else if(c.person && (n.walk==1 || n.walk==3 ||
                          // (talking to the hero: the work at its point waits - standing with the gestures of talks;
                          // sitting and lying stay)
-                         (n.walk==2 && n.action>0 && (int(&n-npcs.data())!=talkNpc || seatedAction(n))))) {
+                         (n.walk==2 && n.action>0 && (int(&n-npcs.data())!=talkNpc || seatedAction(n) || (n.rtnTalk && !n.rtnQueue.empty()))))) {   // (Fix 1425) the way out played
       // walking to its place (running after the hero), or sitting or sleeping there: looped
       // running: unarmed when it is not fighting (a guide, a friend after the hero), with the weapon otherwise
       const int run = !n.hostile && npcRun>=0 ? npcRun : personFight.run;
@@ -8525,6 +8525,7 @@ void World::updateNpcs(const Float3& hero, float dt, uint8_t frame) {
       c.stepTime = 0;
       }
     c.tShown = std::min(c.t,motions[size_t(c.cur)]->duration);
+    if(n.actionReverse && c.cur==n.action && c.cur>0) c.tShown = std::max(0.f,motions[size_t(c.cur)]->duration-c.t);   // (Fix 1425)
     if(!fightHeld)
       c.fade = std::min(1.f,c.fade+dt/std::max(0.05f,c.fadeTime));
     // Saving the processor (the phone grew hot): one out of the view (with 5 m to spare: its shadow) is not posed

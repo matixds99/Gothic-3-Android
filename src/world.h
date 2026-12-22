@@ -1788,6 +1788,10 @@ class World {
       bool                                  rtnPosed = false;
       // (Fix 1424) talked to at its routine: the way out played, the talk, then the same part begun again
       bool                                  rtnTalk = false;
+      // (Fix 1425) the action played backwards (the way out of a stance with no _End file: the bookstand - its _Begin
+      // backwards, as the hero's PS_Interact puts the motions away)
+      bool                                  actionReverse = false;
+      int                                   rtnTalkRevMotion = 0;
       std::string                           rtnTalkSub;
       int                                   rtnTalkPoint = -1;
       int                                   rtnPoseTries = 0;

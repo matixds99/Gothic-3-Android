@@ -349,6 +349,7 @@ void World::routineReset(Npc& n, bool keepDest) {
   if(!n.followHold) n.enjoyHold = n.enjoyBegin = n.enjoyLoop = n.enjoyEnd = n.enjoyTake = n.enjoyPut = n.enjoyPhase = 0;
   n.rtnFirst = true;
   n.rtnTalk = false; n.rtnTalkSub.clear(); n.rtnTalkPoint = -1;   // (Fix 1424)
+  n.actionReverse = false; n.rtnTalkRevMotion = 0;                // (Fix 1425)
   if(!keepDest) { n.rtnHasDest = false; n.rtnBad = -1; n.rtnAnchor.clear(); }
   }
 
@@ -412,6 +413,7 @@ void World::routineStart(Npc& n, const char* sub, int point, bool near) {
   n.rtnStateT = 0;
   if(point>=0) n.rtnPoint = point;
   n.rtnPosed = false; n.rtnPoseTries = 0; n.rtnPoseT = 0;
+  n.actionReverse = false;
   n.workHitOk = false; n.workHitVerts = false;
   // (Fix 1416) roasting at a campfire point: fit the meat over the fire once the motion shows where it is held
   const bool fry = std::string(sub)=="ZS_HangAround_FryMeat";
@@ -811,10 +813,17 @@ bool World::routineStep(Npc& n, float dt, bool near) {
     n.rtnTalk = true; n.rtnTalkSub = n.rtnSub; n.rtnTalkPoint = n.rtnPoint;
     std::vector<int> q;
     if(n.enjoyPut>0 && !n.rtnItemR.empty()) q.push_back(n.enjoyPut);
-    if(!n.rtnStance.empty())
+    bool rev = false;
+    if(!n.rtnStance.empty()) {
       if(auto it = npcTaskMotion.find(n.rtnStance+"#end"); it!=npcTaskMotion.end() && it->second>0) q.push_back(it->second);
+      // (Fix 1425) no _End file (the bookstand: Sebastian turned to the hero still reading): its _Begin backwards
+      else if(auto ib = npcTaskMotion.find(n.rtnStance+"#begin"); ib!=npcTaskMotion.end() && ib->second>0) { q.push_back(ib->second); rev = true; }
+      }
     n.enjoyHold = 0;
     n.rtnQueue = q;
+    n.actionReverse = rev && q.size()==1;
+    if(!q.empty()) { n.turning = false; n.yawTarget = n.yaw; }   // (Fix 1425) the way out first, turned to the thing
+    n.rtnTalkRevMotion = rev ? q.back() : 0;
     n.rtnLoop = 0;
     n.action = q.empty() ? 0 : q.front();
     n.rtnQueueT = q.empty() ? 0.f : motionLen(n.action);
@@ -831,6 +840,7 @@ bool World::routineStep(Npc& n, float dt, bool near) {
           if(done==n.enjoyPut) n.rtnItemsHidden = true;
           if(!n.rtnQueue.empty()) { n.action = n.rtnQueue.front(); n.rtnQueueT = motionLen(n.action); }
           else { n.action = 0; n.rtnItemsHidden = true; }
+          n.actionReverse = n.action>0 && n.action==n.rtnTalkRevMotion;   // (Fix 1425)
           }
         return true;
         }
@@ -842,6 +852,8 @@ bool World::routineStep(Npc& n, float dt, bool near) {
     const int point = n.rtnTalkPoint;
     n.rtnTalkSub.clear(); n.rtnTalkPoint = -1;
     n.rtnQueue.clear(); n.rtnItemsHidden = false;
+    n.actionReverse = false; n.rtnTalkRevMotion = 0;
+    n.rtnStance.clear();   // (Fix 1425) out of its stance: its way in again (routineStart plays _Begin when the stance changes)
     if(!sub.empty() && partOf(sub.c_str())!=nullptr) {
       if(onLog) onLog("routine: " + n.e.name + " the talk is over: " + sub + " begun again (Fix 1424)");
       routineStart(n,sub.c_str(),point,near);

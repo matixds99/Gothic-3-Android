@@ -1256,3 +1256,4 @@ podniesione przedmioty, sektory historii). Zgadywane: `QuickSlot` 1..9 → miejs
 - **[zgad]** Fix 1422: miejsce iskier/wiórów = wierzch modelu kowadła / kozła z kłodą; w grze efekt przypięty do zdarzenia ruchu (kość?), nieodczytane.
 - **[zgad]** Fix 1423: kiedy w pętli ruchu startuje efekt pracy – nadal stały rytm (zdarzenia klatek ruchu `.xmot`, tablica pod +0x4c zasobu ruchu, nieczytane); przy szablonie bez przesunięcia miejsce z Fix 1422; czy w rozmowie gra przerywa pracę – nieodczytane (port: praca trwa, bez obrotu).
 - **[zgad]** Fix 1424: przerwanie czynności przy rozmowie (ruch wyjścia, potem ta sama część od nowa) – na podstawie opisu użytkownika z PC; stan `ZS_Talk` z DLL w tym miejscu nieodczytany.
+- **[zgad]** Fix 1425: wyjście z pulpitu = `_Begin` od tyłu (brak `_End` w plikach; jak gra kończy pulpit u NPC – nieodczytane).
