@@ -11,8 +11,9 @@ Zasady:
 
 ## Postacie i walka
 
-- Fix 1461: beczka z wodą – ruch picia, +10 życia; palenisko – podpis, młot i miecz w rękach, ruch pracy do przycisku akcji. Log: linie `PS_Interact_DrinkWaterBarrel`, `PS_Interact_Forge` (czy ruchy znalezione: `begin … loop …`). – beczka: „bohater nie wie, co zrobić” (użytkownik 22.12); czeka na `lista_BECZKA.txt` (nazwy ruchów picia).
+- Fix 1461: beczka z wodą – ruch picia, +10 życia; palenisko – podpis, młot i miecz w rękach, ruch pracy do przycisku akcji. Log: linie `PS_Interact_DrinkWaterBarrel`, `PS_Interact_Forge` (czy ruchy znalezione: `begin … loop …`). – beczka: „bohater nie wie, co zrobić” (użytkownik 22.12); lista przyszła – ruchy były czytane, brakowało miejsca przy beczce → Fix 1463.
 - Fix 1462: palenisko bez młota w rękach.
+- Fix 1463: beczka z wodą – podejście i obrót do beczki, picie, dźwięk wody, +10 życia. Log: `use … standing outside the station, N cm`, `PS_Interact_DrinkWaterBarrel: drinking - … effect …`, `drunk, HitPoints a -> b`.
 - ~~Fix 1460: broń dwuręczna (też topór, halabarda) – chodzenie, bieg, wyciąganie i walka obiema rękami (ruchy `Hero_Stand_None_2H_*`); pochodnia znika przy wyciąganiu takiej broni. W logu `hero 2H motions (Fix 1460)` (ile ruchów własnych) i `hero weapon motions`.~~ – działa (użytkownik 22.12); dalsze testy od graczy później
 - ~~Fix 1459: pochodnia w ręce z własnym efektem gry (`eff_item_torch_02`?) i jego `Offset` – czy płomień ma kształt jak na PC, czy wysokość i wielkość dobre (zrzut + log: linie `hero torch:`).~~ – działa „super” (użytkownik 22.12)
 - ~~Fix 1458: kształt płomienia pochodni w ręce – odesłać log z linią `hero torch: the emitters (Fix 1458)` i `fx: effect … (the hero's torch)` (wziąć pochodnię raz); z niego poprawka kształtu.~~ – rozwiązane w Fix 1459 (własny efekt pochodni)

@@ -9566,6 +9566,19 @@ void Viewer::interactUpdate(float dt) {
   // (Fix 1461) the water barrel: the drinking played, then FUN_10035b50(self, 10) - HitPoints + 10 (PSPlayerMemory::
   // SetHitPoints, up to the maximum), the UseFunc event, PS_Interact_End
   if(heroUse.type==86) {
+    // (Fix 1463) the water: the sound sfx_ani_drinkwater_01 / _02 (foley/ani/interact) and the effect of
+    // VFX_Ani_Interact_Drinkwater_01 when the loop begins (the frame of the motion's own event is not read)
+    if(!heroUse.toggled && heroUse.anim && heroUse.t>=world->heroActLen("drinkwaterbarrel",0)) {
+      heroUse.toggled = true;
+      shoutPick = shoutPick*1664525u+1013904223u;
+      playSfx((shoutPick>>8)%2 ? "sfx_ani_drinkwater_02_" : "sfx_ani_drinkwater_01_",heroPos);
+      Float3 top; float h = 0; std::string mesh;
+      const Float3 at = world->useObjectTop(heroUse.f.pos-Float3{0,100.f,0},86,top,h,mesh) ? Float3{top.x,h,top.z} : heroUse.f.pos;
+      std::string fx = "-";
+      for(const char* e:{"eff_ani_interact_drinkwater_01","eff_ani_drinkwater_01"})
+        if(world->startEffect(e,at,"the water barrel",false)) { fx = e; break; }
+      log("PS_Interact_DrinkWaterBarrel: drinking - sfx_ani_drinkwater, effect " + (fx=="-" ? std::string("none of eff_ani_interact_drinkwater_01 / eff_ani_drinkwater_01 in g3.efm") : fx) + " (Fix 1463)");
+      }
     if(heroUse.anim && kind==8 && heroUse.t<heroUse.sfxT) return;
     const float before = stats.hp;
     stats.hp = std::min(stats.hpMax,stats.hp+10.f);

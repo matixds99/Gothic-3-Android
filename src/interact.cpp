@@ -60,6 +60,11 @@ bool World::usePose(const Focus& f, Float3& at, float& yaw, std::string& why, co
     int side = -1;
     return interactPoseAt(u.pos,u.use,at,yaw,side,why);
     }
+  // (Fix 1463) the water barrel and the forge without a gCNavOffset_PS: before its side, looking at it (interactPoseAt)
+  if(!u.nav && (u.use==86 || u.use==58)) {
+    int side = -1;
+    return interactPoseAt(u.pos,u.use,at,yaw,side,why,from);
+    }
   if(!u.nav) { why = "no gCNavOffset_PS in its record"; return false; }
   navPose(u.m,u.navPos,u.navRot,at,yaw,why);
   // (Fix 1233) a campfire to roast at (UseType 88): as on the PC, from any side - the point of its gCNavOffset_PS
@@ -171,7 +176,7 @@ bool World::interactPoseAt(const Float3& pos, int use, Float3& at, float& yaw, i
     }
   if(best==nullptr) { why = "no object of a loaded cell there"; return false; }
   const bool seat = best->use==80 || best->use==83 || best->use==84;
-  const bool station = best->use==57 || best->use==60 || best->use==62 || best->use==64;
+  const bool station = best->use==57 || best->use==60 || best->use==62 || best->use==64 || best->use==86 || best->use==58;
   if(best->nav && chooseNavPose(*best,from,at,yaw,aniDir,why)) {
     if(!station || std::hypot(at.x-pos.x,at.z-pos.z)>=45.f) return true;
     }
@@ -185,14 +190,24 @@ bool World::interactPoseAt(const Float3& pos, int use, Float3& at, float& yaw, i
   if(station) {
     const Float3 delta = from ? *from-pos : Float3{};
     const float angle = std::hypot(delta.x,delta.z)>1.f ? std::atan2(delta.x,delta.z) : best->yaw;
-    const float radius = best->use==60 ? 105.f : 85.f;
+    float radius = best->use==60 ? 105.f : 85.f;
+    // (Fix 1463) the barrel and the forge: the half width of the model (its farthest point to the side) and 35 cm
+    // (half a man: GUESSED) - the barrel is narrow, the forge wide
+    if(best->use==86 || best->use==58)
+      if(auto mi = meshes.find(g3::lowerName(best->mesh)); mi!=meshes.end() && mi->second && !mi->second->cpuPos.empty()) {
+        const GpuMesh* gm = mi->second.get();
+        const float sx = std::sqrt(best->m[0]*best->m[0]+best->m[1]*best->m[1]+best->m[2]*best->m[2]);
+        float r = 0;
+        for(auto& v:gm->cpuPos) r = std::max(r,std::hypot(v.x,v.z));
+        radius = r*(sx>0.01f ? sx : 1.f)+35.f;
+        }
     at = pos + Float3{std::sin(angle)*radius,0.f,std::cos(angle)*radius};
     float floor = at.y;
     if(collisionReady() && groundHeight(at.x,at.z,at.y+45.f,floor) && std::abs(floor-at.y)<80.f)
       at.y = floor;
     yaw = std::atan2(pos.x-at.x,pos.z-at.z);
     aniDir = -1;
-    why = "standing outside the station";
+    why = "standing outside the station, " + std::to_string(int(radius)) + " cm from its middle";
     return true;
     }
   why = best->mesh + " has no gCNavOffset_PS";

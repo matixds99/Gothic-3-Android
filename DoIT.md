@@ -665,6 +665,7 @@ Spis sekcji: Walka: śmierć, ogłuszenie, ciosy, wartości · Statusy i ochrony
 
 ## Interakcje, rzemiosło, pulpity, handel, przedmioty
 
+- **[zgad]** (Fix 1463) Miejsce przy beczce z wodą i palenisku bez `gCNavOffset_PS`: pół szerokości modelu + 35 cm; dźwięk i efekt picia na początku pętli (zdarzenia klatek ruchu nieczytane).
 - **[nasze]** (Fix 1461) Palenisko kowala (UseType 58) do użycia przez gracza: w grze PS_Interact (0x1006da40) kieruje je do `default` (ContinueRoutine). Stan PS_Interact_Forge z DLL odgrywany na życzenie użytkownika, bez _AI_HoldItems (młot, miecz) – Fix 1462; klucz nazwy `FO_Forge` zgadywany. Beczka z wodą: który plik ruchu daje GetAni akcji – nie odczytane (początek + jedna pętla).
 - (Fix 1459) Gdy szablon pochodni ma własny efekt: efekt gry w skali 1 w miejscu `Offset`; poniższe [nasze] tylko dla efektu zastępczego `eff_item_torch_01`.
 - **[nasze]** (Fix 1456) Płomień pochodni w ręce: skala 0,4 (`kTorchFxScale`, Fix 1457), 10 cm nad końcem pochodni (`kTorchFlameLift`), cząstki płomienia niesione z pochodnią (dym nie).
