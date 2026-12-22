@@ -27,6 +27,7 @@ layout(location = 8) in float inGhost;   // >= 0: a ghost of that alpha (a scree
 layout(location = 9) in float inVeg;     // (Fix 1168) 1: a plant of eCVegetation_PS (the alpha dissolve)
 layout(location = 10) flat in uint inLights;   // (Fix 1245) the point lights that reach this object (a bit each)
 layout(location = 11) in vec3 inTint;          // (Fix 1253) the vertex colour of a plant (its entry's colour; 1: none)
+layout(location = 12) in vec4 inLm;            // (Fix 1392) rgb: the baked static light of the vertex, w: 1 = has it
 
 layout(location = 0) out vec4 outColor;
 
@@ -200,7 +201,13 @@ void main() {
   // not light the side turned away from the sun
   if(relief)
     lit *= clamp(4.0 * dot(nGeo, sunDir), 0.0, 1.0);
-  vec3  light  = hemisphere(n) * (inAO * (ne * 0.25 + 0.75)) + sunColor * (nl * lit) + (farK < 1.0 ? pointLights(inWorld, n, inLights) * (1.0 - farK) : vec3(0.0));
+  // (Fix 1392) a vertex lightmap (XFX_VERTEXLIGHTMAP): its static light in place of the static point lights of the object
+  // (XFX_INSTANCELIGHTMAP, the negative radii of pointLights): ge_default.fx colDiffuse = vSpec.rgb, then the ambient,
+  // the sun and the dynamic lights
+  bool  baked  = inLm.w > 0.5;
+  vec3  light  = hemisphere(n) * (inAO * (ne * 0.25 + 0.75)) + sunColor * (nl * lit) + (farK < 1.0 ? pointLights(inWorld, n, inLights, baked) * (1.0 - farK) : vec3(0.0));
+  if(baked)
+    light += inLm.rgb;
   // (Fix 1391) XFX_PS_RIMLIGHT of ge_default.fx, defined for every eCShaderDefault / eCShaderSkin (GetDeclarations
   // 0x10242cb0, 0x10254b80); bRimLightSkin is 0 but for a skin with EnableRimLighting and its own colour (not done):
   // diffuse light += (clamp(light, 0, 0.5) x start + end) x smoothstep(start, end, 1 - N.E) x intensity - after the

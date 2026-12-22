@@ -32,6 +32,7 @@ layout(location = 1) in vec3 inNormal;
 layout(location = 2) in vec2 inUV;
 layout(location = 3) in float inAO;
 layout(location = 4) in float inBlend;
+layout(location = 5) in float inLm;    // (Fix 1392) the baked static light: 0 none, else 1 + (R << 16 | G << 8 | B)
 
 layout(location = 0) out vec3  outNormal;
 layout(location = 1) out vec2  outUV;
@@ -44,6 +45,7 @@ layout(location = 7) out vec3  outWorld;
 layout(location = 8) out float outGhost;
 layout(location = 9) out float outVeg;    // (Fix 1168) 1: a plant of eCVegetation_PS (the alpha dissolve)
 layout(location = 10) flat out uint outLights;   // (Fix 1245) the point lights of this person (a bit each)
+layout(location = 12) out vec4 outLm;    // (Fix 1392) rgb: the baked static light (x 4 of ge_default.fx), w: 1 = has it
 layout(location = 11) out vec3 outTint;   // (Fix 1253) the vertex colour of a plant (1: none)
 
 void main() {
@@ -85,4 +87,5 @@ void main() {
   outVeg      = 0.0;
   outLights   = uint(max(push.model[1][3], 0.0) + 0.5) >> 1;
   outTint     = vec3(1.0);   // (Fix 1253) only the instanced plants carry a colour
+  outLm       = vec4(0.0);   // (Fix 1392) the people: no lightmap (StaticLightingType of the world objects)
   }

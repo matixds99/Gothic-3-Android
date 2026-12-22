@@ -255,7 +255,7 @@ int main(int argc, char** argv) {
     try {
       step = "reading the archives";
       vfs.addDataFolder(data.string(),{"Projects_compiled","_compiledMesh","_compiledMaterial","_compiledImage","Speedtrees","gui","Music","_compiledAnimation","Sound","Templates","Strings","Speech*","Infos*","Quests*",
-                                         "Library"});   // Library: g3.efm, the effects (Fix 495)
+                                         "Library","Lightmaps"});   // Library: g3.efm, the effects (Fix 495); Lightmaps: .xlmp (Fix 1392)
       {
         // (Fix 1299) which Vulkan driver the launcher asked for and what Tempest did (patches/tempest-gpu-driver.patch of
         // OpenGothic-Android: TEMPEST_VK_DRIVER_* in the environment, the outcome in the file TEMPEST_VK_DRIVER_STATUS -

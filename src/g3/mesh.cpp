@@ -4,6 +4,7 @@
 #include <algorithm>
 #include <cctype>
 #include <cmath>
+#include <cstring>
 #include <stdexcept>
 
 using namespace g3;
@@ -260,3 +261,79 @@ Mesh g3::loadMesh(const std::vector<uint8_t>& data) {
   mesh.lost = mesh.declared-std::min<uint32_t>(mesh.declared,uint32_t(mesh.subMeshes.size()));
   return mesh;
   }
+
+bool g3::loadVertexLightmap(const std::vector<uint8_t>& d, VertexLightmap& out, std::string& why) {
+  out = VertexLightmap();
+  auto u16at = [&](size_t a) { return uint16_t(d[a] | d[a+1]<<8); };
+  auto u32at = [&](size_t a) { uint32_t v = 0; std::memcpy(&v,d.data()+a,4); return v; };
+  if(d.size()<64 || std::memcmp(d.data(),"GENOMFLE",8)!=0) { why = "not GENOMFLE"; return false; }
+  // the object (01 00 01 01 00 01, u16 class, 01 00 00 53 00 53 00, u32 size), its properties (u16 0x1E, u32 count;
+  // per property u16 name, u16 type, u16 0x1E, u32 size, data)
+  size_t p = 14;
+  if(d[p]!=1 || d[p+2]!=1 || d[p+3]!=1 || d[p+5]!=1) { why = "no object at 14"; return false; }
+  p += 6+2+7+4;
+  if(u16at(p)!=0x1E) { why = "no property block"; return false; }
+  const uint32_t props = u32at(p+2);
+  p += 6;
+  for(uint32_t k=0; k<props; ++k) {
+    if(p+10>d.size()) { why = "properties cut"; return false; }
+    p += 10+u32at(p+6);
+    }
+  // eCResourceLightmap_PS::Read: u16 version (from 4), eCResourceBase_PS (u16, u32), float, the mesh (u16 string),
+  // u32 eELightmapType, float scaling (version > 1), u32 elements; each: bool + eCLightmap
+  if(p+2>d.size()) { why = "cut"; return false; }
+  const uint16_t ver = u16at(p);
+  if(ver<4) { why = "version " + std::to_string(ver); return false; }
+  p += 2+6+4+2;
+  if(p+12>d.size()) { why = "cut"; return false; }
+  out.type = u32at(p); p += 4;
+  p += 4;   // scaling
+  out.declared = u32at(p); p += 4;
+  if(out.declared>4096) { why = "elements " + std::to_string(out.declared); return false; }
+  for(uint32_t e=0; e<out.declared; ++e) {
+    if(p+1>d.size()) { why = "elements cut"; return false; }
+    const bool has = d[p]==1; ++p;
+    out.colours.emplace_back();
+    if(!has) continue;
+    // eCLightmap::Read: u16 version (from 2), the colours (u8, u32 n, n x 4 bytes), from version 3 the directions of the
+    // light (u8, u32 m, m x 12 bytes), u16 pictures (eCLightmapBitmap)
+    if(p+7>d.size()) { why = "element cut"; return false; }
+    const uint16_t lv = u16at(p); p += 2;
+    if(lv<2) { why = "eCLightmap version " + std::to_string(lv); return false; }
+    ++p;
+    const uint32_t n = u32at(p); p += 4;
+    if(p+size_t(n)*4>d.size()) { why = "colours cut"; return false; }
+    out.colours.back().resize(n);
+    std::memcpy(out.colours.back().data(),d.data()+p,size_t(n)*4);
+    p += size_t(n)*4;
+    if(lv>2) {
+      if(p+5>d.size()) { why = "cut"; return false; }
+      ++p;
+      const uint32_t m = u32at(p); p += 4;
+      p += size_t(m)*12;
+      }
+    if(p+2>d.size()) { why = "cut"; return false; }
+    const uint16_t bm = u16at(p); p += 2;
+    // the pictures of a Mixed lightmap (eCLightmapBitmap::Read 0x101d46c0): u32 0x11223344 (ms_u32MagicNumber), u16, u32
+    // x5 (the last two its width and height), u32 size + BGRA pixels, u32 size + data (when there are pixels); without the magic number the
+    // first u32 is a field, four more, u32 size + pixels. Skipped: the light of these pieces of texture, put on the mesh
+    // by its lightmap coordinates, is not drawn by the port
+    for(uint32_t b=0; b<bm; ++b) {
+      if(p+4>d.size()) { why = "pictures cut"; return true; }
+      const bool magic = u32at(p)==0x11223344u;
+      p += magic ? 4+2+20 : 20;
+      if(p+4>d.size()) { why = "pictures cut"; return true; }
+      const uint32_t px = u32at(p);
+      p += 4+size_t(px);
+      if(magic && px>0) {     // (no pixels: Destroy, nothing more)
+        if(p+4>d.size()) { why = "pictures cut"; return true; }
+        p += 4+size_t(u32at(p));
+        }
+      if(p>d.size()) { why = "pictures cut"; return true; }
+      }
+    out.bitmaps += bm;
+    }
+  if(p!=d.size() && p+1<=d.size() && d[p]>1) why = "after the elements " + std::to_string(d.size()-p) + " bytes";
+  return true;
+  }
+

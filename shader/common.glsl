@@ -145,13 +145,16 @@ vec3 skyAt(vec3 d) {
 // warm light of fires, torches and candles nearby (flickering), smooth falloff to 0 at the radius
 // (Fix 1245) mask: the lights that reach the object (eCLightSet of the game: the lights whose range takes the object in,
 // eCIlluminationAdmin::GetEffectedDynamicLights 0x100e4d60); the others are not looked at
-vec3 pointLights(vec3 world, vec3 n, uint mask) {
+// (Fix 1392) noStatic: the vertex has a baked lightmap, the static lights (negative radius) are in it already
+vec3 pointLights(vec3 world, vec3 n, uint mask, bool noStatic) {
   vec3 sum = vec3(0.0);
   int  cnt = int(scene.lightInfo.x);
   for(int i = 0; i < 16; ++i) {
     if(i >= cnt || mask == 0u)
       break;
     if((mask & (1u << uint(i))) == 0u)
+      continue;
+    if(noStatic && scene.lightPos[i].w < 0.0)
       continue;
     vec3  d    = scene.lightPos[i].xyz - world;
     float r    = abs(scene.lightPos[i].w);

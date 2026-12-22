@@ -2604,6 +2604,13 @@ class World {
     bool                            blendLogged = false;
     std::set<std::string>           blendNoAlpha;  // blended pictures without alpha (log)
     std::set<std::string>           materialGraphLogged;  // (Fix 1386) materials with a scroller / combiner (log)
+    // (Fix 1392) the vertex lightmaps of Lightmaps.pak by the stem of their mesh (<mesh>_{GUID}.xlmp): put on a mesh when
+    // it has exactly one (placed once); which entity a GUID names is not found in the sector files yet
+    std::unordered_map<std::string,std::vector<std::string>> lightmapFiles;
+    bool                            lightmapIndexed = false;
+    size_t                          lightmapUsed = 0, lightmapShared = 0, lightmapBad = 0, lightmapVerts = 0;
+    int                             lightmapLogged = 0;
+    void                            applyLightmap(const std::string& meshFile, g3::Mesh& m);
     int                             graphLogged = 0;      // (Fix 1387)
     const Tempest::RenderPipeline*  blendPso = nullptr;   // alpha blended parts
     const Tempest::RenderPipeline*  addPso   = nullptr;   // parts adding light

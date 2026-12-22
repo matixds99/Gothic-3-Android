@@ -10382,6 +10382,8 @@ const World::GpuMesh* World::mesh(const std::string& name) {
         m = std::move(*pre);
       else
         m = g3::loadMesh(data);
+      if(!key.ends_with(".xact"))
+        applyLightmap(key.ends_with(".xlmsh") && lodFirst<lodNames.size() ? g3::lowerName(lodNames[lodFirst]) : key,m);
       if(m.fileBoxOff>100.f && onLog && boxLogged<20) {
         ++boxLogged;
         onLog("mesh " + key + ": its vertices reach " + std::to_string(int(m.fileBoxOff)) + " cm out of the box in the file (box from the vertices)");
@@ -10603,6 +10605,74 @@ const World::GpuMesh* World::mesh(const std::string& name) {
       }
     }
   return ret;
+  }
+
+// (Fix 1392) the static light of a placed object baked into its vertices (ge_default.fx XFX_VERTEXLIGHTMAP / XFX_LIGHTMAP:
+// vSpec = vCol1 x 4, the colours of its .xlmp in Lightmaps.pak, one per element of the mesh and vertex). The file names the
+// object by a GUID that the sector files do not hold as such (not found in the samples of 22.12), so only a mesh with a
+// single lightmap - placed once in the world - gets it (3152 of the 3369 meshes with lightmaps; the stones placed
+// thousands of times not). Of a Mixed lightmap (eELightmapType 1) only the vertex colours: its pictures (eCLightmapBitmap,
+// pieces of texture on lightmap coordinates) are not drawn, so a vertex with no light of its own keeps the port's
+// lights (the static point lights of the object) [zgad: in the game the picture lights it]
+void World::applyLightmap(const std::string& meshFile, g3::Mesh& m) {
+  if(!lightmapIndexed) {
+    lightmapIndexed = true;
+    for(auto& f:vfs.find(".xlmp")) {
+      const std::string l = g3::lowerName(f);
+      const auto b = l.rfind("_{");
+      if(b==std::string::npos || !l.ends_with(".xlmp")) continue;
+      lightmapFiles[l.substr(0,b)].push_back(f);
+      }
+    if(onLog) onLog("lightmaps (Fix 1392): " + std::to_string(lightmapFiles.size()) + " meshes with vertex lightmaps in Lightmaps.pak");
+    }
+  std::string stem = g3::lowerName(meshFile);
+  if(const auto sl = stem.find_last_of("/\\"); sl!=std::string::npos) stem.erase(0,sl+1);
+  if(const auto dot = stem.rfind('.'); dot!=std::string::npos) stem.resize(dot);
+  auto it = lightmapFiles.find(stem);
+  if(it==lightmapFiles.end()) return;
+  if(it->second.size()!=1) {
+    ++lightmapShared;
+    if(onLog && lightmapLogged<30) {
+      ++lightmapLogged;
+      onLog("lightmap of " + stem + ": " + std::to_string(it->second.size()) + " files (placed so many times) - which one is whose not known, none used (Fix 1392)");
+      }
+    return;
+    }
+  g3::VertexLightmap L;
+  std::string why;
+  const bool ok = g3::loadVertexLightmap(vfs.read(it->second[0]),L,why);
+  bool fits = ok && L.colours.size()==m.subMeshes.size();
+  for(size_t e=0; fits && e<L.colours.size(); ++e)
+    fits = L.colours[e].empty() || L.colours[e].size()==m.subMeshes[e].vertices.size();
+  if(!fits) {
+    ++lightmapBad;
+    if(onLog && lightmapLogged<30) {
+      ++lightmapLogged;
+      std::string c;
+      for(auto& e:L.colours) c += " " + std::to_string(e.size());
+      std::string v;
+      for(auto& sm:m.subMeshes) v += " " + std::to_string(sm.vertices.size());
+      onLog("lightmap of " + stem + ": does not fit (" + (ok ? "colours" + c + ", vertices" + v : "not read: " + why) + ") (Fix 1392)");
+      }
+    return;
+    }
+  size_t lit = 0, n = 0;
+  for(size_t e=0; e<L.colours.size(); ++e)
+    for(size_t v=0; v<L.colours[e].size(); ++v) {
+      const uint32_t c = L.colours[e][v] & 0xFFFFFFu;
+      ++n;
+      if(c==0 && L.type==1) continue;      // Mixed: lit by its picture in the game, the port's lights here
+      m.subMeshes[e].vertices[v].lm = float(c+1u);
+      if(c!=0) ++lit;
+      }
+  ++lightmapUsed;
+  lightmapVerts += n;
+  if(onLog && lightmapLogged<30) {
+    ++lightmapLogged;
+    onLog("lightmap of " + stem + ": " + std::string(L.type==1 ? "Mixed" : "PerVertex") + ", " + std::to_string(L.colours.size()) + " elements, " +
+          std::to_string(n) + " vertices, " + std::to_string(lit) + " lit" + (L.bitmaps ? ", " + std::to_string(L.bitmaps) + " pictures not drawn" : std::string()) +
+          (why.empty() ? std::string() : " (" + why + ")") + " (Fix 1392)");
+    }
   }
 
 int World::cellCentre(float v) {
