@@ -336,28 +336,12 @@ void World::planDay(Npc& n, float dt, bool near) {
     // follow from the motion and the model of the meat, not from a guessed angle (Fix 1322 / 1327 / 1329 each left
     // the meat beside the fire). local +z is the way it faces (placeNpc), local x turns to (cos, -sin)
     if(n.fryFit && n.fryFitN>=60) {
-      n.fryFit = false;
-      const Float3 l = n.fryFitSum*(n.scale/float(n.fryFitN));
-      Float3 fire;
-      const float ll = std::hypot(l.x,l.z);
-      if(ll>20.f && nearestUse(88,n.pos,600.f,fire)) {
-        const float side = std::atan2(fire.x-n.pos.x,fire.z-n.pos.z);         // from it to the fire
-        const float yaw = side-std::atan2(l.x,l.z);
-        const float c = std::cos(yaw), s = std::sin(yaw);
-        const Float3 meat{l.x*c+l.z*s,0,-l.x*s+l.z*c};
-        Float3 to{fire.x-meat.x,n.pos.y,fire.z-meat.z};
-        float gy = 0;
-        if(groundHeight(to.x,to.z,n.pos.y+150.f,gy) && std::fabs(gy-n.pos.y)<80.f) to.y = gy;
-        if(onLog) onLog("follow: " + n.e.name + " roasting: the meat " + std::to_string(int(ll)) + " cm from its feet at " +
-                        std::to_string(int(std::atan2(l.x,l.z)*57.2958f)) + " deg off its front (the motion, " + std::to_string(n.fryFitN) +
-                        " frames); set " + std::to_string(int((to-n.pos).length())) + " cm away, yaw " +
-                        std::to_string(int(std::remainder(yaw-n.yaw,6.2831853f)*57.2958f)) + " deg turned, the meat over the fire (Fix 1330)");
+      Float3 to; float yaw = 0;
+      if(fryFitPose(n,to,yaw,"follow")) {
         n.pos = to; n.home = to;
         n.yaw = n.yawTarget = n.followYaw = n.homeYaw = yaw; n.turning = false;
         placeNpc(n);
         }
-      else if(onLog) onLog("follow: " + n.e.name + " roasting: the meat " + std::to_string(int(ll)) + " cm from its feet, " +
-                           (ll>20.f ? "no campfire within 6 m" : "too near to fit") + " (Fix 1330)");
       }
     // (Fix 1328) _AI_EnjoyItems (GetAni Use 63, phases 4 and 6): now and then the thing to the mouth (Use_Begin), the
     // eating or drinking (Use_Loop, where the files have one), back (Use_End), then the holding again. The pause of
@@ -1114,4 +1098,31 @@ bool World::seatNear(std::initializer_list<int> uses, const Float3& from, float 
     if(d<best) { best = d; pos = st.pos; yaw = st.yaw; found = true; }
     }
   return found;
+  }
+
+// (Fix 1330) roasting: the meat's place in the hand known from the motion (60 frames): the place and the yaw that put it
+// over the middle of the nearest campfire, on the side where the person is (Fix 1416: also the routine's
+// ZS_HangAround_FryMeat at a Sit_Campfire point - its stick held the meat beside the fire)
+bool World::fryFitPose(Npc& n, Float3& to, float& yaw, const char* who) {
+  n.fryFit = false;
+  const Float3 l = n.fryFitSum*(n.scale/float(n.fryFitN));
+  Float3 fire;
+  const float ll = std::hypot(l.x,l.z);
+  if(ll>20.f && nearestUse(88,n.pos,600.f,fire)) {
+    const float side = std::atan2(fire.x-n.pos.x,fire.z-n.pos.z);         // from it to the fire
+    yaw = side-std::atan2(l.x,l.z);
+    const float c = std::cos(yaw), s = std::sin(yaw);
+    const Float3 meat{l.x*c+l.z*s,0,-l.x*s+l.z*c};
+    to = Float3{fire.x-meat.x,n.pos.y,fire.z-meat.z};
+    float gy = 0;
+    if(groundHeight(to.x,to.z,n.pos.y+150.f,gy) && std::fabs(gy-n.pos.y)<80.f) to.y = gy;
+    if(onLog) onLog(std::string(who) + ": " + n.e.name + " roasting: the meat " + std::to_string(int(ll)) + " cm from its feet at " +
+                    std::to_string(int(std::atan2(l.x,l.z)*57.2958f)) + " deg off its front (the motion, " + std::to_string(n.fryFitN) +
+                    " frames); set " + std::to_string(int((to-n.pos).length())) + " cm away, yaw " +
+                    std::to_string(int(std::remainder(yaw-n.yaw,6.2831853f)*57.2958f)) + " deg turned, the meat over the fire (Fix 1330/1416)");
+    return true;
+    }
+  if(onLog) onLog(std::string(who) + ": " + n.e.name + " roasting: the meat " + std::to_string(int(ll)) + " cm from its feet, " +
+                  (ll>20.f ? "no campfire within 6 m" : "too near to fit") + " (Fix 1330/1416)");
+  return false;
   }

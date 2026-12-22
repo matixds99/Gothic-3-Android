@@ -1772,6 +1772,11 @@ class World {
       bool                                  fryFit = false;
       int                                   fryFitN = 0;
       Float3                                fryFitSum;
+      // (Fix 1416) the routine's pose of use taken from its object (interactPoseAt) - until then the person stands on the
+      // point's own place, which for a thing (anvil, saw horse) is its middle; retried while the object's cell loads
+      bool                                  rtnPosed = false;
+      int                                   rtnPoseTries = 0;
+      float                                 rtnPoseT = 0;
       int                                   enjoyLogged = 0;
       std::string                           followSub;            // (Fix 1320) its ZS_HangAround part there: FryMeat, SitGround, Stand, Bench
       bool                                  followHold = false;   // (Fix 1310) a place given (setFollowPose), standing or sitting there
@@ -2901,6 +2906,8 @@ class World {
     void                              fleeEntities(std::vector<FleeEntity>& out) const;
     // the states of the routines (src/routine.cpp)
     bool                              routineStep(Npc& n, float dt, bool near);
+    // (Fix 1330 / 1416) roasting: where to set the person so the meat its motion holds is over the nearest campfire
+    bool                              fryFitPose(Npc& n, Float3& to, float& yaw, const char* who);
     void                              routineReset(Npc& n, bool keepDest);
     void                              routineDispatch(Npc& n, bool near);
     void                              routineStart(Npc& n, const char* sub, int point, bool near);

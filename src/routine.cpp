@@ -405,12 +405,18 @@ void World::routineStart(Npc& n, const char* sub, int point, bool near) {
   n.rtnStage = 2;
   n.rtnStateT = 0;
   if(point>=0) n.rtnPoint = point;
+  n.rtnPosed = false; n.rtnPoseTries = 0; n.rtnPoseT = 0;
+  // (Fix 1416) roasting at a campfire point: fit the meat over the fire once the motion shows where it is held
+  const bool fry = std::string(sub)=="ZS_HangAround_FryMeat";
+  n.fryFit = fry; n.fryFitN = 0; n.fryFitSum = Float3{};
+  if(fry) n.rtnPosed = true;
   // Fix 878: at its gCNavOffset_PS pose the user stands exactly there, at the pose's own height: the ground below
   // the way in (the walk follows the highest surface up to 160 cm) had put Sebastian on top of the bookstand
   if(n.rtnPoint>=0 && size_t(n.rtnPoint)<ipoints.size()) {
     const auto& ip = ipoints[size_t(n.rtnPoint)];
     Float3 at; float yaw = 0; int side = -1; std::string why;
-    if(interactPoseAt(ip.pos,ip.use,at,yaw,side,why,&n.target)) {
+    if(!fry && interactPoseAt(ip.pos,ip.use,at,yaw,side,why,&n.target)) {
+      n.rtnPosed = true;
       const float dx = at.x-n.pos.x, dz = at.z-n.pos.z;
       if(dx*dx+dz*dz<80.f*80.f) {
         if(near && onLog && std::fabs(n.pos.y-at.y)>20.f)
@@ -802,6 +808,38 @@ bool World::routineStep(Npc& n, float dt, bool near) {
   if(!n.rtnOn && near && onLog) onLog("routine: " + n.e.name + " " + n.task + " runs the states of Script_Game.dll (Fix 820)");
   n.rtnOn = true;
   n.rtnStateT += dt;
+  // (Fix 1416) at its point before the object's cell was loaded (the people set behind the loading screen): it stood on
+  // the point's own place - the middle of the anvil, of the saw horse's log. Once the object is there, its pose of use
+  // (gCNavOffset_PS / outside the station) as routineStart takes it; tried each second, 20 times
+  if(n.rtnStage==2 && n.walk==2 && n.rtnPoint>=0 && size_t(n.rtnPoint)<ipoints.size() && !n.rtnPosed && n.rtnPoseTries<20) {
+    n.rtnPoseT += dt;
+    if(n.rtnPoseT>=1.f) {
+      n.rtnPoseT = 0;
+      ++n.rtnPoseTries;
+      const auto& ip = ipoints[size_t(n.rtnPoint)];
+      Float3 at; float yaw = 0; int side = -1; std::string why;
+      if(interactPoseAt(ip.pos,ip.use,at,yaw,side,why,&n.pos)) {
+        n.rtnPosed = true;
+        const float d = std::hypot(at.x-n.pos.x,at.z-n.pos.z);
+        if(d>5.f || std::fabs(std::remainder(yaw-n.yaw,6.2831853f))>0.05f) {
+          if(onLog) onLog("routine: " + n.e.name + " " + n.rtnSub + " at " + ip.name + " (use " + std::to_string(ip.use) + "): its object loaded, "
+                          "set to its pose of use " + std::to_string(int(d)) + " cm away (" + why + ") - was on the point's own place (Fix 1416)");
+          n.pos = at; n.target = at; n.targetYaw = yaw;
+          n.yaw = n.yawTarget = yaw; n.turning = false;
+          placeNpc(n);
+          }
+        }
+      }
+    }
+  // (Fix 1416) roasting at a campfire point: the meat over the fire (as Milten, Fix 1330)
+  if(n.fryFit && n.fryFitN>=60 && n.rtnSub=="ZS_HangAround_FryMeat") {
+    Float3 to; float yaw = 0;
+    if(fryFitPose(n,to,yaw,"routine")) {
+      n.pos = to; n.target = to; n.targetYaw = yaw;
+      n.yaw = n.yawTarget = yaw; n.turning = false;
+      placeNpc(n);
+      }
+    }
   // 1: arrived at its point (EndGoto 0x10042880)
   if(n.rtnStage==1) {
     if(n.rtnPoint<0) { n.rtnStage = 0; return true; }
