@@ -182,6 +182,11 @@ bool g3::loadParticleTemplate(const std::vector<uint8_t>& d, ParticleTemplate& t
       else if(n=="StartSphereRadius") floats(pr,t.startSphere,2);
       else if(n=="StartLocationOffset") floats(pr,t.startOffset,3);
       else if(n=="CoordinateSystem") t.coordinateSystem = int(pr.enumValue());
+      else if(n=="BlendBetweenSubdivisions") t.blendSubdivisions = b();       // (Fix 1459)
+      else if(n=="UseRevolution") t.useRevolution = b();
+      else if(n=="StretchToEmitter") t.stretchToEmitter = b();
+      else if(n=="UseRotationFrom") t.rotationFrom = int(pr.enumValue());
+      else if(n=="VelocityDirectionFrom") t.velocityDirectionFrom = int(pr.enumValue());
       else if(n=="StartVelocity") floats(pr,t.startVelocity,6);
       else if(n=="VelocityLoss") floats(pr,t.velocityLoss,6);
       else if(n=="Acceleration") floats(pr,t.acceleration,3);

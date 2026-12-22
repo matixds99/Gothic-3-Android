@@ -373,6 +373,22 @@ bool g3::templateFloat(const std::vector<uint8_t>& d, const char* name, float& o
   return found;
   }
 
+bool g3::templateVector(const std::vector<uint8_t>& d, const char* name, float out[3]) {
+  std::vector<std::string> S;
+  size_t end = 0;
+  if(!readStringTable(d,S,end))
+    return false;
+  bool found = false;
+  scanPropertyBlocks(d,S,14,end,[&](size_t, const std::vector<Property>& props){
+    for(auto& pr:props)
+      if(!found && pr.name==name && pr.type=="bCVector" && pr.size==12) {
+        std::memcpy(out,pr.data,12);
+        found = true;
+        }
+    });
+  return found;
+  }
+
 bool g3::templateBool(const std::vector<uint8_t>& d, const char* name, bool& out) {
   std::vector<std::string> S;
   size_t end = 0;

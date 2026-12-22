@@ -665,6 +665,7 @@ Spis sekcji: Walka: śmierć, ogłuszenie, ciosy, wartości · Statusy i ochrony
 
 ## Interakcje, rzemiosło, pulpity, handel, przedmioty
 
+- (Fix 1459) Gdy szablon pochodni ma własny efekt: efekt gry w skali 1 w miejscu `Offset`; poniższe [nasze] tylko dla efektu zastępczego `eff_item_torch_01`.
 - **[nasze]** (Fix 1456) Płomień pochodni w ręce: skala 0,4 (`kTorchFxScale`, Fix 1457), 10 cm nad końcem pochodni (`kTorchFlameLift`), cząstki płomienia niesione z pochodnią (dym nie).
 - **[nasze]** (Fix 1455) Pochodnia bez broni w prawej ręce: ruchy gry `Torch_None` w lustrze, przełożenie do lewej przy wyciąganiu broni (w czasie przejścia ruchów, 0,2 s) – życzenie użytkownika.
 - (Fix 1454) Z ruchami gry pochodnia jest w lewej ręce jak w grze; poniższe [nasze] z Fix 1453 zostaje tylko, gdy w plikach brak ruchów `Hero_Stand_Torch_None_P0_Move_*`.

@@ -134,6 +134,8 @@ int templateLong(const std::vector<uint8_t>& data, const char* name);
 int templateBool(const std::vector<uint8_t>& data, const char* name);
 // a float of a template (eCRigidBody_PS TotalMass...); false when it has none
 bool templateFloat(const std::vector<uint8_t>& data, const char* name, float& out);
+// (Fix 1459) a bCVector property of a template (gCEffect_PS Offset ...); false when absent
+bool templateVector(const std::vector<uint8_t>& data, const char* name, float out[3]);
 // a bool property of a template (a byte); false: absent
 bool templateBool(const std::vector<uint8_t>& data, const char* name, bool& out);
 // an enum of gCNPC_PS (PoliticalAlignment, Species, AttitudeToPlayer2...): its value, -1 if not there. The orders

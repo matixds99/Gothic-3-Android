@@ -82,6 +82,7 @@ Zasady:
 
 ## Świat, światło, pogoda
 
+- Cząstki (Fix 1459, odczytane, nieodgrywane): `BlendBetweenSubdivisions` (płynne przejście klatek), `UseRotationFrom`, `UseRevolution` (+ `RevolutionCenterOffset`, `RevolutionsPerSecond`), `StretchToEmitter`, `VelocityDirectionFrom` – działanie z Engine.dll `eCParticle_PS::Spawn` 0x10150530 / `Update` 0x101509f0.
 - ~~Światło wypalone w wierzchołkach (`vCol1 × 4`) – Fix 1392/1393: kolory `.xlmp` dla każdego postawionego obiektu (GUID encji z komórki).~~
 - Obrazki lightmap typu Mixed (`eCLightmapBitmap`: kawałki tekstury na współrzędnych lightmapy, `CreateLightmapUVGroups`) – w nich większość światła ścian lochów (`…SP01_S01_01`: 4079 obrazków); kierunek padania światła (`vTex7`, połysk ze światła statycznego).
 - ~~Rim light (`XFX_PS_RIMLIGHT`)~~ (Fix 1391; bez koloru skóry); połysk od świateł punktowych.

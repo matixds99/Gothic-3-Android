@@ -2932,6 +2932,8 @@ class World {
     const GpuMesh*                    heroTorch = nullptr;
     std::string                       heroTorchItem, heroTorchEffect;
     Float3                            heroTorchTip;              // its burning end (model space)
+    float                             heroTorchOffset[3] = {0,0,0};   // (Fix 1459) gCEffect_PS Offset of its template
+    bool                              heroTorchOffsetOk = false, heroTorchOwnFx = false;
     Mat4                              heroTorchMat;              // in the hero's model space
     bool                              heroTorchLeft = false, heroTorchLeftWas = false, heroTorchShown = false;
     bool                              heroTorchLightOn = false, heroTorchFxLogged = false, heroTorchAttachLogged = false;

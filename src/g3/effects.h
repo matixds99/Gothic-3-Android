@@ -103,6 +103,10 @@ struct ParticleTemplate {
   // colour (4: r g b a), size (3)
   ParticleCurve subdivisionScale, revolutionScale, velocityScale, colorScale, sizeScale;
   int   curvesRead = 0;
+  // (Fix 1459) read for the log, not played yet: BlendBetweenSubdivisions, UseRotationFrom (eERotationFrom),
+  // UseRevolution, StretchToEmitter, VelocityDirectionFrom (eEVelocityDirectionFrom)
+  bool  blendSubdivisions = false, useRevolution = false, stretchToEmitter = false;
+  int   rotationFrom = 0, velocityDirectionFrom = 0;
   };
 
 // The ambient sounds of Library/g3.ams (Game.dll gCAmbientLibrary::Read 0x101ba1d0..): gCAmbientSound records

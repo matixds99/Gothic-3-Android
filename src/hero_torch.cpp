@@ -108,7 +108,15 @@ std::string World::setHeroTorch(const std::string& item, const std::string& why)
   heroTorchLight.radius = 750.f; heroTorchLight.flame = 38.f;
   heroTorchLight.color[0] = 1.f; heroTorchLight.color[1] = 0.75f; heroTorchLight.color[2] = 0.5f;
   std::string strings;
-  const auto d = vfs.read(g3::lowerName(item)+".tple");
+  // (Fix 1459) the template's file: its name has the folders in front (misc_..._it_torch_burning.tple) - before only
+  // "it_torch_burning.tple" was tried, never found, and the wall torch's eff_item_torch_01 burned in his hand
+  std::string file = g3::lowerName(item)+".tple";
+  auto d = vfs.read(file);
+  if(d.empty())
+    for(auto& f:vfs.find(g3::lowerName(item)+".tple"))
+      if(const std::string lf = g3::lowerName(f); lf.size()>=file.size() && lf.compare(lf.size()-file.size(),file.size(),file)==0 &&
+         (lf.size()==file.size() || lf[lf.size()-file.size()-1]=='_' || lf[lf.size()-file.size()-1]=='/')) { d = vfs.read(f); file = f; break; }
+  heroTorchOffsetOk = !d.empty() && g3::templateVector(d,"Offset",heroTorchOffset);
   if(!d.empty()) {
     for(auto& [k,v]:g3::templateStrings(d)) {
       strings += " " + k + "=" + v;
@@ -118,8 +126,11 @@ std::string World::setHeroTorch(const std::string& item, const std::string& why)
     if(const float in = g3::templateFloatOr(d,"Intensity",-1.f); in>0.f) { heroTorchLight.intensity = in; heroTorchLight.hasIntensity = true; heroTorchLight.read = true; }
     }
   const bool own = !heroTorchEffect.empty();
+  heroTorchOwnFx = own;
   if(!own) heroTorchEffect = "eff_item_torch_01";
-  if(onLog) onLog("hero torch: " + item + " (" + t->mesh + ") in the hand (" + why + "): the burning end " + tipFrom + " at " +
+  if(onLog) onLog("hero torch: " + item + " (" + t->mesh + ", " + (d.empty() ? std::string("template file not found") : file) + ") in the hand (" + why + "): " +
+                  (heroTorchOffsetOk ? "gCEffect_PS Offset " + std::to_string(int(heroTorchOffset[0])) + "," + std::to_string(int(heroTorchOffset[1])) + "," +
+                   std::to_string(int(heroTorchOffset[2])) + " (the effect there, Fix 1459); " : std::string("no Offset; ")) + "the burning end " + tipFrom + " at " +
                   std::to_string(int(tip.x)) + "," + std::to_string(int(tip.y)) + "," + std::to_string(int(tip.z)) + ", effect " +
                   heroTorchEffect + (own ? " (its template's)" : " (eff_item_torch_01 of the wall torches - the template has none)") +
                   ", light " + std::to_string(int(heroTorchLight.radius)) + " cm" + (heroTorchLight.read ? " (its template's)" : " (the port's torch)") +
@@ -168,7 +179,10 @@ void World::heroTorchTick(bool slotOk) {
     onLog(std::string("hero torch: handed over into the ") + (heroTorchLeft ? "left hand (the weapon drawn - FUN_10002550 case 2)" : "right hand (the weapon put away, ours)") +
           (heroTorchGame() ? (heroTorchLeft ? ", Hero_Stand_Torch_1H motions" : ", the Torch motions mirrored") : std::string()) + " (Fix 1453/1455)");
   heroTorchLeftWas = heroTorchLeft;
-  const Float3 tip = (heroTorchMat*heroModel).transformPoint(heroTorchTip + normalize(heroTorchTip)*kTorchFlameLift);
+  // (Fix 1459) the item's own gCEffect_PS Offset, in the space of the entity (as World::addEntity, Game.dll CreateEffect)
+  const Float3 at = heroTorchOffsetOk ? Float3{heroTorchOffset[0],heroTorchOffset[1],heroTorchOffset[2]}
+                                      : heroTorchTip + normalize(heroTorchTip)*kTorchFlameLift;
+  const Float3 tip = (heroTorchMat*heroModel).transformPoint(at);
   if(show!=heroTorchShown) {
     heroTorchShown = show;
     if(show) {
@@ -181,7 +195,7 @@ void World::heroTorchTick(bool slotOk) {
       int flames = 0, smokes = 0;
       std::string detail;
       for(uint32_t id:heroTorchFx) {
-        particles.setScale(id,kTorchFxScale);
+        particles.setScale(id,heroTorchOwnFx ? 1.f : kTorchFxScale);   // (Fix 1459) its own effect: as the game made it
         const g3::ParticleTemplate* t = nullptr;
         for(const auto& e:particles.emitters()) if(e.id==id) t = e.t;
         const bool smoke = t!=nullptr && g3::lowerName(t->name).find("smoke")!=std::string::npos;
@@ -197,14 +211,16 @@ void World::heroTorchTick(bool slotOk) {
                     ", spin " + (t->spin ? "yes " + std::to_string(t->startSpin[0]).substr(0,4) + ".." + std::to_string(t->startSpin[3]).substr(0,4) + " rate " + std::to_string(t->spinsPerSecond[0]).substr(0,4) + ".." + std::to_string(t->spinsPerSecond[3]).substr(0,4) : std::string("no")) +
                     ", facing " + std::to_string(t->facing) + ", frames " + std::to_string((t->numU+1)*(t->numV+1)) + " (" + std::to_string(t->subStart) + ".." + std::to_string(t->subEnd) +
                     (t->randomSubdivision ? " random" : "") + (t->useSubdivisionScale ? " curve" : "") + "), draw " + std::to_string(t->drawStyle) +
-                    ", " + std::to_string(int(t->particlesPerSecond)) + "/s life " + std::to_string(t->lifetime[0]).substr(0,4) + ".." + std::to_string(t->lifetime[1]).substr(0,4);
+                    ", " + std::to_string(int(t->particlesPerSecond)) + "/s life " + std::to_string(t->lifetime[0]).substr(0,4) + ".." + std::to_string(t->lifetime[1]).substr(0,4) +
+                    ", blend frames " + std::to_string(int(t->blendSubdivisions)) + ", rotation from " + std::to_string(t->rotationFrom) + ", revolution " +
+                    std::to_string(int(t->useRevolution)) + ", stretch " + std::to_string(int(t->stretchToEmitter)) + ", velocity from " + std::to_string(t->velocityDirectionFrom);
           }
         }
       if(onLog && !detail.empty()) onLog("hero torch: the emitters (Fix 1458)" + detail);
       if(onLog && !heroTorchAttachLogged) {
         heroTorchAttachLogged = true;
         onLog("hero torch: " + std::to_string(flames) + " flame emitters carried with it, " + std::to_string(smokes) + " smoke left in the air, the effect x" +
-              std::to_string(kTorchFxScale).substr(0,4) + " (ours, Fix 1456)");
+              std::to_string(heroTorchOwnFx ? 1.f : kTorchFxScale).substr(0,4) + (heroTorchOwnFx ? " (its own effect, Fix 1459)" : " (ours, Fix 1456)"));
         }
       if(onLog && !heroTorchFxLogged) {
         heroTorchFxLogged = true;

@@ -11,6 +11,7 @@ Zasady:
 
 ## Postacie i walka
 
+- Fix 1459: pochodnia w ręce z własnym efektem gry (`eff_item_torch_02`?) i jego `Offset` – czy płomień ma kształt jak na PC, czy wysokość i wielkość dobre (zrzut + log: linie `hero torch:`).
 - Fix 1458: kształt płomienia pochodni w ręce – odesłać log z linią `hero torch: the emitters (Fix 1458)` i `fx: effect … (the hero's torch)` (wziąć pochodnię raz); z niego poprawka kształtu.
 - ~~Fix 1457: płomień pochodni o 10 cm wyżej (od połowy głowicy) i mniejszy (x0,4) – zrzut.~~ – wysokość dobra (użytkownik 22.12); kształt płomienia → Fix 1458
 - ~~Fix 1456: płomień pochodni w ręce – mniejszy (x0,5), idzie z pochodnią bez smugi; dym zostaje za nią.~~ – działa (użytkownik 22.12); wysokość i rozmiar → Fix 1457
