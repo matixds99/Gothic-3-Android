@@ -1998,6 +1998,8 @@ void World::fightReset() {
     // stopped (before: the slots were dropped with their emitters still running, the fire stayed on the person after a load)
     for(uint32_t id:n.burnFx) particles.stop(id);
     for(uint32_t id:n.freezeFx) particles.stop(id);
+    for(uint32_t id:n.smokeFx) particles.stop(id);
+    n.smokeFx.clear(); n.smokeLeft = 0;
     n.burnFx.clear(); n.freezeFx.clear();
     n.burnLeft = n.freezeLeft = 0; n.burnTick = 0;
     }
@@ -3699,12 +3701,14 @@ void World::fightUpdate(float dt, Float3& heroPos, float& heroYaw, HeroFight& hf
     if(r==1) {
       n.poisonLeft = n.poisonTick = 0;
       n.burnLeft = n.burnTick = 0;
+      if(!n.burnFx.empty()) startBurnSmoke(s.npc,"knocked out");
       for(uint32_t id:n.burnFx) particles.stop(id);
       n.burnFx.clear();
       if(onLog) onLog("fight: " + n.e.name + " knocked out by " + what + " (" + why + "): EnableStatusEffects(1/4, false), ZS_Unconscious (OnTick 0x100b0ef0, Fix 1407)");
       }
     else if(r==2 && onLog) onLog("fight: " + n.e.name + " killed by " + what + " (" + why + "): ZS_RagDollDead (OnTick 0x100b0ef0, Fix 1407)");
     };
+  burnSmokeTick(dt);   // (Fix 1444)
   for(auto& s:F.slots) {
     auto& n = npcs[s.npc];
     if(n.poisonLeft<=0.f) continue;
@@ -3755,6 +3759,7 @@ void World::fightUpdate(float dt, Float3& heroPos, float& heroYaw, HeroFight& hf
       else if(v.state==combat::State::Dead) end = "dead";
       if(!end.empty()) {
         n.burnLeft = 0; n.burnTick = 0;
+        startBurnSmoke(s.npc,end);
         for(uint32_t id:n.burnFx) particles.stop(id);
         n.burnFx.clear();
         if(onLog) onLog("fight: " + n.e.name + " no longer burning: " + end + " (0x100b0890)");
@@ -4101,4 +4106,59 @@ bool World::npcStatus(size_t i, const std::string& what) const {
   if(what=="diseased") return n.diseasedStatus;
   if(what=="misted")   return n.misted;
   return false;
+  }
+
+// (Fix 1444) [nasze] the smoke after the burning (the user's wish, 22.12): when the fire of a burning person ends (the
+// flame sword, a fire arrow, a fire spell: 0x100b0890 stops eff_magic_firespell_target_01 and the game shows nothing
+// after it), the game's own torch smoke (VFX_Env_Smoke_Torch_01: VFX_Env_Smoke_02.tga, 5 puffs/s, 15 s life) rises from
+// the bones that burned. Ours: its puffs live 1.2 s (not 15), 12 a second, emitted for 1.8 s - gone in 3 s in all
+void World::startBurnSmoke(size_t npc, const std::string& why) {
+  if(npc>=npcs.size()) return;
+  auto& n = npcs[npc];
+  if(burnSmokeTex==-2) {
+    int tex = -1;
+    const g3::ParticleTemplate* t = vfxTemplateByName("VFX_Env_Smoke_Torch_01",tex);
+    burnSmokeTex = -1;
+    if(t!=nullptr && tex>=0) {
+      burnSmokeTpl = *t;
+      burnSmokeTpl.lifetime[0] = 1.0f; burnSmokeTpl.lifetime[1] = 1.2f;
+      burnSmokeTpl.particlesPerSecond = 12.f;
+      burnSmokeTpl.maxParticles = 20;
+      burnSmokeTpl.respawnDead = true;
+      burnSmokeTex = tex;
+      }
+    if(onLog) onLog(std::string("burn smoke: ") + (burnSmokeTex>=0 ? "VFX_Env_Smoke_Torch_01 (" + t->texture + "), puffs 1.0-1.2 s, 12/s, 1.8 s (ours, Fix 1444)"
+                                                                    : "VFX_Env_Smoke_Torch_01 not found - no smoke (Fix 1444)"));
+    }
+  if(burnSmokeTex<0) return;
+  for(uint32_t id:n.smokeFx) particles.stop(id);
+  n.smokeFx.clear(); n.smokeFxCap.clear();
+  // the bones that burned (one smoke each), else the middle of the body
+  std::vector<int16_t> caps;
+  for(int16_t c:n.burnFxCap) if(std::find(caps.begin(),caps.end(),c)==caps.end()) caps.push_back(c);
+  if(caps.empty()) caps.push_back(-1);
+  for(int16_t c:caps) {
+    Float3 p = n.pos+Float3{0,90,0};
+    if(c>=0 && size_t(c)<n.hitCaps.size()) {
+      const auto& cap = n.hitCaps[size_t(c)];
+      p = Float3{(cap.a.x+cap.b.x)*0.5f,(cap.a.y+cap.b.y)*0.5f,(cap.a.z+cap.b.z)*0.5f};
+      }
+    if(const uint32_t id = particles.start(burnSmokeTpl,burnSmokeTex,fx::V3{p.x,p.y,p.z},++partSeed,0.f,true)) {
+      n.smokeFx.push_back(id); n.smokeFxCap.push_back(c);
+      }
+    }
+  n.smokeLeft = 1.8f;
+  if(onLog) onLog("burn smoke: " + n.e.name + " smokes on " + std::to_string(n.smokeFx.size()) + " bone(s) after the fire (" + why + ", ours, Fix 1444)");
+  }
+
+void World::burnSmokeTick(float dt) {
+  for(size_t i=0;i<npcs.size();++i) {
+    auto& n = npcs[i];
+    if(n.smokeFx.empty()) continue;
+    n.smokeLeft -= dt;
+    if(n.smokeLeft>0.f && !n.off) { moveBodyEffect(i,n.pos+Float3{0,90,0},n.smokeFx,n.smokeFxCap); continue; }
+    // its time up: no more puffs, those in the air fade where they are
+    for(uint32_t id:n.smokeFx) { if(n.off) particles.stop(id); else particles.finish(id); }
+    n.smokeFx.clear(); n.smokeFxCap.clear(); n.smokeLeft = 0;
+    }
   }
