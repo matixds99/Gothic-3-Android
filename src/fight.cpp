@@ -4123,7 +4123,7 @@ bool World::npcStatus(size_t i, const std::string& what) const {
 // flame sword, a fire arrow, a fire spell: 0x100b0890 stops eff_magic_firespell_target_01 and the game shows nothing
 // after it), the game's own torch smoke (VFX_Env_Smoke_Torch_01: VFX_Env_Smoke_02.tga, 5 puffs/s, 15 s life) rises from
 // the bones that burned. Ours: its puffs live 1.2 s (not 15), 12 a second, emitted for 1.8 s - gone in 3 s in all
-static constexpr float kBurnSmokeAfter = 1.6f;   // (Fix 1445) emitted so long after the fire; the last puffs live 1.4 s more
+static constexpr float kBurnSmokeAfter = 4.6f;   // (Fix 1445, 1448: +3 s) emitted so long after the fire; the last puffs live on a while
 
 void World::startBurnSmoke(size_t npc, const std::string& why) {
   if(npc>=npcs.size()) return;
@@ -4134,13 +4134,29 @@ void World::startBurnSmoke(size_t npc, const std::string& why) {
     burnSmokeTex = -1;
     if(t!=nullptr && tex>=0) {
       burnSmokeTpl = *t;
-      burnSmokeTpl.lifetime[0] = 1.0f; burnSmokeTpl.lifetime[1] = 1.4f;
+      // (Fix 1448) 30 cm higher (the user, 22.12): the puffs live so much longer that they rise 30 cm more - the
+      // height by the template's upward velocity, its acceleration and velocity loss (the middle of their ranges; the
+      // velocity curve left out - an estimate)
+      const float vy0 = (t->startVelocity[1]+t->startVelocity[4])*0.5f, ay = t->acceleration[1];
+      const float loss = (t->velocityLoss[1]+t->velocityLoss[4])*0.5f;
+      const auto height = [&](float life) {
+        float y = 0, v = vy0;
+        for(float s=0; s<life; s+=0.01f) { y += v*0.01f; v += ay*0.01f; v -= v*loss*0.01f; }
+        return y;
+        };
+      const float h0 = height(1.2f);
+      float life = 1.2f;
+      while((vy0>1.f || ay>1.f) && life<t->lifetime[1] && life<8.f && height(life)<h0+30.f) life += 0.02f;
+      const float more = life-1.2f;
+      burnSmokeTpl.lifetime[0] = 1.0f+more; burnSmokeTpl.lifetime[1] = 1.4f+more;
       burnSmokeTpl.particlesPerSecond = 20.f;     // (Fix 1445) denser: 20 a second (was 12)
-      burnSmokeTpl.maxParticles = 32;
+      burnSmokeTpl.maxParticles = int(std::ceil(20.f*burnSmokeTpl.lifetime[1]))+4;
+      if(onLog) onLog("burn smoke: puffs rise ~" + std::to_string(int(h0)) + " cm in 1.2 s, " + std::to_string(int(height(life))) +
+                      " cm in " + std::to_string(life).substr(0,4) + " s (upward " + std::to_string(int(vy0)) + " cm/s, +30 cm, Fix 1448)");
       burnSmokeTpl.respawnDead = true;
       burnSmokeTex = tex;
       }
-    if(onLog) onLog(std::string("burn smoke: ") + (burnSmokeTex>=0 ? "VFX_Env_Smoke_Torch_01 (" + t->texture + "), puffs 1.0-1.4 s, 20/s, while burning and 1.6 s after (ours, Fix 1444-1445)"
+    if(onLog) onLog(std::string("burn smoke: ") + (burnSmokeTex>=0 ? "VFX_Env_Smoke_Torch_01 (" + t->texture + "), puffs 20/s, while burning and 4.6 s after (ours, Fix 1444-1448)"
                                                                     : "VFX_Env_Smoke_Torch_01 not found - no smoke (Fix 1444)"));
     }
   if(burnSmokeTex<0) return;

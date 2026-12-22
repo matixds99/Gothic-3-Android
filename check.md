@@ -11,7 +11,8 @@ Zasady:
 
 ## Postacie i walka
 
-- Fix 1447: płomienie płonącej postaci w skali 1/3 – czy ok. 0,5 m wysokości (zrzut).
+- Fix 1448: dym 4,6 s po zgaszeniu i 30 cm wyżej – sprawdzić linię `burn smoke: puffs rise …` w logu i wygląd.
+- ~~Fix 1447: płomienie płonącej postaci w skali 1/3 – czy ok. 0,5 m wysokości (zrzut).~~ – „ogień jest już idealnie” (użytkownik, 22.12)
 - Fix 1446: ogień na 1 kości – czy teraz dobrze.
 - Fix 1445: ogień na 3 kościach i dym już w trakcie palenia – czy proporcja ognia i dymu dobra (zrzut).
 - Fix 1444, dym po wypaleniu: podpalić kogoś mieczem ognistym i poczekać, aż zgaśnie. W logu `burn smoke: <postać> smokes on N bone(s) …`. Sprawdzić, czy dym widać, czy nie jest za gęsty ani za jasny i czy znika po ok. 3 s.
