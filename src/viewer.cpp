@@ -12516,9 +12516,18 @@ bool Viewer::scriptCommand(const g3::InfoLine& l) {
     // (42) EffectSystem::StartEffect(ID1, Entity1)
     const bool hero = lowerEq(l.entity1,"player");
     const long n = hero ? -1 : world->npcByEntity(l.entity1.empty() || lowerEq(l.entity1,"npc") ? talk.owner : l.entity1);
-    const Float3 at = hero ? heroPos : n>=0 ? world->npcPos(size_t(n)) : talkPos();
+    Float3 at = hero ? heroPos : n>=0 ? world->npcPos(size_t(n)) : talkPos();
+    // (Fix 1389) Entity1 no person: the entity of that name in the world (the furnace of Nordmar: Erzofen_Effekt, a
+    // point over its lava in G3_Nordmar_01_Hammerclan_Mine_Dynamic_Objects_01, 4.8 m from the furnace Erzofen) - the
+    // effect was started at the one talked to
+    std::string where;
+    if(!hero && n<0 && !l.entity1.empty() && !lowerEq(l.entity1,"npc")) {
+      Float3 p;
+      if(world->entityPos(l.entity1,"",p)) { at = p; where = " at the entity " + l.entity1; }
+      else where = " - entity " + l.entity1 + " not found, at the one talked to";
+      }
     const std::string voice = hero ? "Player" : n>=0 ? world->npcVoice(size_t(n)) : std::string();
-    const bool ok = world->startEffect(l.id1,at,"dialog StartEffect [" + l.entity1 + "]",true,nullptr,voice);
+    const bool ok = world->startEffect(l.id1,at,"dialog StartEffect [" + l.entity1 + "]" + where + " (Fix 1389)",true,nullptr,voice);
     if(world->onLog) world->onLog("dialog StartEffect " + l.id1 + " [" + l.entity1 + "]: " + (ok ? "started" : "no such effect"));
     }
   else if(c=="saysound") {
