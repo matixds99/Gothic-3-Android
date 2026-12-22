@@ -953,6 +953,55 @@ void World::loadHeroMotions() {
   // (Fix 1165) drawing two 1H: both hands (Hero_Stand_1H_1H_P0_Hold_Begin/_End, as with a shield)
   a.drawBeginD = motion("hero_stand_1h_1h_p0_hold_begin_n_fwd_",true);
   a.drawEndD   = motion("hero_stand_1h_1h_p0_hold_end_n_fwd_",true);
+  // (Fix 1454) the torch in the left hand (FUN_10002550 case 0x18): its moving sets, taking it, drawing a 1H beside it,
+  // the fight with it (fightMoves with the left hand "torch": Hero_Stand_Torch_1H_*, else the one-weapon motions)
+  {
+    a.drawBegin1H = a.drawBegin; a.drawEnd1H = a.drawEnd;
+    auto own = [](const HeroAnim::Set& s) { int n = int(s.stand>=0)+int(s.sprint>=0); for(int d=0; d<4; ++d) n += int(s.walk[d]>=0)+int(s.run[d]>=0); return n; };
+    auto fillFrom = [](HeroAnim::Set& s, const HeroAnim::Set& f) {
+      auto fill = [](int& x, int y) { if(x<0) x = y; };
+      fill(s.stand,f.stand); fill(s.sprint,f.sprint); fill(s.jump,f.jump); fill(s.fall,f.fall); fill(s.land,f.land);
+      for(int d=0; d<4; ++d) { fill(s.walk[d],f.walk[d]); fill(s.run[d],f.run[d]); }
+      for(int d=0; d<2; ++d) fill(s.turn[d],f.turn[d]);
+      if(s.idles.empty()) s.idles = f.idles;
+      };
+    loadSet("hero_stand_torch_none_p0_",a.torchSet);
+    a.torchOwn = own(a.torchSet);
+    fillFrom(a.torchSet,a.sets[0]);
+    loadSet("hero_stand_torch_1h_p0_",a.torch1HSet);
+    a.torch1HOwn = own(a.torch1HSet);
+    fillFrom(a.torch1HSet,a.singleSet);
+    a.torchTake[0] = motion("hero_stand_torch_none_p0_holdleft_begin_n_fwd_",true);
+    a.torchPut[0]  = motion("hero_stand_torch_none_p0_holdleft_end_n_fwd_",true);
+    a.torchTake[1] = motion("hero_stand_torch_1h_p0_holdleft_begin_n_fwd_",true);
+    a.torchPut[1]  = motion("hero_stand_torch_1h_p0_holdleft_end_n_fwd_",true);
+    a.drawBeginT   = motion("hero_stand_torch_1h_p0_holdright_begin_n_fwd_",true);
+    a.drawEndT     = motion("hero_stand_torch_1h_p0_holdright_end_n_fwd_",true);
+    std::string tl;
+    heroMovesTorch = fightMoves("hero",a.motions,[&](const std::string& f) {
+      const bool loop = f.find("_move_")!=std::string::npos || f.find("_loop")!=std::string::npos;
+      return add(f,0,!loop);
+      },tl,"torch");
+    for(auto& pw:heroMovesTorch.paradeWalk)
+      if(pw.valid && size_t(pw.clip)<a.speed.size() && pw.speed>0.f) a.speed[size_t(pw.clip)] = pw.speed;
+    std::unordered_set<std::string> loaded;
+    for(auto& m:a.motions) if(m) loaded.insert(m->name);
+    std::string files, unused;
+    int nf = 0, nu = 0;
+    for(auto& f:vfs.findPrefix("hero_"))
+      if(f.ends_with(".xmot") && f.find("_torch_")!=std::string::npos) {
+        ++nf; files += " " + f;
+        if(!loaded.count(f)) { ++nu; unused += " " + f; }
+        }
+    heroLog += "hero torch motions (Fix 1454): moving " + std::to_string(a.torchOwn) + " of 10 own (Hero_Stand_Torch_None_P0_Move_*), with a 1H " +
+               std::to_string(a.torch1HOwn) + " of 10 (Hero_Stand_Torch_1H_P0_Move_*); taking " + std::to_string(a.torchTake[0]) + "/" +
+               std::to_string(a.torchPut[0]) + ", with a 1H " + std::to_string(a.torchTake[1]) + "/" + std::to_string(a.torchPut[1]) +
+               "; drawing the 1H beside it " + std::to_string(a.drawBeginT) + "/" + std::to_string(a.drawEndT) + "; fight: " +
+               (heroMovesTorch.blows[0][0].hit.valid ? "yes" : "no blow") + "\n";
+    heroLog += "hero torch fight motions (Fix 1454): " + tl + "\n";
+    heroLog += "hero torch motion files: " + std::to_string(nf) + ":" + files + "\n";
+    heroLog += "hero torch motion files no role takes (Fix 1454): " + std::to_string(nu) + " of " + std::to_string(nf) + ":" + unused + "\n";
+  }
   // (Fix 1171) every file of the hero with the pair's words (all of them, the names only), and those no role of the
   // fight, the moving set or the drawing took - for the next test
   {
@@ -1685,7 +1734,9 @@ void World::animateHero(float dt, const HeroState& st, uint8_t frame) {
     const HeroAnim::Set* sneakSet = nullptr;
     int sneakKey = 0;
     if(wm==0 && w==0 && st.sneak && a.drawing==0) {
-      if(a.stance==0 && !a.inHand && (a.sneak.stand>=0 || a.sneak.walk[0]>=0)) { sneakSet = &a.sneak; sneakKey = 1; }
+      // (Fix 1454) the torch in the left hand, no weapon: Hero_Sneak_Torch_None
+      if(a.stance==0 && !a.inHand && heroTorch!=nullptr && !heroTorchLeaving && heroTorchGame() && (a.sneakTorch.stand>=0 || a.sneakTorch.walk[0]>=0)) { sneakSet = &a.sneakTorch; sneakKey = 7; }
+      else if(a.stance==0 && !a.inHand && (a.sneak.stand>=0 || a.sneak.walk[0]>=0)) { sneakSet = &a.sneak; sneakKey = 1; }
       else if(a.stance==1 && a.inHand && a.rangedKind!=0) {
         const auto& r = a.rangedSets[size_t(a.rangedKind-1)];
         const HeroAnim::Set& cand = ranged.nocked ? r.sneakAmmo : r.sneakNone;
@@ -1700,6 +1751,8 @@ void World::animateHero(float dt, const HeroState& st, uint8_t frame) {
     heroSneaking = st.sneak && w==0;
     // (Fix 1077) the rune in the hand (PS_Magic): the moving motions of the Cast set
     if(wm==0 && w==0 && heroRuneShown && a.stance==0 && !a.inHand && a.drawing==0 && a.castOwn>0) wm = 4;
+    // (Fix 1454) the torch in the left hand, no weapon: the moving motions of Hero_Stand_Torch_None_P0
+    if(wm==0 && w==0 && heroTorch!=nullptr && !heroTorchLeaving && a.stance==0 && !a.inHand && a.drawing==0 && a.torchOwn>0) wm = 6;
     // (Fix 1088) the bow / the crossbow in the hands with no ammunition in it (PS_Ranged: after the shot until Reload_End,
     // or none left): the moves of the _None_ set (before: those with the arrow / the bolt all the time)
     const HeroAnim::Set* noneSet = nullptr;
@@ -1712,7 +1765,7 @@ void World::animateHero(float dt, const HeroState& st, uint8_t frame) {
       a.waterMode = modeKey;
       useSet(a,a.stance);
       if(wm>0) {
-        const auto& s = wm==5 ? *noneSet : wm==4 ? a.cast : wm==3 ? *sneakSet : a.water[wm-1];
+        const auto& s = wm==6 ? a.torchSet : wm==5 ? *noneSet : wm==4 ? a.cast : wm==3 ? *sneakSet : a.water[wm-1];
         auto f = [](int& x, int y) { if(y>=0) x = y; };
         f(a.stand,s.stand);
         for(int d=0; d<4; ++d) { f(a.walk[d],s.walk[d]); f(a.run[d],s.run[d]); }
@@ -1720,7 +1773,7 @@ void World::animateHero(float dt, const HeroState& st, uint8_t frame) {
         a.sprint = s.sprint>=0 ? s.sprint : a.run[0];
         a.idles  = s.idles;
         }
-      if(onLog) onLog(std::string("hero movement mode: ") + (wm==5 ? std::string("ranged weapon without the ammunition in the hand (") + (a.rangedKind==1 ? "Hero_Stand_Bow_None" : "Hero_Stand_CrossBow_None") + "_P0_Move_*)" : wm==4 ? "rune in the hand (PS_Magic, Hero_Stand_None_Cast_P0_Move_*)" : wm==3 ? "sneak (gEAniState 3)" : wm==2 ? "swim (7)" : wm==1 ? "wade (10)" : "land") +
+      if(onLog) onLog(std::string("hero movement mode: ") + (wm==6 ? std::string("torch in the left hand (Hero_Stand_Torch_None_P0_Move_*, Fix 1454)") : wm==5 ? std::string("ranged weapon without the ammunition in the hand (") + (a.rangedKind==1 ? "Hero_Stand_Bow_None" : "Hero_Stand_CrossBow_None") + "_P0_Move_*)" : wm==4 ? "rune in the hand (PS_Magic, Hero_Stand_None_Cast_P0_Move_*)" : wm==3 ? "sneak (gEAniState 3)" : wm==2 ? "swim (7)" : wm==1 ? "wade (10)" : "land") +
                       (wm==3 ? std::string(", set ") + (sneakKey==1 ? "Hero_Sneak_None_None" : sneakKey==2 ? "Hero_Sneak_Bow_None" :
                        sneakKey==3 ? "Hero_Sneak_Bow_Arrow" : sneakKey==4 ? "Hero_Sneak_CrossBow_None" : sneakKey==5 ? "Hero_Sneak_CrossBow_Bolt" : sneakKey==6 ? "Hero_Sneak_Staff_None" : "Hero_Sneak_Torch_None") : std::string()) +
                       ", motions stand " + std::to_string(a.stand) + " fwd " + std::to_string(a.walk[0]));
@@ -1825,9 +1878,9 @@ void World::animateHero(float dt, const HeroState& st, uint8_t frame) {
     // drawing: reach for the hilt (Begin), pull the weapon out (End); putting away: End backwards (the weapon
     // round into its sheath), then Begin backwards (the hand down). The weapon (and the shield) change over
     // between the two, where the hand is at the hilt.
-    const bool sh = a.shieldWorn && a.drawBeginS>=0 && a.drawEndS>=0 && a.rangedKind==0;   // (a bow: the shield stays on the back)
+    const bool sh = a.shieldWorn && a.drawBeginS>=0 && a.drawEndS>=0 && a.rangedKind==0 && heroTorch==nullptr;   // (Fix 1454: the torch keeps the left hand)   // (a bow: the shield stays on the back)
     // (Fix 1165) two 1H: both hands at once (Hero_Stand_1H_1H_P0_Hold_Begin/_End)
-    const bool du = a.offWorn && a.drawBeginD>=0 && a.drawEndD>=0 && a.rangedKind==0;
+    const bool du = a.offWorn && a.drawBeginD>=0 && a.drawEndD>=0 && a.rangedKind==0 && heroTorch==nullptr;
     const int  mb = du ? a.drawBeginD : sh ? a.drawBeginS : a.drawBegin, me = du ? a.drawEndD : sh ? a.drawEndS : a.drawEnd;
     const int  m  = a.drawing==1 ? (a.drawPhase==0 ? mb : me) : (a.drawPhase==0 ? me : mb);
     const bool rev = a.drawing==2;
@@ -2226,7 +2279,8 @@ void World::animateHero(float dt, const HeroState& st, uint8_t frame) {
       }
     // (Fix 1453) the torch: in the left hand while a 1H (or a rune) is in the hand, else in the right one (ours); the
     // second 1H and the shield stay on the back then (FUN_10002550 case 2: the torch keeps the left hand)
-    heroTorchLeft = heroTorch!=nullptr && ((a.inHand && a.rangedKind==0) || heroRuneInHand());
+    // (Fix 1454) with the game's torch motions: always in the left hand, as the game holds it
+    heroTorchLeft = heroTorch!=nullptr && (a.torchOwn>0 || (a.inHand && a.rangedKind==0) || heroRuneInHand());
     // (Fix 1165) the second 1H changes over with the first: in the left hand while the weapon is in the hand
     {
       const int os = a.inHand && a.rangedKind==0 && !heroTorchLeft ? a.offHand : a.offBack;
@@ -2274,8 +2328,14 @@ void World::animateHero(float dt, const HeroState& st, uint8_t frame) {
       if(ts>=0) {
         const g3::Affine g = a.skeleton.global(a.mats,ts);
         Mat4 m;
+        // (Fix 1454) with the game's motions the slot's own turn (the arm holds it as the game does); without them upright
+        if(heroTorchLeft && a.torchOwn>0) {
+          for(int r=0; r<3; ++r)
+            for(int c=0; c<3; ++c)
+              m.m[r*4+c] = g.r[c][r];
+          }
         m.m[12] = g.t[0]; m.m[13] = g.t[1]; m.m[14] = g.t[2];
-        heroTorchPose(m);
+        if(heroTorchLeft && a.torchOwn>0) heroTorchMat = m; else heroTorchPose(m);
         }
       heroTorchTick(ts>=0);
       }
@@ -4071,11 +4131,11 @@ void World::setHeroOffWeapon(const std::string& meshName) {
     a.offLogged.clear();
     // the moving set of the stance: the pair's (its own motions or the 1H ones), kept aside while a bow is in use
     auto& target = a.rangedKind==0 ? a.sets[1] : a.meleeSet;
-    target = dual ? a.dualSet : a.singleSet;
+    target = heroTorch!=nullptr && a.torch1HOwn>0 ? a.torch1HSet : dual ? a.dualSet : a.singleSet;   // (Fix 1454)
     if(a.rangedKind==0 && a.stance==1) useSet(a,1);
     }
   // the fight's motions: the pair's while two 1H are worn (the combat system takes them in fightUpdate)
-  if(dual!=heroMovesAreDual && (dual ? heroMovesDual.blows[0][0].hit.valid || heroMovesDual.paradeBegin.valid : true)) {
+  if(heroTorch==nullptr && dual!=heroMovesAreDual && (dual ? heroMovesDual.blows[0][0].hit.valid || heroMovesDual.paradeBegin.valid : true)) {
     heroMoves = dual ? heroMovesDual : heroMovesSingle;
     heroMovesAreDual = dual;
     heroMovesChanged = true;

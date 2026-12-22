@@ -665,6 +665,7 @@ Spis sekcji: Walka: śmierć, ogłuszenie, ciosy, wartości · Statusy i ochrony
 
 ## Interakcje, rzemiosło, pulpity, handel, przedmioty
 
+- (Fix 1454) Z ruchami gry pochodnia jest w lewej ręce jak w grze; poniższe [nasze] z Fix 1453 zostaje tylko, gdy w plikach brak ruchów `Hero_Stand_Torch_None_P0_Move_*`.
 - **[nasze]** (Fix 1453) Pochodnia bez broni w prawej ręce (gra: zawsze lewa, FUN_10002550 case 0x18) – życzenie użytkownika; trzymana pionowo w gnieździe dłoni (ruchy `Torch` nieużywane). **[zgad]** chowana przy pływaniu. Nie zapisuje się w zapisie gry.
 
 - **[nasze]** Fix 1169: okno smażenia zamyka się samo bez surowego mięsa (gra zostawia pustą stronę `OpenFry`).

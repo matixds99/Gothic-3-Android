@@ -5614,3 +5614,7 @@ Port (`src/weapon_trails.cpp`): ślad w stanach Windup/Strike/Recover ciosu, odc
 Ruchy gry: `Hero_Stand_Torch_None_P0_HoldLeft_Begin/End`, `Hero_Stand_Torch_1H_P0..P3_Hold*`, `Hero_Stand_Torch_Potion_*`,
 `Hero_Sneak_Torch_None_*` – pochodnia zawsze w lewej. Port: bez broni w prawej (życzenie użytkownika), pionowo w gnieździe
 dłoni, efekt szablonu albo `eff_item_torch_01`, światło 750 cm (`src/hero_torch.cpp`).
+
+Fix 1454 – ruchy: `Hero_Stand_Torch_None_P0_Move_*` (bez broni), `Hero_Stand_Torch_1H_P0_Move_*` (z mieczem),
+`…_HoldLeft_Begin/_End` (wzięcie / schowanie pochodni), `Hero_Stand_Torch_1H_P0_HoldRight_Begin/_End` (miecz przy pochodni),
+walka `Hero_Stand_Torch_1H_*` (trzecie słowo nazwy = lewa ręka, jak przy dwóch 1H), `Hero_Sneak_Torch_None`.

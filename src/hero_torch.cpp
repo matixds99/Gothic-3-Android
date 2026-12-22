@@ -8,7 +8,9 @@
 //     hand; Staff (0xc): both hands - the torch goes away in each case;
 //   - the motions of the game hold it in the left hand: Hero_Stand_Torch_None_P0_HoldLeft_Begin / _End,
 //     Hero_Stand_Torch_1H_P0..P3_* (the torch and a drawn 1H), Hero_Sneak_Torch_None.
-// The port, by the user's wish (22.12) [nasze]: without a weapon drawn the torch is in the RIGHT hand, a 1H drawn moves it
+// (Fix 1454) with the game's Torch motions loaded the torch is in the LEFT hand as the game holds it, taken and put away
+// with HoldLeft_Begin / _End, moving by Hero_Stand_Torch_None / _Torch_1H, the 1H drawn by Torch_1H HoldRight. Without them
+// (Fix 1453), by the user's wish (22.12) [nasze]: without a weapon drawn the torch is in the RIGHT hand, a 1H drawn moves it
 // into the left one and putting the weapon away gives it back to the right. The Torch motion sets are not used yet: the
 // torch is held upright in the hand slot (the flame up) whatever the arm does [nasze]. Its flame and smoke: the effect
 // of the template (gCEffect_PS of It_Torch_Burning.tple), else eff_item_torch_01 - the effect of the game's wall torches
@@ -19,13 +21,50 @@
 
 #include <cmath>
 
+// (Fix 1454) the game's motions of the torch (Hero_*_Torch_*) in place of the 1H ones while it is in the hand, or back
+void World::heroTorchSets(bool on) {
+  if(!heroAnim) return;
+  auto& a = *heroAnim;
+  const bool use = on && a.torchOwn>0;
+  const bool draw = use && a.drawBeginT>=0 && a.drawEndT>=0;
+  a.drawBegin = draw ? a.drawBeginT : a.drawBegin1H;
+  a.drawEnd   = draw ? a.drawEndT   : a.drawEnd1H;
+  auto& target = a.rangedKind==0 ? a.sets[1] : a.meleeSet;
+  target = use && a.torch1HOwn>0 ? a.torch1HSet : a.offWorn ? a.dualSet : a.singleSet;
+  if(a.rangedKind==0 && a.stance==1) useSet(a,1);
+  a.waterMode = -1;     // the moving mode picked again (the torch's set or not)
+  const bool fight = use && (heroMovesTorch.blows[0][0].hit.valid || heroMovesTorch.paradeBegin.valid);
+  if(fight) heroMoves = heroMovesTorch;
+  else {
+    heroMovesAreDual = a.offWorn && (heroMovesDual.blows[0][0].hit.valid || heroMovesDual.paradeBegin.valid);
+    heroMoves = heroMovesAreDual ? heroMovesDual : heroMovesSingle;
+    }
+  heroMovesChanged = true;
+  if(onLog) onLog(std::string("hero torch motions ") + (on ? "on" : "off") + ": moving " + (use ? "Hero_Stand_Torch_None / _Torch_1H" : "the usual") +
+                  ", drawing the 1H " + (draw ? "Hero_Stand_Torch_1H_P0_HoldRight" : "the usual") + ", fight " +
+                  (fight ? "Hero_Stand_Torch_1H_*" : heroMovesAreDual ? "two 1H" : "one weapon") + " (Fix 1454)");
+  }
+
 std::string World::setHeroTorch(const std::string& item, const std::string& why) {
+  if(item.empty() && heroTorch!=nullptr && !heroTorchLeaving && heroAnim) {
+    // (Fix 1454) putting it away: HoldLeft_End first (Hero_Stand_Torch_None / _Torch_1H), the torch gone when it ends
+    auto& a = *heroAnim;
+    const int k = a.inHand ? 1 : 0, m = a.torchPut[k];
+    if(m>=0 && heroTorchShown && a.taking==0 && a.drawing==0 && a.kneel==0 && a.seq.empty() && !heroFightBusy() && why.find("FUN_10002550: ")!=0) {
+      a.seq = {m}; a.seqAt = 0;
+      heroTorchLeaving = true;
+      if(onLog) onLog("hero torch: " + a.motions[size_t(m)]->name + " - putting it away (" + why + ", Fix 1454)");
+      return "putting away";
+      }
+    }
   for(uint32_t id:heroTorchFx) particles.finish(id);
   heroTorchFx.clear();
   heroTorchShown = false;
+  heroTorchLeaving = false;
   if(item.empty()) {
     const bool was = heroTorch!=nullptr;
     heroTorch = nullptr; heroTorchItem.clear(); heroTorchLightOn = false;
+    if(was) heroTorchSets(false);
     if(was && onLog) onLog("hero torch: put away (" + why + ", Fix 1453)");
     return was ? "put away" : std::string();
     }
@@ -35,7 +74,18 @@ std::string World::setHeroTorch(const std::string& item, const std::string& why)
     if(onLog) onLog("hero torch: " + item + " has no model (" + (t==nullptr ? std::string("no template") : t->mesh) + ") - not taken (Fix 1453)");
     return "no model";
     }
+  const bool had = heroTorch!=nullptr;
   heroTorch = m; heroTorchItem = item;
+  if(!had) heroTorchSets(true);
+  // (Fix 1454) taking it: HoldLeft_Begin (no weapon / a 1H drawn)
+  if(!had && heroAnim) {
+    auto& a = *heroAnim;
+    const int tk = a.torchTake[a.inHand ? 1 : 0];
+    if(tk>=0 && a.taking==0 && a.drawing==0 && a.kneel==0 && a.seq.empty() && !heroFightBusy()) {
+      a.seq = {tk}; a.seqAt = 0;
+      if(onLog) onLog("hero torch: " + a.motions[size_t(tk)]->name + " - taking it (Fix 1454)");
+      }
+    }
   // the burning end: the vertex farthest from the grip (the model's origin is where the hand holds it)
   Float3 tip = m->center;
   std::string tipFrom = "its middle";
@@ -99,6 +149,7 @@ bool World::heroTorchInstance(Instance& out) const {
 void World::heroTorchTick(bool slotOk) {
   if(heroTorch==nullptr || !heroAnim) return;
   auto& a = *heroAnim;
+  if(heroTorchLeaving && a.seq.empty()) { setHeroTorch("","HoldLeft_End over"); return; }
   if(a.inHand && (a.rangedKind!=0 || heroHandUseType!=2)) {
     setHeroTorch("",std::string("FUN_10002550: ") + (a.rangedKind!=0 ? "the bow / crossbow takes the left hand" : "a weapon of both hands empties the left one") +
                     " (useType " + std::to_string(heroHandUseType) + ")");
@@ -117,7 +168,9 @@ void World::heroTorchTick(bool slotOk) {
       startEffect(heroTorchEffect,tip,"the hero's torch",false,&heroTorchFx);
       if(onLog && !heroTorchFxLogged) {
         heroTorchFxLogged = true;
-        onLog("hero torch: " + heroTorchEffect + " burns at its end: " + std::to_string(heroTorchFx.size()) + " emitters (flame and smoke, Fix 1453)");
+        onLog("hero torch: " + heroTorchEffect + " burns at its end: " + std::to_string(heroTorchFx.size()) + " emitters (flame and smoke, Fix 1453); the end " +
+              std::to_string(int(tip.y-heroModel.m[13])) + " cm over his feet, the grip " + std::to_string(int((heroTorchMat*heroModel).m[13]-heroModel.m[13])) +
+              " cm, " + (heroTorchLeft ? "left" : "right") + " hand" + (heroTorchGame() ? " (the game's motions, Fix 1454)" : " (upright, ours)"));
         }
       }
     else {

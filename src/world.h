@@ -1288,7 +1288,7 @@ class World {
     void setHeroOffWeapon(const std::string& mesh);
     // (Fix 1453) the burning torch in his hand (src/hero_torch.cpp): "" puts it away; its state for the viewer
     std::string setHeroTorch(const std::string& item, const std::string& why);
-    bool        heroTorchHeld() const { return heroTorch!=nullptr; }
+    bool        heroTorchHeld() const { return heroTorch!=nullptr && !heroTorchLeaving; }
     const std::string& heroTorchName() const { return heroTorchItem; }
     std::function<void()> onTorchPutAway;   // put away by the world (a weapon of both hands drawn)
     bool heroHasOffWeapon() const { return heroOffWeapon!=nullptr; }
@@ -1467,6 +1467,13 @@ class World {
       std::unordered_set<int>               offLogged;   // (Fix 1175) the motions the two blades were logged in
       int                                   drawBeginD = -1, drawEndD = -1;
       Set                                   singleSet, dualSet;
+      // (Fix 1454) the torch in the left hand: moving with it (Hero_Stand_Torch_None_P0_Move_*), with it and a drawn 1H
+      // (Hero_Stand_Torch_1H_P0_Move_*), taking it / putting it away (HoldLeft_Begin / _End, [0] no weapon, [1] a 1H
+      // drawn), drawing the 1H beside it (Hero_Stand_Torch_1H_P0_HoldRight_Begin / _End); the plain 1H drawing kept aside
+      Set                                   torchSet, torch1HSet;
+      int                                   torchOwn = 0, torch1HOwn = 0;
+      int                                   torchTake[2] = {-1,-1}, torchPut[2] = {-1,-1};
+      int                                   drawBeginT = -1, drawEndT = -1, drawBegin1H = -1, drawEnd1H = -1;
       float                                 rateReach = 1, rateOut = 1, rateIn = 1, rateDown = 1;
       bool                                  takeMirror = false;  // taking with the left hand (the right holds the weapon)
       bool                                  useLeft = false, useLeftPotion = false;
@@ -2926,6 +2933,9 @@ class World {
     Cell::Fire                        heroTorchLight;
     void                              heroTorchPose(const Mat4& slot);
     void                              heroTorchTick(bool slotOk);
+    void                              heroTorchSets(bool on);    // (Fix 1454) the torch's motions in place of the 1H ones
+    bool                              heroTorchLeaving = false;  // (Fix 1454) HoldLeft_End playing, then gone
+    bool                              heroTorchGame() const { return heroAnim && heroAnim->torchOwn>0; }   // its motions there
     bool                              heroTorchInstance(Instance& out) const;
     size_t                            npcIdleEnd = 0;
     size_t                            npcGestureEnd = 0;  // then the motions of the day: walking, sitting, sleeping
@@ -3139,7 +3149,7 @@ class World {
     combat::MoveSet                   heroMoves;          // the hero's motions of the fight (into heroAnim->motions)
     // (Fix 1165) the hero's fight with one weapon and with two 1H (Hero_*_1H_1H_* first, the one-weapon motion where the
     // files have none); heroMoves is the one in use
-    combat::MoveSet                   heroMovesSingle, heroMovesDual;
+    combat::MoveSet                   heroMovesSingle, heroMovesDual, heroMovesTorch;   // (Fix 1454) the torch's: Hero_Stand_Torch_1H_*
     bool                              heroMovesAreDual = false;
     bool                              heroMovesChanged = false;   // the combat system takes heroMoves anew
     // the motions of the fight of a kind (k: "hero" for people and the hero, "orc", "wolf"...): find(prefix) loads the

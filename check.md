@@ -11,6 +11,7 @@ Zasady:
 
 ## Postacie i walka
 
+- Fix 1454: ruchy z pochodnią – wzięcie (ręka unosi pochodnię), chodzenie, bieg, skradanie, wyciągnięcie i schowanie miecza z pochodnią, cios mieczem z pochodnią w lewej, schowanie pochodni. Czy pochodnia leży w lewej dłoni prosto (nie bokiem ani do góry nogami) – zrzut; w logu `hero torch motion files no role takes` (co jeszcze nieużyte) i `the end N cm over his feet`.
 - Fix 1453: pochodnia – z paska i z ekwipunku („Do ręki” / „Schowaj”): bez broni w prawej ręce, z ogniem i dymem na końcu i światłem dookoła; po wyciągnięciu miecza w lewej, po schowaniu znowu w prawej; broń dwuręczna albo łuk chowają pochodnię. Sprawdzić, czy pochodnia nie jest odwrócona albo przesunięta w dłoni i czy ogień jest na jej końcu (zrzut). W logu linie `hero torch:`.
 - ~~Fix 1452: strażnik bramy obraca się do bohatera z 4 m (zagaduje z 2 m) – czy odległość dobra.~~ – dobra (użytkownik 22.12)
 - ~~Fix 1451: podejść do bramy Montery bez reputacji – strażnik ma się obrócić z ok. 20 m i przy 2 m powiedzieć „Stój! …” (pierwsze ostrzeżenie); nikt nie krzyczy „intruz”, dopóki bohater nie przejdzie dalej po drugim ostrzeżeniu. W logu `before the gate (Fix 1451)` i `watches the hero coming`. Sprawdzić też Faring i Geldern (wyjście przez bramę bez zatrzymania).~~ – działa (test użytkownika 22.12); obserwowanie z 20 m za daleko → Fix 1452
