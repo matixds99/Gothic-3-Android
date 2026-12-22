@@ -9200,7 +9200,8 @@ void Viewer::useThing(const World::Focus& f) {
     if(world->onLog) world->onLog("PS_Interact_Stoneplate " + f.owner + ": UsedByPlayer, BS_NothingNew");
     return;
     }
-  if(f.useType==80 || f.useType==83 || f.useType==84 || f.useType==85 || f.useType==87 || f.useType==88 || f.useType==101) {
+  if(f.useType==80 || f.useType==83 || f.useType==84 || f.useType==85 || f.useType==87 || f.useType==88 || f.useType==101 ||
+     f.useType==58 || f.useType==86) {      // (Fix 1461) the forge and the water barrel with their motions
     // Fix 832-835: the states with the hero's own motions (useArrive), after the checks of PS_Interact
     if(f.useType==101) {
       std::string msg;
@@ -9461,6 +9462,39 @@ void Viewer::useArrive(const World::Focus& f) {
       log(u.state + " " + f.owner + ":" + held + ", _AI_Action DigGround 104 for 10 (" + why + ")");
       return;
       }
+    case 58: {
+      // (Fix 1461) PS_Interact_Forge (0x100711f0): _AI_HoldItems(It_Hammer_Smith, It_Sword), _AI_ChangeAction (Forge),
+      // PS_Interact_Loop - the work goes on until ExitInteract (the action button); nothing is made there (the game
+      // makes the weapons at the anvil). Which hand holds which: as ZS_Smith_Forge (the sword left, the hammer right).
+      // [nasze] PS_Interact (0x1006da40) itself sends UseType 58 to its default (ContinueRoutine): the player of the game
+      // does not use the forge - the way into this state of the DLL is the user's wish
+      u.state = "PS_Interact_Forge";
+      emptyHands();
+      const std::string held = world->setHeroHeld("It_Sword","It_Hammer_Smith");
+      u.anim = world->startHeroInteract("forge",8,&why);
+      heroUse = u;
+      log(u.state + " " + f.owner + ": _AI_HoldItems It_Hammer_Smith It_Sword:" + held + ", _AI_ChangeAction Forge (" + why + ")" + event() +
+          ", PS_Interact_Loop (the action button: ExitInteract) (Fix 1461)");
+      if(!u.anim) interactEnd("PS_Interact_Forge: no motions of the forge");
+      return;
+      }
+    case 86: {
+      // (Fix 1461) PS_Interact_DrinkWaterBarrel (0x10073ed0): _AI_ChangeAction (DrinkWaterBarrel), GetAni of the action
+      // played once (sAIPlayAniInstr), then FUN_10035b50(self, 10): HitPoints + 10, the UseFunc event (the player),
+      // SetTask PS_Interact_End. The port plays Begin and one Loop (which of the files the GetAni gives is not read)
+      u.state = "PS_Interact_DrinkWaterBarrel";
+      emptyHands();
+      u.anim = world->startHeroInteract("drinkwaterbarrel",8,&why);
+      u.sfxT = world->heroActLen("drinkwaterbarrel",0)+world->heroActLen("drinkwaterbarrel",1);
+      heroUse = u;
+      log(u.state + " " + f.owner + ": _AI_ChangeAction DrinkWaterBarrel (" + why + "), " + std::to_string(u.sfxT).substr(0,4) +
+          " s, then HitPoints +10 (Fix 1461)");
+      if(!u.anim) {
+        heroUse.sfxT = 0.f;      // no motions: drunk at once
+        heroUse.t = 0.f;
+        }
+      return;
+      }
     case 72: {
       // (Fix 1334) PS_Interact_SawLog (the name of its state: Script_Game.dll; its body not read in this session): as
       // the other works of PS_Interact - hands emptied, the saw (It_Saw, asked by canUse) in the right hand (the hand of
@@ -9526,6 +9560,18 @@ void Viewer::interactUpdate(float dt) {
     heroUse.window = true;
     world->endHeroKneel(8);                     // the action done: out of digging
     log("PS_Interact_PirateTreasure: dug " + std::to_string(int(heroUse.t)) + " s, " + made + ev + ", PlayerOpenLoot");
+    return;
+    }
+  // (Fix 1461) the water barrel: the drinking played, then FUN_10035b50(self, 10) - HitPoints + 10 (PSPlayerMemory::
+  // SetHitPoints, up to the maximum), the UseFunc event, PS_Interact_End
+  if(heroUse.type==86) {
+    if(heroUse.anim && kind==8 && heroUse.t<heroUse.sfxT) return;
+    const float before = stats.hp;
+    stats.hp = std::min(stats.hpMax,stats.hp+10.f);
+    std::string ev;
+    if(heroUse.f.useFunc && !heroUse.f.useFunc->empty()) { talkState.known.insert(*heroUse.f.useFunc); ev = ", game event " + *heroUse.f.useFunc; }
+    log("PS_Interact_DrinkWaterBarrel: drunk, HitPoints " + std::to_string(int(before)) + " -> " + std::to_string(int(stats.hp)) + ev);
+    interactEnd("PS_Interact_DrinkWaterBarrel done");
     return;
     }
   // (Fix 1334) sawing: the saw pushed and pulled (eff_ani_saw_push_01 / _pull_01 of g3.efm) twice in each loop, after

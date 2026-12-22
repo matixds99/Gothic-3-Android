@@ -1206,7 +1206,8 @@ class World {
     // Fix 833: also the seats (80 Throne, 83 Stool, 84 Bench), the water pipe (85), the pirate treasure (87), the
     // campfire (88) and the doors (101) - the states PS_Interact gives them (0x1006da40)
     static bool isUseType(int useType) {
-      return useType==61 || useType==67 || useType==72 || useType==86 || useType==99 || useType==100 ||
+      // (Fix 1461) and the forge (58, PS_Interact_Forge 0x100711f0)
+      return useType==58 || useType==61 || useType==67 || useType==72 || useType==86 || useType==99 || useType==100 ||
              useType==80 || useType==83 || useType==84 || useType==85 || useType==87 || useType==88 || useType==101;
       }
     // gCNavOffset_PS of a thing used (Cell::uses): where its user stands, the way he looks; false: none in its record

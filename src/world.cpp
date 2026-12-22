@@ -1156,7 +1156,7 @@ void World::loadHeroMotions() {
         return e==std::string::npos ? f : f.substr(0,e+1);
         };
       static const char* words[] = {"opendoor","sitthrone","sitstool","sitbench","sitground","waterpipe","fry","anvil",
-                                    "cauldron","alchemy","bookstand","digground","sawlog"};
+                                    "cauldron","alchemy","bookstand","digground","sawlog","forge","drinkwaterbarrel"};   // (Fix 1461) the last two
       std::string all;
       for(const char* w:words) {
         const std::string word = w, p0 = "_p0_" + word + "_", in = "hero_" + word + "_";
@@ -3926,14 +3926,14 @@ World::Focus World::focusItem(const Float3& feet, const Float3& dir, const Float
         f.useType = c.uses[i].use;
         // gEUseType names (Game.dll); the FO_ key is a guess (as of the stations)
         // (Fix 833: the seats, the waterpipe, the pirate treasure, the campfire and the door of PS_Interact too)
-        static const std::pair<int,const char*> useName[] = {{61,"Barbecue"},{67,"PickOre"},{72,"SawLog"},
+        static const std::pair<int,const char*> useName[] = {{58,"Forge"},{61,"Barbecue"},{67,"PickOre"},{72,"SawLog"},
                                                              {86,"WaterBarrel"},{99,"Stoneplate"},{100,"OrcDrum"},
                                                              {80,"SitThrone"},{83,"SitStool"},{84,"SitBench"},
                                                              {85,"Waterpipe"},{87,"PirateTreasure"},{88,"Campfire"},
                                                              {101,"Door"}};
-        static const char* usePl[] = {"Ruszt","Żyła rudy","Kłoda","Beczka z wodą","Kamienna tablica","Bęben orków",
+        static const char* usePl[] = {"Palenisko","Ruszt","Żyła rudy","Kłoda","Beczka z wodą","Kamienna tablica","Bęben orków",
                                       "Tron","Stołek","Ława","Fajka wodna","Skarb pirata","Ognisko","Drzwi"};
-        for(int n=0; n<13; ++n)
+        for(int n=0; n<14; ++n)
           if(useName[n].first==f.useType) {
             f.title = strings.get(std::string("FO_")+useName[n].second);
             if(f.title.empty()) f.title = usePl[n];
