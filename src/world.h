@@ -437,6 +437,10 @@ class World {
     // the owned room the hero stands in with an owner and a security level of at least min (-1: none)
     long           heroSecuredZone(int min) const;
     std::string    heroTownZone() const;     // Fix 917: the city whose own (outdoor) zone the hero stands in
+    // (Fix 1414) whether the town has an AI zone the intruder rule can hold for: GetZoneAttitudeToPlayer (Script_Game.dll
+    // 0x1000f410) is 3 (an intruder) only in a zone of SecurityLevel 3 (political fame) or 2 (the town's fame), each below
+    // 75; SecurityLevel 1 gives 2, none 1. Vengard has security 1 rooms only - no reputation rule there
+    bool           townHasGuardedZone(const std::string& city) const;
     std::string    zoneTextAt(const Float3& p) const;   // Fix 922: the owned zone at a point, for the log
     std::string    heroZoneText() const;      // Fix 916: for the log
     // the fight of the port turns a person against a target (-1 the hero, else a person) with a gEAttackReason

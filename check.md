@@ -108,4 +108,4 @@ Zasady:
 - Fix 1412: podniesienie miecza w trakcie walki (po powaleniu) – bohater potem chodzi; w logu `hero take: cut by the fight's motion` zamiast stałego `busy 1`.
 - Fix 1413: cios bandyty w ostatnie życie bohatera zabija od razu (log `IsDeadlyDamage … GetOutlawAttitude 4 … (Fix 1413)`), bez powalenia.
 - Log PC 22.12 (do porównania z portem w tym samym miejscu): krwiopijca – `PowerAttack` 34, `Attack` 17, `EnableStatusEffects` (trucizna) po pierwszym ciosie, bohater w `ZS_Stumble` (port: 26 i „knocked to sitting”) – sprawdzić rodzaj reakcji przy `PowerAttack` krwiopijcy; skrzynia przy właścicielu (`FreeSlave_Normal_05`): `AttackReason` 5, okrzyk `HandsOff`, potem `ZS_Attack_WaitForFlee`; kradzież z rozmowy u `RebTrader_01`: `AttackReason` 4, `DirtyThief`; skrzynia w Vengardzie bez świadka – tylko `SetCrimeCount` miasta, później strażnik `Vangard_KingsGuard_02` po rozmowie: `KnownPlayerCrime` 3, `AttackReason` 4, `DirtyThief`. Prośba: log portu z tych samych miejsc.
-
+- Fix 1414: Vengard – po minięciu strażnika bramy nikt nie reaguje jak na intruza (log `intruder: vangard: no AI zone … (Fix 1414)`); Faring/Montera nadal jak dotąd.

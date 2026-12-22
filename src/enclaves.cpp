@@ -540,6 +540,12 @@ std::string World::heroZoneText() const { return zoneTextAt(heroAt); }
 // Fix 918: the town's own zone - the largest outdoor owned zone (Type 0, security 2+) the hero stands in (the Montera log: "NavZone 1
 // Edge", 43 points, 1299 m2 around the whole town). Its mean height is no limit (a town on a slope; only 1500 cm). Returns its city
 // ("" none)
+bool World::townHasGuardedZone(const std::string& city) const {
+  for(const auto& r:ownerZones)
+    if(r.security>=2 && r.city==city) return true;
+  return false;
+  }
+
 std::string World::heroTownZone() const {
   long best = -1;
   for(size_t i=0; i<ownerZones.size(); ++i) {

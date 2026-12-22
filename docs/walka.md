@@ -5550,3 +5550,11 @@ są te późniejsze, np. `Smalltalk at 74731,3043,-14876`. Logger oznacza je ter
 - Port: powód Enemy (12) dobija powalonego bohatera, gdy `GetOutlawAttitude(NPC, bohater)` = 4 (bandyci); w pozostałych
   przypadkach jak w Fix 939 (tylko po morderstwie, `GetPlayerCrime` 4).
 - `ZS_Attack_End` przy powaleniu bohatera (Fix 978) tylko dla postaci w zasięgu `Entity.ROI`.
+
+## Intruz w mieście tylko przy strefie o bezpieczeństwie 2–3 (Fix 1414)
+
+- `GetZoneAttitudeToPlayer` (0x1000f410): właściciel strefy (`GetAIZoneOwner`) musi mieć `PSEnclave`; `SecurityLevel` 3 →
+  `GetPoliticalFame(PoliticalAlignment miasta)` < 75 → 3; 2 → `PlayerFame` miasta < 75 → 3; 1 → 2; inaczej 1.
+- Port: miasto bez strefy o `SecurityLevel` ≥ 2 (Vengard: 9 pokoi o poziomie 1) nie oznacza bohatera jako intruza po
+  minięciu strażnika bramy.
+

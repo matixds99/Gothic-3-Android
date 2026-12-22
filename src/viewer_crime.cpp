@@ -857,7 +857,7 @@ void Viewer::guardsUpdate() {
         if(town!="kap_dun") {
         st = talkState.nums["guard."+lo] = 4;
         talkState.nums.erase("guardlast."+lo);
-        if(!town.empty()) { intruderTowns.insert(town); intruderGate[town] = gp; }
+        if(!town.empty() && world->townHasGuardedZone(town)) { intruderTowns.insert(town); intruderGate[town] = gp; }   // Fix 1414
         if(world->onLog) world->onLog("guard " + who + ": the hero walks past the second warning (" + std::to_string(int(dGP)) + " cm from the guard point, warned at " +
                                       std::to_string(gl->second) + ") - an intruder in " + town + ", no attack of the guard (Fix 1010)");
         continue;
@@ -891,7 +891,12 @@ void Viewer::guardsUpdate() {
         }
       if(st==0 && (dist(np,gp)>dGP || fromInside)) {
         st = talkState.nums["guard."+lo] = 4;
-        if(!town.empty() && !admitted && town!="kap_dun") { intruderTowns.insert(town); intruderGate[town] = gp; }   // Fix 1010
+        if(!town.empty() && !admitted && town!="kap_dun") {
+          if(world->townHasGuardedZone(town)) { intruderTowns.insert(town); intruderGate[town] = gp; }   // Fix 1010
+          else if(world->onLog && noIntruderLogged.insert(town).second)
+            world->onLog("intruder: " + town + ": no AI zone of SecurityLevel 2 or 3 - GetZoneAttitudeToPlayer (0x1000f410) never 3, "
+                         "no reputation rule, not an intruder (Fix 1414)");
+          }
         if(world->onLog) world->onLog("guard " + who + ": the hero is past it (Behind" + std::string(fromInside ? ", on the town's side" : "") + ")");
         }
       talkState.place = world->cityAt(np);
