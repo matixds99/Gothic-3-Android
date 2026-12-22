@@ -37,6 +37,19 @@ struct ItemTemplate {
   // its model; the long sword of a paladin 0,0,10 .. 0,0,110)
   bool        blade = false;
   float       bladeFrom[3] = {}, bladeTo[3] = {};
+  // (Fix 1442) the rest of eCStrip_PS: the trail of a blow (Engine.dll eCStrip_PS::UpdateVertices 0x10277210): a band
+  // between OffsetLeft and OffsetRight over the last MaxSegmentCount places of the weapon, its colour and alpha from
+  // Start* at the weapon to End* at its end; Texture along it; FinalBlend (6: source alpha, added); SpawnMode (0 every
+  // frame, 1 each move of the weapon, 2 SegmentsPerSecond); SegmentLifeTime (0: the segments do not age). The defaults
+  // are eCStrip_PS::Initialize (0x10276950)
+  struct Strip {
+    bool        has = false, enabled = true;
+    float       startColor[3] = {1,0,0}, endColor[3] = {1,0,0};
+    float       startAlpha = 1.f, endAlpha = 1.f;
+    int         maxSegments = 10, spawnMode = 1, finalBlend = 1;
+    float       segmentsPerSecond = 10.f, segmentLifeTime = 1.f;
+    std::string texture;
+    } strip;
   // a rune or a scroll (gCInteraction_PS Spell, eCTemplateEntityProxy): the GUID of the template of its spell
   std::string spell;
   // the kind of its blow (gCDamage_PS DamageType, gEDamageType: 0 None, 1 Impact, 2 Blade, 3 Missile...); -1 none

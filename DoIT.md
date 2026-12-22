@@ -13,6 +13,8 @@ Spis sekcji: Walka: śmierć, ogłuszenie, ciosy, wartości · Statusy i ochrony
 
 ## Walka: śmierć, ogłuszenie, ciosy, wartości
 
+- **[nasze]** (Fix 1442) Ślad ciosu dla broni bez `eCStrip_PS` w szablonie (gra rysuje go tylko dla broni, które go mają): wartości z tych szablonów i kolor z OpenGothic touch-ui (150, 160, 175). `src/weapon_trails.cpp`, `oursStrip`.
+- **[zgad]** (Fix 1442) `SegmentLifeTime` > 0 skraca ślad o odcinek co `life / MaxSegmentCount` (w grze 0x10275b70 skraca o drogę; znane szablony mają 0). `FinalBlend` inny niż 6 rysowany jako mieszanie. Ślad trwa w stanach Windup/Strike/Recover ciosu (w grze: od początku do końca komendy `_AI_*Attack`).
 - **[nasze]** (Fix 1251-1252) Bohatera zawsze można zabić: żaden potwór go nie oszczędza, na żadnym poziomie trudności
   i poziomie postaci (wg gracza, który zna grę). Skrypt `CanBeKilled` (Script_Game.dll 0x1002da00) ma gałąź dla gracza
   poniżej 3. poziomu na łatwym/średnim – nie jest używana; gdy `IsDeadlyDamage` skryptu daje 0, a nasza ocena 1,

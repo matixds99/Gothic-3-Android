@@ -2499,7 +2499,8 @@ void World::drawParticles(Encoder<CommandBuffer>& enc, const RenderPipeline (&ps
   const bool rain = precipTex>=0 && precip.alive()>0;
   const bool ribbons = trailRibbonSlot>=0 && std::any_of(projectiles.begin(),projectiles.end(),
                                                          [](const Projectile& p) { return p.trailCount>0 && !p.stuck; });
-  if(particles.size()==0 && !rain && !ribbons)
+  const bool blades = weaponTrailsShown();   // (Fix 1442)
+  if(particles.size()==0 && !rain && !ribbons && !blades)
     return;
   particles.build({camPos.x,camPos.y,camPos.z},partVerts,partBatches);
   if(rain) {
@@ -2511,11 +2512,12 @@ void World::drawParticles(Encoder<CommandBuffer>& enc, const RenderPipeline (&ps
     if(b.count>0) partBatches.push_back(b);
     }
   if(ribbons) appendProjectileTrails(camPos);
+  if(blades) appendWeaponTrails();
   if(partVerts.empty())
     return;
   auto& buf = partVbo[frame%partVbo.size()];
   // One buffer per frame in flight, sized for the effects, rain and projectile ribbons.
-  const size_t most = (fx::Particles::kMax+kTrailQuads+size_t(std::max(0,precip.setupOf().maxParticles)))*6;
+  const size_t most = (fx::Particles::kMax+kTrailQuads+kWeaponTrailQuads+size_t(std::max(0,precip.setupOf().maxParticles)))*6;
   if(buf.size()<most)
     buf = device.vbo(Tempest::BufferHeap::Upload,std::vector<g3::Vertex>(most));
   const size_t n = std::min(partVerts.size(),buf.size());
@@ -2814,6 +2816,14 @@ void World::loadItems() {
       if(!any) for(auto& g:t.guids) itemsByGuid.emplace(g,t);
     }
     if(!t.requiredSkills.empty()) ++itemsWithRequiredSkill;
+    // (Fix 1442) the templates with a trail of their own (eCStrip_PS): which, for the log
+    if(t.strip.has && stripNames.size()<40) {
+      char b[160];
+      std::snprintf(b,sizeof(b)," (%d segments, alpha %.2f-%.2f, blend %d, spawn %d, %s)",t.strip.maxSegments,double(t.strip.startAlpha),
+                    double(t.strip.endAlpha),t.strip.finalBlend,t.strip.spawnMode,t.strip.texture.c_str());
+      stripNames.push_back(t.name + b);
+      }
+    if(t.strip.has) ++stripCount;
     // the weapons and their blows as the templates give them (all of them in the log, once)
     if(t.damage>0 && weaponNames.insert(g3::lowerName(t.name)).second) {
       std::string w = t.name + " " + std::to_string(t.damage) + " " +
@@ -2839,6 +2849,9 @@ void World::loadItems() {
   registerWispItem();
   if(onLog) {
     onLog("items: " + std::to_string(itemsWithRequiredSkill) + " templates with RequiredSkill1..2 (trophies of hunting)");
+    std::string sl;
+    for(auto& s:stripNames) sl += (sl.empty() ? " " : "; ") + s;
+    onLog("items: " + std::to_string(stripCount) + " templates with eCStrip_PS (the trail of a blow / a shot, Fix 1442):" + sl);
     std::sort(weaponLines.begin(),weaponLines.end());
     onLog("weapons (gCDamage_PS DamageAmount, DamageType, DamageHitMultiplier; gCItem_PS ReqAttrib): " +
           std::to_string(weaponLines.size()));
@@ -4031,6 +4044,7 @@ void World::setHeroShield(const std::string& meshName) {
 
 void World::setHeroOffWeapon(const std::string& meshName) {
   heroOffWeapon = meshName.empty() ? nullptr : mesh(meshName);
+  heroOffWeaponMesh = meshName;
   const bool dual = heroOffWeapon!=nullptr;
   if(heroAnim) {
     auto& a = *heroAnim;

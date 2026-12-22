@@ -57,13 +57,34 @@ bool g3::loadItemTemplate(const std::vector<uint8_t>& d, const std::string& file
     // (a block of gCDamage_PS: it has DamageHitMultiplier; gCDamageReceiver_PS has a DamageType too)
     bool damageBlock = false;
     for(auto& pr:props) if(pr.name=="DamageHitMultiplier") damageBlock = true;
+    // (Fix 1442) the block of eCStrip_PS (it has OffsetLeft): its Texture is the trail's, not the icon of the item
+    bool stripBlock = false;
+    for(auto& pr:props) if(pr.name=="OffsetLeft" || pr.name=="MaxSegmentCount") stripBlock = true;
+    if(stripBlock) {
+      out.strip.has = true;
+      for(auto& pr:props) {
+        uint16_t sid = 0;
+        auto f32 = [&](float& v) { if(pr.size==4) std::memcpy(&v,pr.data,4); };
+        if(pr.name=="Texture" && pr.u16(sid) && sid<S.size()) out.strip.texture = S[sid];
+        else if(pr.name=="StartColor" && pr.size>=12) std::memcpy(out.strip.startColor,pr.data+(pr.size-12),12);
+        else if(pr.name=="EndColor" && pr.size>=12)   std::memcpy(out.strip.endColor,pr.data+(pr.size-12),12);
+        else if(pr.name=="StartAlpha") f32(out.strip.startAlpha);
+        else if(pr.name=="EndAlpha") f32(out.strip.endAlpha);
+        else if(pr.name=="SegmentsPerSecond") f32(out.strip.segmentsPerSecond);
+        else if(pr.name=="SegmentLifeTime") f32(out.strip.segmentLifeTime);
+        else if(pr.name=="MaxSegmentCount" && pr.size==4) std::memcpy(&out.strip.maxSegments,pr.data,4);
+        else if(pr.name=="SpawnMode" && pr.size==6) out.strip.spawnMode = int(pr.enumValue());
+        else if(pr.name=="FinalBlend" && pr.size==6) out.strip.finalBlend = int(pr.enumValue());
+        else if(pr.name=="Enabled" && pr.type=="bool" && pr.size==1) out.strip.enabled = pr.data[0]!=0;
+        }
+      }
     for(auto& pr:props) {
       uint16_t id = 0;
       if(pr.name=="DamageType" && pr.size==6 && damageBlock && out.damageType<0)
         out.damageType = int(pr.enumValue());
       else if(pr.name=="ResourceFileName" && pr.u16(id) && id<S.size() && out.mesh.empty())
         out.mesh = S[id];
-      else if(pr.name=="Texture" && pr.type.find("String")!=std::string_view::npos && pr.u16(id) && id<S.size()) {
+      else if(pr.name=="Texture" && !stripBlock && pr.type.find("String")!=std::string_view::npos && pr.u16(id) && id<S.size()) {
         out.icon = S[id];
         item = true;
         }

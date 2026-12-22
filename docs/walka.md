@@ -5575,3 +5575,29 @@ są te późniejsze, np. `Smalltalk at 74731,3043,-14876`. Logger oznacza je ter
 - Port: miasto bez strefy o `SecurityLevel` ≥ 2 (Vengard: 9 pokoi o poziomie 1) nie oznacza bohatera jako intruza po
   minięciu strażnika bramy.
 
+
+## Ślad broni – `eCStrip_PS` (Fix 1442–1443)
+
+`Engine.dll`:
+- `eCStrip_PS::Initialize` 0x10276950 – domyślne: OffsetLeft (0,0,−100), OffsetRight (0,0,100), StartColor/EndColor (1,0,0),
+  StartAlpha/EndAlpha 1, SegmentsPerSecond 10, SegmentLifeTime 1, MaxSegmentCount 10, SpawnMode 1, FinalBlend 1, Enabled.
+  Pola: 0x14 StartColor, 0x24 StartAlpha, 0x28 EndColor, 0x38 EndAlpha, 0x3c OffsetLeft, 0x48 OffsetRight, 0x54 SegmentsPerSecond,
+  0x58 SegmentLifeTime, 0x5c MaxSegmentCount, 0x64 SpawnMode (`eEStripSpawning`), 0x6c FinalBlend, 0x70 Texture, 0x74 Enabled.
+- `OnUpdatedWorldMatrix` 0x102766c0, `OnTransform` 0x10276c20: SpawnMode 1 – odcinek przy każdym ruchu broni.
+  `OnProcess(float,matrix)` 0x10276c40: SpawnMode 0 – co klatkę; 2 – co 1/SegmentsPerSecond; SegmentLifeTime ≠ 0 – skracanie
+  ogona 0x10275b70 (czas/życie).
+- `PushSegment` 0x10276b40: OffsetLeft i OffsetRight przez macierz broni; 0x102759c0 wstawia na początek (droga do poprzedniego
+  dla każdej strony), przy pełnej pojemności 0x10275b10 usuwa najstarszy.
+- `UpdateVertices` 0x10277210: 2 wierzchołki na odcinek, t = droga dotąd / cała droga (osobno lewa i prawa strona), kolor i alfa
+  `Start + (End − Start)·t`, uv (t, 0) z lewej i (t, 1) z prawej.
+- `ApplyFinalBlend` 0x102776a0: 6 – źródło 5, cel 2 (alfa źródła, dodawanie); 1 – 5/6; 3 – 9/3; 5 – 1/4; 7 – 1/2; 2, 4, inne – 2/6, 2/4, 2/1.
+- `OnNotifyPropertyValueChangedExitEx` 0x10276590: każda zmiana właściwości (też Enabled) opróżnia ślad.
+
+`Script_Game.dll`: `PSStrip::PropertyEnabled` = true na broni prawej ręki (i lewej, gdy `FUN_100041a0`) na początku
+`_AI_Attack` 0x100381a0, `_AI_PowerAttack` 0x10047c30, `_AI_QuickAttack` 0x10048340, `_AI_PierceAttack` 0x10047210,
+`_AI_HackAttack` 0x10042ee0, `_AI_SimpleWhirl` 0x1004c4a0, `_AI_WhirlAttack` 0x1004dc20, `_AI_FinishingAttack` 0x10041400,
+`_AI_GetUpAttack` 0x10041bd0; false na ich końcu i w `ResetAll` 0x100247f0 (ZS_ParadeStumble, ZS_HeavyParadeStumble).
+`Shoot` 0x10086450 ustawia true na wystrzelonym pocisku.
+
+Port (`src/weapon_trails.cpp`): ślad w stanach Windup/Strike/Recover ciosu, odcinek co klatkę (SpawnMode 0/1), ostrze z
+`WeaponData::bladeFrom/To` (OffsetLeft/Right albo granice modelu). Broń bez `eCStrip_PS` – ślad nasz (DoIT).

@@ -526,6 +526,13 @@ void World::rangedProjectiles(float dt) {
       };
     if(p.life==0.f) {
       const auto style = g3::rules::ammoTrail(g3::lowerName(p.name),p.quality);
+      // (Fix 1442) Shoot (0x10086450) sets PSStrip Enabled on the arrow / bolt it spawns: the eCStrip_PS of its template,
+      // when it has one, colours the ribbon (StartColor/StartAlpha at the arrow -> EndColor/EndAlpha at the end)
+      if(const auto* at = itemByName(p.name); at!=nullptr && at->strip.has && at->strip.enabled) p.strip = &at->strip;
+      if(onLog && weaponTrailLogged.insert("ammo:" + g3::lowerName(p.name)).second)
+        onLog("ranged trail: " + p.name + (p.strip ? " eCStrip_PS of its template (alpha " + f2(p.strip->startAlpha) + " -> " +
+              f2(p.strip->endAlpha) + ", " + p.strip->texture + ")" : std::string(" no eCStrip_PS: the ribbon of touch-ui (ours)")) +
+              ", style " + std::to_string(int(style)) + " (Fix 1442)");
       if(style==g3::rules::AmmoTrail::Ribbon) {
         if(trailRibbonSlot<0) {
           trailRibbon = trailMask(device,false);
@@ -650,6 +657,8 @@ void World::rangedProjectiles(float dt) {
     }
   }
 
+Tempest::Texture2d World::trailMaskTexture(bool dot) { return trailMask(device,dot); }
+
 void World::appendProjectileTrails(const Float3& camPos) {
   const size_t first = partVerts.size();
   const auto vertex = [](const Float3& pos, float u, float alpha) -> g3::Vertex {
@@ -670,10 +679,20 @@ void World::appendProjectileTrails(const Float3& camPos) {
         }
       const Float3 side = normalize(cross(b.pos-a.pos,camPos-(a.pos+b.pos)*0.5f))*2.f;
       if(side.length()<1.f) continue;
-      const float aa = 0.55f*std::clamp((a.time-cutoff)/kRibbonLife,0.f,1.f);
-      const float ab = 0.55f*std::clamp((b.time-cutoff)/kRibbonLife,0.f,1.f);
-      const auto al = vertex(a.pos-side,0,aa), ar = vertex(a.pos+side,1,aa);
-      const auto bl = vertex(b.pos-side,0,ab), br = vertex(b.pos+side,1,ab);
+      float aa = 0.55f*std::clamp((a.time-cutoff)/kRibbonLife,0.f,1.f);
+      float ab = 0.55f*std::clamp((b.time-cutoff)/kRibbonLife,0.f,1.f);
+      auto al = vertex(a.pos-side,0,aa), ar = vertex(a.pos+side,1,aa);
+      auto bl = vertex(b.pos-side,0,ab), br = vertex(b.pos+side,1,ab);
+      if(p.strip) {
+        // (Fix 1442) its eCStrip_PS: colour and alpha from Start* (new, f 0) to End* (old, f 1)
+        const auto& s = *p.strip;
+        const auto tint = [&](g3::Vertex& v, float f) {
+          for(int c=0;c<3;++c) v.nrm[c] = s.startColor[c]+(s.endColor[c]-s.startColor[c])*f;
+          v.ao = std::clamp(s.startAlpha+(s.endAlpha-s.startAlpha)*f,0.f,1.f);
+          };
+        const float fa = 1.f-std::clamp((a.time-cutoff)/kRibbonLife,0.f,1.f), fb = 1.f-std::clamp((b.time-cutoff)/kRibbonLife,0.f,1.f);
+        tint(al,fa); tint(ar,fa); tint(bl,fb); tint(br,fb);
+        }
       partVerts.insert(partVerts.end(),{al,ar,br,al,br,bl});
       }
     }

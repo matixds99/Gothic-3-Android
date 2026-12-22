@@ -3590,6 +3590,30 @@ void World::fightUpdate(float dt, Float3& heroPos, float& heroYaw, HeroFight& hf
   const auto tf1 = std::chrono::steady_clock::now();
   cs.update(dt);
   fightPartUs[1] += usFrom(tf1);
+  // (Fix 1442) the trails of the blows: eCStrip_PS of the weapon, on while an attack command goes on (src/weapon_trails.cpp)
+  {
+    for(auto& [k,t]:weaponTrails) t.seen = false;
+    const auto trail = [&](combat::FighterId id, const combat::IAnimationDriver* drv, const std::string& mesh,
+                           const std::string& offMesh, const std::string& who) {
+      if(id==combat::kNone || drv==nullptr || !cs.has(id)) return;
+      const auto v = cs.view(id);
+      const bool blow = v.action!=combat::Action::None && v.action!=combat::Action::BlockPress &&
+                        v.action!=combat::Action::BlockRelease && v.action!=combat::Action::Dodge &&
+                        (v.state==combat::State::Windup || v.state==combat::State::Strike || v.state==combat::State::Recover);
+      const auto* wd = cs.weaponOf(id);
+      if(wd==nullptr || wd->fist || !wd->bladeKnown || mesh.empty()) return;
+      combat::Vec3 a, b;
+      const bool right = blow && drv->weaponSegment(wd->bladeFrom,wd->bladeTo,a,b);
+      if(right || weaponTrails.count(id*2u)) stepWeaponTrail(id*2u,mesh,who,right,fv(a),fv(b),dt);
+      const auto* fd = cs.dataOf(id);
+      const bool left = blow && fd && fd->dualWield && !offMesh.empty() && drv->offWeaponSegment(wd->bladeFrom,wd->bladeTo,a,b);
+      if(left || weaponTrails.count(id*2u+1u)) stepWeaponTrail(id*2u+1u,offMesh,who,left,fv(a),fv(b),dt);
+      };
+    if(F.puppet==combat::kNone) trail(F.hero,&F.heroDrv,hf.weaponMesh,heroOffWeaponMesh,"PC_Hero");
+    for(auto& sl:F.slots)
+      if(sl.npc<npcs.size()) trail(sl.id,sl.anim.get(),npcs[sl.npc].weaponMesh,std::string(),npcs[sl.npc].e.name);
+    for(auto it = weaponTrails.begin(); it!=weaponTrails.end();) it = it->second.seen ? std::next(it) : weaponTrails.erase(it);
+  }
   const auto tf2 = std::chrono::steady_clock::now();
   // the animal of a hero form: in a blow or a parade its fight motions play (n.fight 1: fightNpcMotion), else it walks
   if(F.puppet!=combat::kNone && F.puppetNpc<npcs.size()) {

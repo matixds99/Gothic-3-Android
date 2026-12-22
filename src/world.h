@@ -2056,6 +2056,7 @@ class World {
       std::array<TrailPoint,12> trail = {};
       uint8_t        trailNext = 0, trailCount = 0;
       uint32_t       trailEmitter = 0;
+      const g3::ItemTemplate::Strip* strip = nullptr;   // (Fix 1442) eCStrip_PS of its template (Shoot sets it Enabled)
       bool           stuck = false;
       int            npc = -1;      // stuck in a person: its index, the place in its space
       int            shooter = -1;  // the person who shot it (ZS_Attack_Shoot, _AI_Shoot); -1: the hero
@@ -2428,6 +2429,30 @@ class World {
     void                      rangedProjectiles(float dt);
     void                      appendProjectileTrails(const Float3& camPos);
     static constexpr size_t   kTrailQuads = 512;
+    // (Fix 1442) the trail of a blow: eCStrip_PS of the weapon in the hand (Engine.dll 0x10275xxx-0x102777c0), switched on
+    // by the attack commands of Script_Game.dll (_AI_Attack 0x100381a0 ... PSStrip::PropertyEnabled true on the weapon
+    // of the right hand, and of the left with two 1H; false when the blow ends, ResetAll 0x100247f0). Each frame the
+    // weapon moves its OffsetLeft and OffsetRight in the world are put at the front (PushSegment 0x10276b40), the last
+    // MaxSegmentCount kept; drawn as a band (UpdateVertices 0x10277210)
+    struct WeaponTrail {
+      struct Seg { Float3 l, r; };
+      std::vector<Seg>  segs;            // the newest first
+      g3::ItemTemplate::Strip strip;     // of the template (ours when it has none: see weaponTrailStrip)
+      bool              own = false;     // from the template's eCStrip_PS
+      int               texSlot = -1;
+      float             spawnAcc = 0;    // SpawnMode 2: SegmentsPerSecond
+      float             age = 0;         // SegmentLifeTime
+      bool              seen = false;    // updated this frame
+      };
+    std::unordered_map<uint32_t,WeaponTrail> weaponTrails;   // fighter id * 2 + hand (1: the left)
+    std::unordered_set<std::string>         weaponTrailLogged;
+    static constexpr size_t   kWeaponTrailQuads = 384;
+    std::string               heroOffWeaponMesh;           // (Fix 1442) the model of the second 1H (its template's eCStrip_PS)
+    void                      stepWeaponTrail(uint32_t key, const std::string& mesh, const std::string& who, bool on,
+                                              const Float3& l, const Float3& r, float dt);
+    void                      appendWeaponTrails();
+    bool                      weaponTrailsShown() const;
+    Tempest::Texture2d        trailMaskTexture(bool dot);   // the ribbon / dot mask of the projectile trails (ranged.cpp)
     bool                      rayPerson(const Float3& o, const Float3& d, float maxT, float& t, int& who, bool& head, int skip = -1) const;
     bool                      rayHero(const Float3& o, const Float3& d, float maxT, float& t, bool& head) const;   // fight.cpp: the hero's body for a projectile of a person
     bool                      missileStrikeHero(const Projectile& p, const Float3& at, bool head);                 // fight.cpp
@@ -3106,7 +3131,9 @@ class World {
     friend struct FightImpl;
     std::vector<Shout>                shouts;
     std::unordered_map<std::string,g3::ItemTemplate> itemsByGuid;
-    size_t itemsWithRequiredSkill = 0;   // item templates with a RequiredSkill1..2 (none read: trophies meat only)
+    size_t itemsWithRequiredSkill = 0;
+    size_t stripCount = 0;                   // (Fix 1442) item templates with an eCStrip_PS
+    std::vector<std::string> stripNames;     // (Fix 1442) the first of them (the log)   // item templates with a RequiredSkill1..2 (none read: trophies meat only)
     // a template of the hero's start (inventory, slots) by its GUID: an item (also an armour by its body part
     // template), a skill, or the file of another template (logged); kind "item", "skill", "other", "unknown"
     std::string resolveHeroTemplate(const std::string& guid, std::string& kind, std::string& file);
