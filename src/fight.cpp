@@ -1835,6 +1835,7 @@ struct World::FightImpl : combat::ICombatWorldQuery, combat::ICombatEvents {
     d.boss = (n.npcType==2 && !n.town.empty()) || g3::lowerName(n.e.name)=="xardas";   // enclave ~ its town (ours)
     // CanBeKilled: Immortal; a Friend (gENPCType 3) like the player on Easy/Medium below level 3
     d.canBeKilled = !n.immortal && !(n.npcType==3 && w.difficulty<=1 && w.heroLevel<3);
+    d.aiMode = w.npcAiMode(i);           // (Fix 1464) AssessHit: blows from behind on one in its routine
     // gEAttitude to the player: the port's enemies Hostile (4), everyone else Neutral (2) - OURS
     d.attitudeToHero = (n.hostile || n.raider) && !n.nonlethal ? 4 : 2;
     // FUN_10007790: the party of the player 5 s, LastPlayerAR 18 (Arena) 20 s and +15 life a second
@@ -2853,6 +2854,9 @@ void World::fightUpdate(float dt, Float3& heroPos, float& heroYaw, HeroFight& hf
   // knows the game; the branch of CanBeKilled 0x1002da00 for the player below level 3 is not used)
   hd.canBeKilled = true;
   hd.unconsciousTime = 5.f;                                   // FUN_10007790: the player 5 s
+  // (Fix 1464) PSInventory::IsSkillActive of AssessHit (0x1002b580): the blows from behind
+  hd.perkKnockOut = heroHasPerk && heroHasPerk("Perk_KnockOut");
+  hd.perkAssassin = heroHasPerk && heroHasPerk("Perk_Assassin");
   hd.weaponDrawn = hf.armed;                                  // (Fix 1317) reelOf: the weapon away - a stumble
   hd.canParade = hf.armed && !heroRangedDrawn(); hd.shield = hf.shield; hd.shieldPerk2 = hf.shieldPerk2; hd.dualWield = hf.dual && !hf.shield; hd.staffParade = hf.staffParade; hd.radius = 40.f; hd.height = 180.f; hd.team = 0;
   if(F.heroMass<0.f) {

@@ -1453,6 +1453,53 @@ Outcome CombatSystem::resolve(Fighter& att, Fighter& vic, const Vec3& point, boo
     deadly = false;
     deadlyWhy = "arena melee bout";
     }
+  // (Fix 1464) AssessHit (0x1002b580), a blow in the hand: the one struck in its routine (gEAIMode 0) and the one striking
+  // not in its field of view (Entity::IsInFOV: the half of the world in front of it) -
+  //  - a PowerAttack (gEAction 2; 9 SprintAttack is made 2 there) of an Impact weapon (gEDamageType 1) and the striker
+  //    has Perk_KnockOut: no damage, FullStop, ZS_LieKnockDown (down, then ZS_Unconscious_Loop as a defeat);
+  //  - a PierceAttack (11) and Perk_Assassin: its life 0 (FUN_100358c0), FullStop; CanBeKilled (0x1002da00) and
+  //    IsHumanoid (0x10010f20): ZS_PiercedDead (return 0x26); CanBeKilled and not humanoid: the way of the dead
+  //    (0x1002cd38); not CanBeKilled: FullStop only - here the blow goes on as usual (the life is not taken)
+  if(!missile_ && !vic.data.hero && (att.data.perkKnockOut || att.data.perkAssassin)) {
+    const Vec3 toAtt = flat(pa-pv);
+    bool seen = length(toAtt)<0.5f || dot(normalize(toAtt),forwardOf(vic.body->yaw()))>=0.f;
+    const bool fits = (att.action==Action::PowerAttack && dmgType==1 && att.data.perkKnockOut) ||
+                      (att.action==Action::PierceAttack && att.data.perkAssassin);
+    if(fits && (seen || vic.data.aiMode!=0))
+      log("fight: " + att.data.name + "'s blow from behind on " + vic.data.name + " is an ordinary one: " +
+          (vic.data.aiMode!=0 ? "its AIMode " + std::to_string(vic.data.aiMode) + " (not 0 Routine)" : std::string("it sees him (IsInFOV)")) + " (Fix 1464)");
+    if(vic.data.aiMode!=0) seen = true;
+    if(!seen && att.action==Action::PowerAttack && dmgType==1 && att.data.perkKnockOut) {
+      e.outcome = Outcome::Hit; e.damage = 0; e.knockedOut = true;
+      events_.onHit(e);
+      log("fight: " + att.data.name + " knocks " + vic.data.name + " down from behind (AssessHit 0x1002b580: AIMode 0, not in its FOV, "
+          "PowerAttack of Impact, Perk_KnockOut) -> ZS_LieKnockDown, no damage (Fix 1464)");
+      knockOut(vic,att,e.dir,"Perk_KnockOut from behind",0,false);
+      events_.onKnockedOut(e);
+      return e.outcome;
+      }
+    if(!seen && att.action==Action::PierceAttack && att.data.perkAssassin) {
+      if(vic.data.canBeKilled) {
+        e.damage = int(vic.res.hp()+0.5f);
+        vic.res.damage(vic.res.hp());
+        e.outcome = Outcome::Killed;
+        ii.outcome = Outcome::Killed;
+        e.impulse = hitImpulse(ii,tuning_);
+        events_.onHit(e);
+        events_.onKill(e);
+        log("fight: " + att.data.name + " kills " + vic.data.name + " from behind (AssessHit 0x1002b580: AIMode 0, not in its FOV, PierceAttack, "
+            "Perk_Assassin): life 0 -> " + (vic.data.humanoid ? "ZS_PiercedDead (its own motion not read: the fall of dying)" : "dead (0x1002cd38)") + " (Fix 1464)");
+        die(vic,att.id);
+        if(att.data.hero || (att.data.partyMember && !vic.data.partyMember)) {
+          const int xp = killReward(vic.data,tuning_.altBalance);
+          events_.onEnemyKilled(vic.id,xp);
+          log("fight: XP +" + std::to_string(xp) + " for " + vic.data.name + " (GiveXP: level " + std::to_string(vic.data.level) + ")");
+          }
+        return e.outcome;
+        }
+      log("fight: Perk_Assassin from behind on " + vic.data.name + ": CanBeKilled false - FullStop only, the blow as usual (Fix 1464)");
+      }
+    }
   bool unconsciousHit = false;
   auto takeDamage = [&](float amount) {
     if(vic.data.invulnerable) amount = 0.f;

@@ -75,6 +75,10 @@ struct FighterData {
   bool  canBeKilled = true;    // CanBeKilled (0x1002da00): false for Immortal, and for the player and a Friend
                                // (gENPCType 3) on Easy/Medium while the player's level is below 3
   bool  humanoid   = true;     // IsHumanoid (0x10010f20): gESpecies 0 Human or 5 Orc
+  // (Fix 1464) gEAIMode of the one struck (0 Routine, 3 Combat ... World::npcAiMode): AssessHit's blows from behind
+  // count only on one in its routine; and the perks of the one striking (the hero): Perk_KnockOut, Perk_Assassin
+  int   aiMode     = 0;
+  bool  perkKnockOut = false, perkAssassin = false;
   bool  boss       = false;    // IsBoss (0x10010bd0: an enclave and gENPCType 2 Political) or the name Xardas
   int   attitudeToHero = 2;    // gEAttitude of this NPC to the player (GetAttitude 0x1000e3b0; 4 Hostile, 6 Panic).
                                // The port has no attitudes: 4 for its enemies, else 2 (OURS)

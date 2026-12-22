@@ -419,6 +419,22 @@ różny od 3, 4, 5, nie przemieniona, `AIMode` gracza ≠ 10, gracz nie spada, n
 0x3c gracza ≠ 1. Lista plików strony zapisów (`gCHUDFileManager`, pole strony +0xd8): w trybie zapisu (+0xd8 = 1) `QuickSave` pominięty, przy wczytywaniu nazwany
 `HUD_QuickSave_Game`. Port: 5 miejsc po kolei (nasze), lista wczytywania z nimi, lista zapisu bez nich.
 
+## Ciosy z tyłu: `Perk_KnockOut` i `Perk_Assassin` (AssessHit 0x1002b580, Fix 1464)
+
+Ścieżka ciosu w ręku (nie pocisk): gdy uderzony ma `AIMode` 0 (rutyna) i uderzający nie jest w jego polu widzenia
+(`Entity::IsInFOV`: kierunek do drugiego w półprzestrzeni przed nim, kąt 90° – `DAT_10488874`):
+
+- akcja 2 `PowerAttack` (akcję 9 `SprintAttack` skrypt zamienia wcześniej na 2), `gEDamageType` broni 1 (Impact)
+  i `PSInventory::IsSkillActive(Perk_KnockOut)` → `FullStop`, `ZS_LieKnockDown`, bez obrażeń;
+- akcja 11 `PierceAttack` i `Perk_Assassin` → `FUN_100358c0(ofiara, 0)` (życie 0), `FullStop`; potem
+  `CanBeKilled` (0x1002da00: nie `Immortal`; gracz i `gENPCType` 3 na łatwym/średnim poziomie poniżej 3. poziomu bohatera
+  – nie) i `IsHumanoid` (0x10010f20: `gESpecies` 0 lub 5) → `ZS_PiercedDead`, wynik 0x26; `CanBeKilled` bez
+  człekokształtnego → droga śmierci 0x1002cd38; bez `CanBeKilled` – tylko `FullStop`.
+
+Port: `CombatSystem::resolve` (`aiMode` z `World::npcAiMode`, perki bohatera z `heroHasPerk`). Ruch `LiePiercedDead`
+(`ZS_PiercedDead`) nie jest wczytywany – ofiara pada ruchem śmierci. Gdy `CanBeKilled` jest fałszywe, port daje zwykły cios
+(w grze życie zostaje ustawione na 0 bez śmierci – nie odtwarzamy).
+
 ## Śmierć czy nieprzytomność: `IsDeadlyDamage` (`Script_Game.dll` 0x1002db80)
 
 `AssessHit` (0x1002b580), gdy cios zabiera resztę życia (życie ≤ obrażenia): `IsDeadlyDamage(trafiony, zadający)`

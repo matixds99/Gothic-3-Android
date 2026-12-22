@@ -2162,6 +2162,48 @@ int main() {
     if(safety) std::printf("  WARNING: the safety in CombatSystem::update woke him %d times (Fix 1198): the lying did not start\n",safety);
     expect(safety==0,"Fix 1198: the safety in update did not have to wake him");
   }
+  std::printf("-- Fix 1464: Perk_Assassin and Perk_KnockOut - blows from behind on one in its routine (AssessHit 0x1002b580)\n");
+  {
+    // the orc looks away from the hero (along +z, the hero behind it at z=0), in its routine (AIMode 0)
+    auto setup = [](Duel& d, bool away, int aiMode, bool assassin, bool knockOut) {
+      FighterData h; h.name = "PC_Hero"; h.hero = true; h.level = 5; h.strength = 40; h.hpMax = 200; h.spMax = 100;
+      h.perkAssassin = assassin; h.perkKnockOut = knockOut;
+      d.cs.setData(d.hero,h);
+      FighterData o; o.name = "Townsman"; o.species = 0; o.team = 1; o.hpMax = 5000; o.spMax = 100; o.attitudeToHero = 2;
+      o.aiMode = aiMode;
+      d.cs.setData(d.orc,o);
+      d.cs.setTarget(d.orc,kNone);
+      if(away) d.ob.a = 0.f;
+      auto t = d.cs.tuning(); t.harmAfterPierce = 0.05f; d.cs.setTuning(t);
+      };
+    Duel a(5000,80.f,false); setup(a,true,0,true,false);
+    a.cs.input(a.hero,Action::PierceAttack); a.run(1.f);
+    expect(a.ev.kills==1 && a.ev.logged("kills Townsman from behind")==1,
+           "Fix 1464: a PierceAttack with Perk_Assassin from behind kills one in its routine at once");
+    Duel b(5000,80.f,false); setup(b,false,0,true,false);
+    b.cs.input(b.hero,Action::PierceAttack); b.run(1.f);
+    expect(b.ev.kills==0 && b.saw(Outcome::Hit),"Fix 1464: seen (in its FOV) - an ordinary blow");
+    Duel c(5000,80.f,false); setup(c,true,3,true,false);
+    c.cs.input(c.hero,Action::PierceAttack); c.run(1.f);
+    expect(c.ev.kills==0,"Fix 1464: one in combat (AIMode 3) - an ordinary blow");
+    Duel n(5000,80.f,false); setup(n,true,0,false,false);
+    n.cs.input(n.hero,Action::PierceAttack); n.run(1.f);
+    expect(n.ev.kills==0,"Fix 1464: without Perk_Assassin - an ordinary blow");
+    // Perk_KnockOut: a PowerAttack of an Impact weapon
+    MoveSet power;
+    power.blows[1][0].raise.valid = power.blows[1][0].hit.valid = true;
+    power.blows[1][0].raise.duration = 0.2f; power.blows[1][0].hit.duration = 0.5f;
+    Duel k(5000,80.f,false,MoveSet{},false,power); setup(k,true,0,false,true);
+    WeaponData club; club.fist = false; club.damage = 30; club.damageType = 1;
+    k.cs.setWeapon(k.hero,club);
+    k.cs.input(k.hero,Action::PowerAttack); k.run(1.5f);
+    std::printf("  knock out: knockOuts %d, damage %d\n",k.ev.knockOuts,k.ev.damages.empty() ? -1 : k.ev.damages.front());
+    expect(k.ev.knockOuts==1 && !k.ev.damages.empty() && k.ev.damages.front()==0 && k.ev.logged("knocks Townsman down from behind")==1,
+           "Fix 1464: a PowerAttack of Impact with Perk_KnockOut from behind lays one in its routine down, no damage");
+    Duel ks(5000,80.f,false,MoveSet{},false,power); setup(ks,true,0,false,true);
+    ks.cs.input(ks.hero,Action::PowerAttack); ks.run(1.5f);
+    expect(ks.ev.knockOuts==0,"Fix 1464: a blade (DamageType 2) - no knock out");
+  }
   std::printf("-- Fix 1397: the last life lays one down by its own motion (LieKnockDown / LieKnockOut / LiePiercedKO), not sitting\n");
   {
     MoveSet moves;
