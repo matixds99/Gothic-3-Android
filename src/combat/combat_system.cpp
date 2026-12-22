@@ -558,6 +558,14 @@ void CombatSystem::advance(Fighter& f, float dt) {
       if(f.t>=f.dur) { f.action = Action::None; enter(f,State::Idle,nullptr); }
       break;
     case State::KnockDown:
+      // (Fix 1397) ZS_PiercedKO: its _AI_PierceStumble played, now the fall of LiePiercedKO
+      if(f.knockDownPhase==4) {
+        if(f.t>=f.dur) {
+          f.knockDownPhase = 0;
+          enter(f,State::KnockDown,&f.moves.lie[2].fall);
+          }
+        break;
+        }
       if(f.knockDownPhase==0 && f.t>=f.dur) {
         f.knockDownTimer = std::max(0.f,f.unconscious ? f.data.unconsciousTime : tuning_.knockDownHold);
         // ZS_SitKnockDown of a blow (0x10023530): down (its Begin), the sitting played once, then
@@ -573,9 +581,10 @@ void CombatSystem::advance(Fighter& f, float dt) {
               (f.id==player_ ? std::string("gets up by himself after 3 s or on his next command (Fix 1112)") :
                "gets up after " + std::to_string(int(f.knockDownTimer*1000.f)) + " ms (ZS_SitKnockDown_Loop)"));
           }
-        if(f.moves.sitHold.valid) {
+        const MoveData* hold = f.lieKind>=0 && f.moves.lie[size_t(f.lieKind)].hold.valid ? &f.moves.lie[size_t(f.lieKind)].hold : &f.moves.sitHold;
+        if(hold->valid) {
           f.knockDownPhase = 1;
-          enter(f,State::KnockDown,&f.moves.sitHold,true);
+          enter(f,State::KnockDown,hold,true);
           }
         else {
           f.knockDownPhase = 1;
@@ -617,7 +626,7 @@ void CombatSystem::advance(Fighter& f, float dt) {
             events_.onWokeUp(f.id,f.lastAttacker);
             }
           }
-        if(f.knockDownTimer<=0.f && !f.unconscious && f.data.kind.empty() &&
+        if(f.knockDownTimer<=0.f && !f.unconscious && f.data.kind.empty() && f.lieKind<0 &&
            (f.id==player_ ? f.playerGetUp!=0 : f.sitByBlow)) {
           // ZS_SitKnockDown_GetUpAttack / _GetUpParade (0x10023af0, 0x10023e50): getting up with a blow (_AI_GetUpAttack
           // 0x10041bd0, action 0x1e) or a parade (_AI_GetUpParade 0x100420e0); the parade after a Power, Pierce or Hack blow.
@@ -640,16 +649,19 @@ void CombatSystem::advance(Fighter& f, float dt) {
             break;
             }
           }
-        if(f.knockDownTimer<=0.f && f.moves.sitUp.valid) {
+        const MoveData* up = f.lieKind>=0 && f.moves.lie[size_t(f.lieKind)].up.valid ? &f.moves.lie[size_t(f.lieKind)].up : &f.moves.sitUp;
+        if(f.knockDownTimer<=0.f && up->valid) {
           f.knockDownPhase = 2;
           f.playerGetUp = 0;
-          if(f.id==player_) log("fight: " + f.data.name + " starts standing up");
-          enter(f,State::KnockDown,&f.moves.sitUp);
+          if(f.id==player_ || f.lieKind>=0)
+            log("fight: " + f.data.name + " starts standing up" + (f.lieKind>=0 ? std::string(" (") + (f.lieKind==0 ? "LieKnockDown" : f.lieKind==1 ? "LieKnockOut" : "LiePiercedKO") + "_Stand_Begin, Fix 1397)" : std::string()));
+          enter(f,State::KnockDown,up);
           }
         else if(f.knockDownTimer<=0.f) {
           f.knockDownPhase = 0;
           f.playerGetUp = 0;
           f.sitByBlow = false;
+          f.lieKind = -1;
           enter(f,State::Idle,nullptr);
           }
         }
@@ -658,11 +670,12 @@ void CombatSystem::advance(Fighter& f, float dt) {
           enter(f,State::KnockDown,f.getUpSeq[f.getUpIdx]);
           if(f.getUpIdx==1 && f.getUpSeq[1]==&f.moves.getUpAttack[1]) getUpBlow(f);
           }
-        else { f.knockDownPhase = 0; f.sitByBlow = false; enter(f,State::Idle,nullptr); }
+        else { f.knockDownPhase = 0; f.sitByBlow = false; f.lieKind = -1; enter(f,State::Idle,nullptr); }
         }
       else if(f.knockDownPhase==2 && f.t>=f.dur) {
         f.knockDownPhase = 0;
         f.sitByBlow = false;
+        f.lieKind = -1;
         enter(f,State::Idle,nullptr);
         }
       break;
@@ -1485,7 +1498,7 @@ Outcome CombatSystem::resolve(Fighter& att, Fighter& vic, const Vec3& point, boo
                   (missile_->spell && missile_->projectile && missile_->x.pathStyle3 ? ", PathStyle 3 x2" : "") : std::string()) +
       (typeFactor==2 ? std::string(", FUN_10007250 2: damage type ") + std::to_string(dmgType) + " on species " + std::to_string(vic.data.species) +
                        (att.data.hero ? " x2" : " (an NPC's blow is its strength: no x2)") : std::string()));
-  if(unconsciousHit) { knockOut(vic,att,e.dir,deadlyWhy); events_.onKnockedOut(e); }
+  if(unconsciousHit) { knockOut(vic,att,e.dir,deadlyWhy,blowStrength(di),att.action==Action::PierceAttack); events_.onKnockedOut(e); }
   else {
     vic.sitByBlow = r==Reel::SitDown;
     vic.sitBlow = att.action;
@@ -1526,10 +1539,36 @@ bool CombatSystem::deadlyDamage(const Fighter& att, const Fighter& vic, std::str
 
 // ZS_Unconscious / ZS_LieKnockDown (0x10026cd0, 0x10026a30): Defeat, down on the ground, then ZS_Unconscious_Loop
 // lies unconsciousTime healing each second and gets up (the player through ContinueRoutine).
-void CombatSystem::knockOut(Fighter& vic, const Fighter& att, const Vec3& dir, const std::string& why) {
+// (Fix 1397) AssessHit (0x1002b580), the life gone, not deadly: a PierceAttack on a humanoid -> ZS_PiercedKO, a blow of
+// strength > 2 -> ZS_Unconscious, else ZS_LieKnockDown - each Defeat, "DOWN", its own motion (LiePiercedKO after
+// _AI_PierceStumble, LieKnockOut, LieKnockDown), then the same ZS_Unconscious_Loop. Before, all three sat down
+// (SitKnockDown) and got up from sitting
+bool CombatSystem::startLie(Fighter& f, int kind, const Vec3& dir) {
+  if(kind<0 || kind>2 || !f.moves.lie[size_t(kind)].fall.valid)
+    return false;
+  const bool stumble = kind==2 && f.moves.pierceStumble.valid;
+  f.lieKind = kind;
+  f.action = Action::None;
+  f.combo  = 0;
+  f.comboInput.clear();
+  if(f.id==player_) f.in.clear();
+  f.knockDownPhase = stumble ? 4 : 0;
+  f.knockDownTimer = 0.f;
+  f.playerGetUp = 0;
+  enter(f,State::KnockDown,stumble ? &f.moves.pierceStumble : &f.moves.lie[size_t(kind)].fall);
+  f.carryDir   = dir;
+  f.carryTotal = (f.move && f.move->moveLength>0 ? f.move->moveLength : 0.f)*tuning_.reelCarryScale;
+  f.carryEase  = true;
+  return true;
+  }
+
+void CombatSystem::knockOut(Fighter& vic, const Fighter& att, const Vec3& dir, const std::string& why, int strength, bool pierced) {
   vic.unconscious = true;
   vic.unconsciousT = 0;
   vic.sitByBlow = false;
+  const bool humanoid = vic.data.species==0 || vic.data.species==5;
+  const int  kind = pierced && humanoid ? 2 : strength>2 ? 1 : 0;
+  static const char* zs[3] = {"ZS_LieKnockDown (LieKnockDown, 0x20)","ZS_Unconscious (LieKnockOut, 0x21)","ZS_PiercedKO (_AI_PierceStumble, LiePiercedKO, 0x25)"};
   if(vic.state==State::KnockDown && vic.knockDownPhase<=1) {
     if(vic.knockDownPhase==1) vic.knockDownTimer = std::max(vic.knockDownTimer,vic.data.unconsciousTime);
     }
@@ -1543,7 +1582,13 @@ void CombatSystem::knockOut(Fighter& vic, const Fighter& att, const Vec3& dir, c
       vic.state = State::Idle;
       vic.getUpLen = 0; vic.playerGetUp = 0;
       }
-    stagger(vic,Reel::SitDown,dir,att.move ? att.move->side : 0,true);
+    if(startLie(vic,kind,dir))
+      log("fight: " + vic.data.name + " goes down by " + zs[kind] + ", blow strength " + std::to_string(strength) + " (Fix 1397)");
+    else {
+      log("fight: " + vic.data.name + " has no motion of " + zs[kind] + " - sits down as before (Fix 1397)");
+      vic.lieKind = -1;
+      stagger(vic,Reel::SitDown,dir,att.move ? att.move->side : 0,true);
+      }
     }
   vic.in.clear(); vic.comboInput.clear(); vic.in.releaseBlock();
   log("fight: AssessHit: last life of " + vic.data.name + " taken by " + att.data.name + ", IsDeadlyDamage false (" + why +
@@ -1563,6 +1608,7 @@ void CombatSystem::stagger(Fighter& f, Reel r, const Vec3& dir, char side, bool 
     case Reel::Stumble: m = side=='L' ? &f.moves.stumbleL : &f.moves.stumbleR; break;
     case Reel::SitDown:
       if((f.moves.sitDown.valid && f.moves.sitUp.valid) || requiredKnockdown) {
+        f.lieKind = -1;
         m = f.moves.sitDown.valid ? &f.moves.sitDown : f.moves.fall.valid ? &f.moves.fall : nullptr;
         s = State::KnockDown; f.knockDownPhase = 0; f.knockDownTimer = 0.f; f.playerGetUp = 0;
         if(!f.moves.sitDown.valid || !f.moves.sitUp.valid)

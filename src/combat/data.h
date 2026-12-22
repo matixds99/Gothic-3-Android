@@ -156,6 +156,12 @@ struct MoveSet {
   // ZS_Attack_Cast (0x10019990) -> _AI_Cast: <Kind>_Stand_None_Cast_P0_<Cast|PowerCast>_<Raise|Hit|Recover>
   MoveData cast[2][3];       // Cast, PowerCast
   MoveData fall, dead;
+  // (Fix 1397) the three ways down after the last life (AssessHit 0x1002b580 -> ZS_LieKnockDown 0x10026a30, ZS_Unconscious
+  // 0x10026cd0, ZS_PiercedKO 0x10026630, each sAICombatMoveInstr of its action, then ZS_Unconscious_Loop):
+  // [0] LieKnockDown (gEAction 0x20), [1] LieKnockOut (0x21), [2] LiePiercedKO (0x25) - the fall from standing
+  // (<Kind>_Stand_None_<W>_P0_<Lie...>_Begin), lying (<Kind>_<Lie...>_None_<W>_P0_Ambient_Loop), getting up (_Stand_Begin)
+  struct Lie { MoveData fall, hold, up; };
+  std::array<Lie,3> lie;
   int      useType = 0;                        // gEUseType of the weapon of these motions (1h 2, 2h 3, fist 8)
   // the blow of an attack, its side and the pose it begins in (1 P0 .. 4 P3). As sAICombatMoveStart: the side
   // missing - Fwd; the pose missing - P0 (the game then fails the command; the port plays the P0 one)

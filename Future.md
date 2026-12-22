@@ -18,9 +18,9 @@ Zasady:
 
 ## Walka
 
-- `Defeat` po ogłuszeniu w całości: reset celu, odzyskanie broni, okrzyk `BattleWon`, `CombatState` 0, `CleanUpPlunderInv`.
+- `Defeat` po ogłuszeniu: zostało `CleanUpPlunderInv` przy każdym pokonaniu i `FUN_100a7ca0` (Fix 1396: trucizna; reszta była wcześniej; „BattleWon” nie istnieje w DLL).
 - Korekta lidera drużyny i wyjątek Talchefa przy `Kill`.
-- Osobne animacje `ZS_Unconscious`, `ZS_LieKnockDown`, `ZS_PiercedKO` (dziś jedno powalenie).
+- ~~Osobne animacje `ZS_Unconscious`, `ZS_LieKnockDown`, `ZS_PiercedKO`~~ (Fix 1397).
 - Ruchy `HeavyParadeStumble`, `ParadeStumbleR`, `SitKnockDown_GetUpAttack/_GetUpParade`; pozy P1–P3; uniki `ZS_Evade*`.
 - `FinishingAttack` (dobijanie, `Action` 15) i `LastFightAgainstPlayer`.
 - Sloty `gESlot` po numerze (dziś po rodzaju przedmiotu); osobny slot hełmu.

@@ -26,13 +26,17 @@ Spis sekcji: Walka: śmierć, ogłuszenie, ciosy, wartości · Statusy i ochrony
   postronną z bohaterem jako jedynym celem; inni dołączają tylko przez percepcje skryptów. Strony walki portu
   (drużyny 0/1/2) to nadal przybliżenie `GetAttitude`.
 - **[nasze]** Fix 1192: spokojne postacie wchodzą do walki portu dopiero przy zamachu bohatera (do 350 cm przed nim, na 4 s). W grze cios trafia każdego, kogo dotknie broń (`OnTouchDamage`), bez takiego okna.
-- **[brak]** `Defeat` (0x10027510) po ogłuszeniu – reszta: `ResetCharacter`/`ResetInteraction` (zresetowanie celu),
-  odzyskiwanie broni, okrzyk `BattleWon`, `CombatState` 0 pokonanego, `CleanUpPlunderInv` (0x1001c380),
-  `EnableStatusEffects(4,false)` przy powodach 0/15/17/18. (Upuszczenie z rąk, `LastFightAgainstPlayer`, `GiveXP`,
-  `LastPlayerCrime` 2: zrobione, Fix 1129–1130.)
+- **[brak]** `Defeat` (0x10027510) po ogłuszeniu – reszta: `CleanUpPlunderInv` (0x1001c380) przy każdym pokonaniu
+  (`GeneratePlunderInvFromTreasureSets` z `Game.dll` – czy odnawia łup przy kolejnym pokonaniu, nieodczytane; port robi
+  łup raz, przy pierwszym przeszukaniu), `FUN_100a7ca0` (zwolnienie miejsca interakcji/kotwicy pokonanego).
+  Zrobione: upuszczenie z rąk, `LastFightAgainstPlayer`, `GiveXP`, `LastPlayerCrime` 2 (Fix 1129–1130), `AttackReason` 0
+  (Fix 862), liczniki `OnNPCDefeated` zadań Defeat i areny (`recordQuestOpponent`), `ZS_FetchWeapon` – powrót po broń
+  (`npcFetchWeapon`), `EnableStatusEffects(4,false)` przy powodach 0/15/17/18 (Fix 1396). Okrzyku „BattleWon” w
+  `Script_Game.dll` nie ma (sprawdzone 22.12) – wcześniejszy wpis był błędny; zwycięzca mówi `StartSayAttackEnd` (Fix 809).
 - **[brak]** Korekta lidera drużyny, wyjątek Talchefa przy `Kill`. (`DefeatedByPlayer` i `GiveXP` przy ogłuszeniu: Fix 1129.)
-- **[brak]** Osobne animacje `ZS_Unconscious` (LieKnockOut), `ZS_LieKnockDown`, `ZS_PiercedKO` – port używa jednego
-  powalenia (siadanie i wstawanie).
+- ~~Osobne animacje `ZS_Unconscious` (LieKnockOut), `ZS_LieKnockDown`, `ZS_PiercedKO`~~ – Fix 1397. **[zgad]** wybór
+  ruchu upadku z bronią w ręku: `Defeat` wytrąca broń w tej samej chwili, port szuka najpierw ruchu z bronią, potem
+  `None_None`; przesunięcie ciała ruchem upadku jak przy zachwianiu (`reelCarryScale`).
 - **[brak]** Własne ruchy `HeavyParadeStumble`, `ParadeStumbleR`, `SitKnockDown_GetUpAttack` / `_GetUpParade` (port
   gra zachwianie z boku ciosu, `ParadeStumbleL` i zwykłe wstawanie); pozy P1–P3 (port stoi w P0, `HitDirection`
   zwykłego ciosu zawsze 1);
@@ -575,7 +579,7 @@ Spis sekcji: Walka: śmierć, ogłuszenie, ciosy, wartości · Statusy i ochrony
 - **[nasze]** Fix 1207: gra zapisana przed Fix 1207 nie ma liczników otrzymanych przedmiotów – raz, przy wczytaniu, zadania
   HasItems do `PC_Hero` (Open/Running/Lost) biorą jako liczniki to, co bohater ma w torbie (log `quest: loaded game:
   HasItems quests to PC_Hero counted from the bag`).
-- **[brak]** Liczniki `OnNPCDefeated` (typ 3 poza areną). (`OnNPCKilled`: Fix 1136, `OnSpellCast`: Fix 1137,
+- ~~Liczniki `OnNPCDefeated` (typ 3 poza areną)~~ – są (`Dialogs::recordQuestOpponent` w `onDefeat`), sprawdzone 22.12. (`OnNPCKilled`: Fix 1136, `OnSpellCast`: Fix 1137,
   `OnEnter`: Fix 851, `OnEnclaveStateChanged`: Fix 700, `OnReceiveItem`: Fix 1207 – podniesienie, łup, handel, `Give` w rozmowie;
   `DropStack` bohatera – port nie ma wyrzucania przedmiotów.)
 - **[dane]** Fix 1204–1205: przejście fabuły (`test story`, `story.txt`) czeka na pierwszy przebieg na danych gry – sprawdzić

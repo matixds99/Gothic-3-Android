@@ -10111,6 +10111,18 @@ void Viewer::scriptSelfTest() {
         world->onLog("Defeat (0x10027510): " + world->npcEntity(size_t(v)) + " beaten by the hero - no crime (" +
                      (guard ? "IsGuard" : boss ? "IsBoss" : reason==17 ? "duel, reason 17" : "arena, reason 18") + ")");
       }
+    // (Fix 1396) Defeat (0x10027510) begins with EnableStatusEffects(4, false) of the beaten one when its AttackReason is 0,
+    // 15, 17 (duel) or 18 (arena): its poison ends (bit 4 - poisoned, as gamedll.cpp reads the bits). The hero has no
+    // poison of his own in the port
+    if(v>=0 && size_t(v)<world->npcCount()) {
+      auto it = attackReasons.find(size_t(v));
+      const int reason = it==attackReasons.end() ? 0 : it->second;
+      if((reason==0 || reason==15 || reason==17 || reason==18) && world->npcStatus(size_t(v),"poisoned")) {
+        world->setNpcStatus(size_t(v),"poisoned",false);
+        if(world->onLog) world->onLog("Defeat (0x10027510): " + world->npcEntity(size_t(v)) + " AttackReason " + std::to_string(reason) +
+                                      ": EnableStatusEffects(4, false) - its poison ends (Fix 1396)");
+        }
+      }
     // Defeat (0x10027510) ends with AttackReason 0 of the beaten one (Fix 862: the duel's 17 no longer stays)
     if(v>=0) {
       if(auto it = attackReasons.find(size_t(v)); it!=attackReasons.end() && it->second!=0) {

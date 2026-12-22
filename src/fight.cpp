@@ -365,6 +365,24 @@ combat::MoveSet World::fightMoves(const std::string& k, const std::vector<std::u
     for(auto& x:ws) if(fallName.find("_stand_none_"+x+"_p")!=std::string::npos || fallName.find("_stand_"+left+"_"+x+"_p")!=std::string::npos) { w = x; break; }
     ms.dead = data(first({k+"_lieknockdown_none_"+w+"_p0_ambient_loop_n_fwd_",k+"_lieknockdown_none_none_p0_ambient_loop_n_fwd_"}));
     }
+  // (Fix 1397) the three ways down: LieKnockDown, LieKnockOut, LiePiercedKO (people: LieKnockOut and LiePiercedKO with
+  // empty hands only - Defeat drops what they hold first; orcs also with their weapons)
+  {
+    static const char* nm[3] = {"lieknockdown","lieknockout","liepiercedko"};
+    std::string have;
+    for(int q=0; q<3; ++q) {
+      auto& L = ms.lie[size_t(q)];
+      std::string fn;
+      L.fall = data(first(stand(std::string(nm[q])+"_begin_n_fwd_"),&fn));
+      std::string w = "none";
+      for(auto& x:ws) if(fn.find("_stand_none_"+x+"_p")!=std::string::npos) { w = x; break; }
+      L.hold = data(first({k+"_"+nm[q]+"_none_"+w+"_p0_ambient_loop_n_fwd_",k+"_"+nm[q]+"_none_none_p0_ambient_loop_n_fwd_"}));
+      L.up   = data(first({k+"_"+nm[q]+"_none_"+w+"_p0_stand_begin_n_fwd_",k+"_"+nm[q]+"_shield_"+w+"_p0_stand_begin_n_fwd_",
+                           k+"_"+nm[q]+"_"+w+"_"+w+"_p0_stand_begin_n_fwd_",k+"_"+nm[q]+"_none_none_p0_stand_begin_n_fwd_"}));
+      have += std::string(" ") + nm[q] + " " + (L.fall.valid ? "F" : "-") + (L.hold.valid ? "L" : "-") + (L.up.valid ? "U" : "-");
+      }
+    log += "; ways down (Fix 1397):" + have;
+  }
   auto has = [](const combat::MoveData& m) { return m.valid ? "+" : "-"; };
   auto fileOf = [&](const combat::MoveData& m) {
     if(!m.valid) return std::string("-");

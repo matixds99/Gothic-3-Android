@@ -167,7 +167,7 @@ class CombatSystem {
       Vec3             carryDir;
       float            carryTotal = 0, carryDone = 0;
       bool             carryEase = false;
-      int              knockDownPhase = 0; // 0 down, 1 held on the ground, 2 getting up
+      int              knockDownPhase = 0; // 0 down, 1 held on the ground, 2 getting up, 3 getting up with a blow, 4 (Fix 1397) the stumble before ZS_PiercedKO
       FighterId        lastAttacker = kNone;
       float            sinceFought = 99.f; // since it last struck or was struck (the HUD, the music)
       float            rate = 1.f;         // the speed of its blow (rules::combatStaminaSpeed)
@@ -181,6 +181,7 @@ class CombatSystem {
       float            knockDownTimer = 0; // time left lying down before getting up
       bool             unconscious = false;// ZS_Unconscious: knocked out by a last blow that did not kill
       float            unconsciousT = 0;   // its time lying (the healing of ZS_Unconscious_Loop each second)
+      int              lieKind = -1;       // (Fix 1397) down by MoveSet::lie[lieKind] (0 LieKnockDown, 1 LieKnockOut, 2 LiePiercedKO); -1 sitting
       bool             wallLogged = false; // its push met a wall (logged once per push)
       };
 
@@ -222,7 +223,8 @@ class CombatSystem {
     void  die(Fighter& f, FighterId killer);
     int   attitude(const Fighter& self, const Fighter& other) const;
     bool  deadlyDamage(const Fighter& att, const Fighter& vic, std::string& why) const;
-    void  knockOut(Fighter& vic, const Fighter& att, const Vec3& dir, const std::string& why);
+    void  knockOut(Fighter& vic, const Fighter& att, const Vec3& dir, const std::string& why, int strength = 3, bool pierced = false);
+    bool  startLie(Fighter& f, int kind, const Vec3& dir);   // (Fix 1397)
     float reach(const Fighter& f) const;
     // (Fix 1172) the WeaponTrigger shape of v (gCCharacterMovement_PS::CreateDependantShapes, Game.dll 0x100e8370):
     // what a weapon has to touch for OnTouchDamage (Script_Game.dll 0x100b47b0) to strike

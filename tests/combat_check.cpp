@@ -2038,6 +2038,41 @@ int main() {
     if(safety) std::printf("  WARNING: the safety in CombatSystem::update woke him %d times (Fix 1198): the lying did not start\n",safety);
     expect(safety==0,"Fix 1198: the safety in update did not have to wake him");
   }
+  std::printf("-- Fix 1397: the last life lays one down by its own motion (LieKnockDown / LieKnockOut / LiePiercedKO), not sitting\n");
+  {
+    MoveSet moves;
+    moves.sitDown.valid = moves.sitUp.valid = true;
+    moves.sitDown.clip = 30; moves.sitDown.duration = 0.2f;
+    moves.sitUp.clip = 31; moves.sitUp.duration = 0.5f;
+    for(int q=0; q<3; ++q) {
+      auto& L = moves.lie[size_t(q)];
+      L.fall.valid = L.hold.valid = L.up.valid = true;
+      L.fall.clip = 50+3*q; L.hold.clip = 51+3*q; L.up.clip = 52+3*q;
+      L.fall.duration = 0.3f; L.hold.duration = 1.f; L.up.duration = 0.5f;
+      }
+    auto d = std::make_unique<Duel>(200,80.f,false,MoveSet{},false,moves);
+    FighterData hero; hero.name = "PC_Hero"; hero.hero = true; hero.level = 5; hero.strength = 40;
+    hero.hpMax = 200; hero.spMax = 100; hero.unconsciousTime = 3.f;
+    d->cs.setData(d->hero,hero);
+    FighterData npc; npc.name = "Townsman"; npc.team = 1; npc.hpMax = 200; npc.spMax = 100; npc.attitudeToHero = 2;
+    d->cs.setData(d->orc,npc);
+    d->cs.setResources(d->hero,5.f,200.f,50.f,100.f);
+    d->cs.input(d->orc,Action::Attack);
+    for(int i=0; i<120 && d->ev.knockOuts==0; ++i) d->cs.update(1.f/60.f);
+    d->cs.setTarget(d->orc,kNone);
+    for(float t=0; t<0.5f; t+=1.f/60.f) d->cs.update(1.f/60.f);
+    auto played = [&](int c) { for(int x:d->ha.clips) if(x==c) return true; return false; };
+    int kind = -1;
+    for(int q=0; q<3; ++q) if(played(50+3*q)) kind = q;
+    std::printf("  knocked out %d, way down %d (0 LieKnockDown, 1 LieKnockOut, 2 LiePiercedKO), sat %d\n",d->ev.knockOuts,kind,played(30));
+    expect(d->ev.knockOuts==1 && kind>=0 && !played(30) && d->ev.logged("(Fix 1397)")>=1,
+           "Fix 1397: the knocked out hero falls by a Lie motion, not the SitKnockDown");
+    expect(kind>=0 && played(51+3*kind),"Fix 1397: he lies by the Ambient_Loop of the same way down");
+    for(float t=0; t<5.f; t+=1.f/60.f) d->cs.update(1.f/60.f);
+    const FighterView v = d->cs.view(d->hero);
+    expect(kind>=0 && played(52+3*kind) && !played(31) && v.state!=State::KnockDown && !v.unconscious,
+           "Fix 1397: after ZS_Unconscious_Loop he gets up by the Stand_Begin of the same way down");
+  }
   std::printf("-- Fix 1172: a blade strikes the WeaponTrigger, so a longer weapon reaches farther\n");
   {
     // the orc 300 cm away: its WeaponTrigger (r 40 + 100) begins 160 cm before him; the hand 40 cm before the hero
