@@ -118,13 +118,13 @@ Zasady:
 - Fix 1421: iskry na kowadle pod młotem, wióry przy pile na kłodzie (log `work effect (Fix 1418/1420/1421)`: wysokość 40–170 cm, odległość przed postacią).
 - Fix 1422: iskry na wierzchu kowadła, wióry na kłodzie przed drwalem (log `work effect (Fix 1422): … cm over its feet, … cm from it`).
 - Fix 1423: iskry i wióry na kowadle/kłodzie (log `work effect (Fix 1423)`, linie szablonów `…sparks_01.tple` / `…shavings_01.tple` z `start offset`; przy `no offset in the template` miejsce z Fix 1422); zagadani kowal i drwal pracują dalej zwróceni do obiektu.
-- Fix 1424: zagadać Keldrona, drwala, Sebastiana przy pulpicie – ruch wyjścia, rozmowa twarzą do bohatera, po rozmowie powrót do czynności z ruchem wejścia.
-- Fix 1425: zagadać Sebastiana przy pulpicie – kończy czytanie (ruch od tyłu), potem odwraca się; po rozmowie podchodzi do pulpitu z ruchem wejścia. Kowal/drwal: widoczny ruch wyjścia przed rozmową.
-- Fix 1426: podejść do skrzyni Sebastiana, gdy czyta – kończy czytanie, potem się odwraca i ostrzega; po reakcji wraca do pulpitu.
+- ~~Fix 1424: zagadać Keldrona, drwala, Sebastiana przy pulpicie – ruch wyjścia, rozmowa twarzą do bohatera, po rozmowie powrót do czynności z ruchem wejścia.~~ działa (użytkownik 22.12)
+- ~~Fix 1425: zagadać Sebastiana przy pulpicie – kończy czytanie (ruch od tyłu), potem odwraca się; po rozmowie podchodzi do pulpitu z ruchem wejścia. Kowal/drwal: widoczny ruch wyjścia przed rozmową.~~ działa (użytkownik 22.12)
+- ~~Fix 1426: podejść do skrzyni Sebastiana, gdy czyta – kończy czytanie, potem się odwraca i ostrzega; po reakcji wraca do pulpitu.~~ działa po Fix 1433 (użytkownik 22.12)
 - Fix 1427: ekran wczytywania z arkuszem `g3_hud_slides_39` (Quest Pack) – obrazek bez paska u góry; w logu linia `the pictures at` z prostokątami.
 - Fix 1428: podejść do kotła (np. w Ben Sala) i odesłać log – linia `material graph g3_objects_interact_cauldron_01_a.xshmat` z drzewem SelfIllumination.
 - Fix 1429: kocioł, złoto, posągi – połysk odbicia; w logu `SelfIllumination the reflection: cube {…}` (jaki plik ma próbnik sześcienny).
-- Fix 1430: Sebastian przy pulpicie (nie w środku); przy skrzyni Sebastian kończy czytanie i po reakcji wraca z ruchem wejścia; strażnicy bez „resetu”.
-- Fix 1431: stać przy skrzyni Sebastiana / Marla – obserwujący patrzą stale, bez obracania się w kółko; po odejściu wracają do czynności.
+- ~~Fix 1430: Sebastian przy pulpicie (nie w środku); przy skrzyni Sebastian kończy czytanie i po reakcji wraca z ruchem wejścia; strażnicy bez „resetu”.~~ działa po Fix 1433 (użytkownik 22.12)
+- ~~Fix 1431: stać przy skrzyni Sebastiana / Marla – obserwujący patrzą stale, bez obracania się w kółko; po odejściu wracają do czynności.~~ działa po Fix 1433 (użytkownik 22.12)
 - Fix 1432: kocioł / złoto – odbicie z `G3_Misc_Cubemap_01`; w logu linie `env cube …` (układ, średni kolor); czy odbicie nie jest odwrócone (góra/dół, lewo/prawo) względem PC.
-- Fix 1433: przy skrzyni Sebastian kończy czytanie i patrzy na bohatera bez „czytania w powietrzu”; strażnicy patrzą cały czas; w logu `draw: g3_objects_interact_cauldron_01_a … (Fix 1433)` – tryb odbicia kotła; zrzut kotła z PC do porównania.
+- ~~Fix 1433: przy skrzyni Sebastian kończy czytanie i patrzy na bohatera bez „czytania w powietrzu”; strażnicy patrzą cały czas~~ działa (użytkownik 22.12); nadal: w logu `draw: g3_objects_interact_cauldron_01_a … (Fix 1433)` – tryb odbicia kotła; zrzut kotła z PC do porównania.
