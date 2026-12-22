@@ -11291,6 +11291,21 @@ void Viewer::scriptSelfTest() {
         world->onLog("fight: IsDeadlyDamage -> PC_Hero: the script 0, ours 1 (a creature always kills the hero) - deadly (Fix 1252)");
       return 1;
       }
+    // (Fix 1413) the bandits kill the hero at once, as the creatures (Fix 1252): the user's PC log (22.12, g3dll-log):
+    // Ardea_OutNovice_03 struck the hero's last life - SetTask ZS_RagDollDead, no ZS_Unconscious before. IsDeadlyDamage
+    // (0x1002db80) of two humanoids is true when GetAttitude(owner -> victim) is 4, and GetAttitude starts with
+    // GetOutlawAttitude (0x1000e900: 4 when one side is of PoliticalAlignment 7, the other not 7 / 9). The script
+    // answered 0 in the port only through the branch of CanBeKilled for the player below level 3, which the port
+    // leaves out (Fix 1252; on the PC the hero was of level ~7)
+    if(used && r==0 && v<0 && a>=0) {
+      int outlaw = 0;
+      if(scriptDll->callFunction("GetOutlawAttitude",ScriptDll::npcHandle(size_t(a)),ScriptDll::kHero,0,outlaw) && outlaw==4) {
+        if(lastLife && world->onLog && deadlyLogged.insert("hero-outlaw:" + world->npcEntity(size_t(a))).second)
+          world->onLog("fight: IsDeadlyDamage " + world->npcEntity(size_t(a)) + " -> PC_Hero: the script 0 (CanBeKilled of a beginner), "
+                       "GetOutlawAttitude 4 (0x1000e900: an outlaw) - deadly, as on the PC (Fix 1413)");
+        return 1;
+        }
+      }
     return used ? (r!=0 ? 1 : 0) : -1;
     };
   // one knocked out by a person: HasAttackReasonToKill (0x100103b0: its target, AttackReason Enemy, Murder,
