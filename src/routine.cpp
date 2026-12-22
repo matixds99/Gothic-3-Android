@@ -811,39 +811,13 @@ bool World::routineStep(Npc& n, float dt, bool near) {
   const bool talked = int(&n-npcs.data())==talkNpc;
   if(talked && !n.rtnTalk && n.rtnStage==2 && !n.rtnSub.empty() && n.walk==2 && n.fight==0 && !n.hostile) {
     n.rtnTalk = true; n.rtnTalkSub = n.rtnSub; n.rtnTalkPoint = n.rtnPoint;
-    std::vector<int> q;
-    if(n.enjoyPut>0 && !n.rtnItemR.empty()) q.push_back(n.enjoyPut);
-    bool rev = false;
-    if(!n.rtnStance.empty()) {
-      if(auto it = npcTaskMotion.find(n.rtnStance+"#end"); it!=npcTaskMotion.end() && it->second>0) q.push_back(it->second);
-      // (Fix 1425) no _End file (the bookstand: Sebastian turned to the hero still reading): its _Begin backwards
-      else if(auto ib = npcTaskMotion.find(n.rtnStance+"#begin"); ib!=npcTaskMotion.end() && ib->second>0) { q.push_back(ib->second); rev = true; }
-      }
-    n.enjoyHold = 0;
-    n.rtnQueue = q;
-    n.actionReverse = rev && q.size()==1;
-    if(!q.empty()) { n.turning = false; n.yawTarget = n.yaw; }   // (Fix 1425) the way out first, turned to the thing
-    n.rtnTalkRevMotion = rev ? q.back() : 0;
-    n.rtnLoop = 0;
-    n.action = q.empty() ? 0 : q.front();
-    n.rtnQueueT = q.empty() ? 0.f : motionLen(n.action);
-    if(onLog) onLog("routine: " + n.e.name + " " + n.rtnSub + " talked to: ends it, " + std::to_string(q.size()) + " motion(s) of the way out, "
+    const size_t outN = routineWayOut(n) ? n.rtnQueue.size() : 0;
+    if(onLog) onLog("routine: " + n.e.name + " " + n.rtnSub + " talked to: ends it, " + std::to_string(outN) + " motion(s) of the way out, "
                     "then talks; begins it again after the talk (Fix 1424)");
     }
   if(n.rtnTalk) {
     if(talked) {
-      if(!n.rtnQueue.empty()) {
-        n.rtnQueueT -= dt;
-        if(n.rtnQueueT<=0.f) {
-          const int done = n.rtnQueue.front();
-          n.rtnQueue.erase(n.rtnQueue.begin());
-          if(done==n.enjoyPut) n.rtnItemsHidden = true;
-          if(!n.rtnQueue.empty()) { n.action = n.rtnQueue.front(); n.rtnQueueT = motionLen(n.action); }
-          else { n.action = 0; n.rtnItemsHidden = true; }
-          n.actionReverse = n.action>0 && n.action==n.rtnTalkRevMotion;   // (Fix 1425)
-          }
-        return true;
-        }
+      if(routineWayOutStep(n,dt)) return true;
       return false;
       }
     // the talk is over: the same part again at its point
@@ -1160,4 +1134,40 @@ bool World::routineStep(Npc& n, float dt, bool near) {
       routineContinue(n,near,"its time is over");
     }
   return true;
+  }
+
+// (Fix 1424-1426) the way out of the part of the routine it is in: its thing put away (HoldRight_End), then _P0_<stance>_End
+// or, with no such file (the bookstand), its _Begin played backwards; turned to the thing meanwhile. true: motions to play
+bool World::routineWayOut(Npc& n) {
+  std::vector<int> q;
+  if(n.enjoyPut>0 && !n.rtnItemR.empty()) q.push_back(n.enjoyPut);
+  bool rev = false;
+  if(!n.rtnStance.empty()) {
+    if(auto it = npcTaskMotion.find(n.rtnStance+"#end"); it!=npcTaskMotion.end() && it->second>0) q.push_back(it->second);
+    else if(auto ib = npcTaskMotion.find(n.rtnStance+"#begin"); ib!=npcTaskMotion.end() && ib->second>0) { q.push_back(ib->second); rev = true; }
+    }
+  n.enjoyHold = 0;
+  n.rtnQueue = q;
+  n.rtnLoop = 0;
+  n.rtnTalkRevMotion = rev ? q.back() : 0;
+  n.action = q.empty() ? 0 : q.front();
+  n.actionReverse = n.action>0 && n.action==n.rtnTalkRevMotion;
+  n.rtnQueueT = q.empty() ? 0.f : motionLen(n.action);
+  n.rtnStance.clear();     // out of its stance: its way in again when the part begins anew
+  if(!q.empty()) { n.turning = false; n.yawTarget = n.yaw; }
+  return !q.empty();
+  }
+
+bool World::routineWayOutStep(Npc& n, float dt) {
+  if(n.rtnQueue.empty()) return false;
+  n.rtnQueueT -= dt;
+  if(n.rtnQueueT<=0.f) {
+    const int done = n.rtnQueue.front();
+    n.rtnQueue.erase(n.rtnQueue.begin());
+    if(done==n.enjoyPut) n.rtnItemsHidden = true;
+    if(!n.rtnQueue.empty()) { n.action = n.rtnQueue.front(); n.rtnQueueT = motionLen(n.action); }
+    else { n.action = 0; n.rtnItemsHidden = true; }
+    n.actionReverse = n.action>0 && n.action==n.rtnTalkRevMotion;
+    }
+  return !n.rtnQueue.empty();
   }

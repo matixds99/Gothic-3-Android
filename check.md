@@ -120,3 +120,4 @@ Zasady:
 - Fix 1423: iskry i wióry na kowadle/kłodzie (log `work effect (Fix 1423)`, linie szablonów `…sparks_01.tple` / `…shavings_01.tple` z `start offset`; przy `no offset in the template` miejsce z Fix 1422); zagadani kowal i drwal pracują dalej zwróceni do obiektu.
 - Fix 1424: zagadać Keldrona, drwala, Sebastiana przy pulpicie – ruch wyjścia, rozmowa twarzą do bohatera, po rozmowie powrót do czynności z ruchem wejścia.
 - Fix 1425: zagadać Sebastiana przy pulpicie – kończy czytanie (ruch od tyłu), potem odwraca się; po rozmowie podchodzi do pulpitu z ruchem wejścia. Kowal/drwal: widoczny ruch wyjścia przed rozmową.
+- Fix 1426: podejść do skrzyni Sebastiana, gdy czyta – kończy czytanie, potem się odwraca i ostrzega; po reakcji wraca do pulpitu.

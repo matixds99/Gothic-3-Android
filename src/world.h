@@ -1792,6 +1792,7 @@ class World {
       // backwards, as the hero's PS_Interact puts the motions away)
       bool                                  actionReverse = false;
       int                                   rtnTalkRevMotion = 0;
+      bool                                  rtnWayOut = false;   // (Fix 1426) the way out before a reaction to the hero
       std::string                           rtnTalkSub;
       int                                   rtnTalkPoint = -1;
       int                                   rtnPoseTries = 0;
@@ -2925,7 +2926,10 @@ class World {
     void                              fleeEntities(std::vector<FleeEntity>& out) const;
     // the states of the routines (src/routine.cpp)
     bool                              routineStep(Npc& n, float dt, bool near);
-    bool                              atWork(const Npc& n);   // (Fix 1424) at its work station, turned to it
+    bool                              atWork(const Npc& n);
+    // (Fix 1424-1426) the way out of the routine's part (put away, _End or _Begin backwards): set up / played on
+    bool                              routineWayOut(Npc& n);
+    bool                              routineWayOutStep(Npc& n, float dt);   // (Fix 1424) at its work station, turned to it
     // (Fix 1330 / 1416) roasting: where to set the person so the meat its motion holds is over the nearest campfire
     bool                              fryFitPose(Npc& n, Float3& to, float& yaw, const char* who);
     void                              routineReset(Npc& n, bool keepDest);

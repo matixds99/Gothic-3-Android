@@ -81,8 +81,13 @@ void World::npcZoneReact(size_t i, int kind) {
       }
     }
   n.zoneSeated = false;
+  // (Fix 1426) at a part of its routine (the bookstand, the anvil ...): its way out first, as in a talk (Fix 1424/1425) -
+  // the user: at Sebastian's chest he turned to the hero still reading
+  const bool wayOut = n.walk==2 && n.rtnStage==2 && !n.rtnSub.empty() && !n.rtnTalk && routineWayOut(n);
+  if(wayOut && onLog) onLog("zone: " + n.e.name + " " + n.rtnSub + ": the way out of it before reacting (Fix 1426)");
   // _AI_StandUp: up from a seat (ZS_ObserveSuspect stays seated only when it sees him: above)
-  leaveSeat(n); n.chatWith = -1; n.action = 0; n.walk = 2; n.path.clear();
+  leaveSeat(n); n.chatWith = -1; if(!wayOut) n.action = 0; n.walk = 2; n.path.clear();
+  n.rtnWayOut = wayOut;
   n.zone = kind; n.zonePos = 0; n.zoneTaskT = 0; n.zoneStateT = 0;
   static const char* tasks[6] = {"","ZS_ObserveSuspect","ZS_ReactToZone","ZS_Threaten","ZS_ReactToSneak","ZS_ReactToWeapon"};
   n.task = tasks[std::clamp(kind,1,5)]; n.taskSub.clear();
@@ -426,7 +431,13 @@ bool World::zoneStep(Npc& n, float dt, const Float3& hero, bool near) {
     if(!n.e.kind.empty() && n.e.kind!="orc") { n.task = "ZS_Ambient"; n.taskSub.clear(); if(n.life>0) n.life = 1; n.lifeRt = -1; }
     return false;
     };
-  if(n.hostile) { n.zone = 0; return false; }
+  if(n.hostile) { n.zone = 0; n.rtnWayOut = false; return false; }
+  // (Fix 1426) the way out of its routine's part first; it does not turn meanwhile
+  if(n.rtnWayOut) {
+    if(near && routineWayOutStep(n,dt)) { n.turning = false; return true; }
+    n.rtnWayOut = false; n.actionReverse = false;
+    routineReset(n,true);
+    }
   if(!near) return end("out of the hero's reach: OnEnterProcessingRange 0x100ab6c0 continues its routine");
   if(n.zone>=6) return reactStep(n,dt,hero);
   // the overlay of ZS_Applaud (gEAction 130) plays on while it watches
