@@ -8,7 +8,8 @@
 //     hand; Staff (0xc): both hands - the torch goes away in each case;
 //   - the motions of the game hold it in the left hand: Hero_Stand_Torch_None_P0_HoldLeft_Begin / _End,
 //     Hero_Stand_Torch_1H_P0..P3_* (the torch and a drawn 1H), Hero_Sneak_Torch_None.
-// (Fix 1454) with the game's Torch motions loaded the torch is in the LEFT hand as the game holds it, taken and put away
+// (Fix 1455) with no weapon drawn the torch is in the RIGHT hand (the user's wish): the game's Torch motions mirrored;
+// drawing a weapon hands it over into the left at once, putting it away gives it back. (Fix 1454) the game's motions: LEFT hand, taken and put away
 // with HoldLeft_Begin / _End, moving by Hero_Stand_Torch_None / _Torch_1H, the 1H drawn by Torch_1H HoldRight. Without them
 // (Fix 1453), by the user's wish (22.12) [nasze]: without a weapon drawn the torch is in the RIGHT hand, a 1H drawn moves it
 // into the left one and putting the weapon away gives it back to the right. The Torch motion sets are not used yet: the
@@ -159,7 +160,8 @@ void World::heroTorchTick(bool slotOk) {
   // hidden while the hands hold something else (eating, the campfire, the anvil), swimming or transformed [zgad]
   const bool show = slotOk && heroVisible && !form.active && !heroSwimming && heroHeldL==nullptr && heroHeldR==nullptr;
   if(heroTorchLeft!=heroTorchLeftWas && onLog)
-    onLog(std::string("hero torch: into the ") + (heroTorchLeft ? "left hand (a 1H drawn - FUN_10002550 case 2)" : "right hand (the weapon put away, ours)") + " (Fix 1453)");
+    onLog(std::string("hero torch: handed over into the ") + (heroTorchLeft ? "left hand (the weapon drawn - FUN_10002550 case 2)" : "right hand (the weapon put away, ours)") +
+          (heroTorchGame() ? (heroTorchLeft ? ", Hero_Stand_Torch_1H motions" : ", the Torch motions mirrored") : std::string()) + " (Fix 1453/1455)");
   heroTorchLeftWas = heroTorchLeft;
   const Float3 tip = (heroTorchMat*heroModel).transformPoint(heroTorchTip);
   if(show!=heroTorchShown) {

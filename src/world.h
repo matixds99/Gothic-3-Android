@@ -1474,6 +1474,12 @@ class World {
       int                                   torchOwn = 0, torch1HOwn = 0;
       int                                   torchTake[2] = {-1,-1}, torchPut[2] = {-1,-1};
       int                                   drawBeginT = -1, drawEndT = -1, drawBegin1H = -1, drawEnd1H = -1;
+      // (Fix 1455) the torch in the RIGHT hand with no weapon (the user's wish): the game's Torch motions (left hand)
+      // mirrored left <-> right; the sets with the ways and turns swapped; which clips are mirrored then
+      Set                                   torchSetMir, sneakTorchMir;
+      std::vector<char>                     torchClip;
+      int                                   torchRightSlot = -1;
+      bool                                  torchMirror = false, curMir = false, prevMir = false;
       float                                 rateReach = 1, rateOut = 1, rateIn = 1, rateDown = 1;
       bool                                  takeMirror = false;  // taking with the left hand (the right holds the weapon)
       bool                                  useLeft = false, useLeftPotion = false;

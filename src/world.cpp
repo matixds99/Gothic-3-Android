@@ -971,7 +971,7 @@ void World::loadHeroMotions() {
     loadSet("hero_stand_torch_1h_p0_",a.torch1HSet);
     a.torch1HOwn = own(a.torch1HSet);
     fillFrom(a.torch1HSet,a.singleSet);
-    a.torchTake[0] = motion("hero_stand_torch_none_p0_holdleft_begin_n_fwd_",true);
+    a.torchTake[0] = motion("hero_stand_torch_none_p0_holdleft_begin_n_fwd_",true);   // (set below too)
     a.torchPut[0]  = motion("hero_stand_torch_none_p0_holdleft_end_n_fwd_",true);
     a.torchTake[1] = motion("hero_stand_torch_1h_p0_holdleft_begin_n_fwd_",true);
     a.torchPut[1]  = motion("hero_stand_torch_1h_p0_holdleft_end_n_fwd_",true);
@@ -999,6 +999,26 @@ void World::loadHeroMotions() {
                "; drawing the 1H beside it " + std::to_string(a.drawBeginT) + "/" + std::to_string(a.drawEndT) + "; fight: " +
                (heroMovesTorch.blows[0][0].hit.valid ? "yes" : "no blow") + "\n";
     heroLog += "hero torch fight motions (Fix 1454): " + tl + "\n";
+    // (Fix 1455) mirrored for the right hand: the ways left / right and the turns change places
+    auto mir = [](const HeroAnim::Set& s) {
+      HeroAnim::Set m = s;
+      std::swap(m.walk[2],m.walk[3]); std::swap(m.run[2],m.run[3]); std::swap(m.turn[0],m.turn[1]);
+      return m;
+      };
+    a.torchSetMir = mir(a.torchSet);
+    a.sneakTorchMir = mir(a.sneakTorch);
+    a.torchClip.assign(a.motions.size()+1,0);
+    auto mark = [&](int m) { if(m>=0 && size_t(m)<a.torchClip.size()) a.torchClip[size_t(m)] = 1; };
+    for(const HeroAnim::Set* s:{&a.torchSet,&a.sneakTorch}) {
+      mark(s->stand); mark(s->sprint); mark(s->jump); mark(s->fall); mark(s->land);
+      for(int d=0; d<4; ++d) { mark(s->walk[d]); mark(s->run[d]); }
+      for(int d=0; d<2; ++d) mark(s->turn[d]);
+      for(int i:s->idles) mark(i);
+      }
+    mark(a.torchTake[0]); mark(a.torchPut[0]);
+    a.torchRightSlot = a.skeleton.find("Slot_RightHand_Weapon");
+    if(a.torchRightSlot<0) a.torchRightSlot = a.handSlot;
+    heroLog += "hero torch in the right hand (Fix 1455): the Torch motions mirrored, slot " + a.skeleton.nodeName(a.torchRightSlot) + "\n";
     heroLog += "hero torch motion files: " + std::to_string(nf) + ":" + files + "\n";
     heroLog += "hero torch motion files no role takes (Fix 1454): " + std::to_string(nu) + " of " + std::to_string(nf) + ":" + unused + "\n";
   }
@@ -1722,6 +1742,8 @@ void World::animateHero(float dt, const HeroState& st, uint8_t frame) {
   auto done = [&]() { return a.cur>=0 && a.t>=dur(a.cur); };
   auto pick = [](int m, int fallback) { return m>=0 ? m : fallback; };
 
+  // (Fix 1455) the torch in the right hand: no weapon drawn or being drawn (drawing: handed over to the left at once)
+  a.torchMirror = heroTorch!=nullptr && a.torchOwn>0 && a.stance==0 && !a.inHand && a.drawing==0 && !heroRuneShown;
   // in water: the motions of wading or swimming in place of those of the land (unarmed only)
   {
     const int w  = std::clamp(st.water,0,2);
@@ -1735,7 +1757,7 @@ void World::animateHero(float dt, const HeroState& st, uint8_t frame) {
     int sneakKey = 0;
     if(wm==0 && w==0 && st.sneak && a.drawing==0) {
       // (Fix 1454) the torch in the left hand, no weapon: Hero_Sneak_Torch_None
-      if(a.stance==0 && !a.inHand && heroTorch!=nullptr && !heroTorchLeaving && heroTorchGame() && (a.sneakTorch.stand>=0 || a.sneakTorch.walk[0]>=0)) { sneakSet = &a.sneakTorch; sneakKey = 7; }
+      if(a.stance==0 && !a.inHand && heroTorch!=nullptr && !heroTorchLeaving && heroTorchGame() && (a.sneakTorch.stand>=0 || a.sneakTorch.walk[0]>=0)) { sneakSet = a.torchMirror ? &a.sneakTorchMir : &a.sneakTorch; sneakKey = 7; }
       else if(a.stance==0 && !a.inHand && (a.sneak.stand>=0 || a.sneak.walk[0]>=0)) { sneakSet = &a.sneak; sneakKey = 1; }
       else if(a.stance==1 && a.inHand && a.rangedKind!=0) {
         const auto& r = a.rangedSets[size_t(a.rangedKind-1)];
@@ -1765,7 +1787,7 @@ void World::animateHero(float dt, const HeroState& st, uint8_t frame) {
       a.waterMode = modeKey;
       useSet(a,a.stance);
       if(wm>0) {
-        const auto& s = wm==6 ? a.torchSet : wm==5 ? *noneSet : wm==4 ? a.cast : wm==3 ? *sneakSet : a.water[wm-1];
+        const auto& s = wm==6 ? (a.torchMirror ? a.torchSetMir : a.torchSet) : wm==5 ? *noneSet : wm==4 ? a.cast : wm==3 ? *sneakSet : a.water[wm-1];
         auto f = [](int& x, int y) { if(y>=0) x = y; };
         f(a.stand,s.stand);
         for(int d=0; d<4; ++d) { f(a.walk[d],s.walk[d]); f(a.run[d],s.run[d]); }
@@ -1773,7 +1795,7 @@ void World::animateHero(float dt, const HeroState& st, uint8_t frame) {
         a.sprint = s.sprint>=0 ? s.sprint : a.run[0];
         a.idles  = s.idles;
         }
-      if(onLog) onLog(std::string("hero movement mode: ") + (wm==6 ? std::string("torch in the left hand (Hero_Stand_Torch_None_P0_Move_*, Fix 1454)") : wm==5 ? std::string("ranged weapon without the ammunition in the hand (") + (a.rangedKind==1 ? "Hero_Stand_Bow_None" : "Hero_Stand_CrossBow_None") + "_P0_Move_*)" : wm==4 ? "rune in the hand (PS_Magic, Hero_Stand_None_Cast_P0_Move_*)" : wm==3 ? "sneak (gEAniState 3)" : wm==2 ? "swim (7)" : wm==1 ? "wade (10)" : "land") +
+      if(onLog) onLog(std::string("hero movement mode: ") + (wm==6 ? std::string(a.torchMirror ? "torch in the right hand (Hero_Stand_Torch_None_P0_Move_* mirrored, Fix 1455)" : "torch in the left hand (Hero_Stand_Torch_None_P0_Move_*, Fix 1454)") : wm==5 ? std::string("ranged weapon without the ammunition in the hand (") + (a.rangedKind==1 ? "Hero_Stand_Bow_None" : "Hero_Stand_CrossBow_None") + "_P0_Move_*)" : wm==4 ? "rune in the hand (PS_Magic, Hero_Stand_None_Cast_P0_Move_*)" : wm==3 ? "sneak (gEAniState 3)" : wm==2 ? "swim (7)" : wm==1 ? "wade (10)" : "land") +
                       (wm==3 ? std::string(", set ") + (sneakKey==1 ? "Hero_Sneak_None_None" : sneakKey==2 ? "Hero_Sneak_Bow_None" :
                        sneakKey==3 ? "Hero_Sneak_Bow_Arrow" : sneakKey==4 ? "Hero_Sneak_CrossBow_None" : sneakKey==5 ? "Hero_Sneak_CrossBow_Bolt" : sneakKey==6 ? "Hero_Sneak_Staff_None" : "Hero_Sneak_Torch_None") : std::string()) +
                       ", motions stand " + std::to_string(a.stand) + " fwd " + std::to_string(a.walk[0]));
@@ -2030,7 +2052,12 @@ void World::animateHero(float dt, const HeroState& st, uint8_t frame) {
     want = a.stand>=0 ? a.stand : a.walk[0];
   if(want<0)
     return;
+  // (Fix 1455) the same clip, now mirrored or no longer: taken anew (a fade from the other side)
+  const bool wantMir = a.torchMirror && size_t(want)<a.torchClip.size() && a.torchClip[size_t(want)];
+  if(want==a.cur && wantMir!=a.curMir) restart = true;
   if(want!=a.cur || restart) {
+    a.prevMir = a.curMir;
+    a.curMir  = wantMir;
     // cross-fade from the motion playing now; the gaits keep the phase of the steps
     const bool gait = a.cur>=0 && a.speed[size_t(a.cur)]>0 && a.speed[size_t(want)]>0;
     a.prevReverse = a.reverse;
@@ -2099,8 +2126,8 @@ void World::animateHero(float dt, const HeroState& st, uint8_t frame) {
   // taking with the left hand: the motion of the right hand mirrored (whole pose: M' = S * M(other side) * S,
   // S the mirror across the middle plane x = 0 of the body)
   auto isTake  = [&](int m) { return m>=0 && (m==a.bendBegin || m==a.bendEnd || m==a.reachBegin || m==a.reachEnd); };
-  const bool mirCur  = a.takeMirror && isTake(a.cur);
-  const bool mirPrev = a.takeMirror && isTake(a.prev);
+  const bool mirCur  = (a.takeMirror && isTake(a.cur)) || a.curMir;     // (Fix 1455) the torch's motions mirrored
+  const bool mirPrev = (a.takeMirror && isTake(a.prev)) || (a.prev>=0 && a.prevMir);
   auto reflectX = [](g3::Affine m) {
     m.r[0][1] = -m.r[0][1]; m.r[0][2] = -m.r[0][2];
     m.r[1][0] = -m.r[1][0]; m.r[2][0] = -m.r[2][0];
@@ -2280,7 +2307,8 @@ void World::animateHero(float dt, const HeroState& st, uint8_t frame) {
     // (Fix 1453) the torch: in the left hand while a 1H (or a rune) is in the hand, else in the right one (ours); the
     // second 1H and the shield stay on the back then (FUN_10002550 case 2: the torch keeps the left hand)
     // (Fix 1454) with the game's torch motions: always in the left hand, as the game holds it
-    heroTorchLeft = heroTorch!=nullptr && (a.torchOwn>0 || (a.inHand && a.rangedKind==0) || heroRuneInHand());
+    // (Fix 1455) in the right one (the motions mirrored) while no weapon is drawn - the user's wish
+    heroTorchLeft = heroTorch!=nullptr && (a.torchOwn>0 ? !a.torchMirror : ((a.inHand && a.rangedKind==0) || heroRuneInHand()));
     // (Fix 1165) the second 1H changes over with the first: in the left hand while the weapon is in the hand
     {
       const int os = a.inHand && a.rangedKind==0 && !heroTorchLeft ? a.offHand : a.offBack;
@@ -2324,18 +2352,32 @@ void World::animateHero(float dt, const HeroState& st, uint8_t frame) {
       }
     // (Fix 1453) the torch at the slot of its hand
     if(heroTorch!=nullptr) {
-      const int ts = heroTorchLeft ? (a.offHand>=0 ? a.offHand : a.leftHandSlot) : (a.rangedKind!=0 ? a.meleeHandSlot : a.handSlot);
+      const int ts = heroTorchLeft ? (a.offHand>=0 ? a.offHand : a.leftHandSlot) : a.torchOwn>0 ? a.torchRightSlot : (a.rangedKind!=0 ? a.meleeHandSlot : a.handSlot);
       if(ts>=0) {
         const g3::Affine g = a.skeleton.global(a.mats,ts);
         Mat4 m;
         // (Fix 1454) with the game's motions the slot's own turn (the arm holds it as the game does); without them upright
-        if(heroTorchLeft && a.torchOwn>0) {
+        if(a.torchOwn>0) {
           for(int r=0; r<3; ++r)
             for(int c=0; c<3; ++c)
               m.m[r*4+c] = g.r[c][r];
           }
         m.m[12] = g.t[0]; m.m[13] = g.t[1]; m.m[14] = g.t[2];
-        if(heroTorchLeft && a.torchOwn>0) heroTorchMat = m; else heroTorchPose(m);
+        if(a.torchOwn>0) heroTorchMat = m; else heroTorchPose(m);
+        // (Fix 1455) handed over while the pose fades from one side to the other (drawing / putting away the weapon):
+        // the torch goes from the hand of the old pose to that of the new one over the fade
+        const int other = heroTorchLeft ? a.torchRightSlot : (a.offHand>=0 ? a.offHand : a.leftHandSlot);
+        if(a.torchOwn>0 && other>=0 && a.prev>=0 && a.fade<1.f && a.prevMir!=a.curMir) {
+          const g3::Affine o = a.skeleton.global(a.mats,other);
+          const float k = a.fade;
+          heroTorchMat.m[12] = o.t[0]+(g.t[0]-o.t[0])*k;
+          heroTorchMat.m[13] = o.t[1]+(g.t[1]-o.t[1])*k;
+          heroTorchMat.m[14] = o.t[2]+(g.t[2]-o.t[2])*k;
+          if(k<0.5f)
+            for(int r=0; r<3; ++r)
+              for(int c=0; c<3; ++c)
+                heroTorchMat.m[r*4+c] = o.r[c][r];
+          }
         }
       heroTorchTick(ts>=0);
       }
