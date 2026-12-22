@@ -6351,8 +6351,12 @@ void Viewer::resetGame() {
   gold = 0;
   gameDay = 1;
   attr = Attributes{};
+<<<<<<< Updated upstream
   gateFightReinforcements.clear();
   intruderTowns.clear(); intruderSince.clear(); intruderGate.clear(); intruderWasIn.clear();   // Fix 1010: a loaded game starts with no intruder
+=======
+  gateFightReinforcements.clear(); gateRaidEnded.clear();
+>>>>>>> Stashed changes
   talkState = Dialogs::State{};
   arenas.clear();
   crimeSeen.clear();
@@ -6944,8 +6948,12 @@ bool Viewer::loadGame(int i, const std::string& path) {
   if(started && settings.music && musicSeq)
     musicSeq->keepLoadingPlayback();  // Before restoring sectors and NPCs, which can take time.
   gold = g; inventory = std::move(inv); quick = q; invSel = -1; stats = st; gameDay = day;
+<<<<<<< Updated upstream
   gateFightReinforcements.clear();
   intruderTowns.clear(); intruderSince.clear(); intruderGate.clear(); intruderWasIn.clear();   // Fix 1010: a loaded game starts with no intruder
+=======
+  gateFightReinforcements.clear(); gateRaidEnded.clear();
+>>>>>>> Stashed changes
   attr = at; talkState = std::move(ts);
   arenas.clear();
   heroUse = HeroUse{};
@@ -11310,6 +11318,27 @@ void Viewer::scriptSelfTest() {
     return false;
     };
   world->onAttackEndHeroDown = [this](size_t n) {
+    // Fix 907: the gate raid (rallyGateRaid, ours) sent every defender of the town at the hero again 250 ms after
+    // Defeat cleared gateFightReinforcements, so the fight never ended. One who ended its attack on the downed hero
+    // stays out of it until a new breach of the gate
+    const auto ar = attackReasons.find(n);
+    const bool gate = gateFightReinforcements.count(n) || (ar!=attackReasons.end() && ar->second==10) ||
+                      std::any_of(talkState.nums.begin(),talkState.nums.end(),[&](const auto& kv) {
+                        return kv.first.starts_with("gateraid.") && kv.first.substr(9)==gateTown(n); });
+    if(gate) {
+      gateRaidEnded.insert(n);
+      gateFightReinforcements.erase(n);
+      // a gate guard: the breach was answered - the hero's place now is its last warning distance, so only a new
+      // step towards the gate starts the attack again (GUESSED: the guard state after Defeat is not read)
+      if(world->npcHasGuardPoint(n)) {
+        Float3 gp;
+        if(world->npcGuardPoint(n,gp)) {
+          const float dx = heroPos.x-gp.x, dy = heroPos.y-gp.y, dz = heroPos.z-gp.z;
+          talkState.nums["guardlast."+g3::lowerName(world->npcEntity(n))] = int(std::sqrt(dx*dx+dy*dy+dz*dz));
+          }
+        }
+      if(world->onLog) world->onLog("guard raid: " + world->npcEntity(n) + " ended its attack on the downed hero, not rallied again until a new breach (Fix 907)");
+      }
     attackReasons[n] = 0;
     if(world->attackEnd) world->attackEnd(int(n),-1,false);
     };
@@ -11673,6 +11702,7 @@ bool Viewer::manualTalkOnly(size_t n) const {
   return held;
   }
 
+<<<<<<< Updated upstream
 void Viewer::startPendingTalks() {
   const size_t t = pendingTalk, c = pendingComment;
   pendingTalk = pendingComment = SIZE_MAX;
@@ -11681,6 +11711,175 @@ void Viewer::startPendingTalks() {
     comment = Comment{};
     talkBegin(t,world->npcTitle(t));
     return;
+=======
+// Fix 645: SendPerceptionWarn (Script_Game.dll 0x10032bd0), which ZS_ReactToSneak (after "WhatsThisSupposedToBe") and
+// ZS_ReactToWeapon (after "ISaidWeaponDown") send: the people around who receive the perception from this one
+// (CanReceivePerceptionFrom) take up the warning (AssessWarn 0x100318c0) and come to watch the hero
+void Viewer::warnPerception(size_t npc) {
+  if(world==nullptr || !scriptDll) return;
+  int r = 0;
+  scriptActs = true;
+  const bool ok = scriptDll->callFunction("SendPerceptionWarn",ScriptDll::npcHandle(npc),ScriptDll::kNone,0,r);
+  scriptActs = false;
+  std::string d;
+  for(auto& x:scriptDll->did) d += " [" + x + "]";
+  if(world->onLog)
+    world->onLog("perception: " + world->npcEntity(npc) + " SendPerceptionWarn = " + std::to_string(r) + (ok ? "" : " (stopped)") +
+                 (d.empty() ? std::string(": nobody took it up") : ":" + d) +
+                 (scriptDll->missingInCall.empty() ? "" : "; engine functions missing: " + scriptDll->missingInCall));
+  sayAttackReasons();
+  }
+
+// Fix 647: CallHelp (Script_Game.dll 0x100332e0), which the engine calls when someone is attacked: unless the
+// victim's own attack reason is 3..5 (it took part already), every guard (IsGuard 0x10010ce0) within 1000 cm who
+// receives the perception, is friendly (attitude 1) to the victim and not to the attacker, takes up the fight
+// against the attacker (AssessTarget, reason 3)
+void Viewer::callHelp(size_t victim) {
+  if(world==nullptr || !scriptDll) return;
+  int r = 0;
+  scriptActs = true;
+  const bool ok = scriptDll->callFunction("CallHelp",ScriptDll::npcHandle(victim),ScriptDll::kHero,0,r);
+  scriptActs = false;
+  std::string d;
+  for(auto& x:scriptDll->did) d += " [" + x + "]";
+  if(world->onLog)
+    world->onLog("perception: " + world->npcEntity(victim) + " attacked by the hero, CallHelp = " + std::to_string(r) +
+                 (ok ? "" : " (stopped)") + (d.empty() ? std::string(": no guard came") : ":" + d) +
+                 (scriptDll->missingInCall.empty() ? "" : "; engine functions missing: " + scriptDll->missingInCall));
+  sayAttackReasons();
+  }
+
+void Viewer::rallyGateRaid(const std::string& town, int side) {
+  size_t joined = 0;
+  for(size_t n=0; n<world->npcCount(); ++n) {
+    if(gateFightReinforcements.count(n) || gateRaidEnded.count(n) || !world->npcAlive(n) || world->npcDefeated(n) ||
+       !world->npcPerson(n) || world->npcPartyMember(n) || world->npcAlignment(n)!=side || gateTown(n)!=town) continue;
+    gateFightReinforcements.insert(n);
+    world->npcPursueGateIntruder(n);
+    ++joined;
+    }
+  if(joined>0 && world->onLog)
+    world->onLog("guard raid: " + town + " pursues the hero with " + std::to_string(joined) + " new defenders");
+  }
+
+void Viewer::guardsUpdate() {
+  if(world==nullptr || screen!=Screen::Game)
+    return;
+  const uint64_t now = Application::tickCount();
+  if(now<guardsAt) return;
+  guardsAt = now+250;
+  std::erase_if(gateFightReinforcements,[this](size_t n) { return !world->npcAlive(n) || !world->npcHostile(n); });
+  // The raid is stored with the enclave state, so defenders encountered after loading also join it.
+  const std::string raidPrefix = "gateraid.";
+  for(auto it = talkState.nums.lower_bound(raidPrefix); it!=talkState.nums.end() && it->first.starts_with(raidPrefix); ++it) {
+    const std::string town = it->first.substr(raidPrefix.size());
+    const auto state = talkState.nums.find("enclavestatus."+town);
+    if(state!=talkState.nums.end() && state->second==1)
+      rallyGateRaid(town,it->second);
+    }
+  auto items = [this](const std::string& n) { return itemCount(n); };
+  const auto& D = world->dialogs();
+  for(size_t i=0; i<world->npcCount(); ++i) {
+    if(!world->npcHasGuardPoint(i)) continue;
+    Float3 gp;
+    if(!world->npcGuardPoint(i,gp) || !world->npcAlive(i) || world->npcHostile(i)) continue;
+    int st = guardStatusOf(i);
+    // whether it guards a gate: IsGateGuard of Script_Game.dll when it is loaded (16 of 16 the same as ours in the
+    // test of the log), ours (guard status not None) when not or when the script stopped
+    const bool oursGate = st!=3;
+    bool gate = oursGate;
+    if(scriptDll) {
+      int r = 0;
+      if(scriptDll->callFunction("IsGateGuard",ScriptDll::npcHandle(i),ScriptDll::kHero,0,r)) gate = r!=0;
+      const int key = int(i)*4 + (gate ? 2 : 0) + (oursGate ? 1 : 0);
+      if(gateLogged.insert(key).second && world->onLog)
+        world->onLog("scriptdll: IsGateGuard " + world->npcEntity(i) + " = " + std::to_string(gate ? 1 : 0) + " (Script_Game.dll, used; ours " +
+                     std::to_string(oursGate ? 1 : 0) + ", guard status " + std::to_string(st) + ")" + (gate!=oursGate ? " DIFFERENT" : ""));
+      }
+    if(!gate) continue;
+    const std::string who = world->npcEntity(i), lo = g3::lowerName(who);
+    const Float3 np = world->npcPos(i);
+    auto dist = [](const Float3& a, const Float3& b) { const float x = a.x-b.x, y = a.y-b.y, z = a.z-b.z; return std::sqrt(x*x+y*y+z*z); };
+    const float dGP = dist(heroPos,gp);
+    const std::string town = gateTown(i);
+    const bool admitted = hasGateReputation(town);
+    if(admitted && st!=0) {
+      talkState.nums["guard."+lo] = st = 0;
+      talkState.nums.erase("guardlast."+lo);
+      }
+    if(!admitted && st==2) {
+      auto gl = talkState.nums.find("guardlast."+lo);
+      if(gl!=talkState.nums.end() && dGP<float(gl->second)-80.f) {
+        attackReasons[i] = 10;   // record the breach even without a loaded script or when a shout is on cooldown
+        world->npcAttackHero(i);
+        // Use the enclave's Attack state without NotifyEnclave(1), which records a known murder.
+        const int side = world->npcAlignment(i);
+        if(!town.empty() && side>0 && !talkState.known.count("G3A_Freed_"+town)) {
+          talkState.nums["enclavestatus."+town] = 1;
+          talkState.nums["gateraid."+town] = side;
+          std::erase_if(gateRaidEnded,[&](size_t k) { return gateTown(k)==town; });   // a new breach (Fix 907)
+          world->enclaveStatusChanged(town,1);
+          rallyGateRaid(town,side);
+          }
+        if(world->attackStarted) world->attackStarted(i,-1,10);
+        if(world->onLog) world->onLog("guard " + who + ": attacks (past the second warning, " + std::to_string(int(dGP)) + " cm from the guard point, warned at " +
+                                      std::to_string(gl->second) + ")");
+        continue;
+        }
+      }
+    if(dist(np,heroPos)<500.f) {
+      if(town.empty() && st==0 && dist(np,gp)>dGP) {
+        st = talkState.nums["guard."+lo] = 4;
+        if(world->onLog) world->onLog("guard " + who + ": the hero is past it (Behind)");
+        }
+      talkState.place = world->cityAt(np);
+      guardContext(i,who);
+      if(const g3::Info* in = D.important(who,talkState,items); in!=nullptr && in->cond!=50 && in->cond!=51) {
+        uint64_t& at = guardTalkAt[lo+"/"+in->name];
+        if(at==0 || now-at>=20000) {
+          at = now;
+          if(world->onLog) world->onLog("guard " + who + ": speaks to the hero (" + in->name + ", c" + std::to_string(in->cond) + ", status " + std::to_string(st) + ")");
+          const bool warning = in->cond==26 || in->cond==27;
+          talkBegin(i,world->npcTitle(i),std::string(),Float3{},warning ? in : nullptr);
+          return;
+          }
+        }
+      if(!town.empty() && !admitted &&
+         (st==0 || (st==1 && talkState.guardHere<talkState.guardLast-80.f))) {
+        // Some gate guards have no warning dialogue in the installed data.
+        talkState.nums["guard."+lo] = st==0 ? 1 : 2;
+        talkState.nums["guardlast."+lo] = int(dGP);
+        talk = Talk{};
+        talk.npc = i;
+        talk.title = world->npcTitle(i);
+        // IS_Running_NoEnclaveReputation uses the original NoFriendOfEnclave line.
+        // Only show the original subtitle for an original recording. When the line
+        // is absent, refuse in text without an unrelated voice clip.
+        if(!talkSvm(false,"NoFriendOfEnclave")) {
+          talk.speaker = talk.title;
+          talk.text = g3::lowerName(world->gameLanguage())=="polish"
+                      ? "Stać! Nie wiemy, czy można ci ufać. Nie wejdziesz."
+                      : "Halt! We do not know if we can trust you. You may not enter.";
+          talk.focus = 1;
+          talk.dur = std::max(3.5f,talk.dur);
+          talk.speaking = true;
+          }
+        talk.endNow = true;
+        talk.camA = std::atan2(heroPos.x-np.x,heroPos.z-np.z)+1.0f;
+        heroSpeed = 0;
+        sprintOn = false;
+        screen = Screen::Dialog;
+        world->npcFace(i,heroPos);
+        if(world->onLog) world->onLog("guard " + who + ": starts refusal dialogue for " + town +
+                                     " (reputation below 75, warning " + std::to_string(st==0 ? 1 : 2) + ")");
+        return;
+        }
+      }
+    else if(st!=0) {
+      talkState.nums["guard."+lo] = 0;
+      if(world->onLog) world->onLog("guard " + who + ": the hero went away, Active again");
+      }
+>>>>>>> Stashed changes
     }
   if(c!=SIZE_MAX) commentStart(c);
   }
@@ -17111,13 +17310,13 @@ void Viewer::writeWeaponList(const std::string& why) {
   std::vector<Row> rows;
   auto kindOf = [](int ut) { return ut==2 ? 0 : ut==3 ? 1 : ut==12 ? 2 : ut==51 ? 3 : ut==52 ? 4 : -1; };
   static const char* kindName[5] = {"1H","2H","Staff","Halberd","Axe"};
-  int count[5] = {}, mult = 0;
+  int count[5] = {}, mult = 0, blanks = 0;
   for(auto& [g,t]:world->itemTemplates()) {
     const int k = kindOf(t.useType);
     if(k<0) continue;
+    // (Fix 1401) no gCDamage_PS (It_Sword, It_Sword_Hot: the blanks of the smith, UseType 1H): no weapon to fight with
+    if(t.damage<=0) { ++blanks; continue; }
     rows.push_back({k,&t});
-    ++count[k];
-    if(t.hitMultiplier>0.f && std::fabs(t.hitMultiplier-1.f)>0.001f) ++mult;
     }
   std::sort(rows.begin(),rows.end(),[](const Row& a, const Row& b) {
     if(a.kind!=b.kind) return a.kind<b.kind;
@@ -17126,6 +17325,11 @@ void Viewer::writeWeaponList(const std::string& why) {
     });
   // one template a name (the same item in several files)
   rows.erase(std::unique(rows.begin(),rows.end(),[](const Row& a, const Row& b) { return a.t->name==b.t->name; }),rows.end());
+  // (Fix 1401) counted after one template a name (the log of 22.12 counted the copies: 190 for 95 rows)
+  for(auto& r:rows) {
+    ++count[r.kind];
+    if(r.t->hitMultiplier>0.f && std::fabs(r.t->hitMultiplier-1.f)>0.001f) ++mult;
+    }
   const int str = attr.str;
   const fs::path dir = !saveDir.empty() ? fs::path(saveDir) : settingsFile.empty() ? fs::path(".") : fs::path(settingsFile).parent_path();
   std::ofstream out(dir/"weapons.txt",std::ios::trunc);
@@ -17151,7 +17355,7 @@ void Viewer::writeWeaponList(const std::string& why) {
     }
   if(world->onLog) world->onLog("weapons (Fix 1398): " + std::to_string(rows.size()) + " melee templates - 1H " + std::to_string(count[0]) + ", 2H " + std::to_string(count[1]) +
       ", staff " + std::to_string(count[2]) + ", halberd " + std::to_string(count[3]) + ", axe " + std::to_string(count[4]) + "; " +
-      std::to_string(mult) + " with DamageHitMultiplier other than 1 (Fix 1399); " + (out ? "weapons.txt written (" + why + ")" : std::string("weapons.txt not written")));
+      std::to_string(mult) + " with DamageHitMultiplier other than 1 (Fix 1399); " + std::to_string(blanks) + " templates without DamageAmount left out (Fix 1401); " + (out ? "weapons.txt written (" + why + ")" : std::string("weapons.txt not written")));
   weaponListWritten = true;
   }
 

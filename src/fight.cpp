@@ -1659,6 +1659,7 @@ struct World::FightImpl : combat::ICombatWorldQuery, combat::ICombatEvents {
         w.routineAfterFight(sl.npc,"ZS_Attack_End (the hero down)");   // Fix 909
         if(w.onLog) w.onLog("fight: " + n.e.name + ": the hero down (unconscious) - ZS_Attack_End, its fight is over (Fix 882)");
         }
+<<<<<<< Updated upstream
       // Fix 978: everyone else in ZS_Attack against him too - ZS_Attack_Loop of each attacker looks at its target, not
       // at the port's combat slots. Before, only those with a slot aimed at him let go: one still on its way (Sobota,
       // Basir...) hit him when he got up, his cry (SendPerceptionFightSound) made the whole town join again (AttackReason
@@ -1673,6 +1674,27 @@ struct World::FightImpl : combat::ICombatWorldQuery, combat::ICombatEvents {
         if(w.onAttackEndHeroDown) w.onAttackEndHeroDown(i);
         w.routineAfterFight(i,"ZS_Attack_End (the hero down, no combat slot)");
         if(w.onLog) w.onLog("fight: " + n.e.name + ": the hero down (unconscious) - ZS_Attack_End too (on its way, no combat slot; Fix 978)");
+=======
+      // Fix 906: ZS_Attack_Loop checks the AIMode of its target in every NPC that runs ZS_Attack against the player,
+      // not only in the ones whose blow is aimed at him in this frame. The ones called by CallHelp, still running
+      // from afar, without a slot of the fight or with no target for a moment (a target in KnockDown is skipped)
+      // kept n.hostile and attacked him again once he got up. All of them with an AttackReason against the hero end
+      // the attack too (the same HasAttackReasonToKill test).
+      const Float3 hp = fv(cs->view(hero).pos);
+      for(size_t i=0; i<w.npcs.size(); ++i) {
+        auto& n = w.npcs[i];
+        if(!n.hostile || n.off || n.down() || n.follow!=0 || n.raider || n.undead) continue;
+        const int reason = w.npcAttackReason ? w.npcAttackReason(i) : 0;
+        if(reason<=0) continue;                              // no ZS_Attack the scripts gave against the hero
+        const float dx = n.pos.x-hp.x, dz = n.pos.z-hp.z;
+        if(dx*dx+dz*dz>9000.f*9000.f) continue;
+        if(w.wouldFinishHero && w.wouldFinishHero(i)) continue;
+        n.hostile = false; n.fight = 0;
+        if(n.fid!=combat::kNone && cs->has(n.fid)) { cs->setTarget(n.fid,combat::kNone); cs->clearInput(n.fid); }
+        if(w.onAttackEndHeroDown) w.onAttackEndHeroDown(i);
+        if(w.onLog) w.onLog("fight: " + n.e.name + ": the hero down (unconscious), AttackReason " + std::to_string(reason) +
+                            ", not aimed at him this frame - ZS_Attack_End as well (Fix 906)");
+>>>>>>> Stashed changes
         }
       }
     }
@@ -1695,7 +1717,7 @@ struct World::FightImpl : combat::ICombatWorldQuery, combat::ICombatEvents {
   void onDeath(combat::FighterId victim, combat::FighterId killer) override {
     if(victim==hero) {
       heroDead = true;
-      if(w.onLog) w.onLog("fight: the hero is killed by " + nameOf(killer));
+      if(w.onLog) w.onLog("fight: the hero is killed by " + (killer==combat::kNone ? std::string("no one (Kill of a script or the world: lava, a fall - Fix 1401)") : nameOf(killer)));
       // Fix 909: the hero dead (AIMode 9): the fights against him end in ZS_Attack_End, ContinueRoutine - they go back to their places
       for(auto& sl:slots) {
         if(cs->target(sl.id)!=hero) continue;
