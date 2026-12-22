@@ -2767,6 +2767,8 @@ przycisku (ta sama funkcja, przycisk puszczony w stanie):
   `PS_Melee_QuickAttack`;
 - `PS_Melee_HackAttack`: ≤ 0,2 s → `PS_Melee_WhirlAttack` (było już wcześniej).
 Fix 1438 **[nasze]**: przy dwóch broniach 1H stuknięcie w trakcie ciosu to następny `PowerAttack` (prośba użytkownika).
+Fix 1439 **[nasze]**: tylko stuknięcie do 300 ms po poprzednim (`Tuning::dualFastTap`); przerywa zwykły cios zaczęty
+mniej niż 300 ms wcześniej; puszczenie przycisku go nie zamienia (reguła Fix 1437 pominięta).
 
 **Broń naturalna NPC.** `AssureItems` używa statystyk z szablonu przedmiotu znalezionego w danych gry. Jeżeli szablon
 broni z zestawu skarbów istnieje, ale modelu nie udało się załadować, fallback broni naturalnej nie nadpisuje jej

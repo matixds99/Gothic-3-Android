@@ -142,17 +142,43 @@ void CombatSystem::input(FighterId id, Action a) {
     f->playerGetUp = a==Action::BlockPress ? 2 : 1;
     return;
     }
+  // (Fix 1439) [nasze] two 1H: the pace of the taps decides (the user): a press within dualFastTap (0.3 s) of the last
+  // one is quick - the PowerAttack (Raise, Hit, Recover); slower ones the Attacks of the pair by turns (P0 -> P1 -> P0).
+  // A quick second press cuts the Attack the first one has just begun (as the game's FullStop on a let go)
+  if(id==player_ && a==Action::Attack && f->data.dualWield && tuning_.dualTapPower) {
+    const float gap = clock_-f->lastTapT;
+    f->lastTapT = clock_;
+    f->lastTapQuick = gap<tuning_.dualFastTap;
+    if(gap<tuning_.dualFastTap) {
+      const bool inBlow = f->state==State::Windup || f->state==State::Strike || f->state==State::Recover;
+      if(inBlow && f->action==Action::Attack && f->blowT<tuning_.dualFastTap) {
+        log("fight: " + f->data.name + " two 1H: a quick tap (" + std::to_string(int(gap*1000.f)) + " ms after the last) cuts the Attack " +
+            std::to_string(int(f->blowT*1000.f)) + " ms in -> PowerAttack now (ours, Fix 1439)");
+        f->comboInput.clear(); f->pressT = -1.f;
+        f->action = Action::None;
+        enter(*f,State::Idle,nullptr);
+        startAction(*f,Action::PowerAttack);
+        return;
+        }
+      if(inBlow) {
+        f->comboInput.clear();
+        f->comboInput.push_back(Action::PowerAttack);
+        log("fight: " + f->data.name + " two 1H: a quick tap (" + std::to_string(int(gap*1000.f)) + " ms after the last) -> PowerAttack next (ours, Fix 1439)");
+        return;
+        }
+      if(f->state==State::Idle) {
+        f->pressT = -1.f;
+        f->in.push(Action::PowerAttack,clock_);
+        log("fight: " + f->data.name + " two 1H: a quick tap (" + std::to_string(int(gap*1000.f)) + " ms after the last) -> PowerAttack (ours, Fix 1439)");
+        return;
+        }
+      }
+    }
   // the player's next command while a blow plays: the game keeps one, the newest (FUN_10007940 clears the list of
   // the player's commands and puts the new one in); PS_Melee_Loop takes it when the blow's Hit is over
   if(id==player_ && (isAttack(a) || a==Action::Dodge) &&
      (f->state==State::Windup || f->state==State::Strike || f->state==State::Recover)) {
     f->comboInput.clear();
-    // (Fix 1438) [nasze] the user's wish: with two 1H quick taps (a tap while a blow plays) give the PowerAttack (the
-    // twirl of both blades) every time; the game keeps the Attack. One weapon as the game
-    if(a==Action::Attack && f->data.dualWield && tuning_.dualTapPower) {
-      a = Action::PowerAttack;
-      log("fight: " + f->data.name + " two 1H: a quick tap during the blow -> PowerAttack next (ours, Fix 1438)");
-      }
     f->comboInput.push_back(a);
     if(a==Action::Attack)
       log("fight: " + f->data.name + " attack key during the blow (" + (f->state==State::Windup ? "Raise" : f->state==State::Strike ? "Hit" : "Recover") +
@@ -195,7 +221,8 @@ void CombatSystem::setAttackHeld(FighterId id, bool held) {
       f->in.push(Action::Attack,clock_);
       }
     else if(f->action==Action::PowerAttack && (f->state==State::Windup || f->state==State::Strike) &&
-            f->blowT<=tuning_.powerLetGoWhirl) {
+            f->blowT<=tuning_.powerLetGoWhirl && !f->lastTapQuick) {
+      // (Fix 1439) not the PowerAttack of a quick tap with two 1H: that one is let go at once by design
       // (Fix 1437) OnPlayerAction (0x10062480), the key let go in PS_Melee_PowerAttack: within 0.2 s of the state
       // (_DAT_101076c8) FullStop and PS_Melee_Attack; up to 0.5 s (_DAT_10107468) with a 1H or UseType 0x18 in the hand
       // (FUN_100041a0) FullStop and PS_Melee_SimpleWhirl, with another weapon PS_Melee_Attack; later the power blow goes on

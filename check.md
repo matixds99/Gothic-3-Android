@@ -133,3 +133,4 @@ Zasady:
 - Fix 1436: dwa miecze – szybkie stuknięcia dają zwykłe ciosy na zmianę (`Attack P0>p1`, potem `P1>p0`), nie „świder”; cios mocy dopiero przy przytrzymaniu. W logu linie `attack key let go after N ms` i `attack key during the blow`.
 - Fix 1437: puszczenie przycisku w ciosie mocy (do 0,2 s zwykły cios, do 0,5 s `SimpleWhirl`), puszczenie w `PierceAttack` do 0,7 s – `QuickAttack`; linie `attack key let go N ms into …`.
 - Fix 1438: dwa miecze, szybkie stuknięcia – cios mocy za każdym razem; jedna broń bez zmian.
+- Fix 1439: dwa miecze – szybkie stuknięcia (ok. 6/s) świder bez przerw, wolne (ok. 2/s) ciosy na zmianę; linie `two 1H: a quick tap (N ms after the last)`.

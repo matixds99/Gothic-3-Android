@@ -264,6 +264,8 @@ struct Tuning {
   float powerLetGoWhirl = 0.5f, quickLetGo = 0.7f;
   // (Fix 1438) OURS, set by the port: with two 1H a tap while a blow plays is the next PowerAttack, not the Attack
   bool  dualTapPower = false;
+  // (Fix 1439) OURS: "quick" is a press within this of the last one (the user: 6 taps a second the twirl, 2 the blows)
+  float dualFastTap = 0.3f;
   float harmAfterPierce = 0.8f, harmAfterWhirl = 0.25f, finishKillAfter = 1.2f, finishReach = 300.f;
   float hitArc       = 1.3090f;       // a target within ±75 deg before him (the focus of the port, Fix 169) - ours
   float lungeStopGap = 10.f;          // the step of a blow ends this far from the body it goes for (cm) - ours

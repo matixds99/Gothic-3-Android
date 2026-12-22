@@ -2041,22 +2041,21 @@ int main() {
       expect(i<2 ? th.cs.view(th.hero).action==want[i] : th.cs.view(th.hero).action!=Action::SimpleWhirl,what[i]);
       }
   }
-  // Fix 1438 (ours): with two 1H and dualTapPower a tap during the blow is the next PowerAttack; with one weapon the Attack
-  for(int dual=0; dual<2; ++dual) {
+  // Fix 1438-1439 (ours): two 1H - taps 80 ms apart give the PowerAttack (the first Attack cut), taps 500 ms apart the
+  // Attacks by turns; one weapon quick taps no PowerAttack
+  for(int c=0; c<3; ++c) {
+    const bool dual = c>=1, slow = c==2;
     Duel dt(5000,80.f,false);
     auto t = dt.cs.tuning(); t.dualTapPower = true; dt.cs.setTuning(t);
     FighterData hd; hd.name = "PC_Hero"; hd.hero = true; hd.level = 5; hd.strength = 40; hd.hpMax = 200; hd.spMax = 100;
-    hd.dualWield = dual==1; dt.cs.setData(dt.hero,hd);
+    hd.dualWield = dual; dt.cs.setData(dt.hero,hd);
     dt.cs.input(dt.hero,Action::Attack); dt.cs.setAttackHeld(dt.hero,true); dt.run(0.03f); dt.cs.setAttackHeld(dt.hero,false);
-    dt.run(0.05f);
+    dt.run(slow ? 0.47f : 0.05f);
     dt.cs.input(dt.hero,Action::Attack); dt.cs.setAttackHeld(dt.hero,true); dt.run(0.03f); dt.cs.setAttackHeld(dt.hero,false);
-    Action next = Action::None;
-    for(int k=0; k<200 && next==Action::None; ++k) {
-      dt.run(0.01f);
-      const Action now = dt.cs.view(dt.hero).action;
-      if(now!=Action::Attack && now!=Action::None) next = now;
-      }
-    expect(dual ? next==Action::PowerAttack : next!=Action::PowerAttack,dual ? "two 1H: a quick tap during a blow gives the PowerAttack (Fix 1438)" : "one weapon: a quick tap during a blow is no PowerAttack (Fix 1438)");
+    bool power = dt.cs.view(dt.hero).action==Action::PowerAttack;
+    for(int k=0; k<200 && !power; ++k) { dt.run(0.01f); power = dt.cs.view(dt.hero).action==Action::PowerAttack; }
+    expect(c==1 ? power : !power,c==0 ? "one weapon: quick taps no PowerAttack" : c==1 ? "two 1H: quick taps the PowerAttack (Fix 1439)" :
+                                                                         "two 1H: slow taps the Attacks, no PowerAttack (Fix 1439)");
     }
   // Fix 955: the protection of a person (GetProtectionFire etc. 0x100348c0): (LevelMax +10 Hard / -10 Easy, at least 1) x 1.5, at most 80
   expect(g3::rules::npcProtection(10)==15 && g3::rules::npcProtection(10,2)==30 && g3::rules::npcProtection(10,0)==1 &&
