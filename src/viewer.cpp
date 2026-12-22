@@ -8400,8 +8400,12 @@ void Viewer::paintLoading(Painter& p) {
   if(slide!=nullptr && res()!=nullptr) {
     char n[48];
     std::snprintf(n,sizeof(n),"g3_hud_slides_%02d.dds",loadSlide);
-    float top = 0, bottom = 0;
-    if(res()->uiSlideRows(n,loadCell,top,bottom)) {
+    float top = 0, bottom = 0, rx = 0, ry = 0, rw = 0, rh = 0;
+    if(loadCell>=0 && res()->uiSlideCellRect(n,loadCell,rx,ry,rw,rh)) {
+      // (Fix 1427) the picture of the sheet where it really lies (not the cell of the grid with a band of its neighbour)
+      cropU = rx+2.f; cropV = ry+2.f; cropW = rw-4.f; cropH = rh-4.f;
+      }
+    else if(res()->uiSlideRows(n,loadCell,top,bottom)) {
       // the texture is 1024 x 1024 in pixels of the painter as the sprites use them (0..1024 x 0..768 of the slide)
       cropV = top; cropH = bottom-top;
       }

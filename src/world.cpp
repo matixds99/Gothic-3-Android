@@ -10132,7 +10132,40 @@ bool World::uiSlideIsSheet(const std::string& name) {
           for(uint32_t y=cy+ch/8; y<cy+ch*7/8; y+=12) for(uint32_t x=cx+cw/8; x<cx+cw*7/8; x+=12) { ++m; if(dxtLuma(img,x,y)<0.02f) ++dk; }
           if(m>0 && dk*100<m*70) cells.push_back(c);
           }
-        if(onLog) onLog("gui slide " + key + ": " + std::to_string(cells.size()) + " pictures in its grid of 3 x 3 (Fix 1126)");
+        // (Fix 1427) where each picture really lies: the thumbnails do not fill the cells of 341 x 256 (the user: the
+        // loading screen showed a band of the picture next to it). The lit rows and columns of the whole sheet, in runs
+        // parted by black: a picture is a run of rows by a run of columns; a cell of the grid takes the one round its middle
+        auto runs = [&](bool rows) {
+          std::vector<std::pair<uint32_t,uint32_t>> out;
+          const uint32_t len = rows ? img.height : img.width, across = rows ? img.width : img.height;
+          auto lit = [&](uint32_t k) {
+            int m = 0, on = 0;
+            for(uint32_t t=4; t<across; t+=8) { ++m; if((rows ? dxtLuma(img,t,k) : dxtLuma(img,k,t))>0.03f) ++on; }
+            return on*100>=m*4;      // 4 %: a black band, not a dark part of a picture
+            };
+          uint32_t k = 0;
+          while(k<len) {
+            while(k<len && !lit(k)) ++k;
+            const uint32_t a = k;
+            while(k<len && lit(k)) ++k;
+            if(k>a+48) out.push_back({a,k});
+            }
+          return out;
+          };
+        const auto rr = runs(true), cr = runs(false);
+        std::string where;
+        for(int c:cells) {
+          const float mx = (float(c%3)+0.5f)*float(cw), my = (float(c/3)+0.5f)*float(ch);
+          for(auto& r:rr) for(auto& q:cr)
+            if(my>=float(r.first) && my<float(r.second) && mx>=float(q.first) && mx<float(q.second)) {
+              slideCellRect[key+"#"+std::to_string(c)] = {float(q.first),float(r.first),float(q.second-q.first),float(r.second-r.first)};
+              where += " " + std::to_string(c) + ":" + std::to_string(q.first) + "," + std::to_string(r.first) + " " +
+                       std::to_string(q.second-q.first) + "x" + std::to_string(r.second-r.first);
+              }
+          }
+        if(onLog) onLog("gui slide " + key + ": " + std::to_string(cells.size()) + " pictures in its grid of 3 x 3 (Fix 1126); " +
+                        std::to_string(rr.size()) + " x " + std::to_string(cr.size()) + " runs of lit rows x columns, the pictures at" +
+                        (where.empty() ? std::string(" - (the grid)") : where) + " (Fix 1427)");
         }
       if(onLog) onLog("gui slide " + key + " (" + vfs.archiveName(key) + "): the right third " + std::to_string(dark*100/std::max(1,n)) +
                       " % black - " + (sheet ? "a sheet of small pictures, not shown on the loading screen" : "a picture") + " (Fix 1123)");
@@ -10291,6 +10324,15 @@ bool World::uiSlideRows(const std::string& name, int cell, float& top, float& bo
   if(onLog) onLog("gui slide " + key + (cell>=0 ? " cell " + std::to_string(cell) : std::string()) + ": the picture in rows " +
                   std::to_string(y0-ay) + ".." + std::to_string(y1+1-ay) + " of " + std::to_string(ah) + " (Fix 1127)");
   return true;
+  }
+
+bool World::uiSlideCellRect(const std::string& name, int cell, float& x, float& y, float& w, float& h) {
+  const auto key = g3::lowerName(name);
+  if(!uiSlideIsSheet(key)) return false;
+  auto it = slideCellRect.find(key+"#"+std::to_string(cell));
+  if(it==slideCellRect.end()) return false;
+  x = it->second[0]; y = it->second[1]; w = it->second[2]; h = it->second[3];
+  return w>32.f && h>32.f;
   }
 
 std::vector<int> World::uiSlideCells(const std::string& name) {

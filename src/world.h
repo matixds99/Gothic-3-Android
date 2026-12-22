@@ -1092,6 +1092,7 @@ class World {
     const Tempest::Texture2d* uiTexture(const std::string& name);
     bool           uiSlideIsSheet(const std::string& name);    // Fix 1123
     std::vector<int> uiSlideCells(const std::string& name);    // Fix 1126: the pictures (cells 0..8 of 3 x 3) of a sheet
+    bool           uiSlideCellRect(const std::string& name, int cell, float& x, float& y, float& w, float& h);   // Fix 1427
     // (Fix 1129) the rows of a slide (cell -1: the whole 1024 x 768) or of one cell of a sheet that hold the picture, not
     // its black bands above and below: first and last row in pixels of the texture; false when not read
     bool           uiSlideRows(const std::string& name, int cell, float& top, float& bottom);
@@ -3235,6 +3236,7 @@ class World {
     std::unordered_map<std::string, g3::ItemTemplate> itemsByMesh;   // lower case model name -> item
     std::unordered_map<std::string,bool> slideSheet;                 // Fix 1123
     std::unordered_map<std::string,std::vector<int>> slideCells;     // Fix 1126
+    std::unordered_map<std::string,std::array<float,4>> slideCellRect; // Fix 1427: name#cell -> x, y, w, h of its picture
     std::unordered_map<std::string,std::pair<float,float>> slideRows; // Fix 1129: name#cell -> picture rows
     std::unordered_map<std::string,std::vector<MapIcon>> mapIcons;    // (Fix 1231)
     // Fix 972: lower case template name -> item (built after loadItems): a world item by the name of its entity

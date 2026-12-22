@@ -121,3 +121,5 @@ Zasady:
 - Fix 1424: zagadać Keldrona, drwala, Sebastiana przy pulpicie – ruch wyjścia, rozmowa twarzą do bohatera, po rozmowie powrót do czynności z ruchem wejścia.
 - Fix 1425: zagadać Sebastiana przy pulpicie – kończy czytanie (ruch od tyłu), potem odwraca się; po rozmowie podchodzi do pulpitu z ruchem wejścia. Kowal/drwal: widoczny ruch wyjścia przed rozmową.
 - Fix 1426: podejść do skrzyni Sebastiana, gdy czyta – kończy czytanie, potem się odwraca i ostrzega; po reakcji wraca do pulpitu.
+- Fix 1427: ekran wczytywania z arkuszem `g3_hud_slides_39` (Quest Pack) – obrazek bez paska u góry; w logu linia `the pictures at` z prostokątami.
+- Fix 1428: podejść do kotła (np. w Ben Sala) i odesłać log – linia `material graph g3_objects_interact_cauldron_01_a.xshmat` z drzewem SelfIllumination.

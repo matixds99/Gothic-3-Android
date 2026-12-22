@@ -1,3 +1,4 @@
+#include <functional>
 #include "assets.h"
 #include "genome.h"
 
@@ -371,7 +372,31 @@ void readColorGraph(const std::vector<uint8_t>& d, const std::vector<std::string
                     comps[ret.layerBlendChannel+2],double(ret.illumConst[0]),double(ret.illumConst[1]),double(ret.illumConst[2]));
       note += b;
       }
-    else note += " SelfIllumination " + si->cls + " " + guidHex(si->guid) + " not drawn;";
+    else {
+      // (Fix 1428) what the node is made of, so that one log tells it (the user: no soup in the cauldron - its
+      // SelfIllumination, a combiner, was not drawn and not described)
+      std::function<std::string(const GraphElem*,uint32_t,int)> tree = [&](const GraphElem* e, uint32_t comp, int depth) -> std::string {
+        if(e==nullptr) return "-";
+        std::string t = e->cls.substr(e->cls.rfind("Src")!=std::string::npos ? e->cls.rfind("Src")+3 : 0) + comps[std::min<uint32_t>(comp,5)];
+        if(e==dif) t += "=diffuse";
+        if(e->cls=="eCColorSrcCombiner") t += "#" + std::to_string(e->combiner);
+        if(e->cls=="eCColorSrcSampler") t += "[" + e->image + "]";
+        if(e->cls=="eCColorSrcConstant") { char b[64]; std::snprintf(b,sizeof(b),"(%.2f %.2f %.2f a %.2f)",double(e->color[0]),double(e->color[1]),double(e->color[2]),double(e->alpha)); t += b; }
+        if(e->cls=="eCTexCoordSrcScroller") { char b[64]; std::snprintf(b,sizeof(b),"(%.2f %.2f x %.2f)",double(e->dir[0]),double(e->dir[1]),double(e->rate)); t += b; }
+        if(depth<5 && !e->proxies.empty() && e!=dif) {
+          t += "(";
+          for(size_t k=0; k<e->proxies.size(); ++k) t += (k ? ", " : "") + tree(find(e->proxies[k]),e->proxies[k].comp,depth+1);
+          t += ")";
+          }
+        return t;
+        };
+      note += " SelfIllumination " + si->cls + " " + guidHex(si->guid) + " not drawn: " + tree(si,shader->proxies[2].comp,0) + ";";
+      // the other inputs of eCShaderDefault (Read 0x10243ca0: the order of its proxies) as they are
+      note += " all inputs:";
+      for(size_t k=0; k<shader->proxies.size(); ++k)
+        note += " " + std::to_string(k) + "=" + (shader->proxies[k].valid ? tree(find(shader->proxies[k]),shader->proxies[k].comp,1) : std::string("-"));
+      note += ";";
+      }
     }
   ret.graph = std::to_string(G.size()) + " elements:" + note;
   // (Fix 1390) one still layer and no SelfIllumination drawn: nothing the plain picture does not show - not a material of
