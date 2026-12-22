@@ -566,6 +566,34 @@ std::vector<size_t> Dialogs::importantOf(const std::string& owner) const {
   return r;
   }
 
+// (Fix 1395) The choices (Type 3 Info, 4 Parent) under a parent info whose first line is not the player's: in the data
+// (compiledinfos_G3_World_01.bin, 22.12) 310 parents have such children - 293 one, the rest two or three with conditions
+// that exclude one another (Open / Success / Ready of a quest) - each the person's answer: "Say [npc]" lines only, or a
+// SetGameEvent alone. The port showed them as choices of the player labelled with the person's line (the label is the
+// text of the first line, GetDialogDescription), so the player "said" the person's line. Ours: run by themselves after
+// their parent, in place of the menu [zgad: the branch of gCInfoManager_PS (Game.dll) that does it not read yet]
+bool Dialogs::personContinues(const g3::Info& in) {
+  if((in.type!=3 && in.type!=4) || in.parent.empty() || in.lines.empty())
+    return false;
+  const auto& l = in.lines[0];
+  return lower(l.command)!="description" && lower(l.entity1)!="player" && lower(l.entity1)!="pc_hero";
+  }
+
+const g3::Info* Dialogs::continuation(const std::string& owner, const State& st, const ItemCount& items) const {
+  auto it = byOwner.find(lower(owner));
+  if(it==byOwner.end())
+    return nullptr;
+  const g3::Info* best = nullptr;
+  for(auto i:it->second) {
+    const auto& in = infos[i];
+    if(!personContinues(in) || !open(in,st,items))
+      continue;
+    if(best==nullptr || uint32_t(in.sort)<uint32_t(best->sort))
+      best = &in;
+    }
+  return best;
+  }
+
 const g3::Info* Dialogs::important(const std::string& owner, const State& st, const ItemCount& items) const {
   const std::vector<size_t> list = importantOf(owner);
   if(list.empty())
@@ -614,7 +642,7 @@ std::vector<const g3::Info*> Dialogs::choices(const std::string& owner, const St
   if(it!=byOwner.end()) {
     for(auto i:it->second) {
       const auto& in = infos[i];
-      if((in.type==3 || in.type==4) && open(in,st,items) && !label(in).empty())
+      if((in.type==3 || in.type==4) && open(in,st,items) && !label(in).empty() && !personContinues(in))
         out.push_back(&in);
       }
     }

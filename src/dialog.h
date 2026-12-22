@@ -136,6 +136,10 @@ class Dialogs {
 
     // an info the person begins by itself (type 1 or 2), or nullptr
     const g3::Info*              important(const std::string& owner, const State& st, const ItemCount& items) const;
+    // (Fix 1395) an info under another (Parent) that the person begins - no line of the player first: the rest of what
+    // the person says after its parent, one of its children picked by their conditions (quest Open / Success ...)
+    static bool                  personContinues(const g3::Info& in);
+    const g3::Info*              continuation(const std::string& owner, const State& st, const ItemCount& items) const;
     // gCInfoManager_PS::HasImportantInfo (Game.dll 0x101ce8a0): an open info of gEInfoType 1 Important, unless an open
     // one of type 0 Refuse (not NothingToSay 50, not of PC_Hero) is there too
     bool                         hasImportantInfo(const std::string& owner, const State& st, const ItemCount& items) const;

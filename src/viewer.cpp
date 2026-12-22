@@ -13278,6 +13278,13 @@ void Viewer::talkChoices() {
     talkStart(in);
     return;
     }
+  // (Fix 1395) the person goes on: a child of an info told whose first line is the person's, not a choice of the player
+  if(const g3::Info* in = D.continuation(talk.owner,talkState,items)) {
+    if(world->onLog) world->onLog("talk: " + talk.owner + " goes on with " + in->name + " (under " + in->parent + ", its first line " +
+                                  in->lines[0].command + " [" + in->lines[0].entity1 + "]): said by itself, not a choice (Fix 1395)");
+    talkStart(in);
+    return;
+    }
   const bool testTrade = talk.npc!=SIZE_MAX && settings.test && !world->tradeGoods(talk.npc).empty();
   talk.choices = D.choices(talk.owner,talkState,items,testTrade,[this](const std::string& key) {
     return world->gameText(key);
