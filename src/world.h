@@ -604,6 +604,11 @@ class World {
     // (Fix 1444) [nasze] smoke after the burning: the game's torch smoke (VFX_Env_Smoke_Torch_01) on the bones that burned,
     // 3 s in all (the user's wish; the game stops eff_magic_firespell_target_01 and shows nothing after it)
     void           startBurnSmoke(size_t npc, const std::string& why);
+    bool           burnSmokeReady();                       // (Fix 1449) the smoke's template looked up
+    void           startHeroBurnSmoke(const Float3& middle, const std::string& why);
+    Float3         bodyCentre(size_t npc, const Float3& feet) const;   // (Fix 1449)
+    std::vector<uint32_t> heroSmokeFx;                     // (Fix 1449) the smoke of the hero burning
+    float          heroSmokeLeft = 0;
     void           burnSmokeTick(float dt);
     g3::ParticleTemplate burnSmokeTpl;
     int            burnSmokeTex = -2;          // -2: not looked up yet, -1: the template missing

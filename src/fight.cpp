@@ -1953,25 +1953,42 @@ static std::vector<int16_t> bodyCapsPicked(size_t count) {
   return r;
   }
 
+static constexpr float kBurnSmokeAfter = 4.6f;   // (Fix 1445, 1448: +3 s) emitted so long after the fire; the last puffs live on a while
+static constexpr float kBurnFireScale = 1.f/3.f; // (Fix 1447) the flames of a burning person: 0.5 m, not 1.5 m (ours)
+static constexpr float kHeroMiddle = 90.f;       // (Fix 1449) the middle of the hero's body over his feet (cm) [zgad]
+static constexpr int16_t kCapCentre = -2;        // (Fix 1449) an effect on the middle of the body (World::bodyCentre)
+
+// (Fix 1449) the middle of a person's body: the mean of the middles of its bone capsules (posed: standing, lying), else
+// 90 cm over its feet [zgad]
+Float3 World::bodyCentre(size_t npc, const Float3& feet) const {
+  const auto* hc = npc<npcs.size() ? &npcs[npc].hitCaps : nullptr;
+  if(hc==nullptr || hc->empty()) return feet+Float3{0,90,0};
+  Float3 sum{0,0,0};
+  for(const auto& c:*hc) sum = sum+Float3{(c.a.x+c.b.x)*0.5f,(c.a.y+c.b.y)*0.5f,(c.a.z+c.b.z)*0.5f};
+  return sum*(1.f/float(hc->size()));
+  }
+
 void World::startBodyEffect(const std::string& name, size_t npc, const Float3& at, const std::string& why,
                             std::vector<uint32_t>& fx, std::vector<int16_t>& caps) {
   if(fx.empty()) caps.clear();
   caps.resize(fx.size(),-1);
   const auto* hc = npc<npcs.size() ? &npcs[npc].hitCaps : nullptr;
-  auto picked = hc ? bodyCapsPicked(hc->size()) : std::vector<int16_t>();
-  // (Fix 1445-1446) [nasze] the fire of a burning person on 1 bone (the middle of those picked), not 6: on 6 the flames
-  // covered the whole body, on 3 still too much (the user, 22.12: a third of it); the smoke rises with it (startBurnSmoke)
-  const bool fire = name=="eff_magic_firespell_target_01";
-  if(fire && picked.size()>1) picked = {picked[picked.size()/2]};
-  // (Fix 1447) [nasze] and a third of its size: the flames rose some 1.5 m, now 0.5 m (the user, 22.12) - the start place,
-  // flight, acceleration and size of its particles x 1/3
-  const size_t before = fx.size();
-  struct Shrink { World& w; std::vector<uint32_t>& fx; size_t from; bool on;
-                  ~Shrink() { if(on) for(size_t k=from;k<fx.size();++k) w.particles.setScale(fx[k],1.f/3.f); } } shrink{*this,fx,before,fire};
+  const auto picked = hc ? bodyCapsPicked(hc->size()) : std::vector<int16_t>();
+  // (Fix 1445-1449) [nasze] the fire of a burning person: one effect in the middle of its body (the mean of the middles
+  // of its bone capsules: on its chest standing, on the ground lying), a third of its size - the flames rose some 1.5 m,
+  // now 0.5 m. On 6 bones (Fix 1273) the flames covered the whole body; on the middle one of them it was its left arm (the
+  // user's pictures, 22.12). The smoke rises from the same place (startBurnSmoke)
+  if(name=="eff_magic_firespell_target_01") {
+    const size_t from = fx.size();
+    startEffect(name,bodyCentre(npc,at),why + " (the middle of the body, 1/3 size, Fix 1449)",true,&fx);
+    for(size_t k=from;k<fx.size();++k) particles.setScale(fx[k],kBurnFireScale);
+    caps.resize(fx.size(),kCapCentre);
+    startBurnSmoke(npc,"burning");
+    return;
+    }
   if(picked.empty()) {
     startEffect(name,at,why,true,&fx);
     caps.resize(fx.size(),-1);
-    if(fire) startBurnSmoke(npc,"burning");
     return;
     }
   bool first = true;
@@ -1982,13 +1999,13 @@ void World::startBodyEffect(const std::string& name, size_t npc, const Float3& a
     first = false;
     caps.resize(fx.size(),c);
     }
-  if(fire) startBurnSmoke(npc,"burning");
   }
 
 void World::moveBodyEffect(size_t npc, const Float3& at, const std::vector<uint32_t>& fx, const std::vector<int16_t>& caps) {
   const auto* hc = npc<npcs.size() ? &npcs[npc].hitCaps : nullptr;
   for(size_t k=0; k<fx.size(); ++k) {
     const int c = k<caps.size() ? caps[k] : -1;
+    if(c==kCapCentre) { const Float3 m = bodyCentre(npc,at); particles.moveTo(fx[k],fx::V3{m.x,m.y,m.z}); continue; }
     if(hc && c>=0 && size_t(c)<hc->size()) {
       const auto& cap = (*hc)[size_t(c)];
       particles.moveTo(fx[k],fx::V3{(cap.a.x+cap.b.x)*0.5f,(cap.a.y+cap.b.y)*0.5f,(cap.a.z+cap.b.z)*0.5f});
@@ -2018,6 +2035,8 @@ void World::fightReset() {
   for(uint32_t id:heroBurnFx) particles.stop(id);
   for(uint32_t id:heroFreezeFx) particles.stop(id);
   heroBurnFx.clear(); heroFreezeFx.clear();
+  for(uint32_t id:heroSmokeFx) particles.stop(id);
+  heroSmokeFx.clear(); heroSmokeLeft = 0;
   heroBurnLeft = heroBurnTick = heroFreezeLeft = 0;
   heroPoisonLeft = heroPoisonTick = 0;
   // (Fix 1273) every running effect of fire and ice of the game (spells, burning, frost - not the fires of the world, which
@@ -2385,10 +2404,22 @@ void World::heroSetStatus(const std::string& what, bool on, const std::string& w
     if(on) {
       const bool fresh = heroBurnLeft<=0.f;
       heroBurnLeft = g3::rules::kStatusSecondsOurs;
-      if(fresh) { heroBurnTick = 0; startEffect("eff_magic_firespell_target_01",at,"burning hero",true,&heroBurnFx); }
+      if(fresh) {
+        heroBurnTick = 0;
+        // (Fix 1449) [nasze] as on a person (Fix 1447): in the middle of his body, a third of its size; with the smoke
+        const Float3 mid = at+Float3{0,kHeroMiddle,0};
+        startEffect("eff_magic_firespell_target_01",mid,"burning hero (the middle of the body, 1/3 size, Fix 1449)",true,&heroBurnFx);
+        for(uint32_t id:heroBurnFx) particles.setScale(id,kBurnFireScale);
+        startHeroBurnSmoke(mid,"burning");
+        }
       if(onLog) onLog("magic: hero set burning by " + why + " for " + std::to_string(int(heroBurnLeft)) + " s (EnableStatusEffects 1)");
       }
-    else { heroBurnLeft = 0; heroBurnTick = 0; for(uint32_t id:heroBurnFx) particles.stop(id); heroBurnFx.clear(); if(onLog) onLog("magic: hero no longer burning: " + why); }
+    else {
+      const bool was = heroBurnLeft>0.f || !heroBurnFx.empty();
+      heroBurnLeft = 0; heroBurnTick = 0; for(uint32_t id:heroBurnFx) particles.stop(id); heroBurnFx.clear();
+      if(was) startHeroBurnSmoke(at+Float3{0,kHeroMiddle,0},why);   // (Fix 1449) the smoke 4.6 s more
+      if(onLog) onLog("magic: hero no longer burning: " + why);
+      }
     }
   else if(what=="poisoned") {
     // (Fix 1406) CanBePoisoned (0x1002d180): the player with Perk_ImmuneToPoison never; the poison lasts 30 x 12 game s
@@ -3824,7 +3855,7 @@ void World::fightUpdate(float dt, Float3& heroPos, float& heroYaw, HeroFight& hf
     const auto hv = cs.view(F.hero);
     const fx::V3 at{hv.pos.x,hv.pos.y,hv.pos.z};
     if(heroBurnLeft>0.f) {
-      for(uint32_t id:heroBurnFx) particles.moveTo(id,at);
+      for(uint32_t id:heroBurnFx) particles.moveTo(id,fx::V3{at.x,at.y+kHeroMiddle,at.z});   // (Fix 1449) the middle of his body
       heroBurnLeft -= dt; heroBurnTick += dt;
       float wy = 0;
       std::string end;
@@ -4123,11 +4154,8 @@ bool World::npcStatus(size_t i, const std::string& what) const {
 // flame sword, a fire arrow, a fire spell: 0x100b0890 stops eff_magic_firespell_target_01 and the game shows nothing
 // after it), the game's own torch smoke (VFX_Env_Smoke_Torch_01: VFX_Env_Smoke_02.tga, 5 puffs/s, 15 s life) rises from
 // the bones that burned. Ours: its puffs live 1.2 s (not 15), 12 a second, emitted for 1.8 s - gone in 3 s in all
-static constexpr float kBurnSmokeAfter = 4.6f;   // (Fix 1445, 1448: +3 s) emitted so long after the fire; the last puffs live on a while
 
-void World::startBurnSmoke(size_t npc, const std::string& why) {
-  if(npc>=npcs.size()) return;
-  auto& n = npcs[npc];
+bool World::burnSmokeReady() {
   if(burnSmokeTex==-2) {
     int tex = -1;
     const g3::ParticleTemplate* t = vfxTemplateByName("VFX_Env_Smoke_Torch_01",tex);
@@ -4159,7 +4187,13 @@ void World::startBurnSmoke(size_t npc, const std::string& why) {
     if(onLog) onLog(std::string("burn smoke: ") + (burnSmokeTex>=0 ? "VFX_Env_Smoke_Torch_01 (" + t->texture + "), puffs 20/s, while burning and 4.6 s after (ours, Fix 1444-1448)"
                                                                     : "VFX_Env_Smoke_Torch_01 not found - no smoke (Fix 1444)"));
     }
-  if(burnSmokeTex<0) return;
+  return burnSmokeTex>=0;
+  }
+
+void World::startBurnSmoke(size_t npc, const std::string& why) {
+  if(npc>=npcs.size()) return;
+  auto& n = npcs[npc];
+  if(!burnSmokeReady()) return;
   // (Fix 1445) already smoking (it rose with the fire): it goes on for the time after the fire
   if(!n.smokeFx.empty()) {
     n.smokeLeft = kBurnSmokeAfter;
@@ -4168,22 +4202,13 @@ void World::startBurnSmoke(size_t npc, const std::string& why) {
     }
   for(uint32_t id:n.smokeFx) particles.stop(id);
   n.smokeFx.clear(); n.smokeFxCap.clear();
-  // the bones that burned (one smoke each), else the middle of the body
-  std::vector<int16_t> caps;
-  for(int16_t c:n.burnFxCap) if(std::find(caps.begin(),caps.end(),c)==caps.end()) caps.push_back(c);
-  if(caps.empty()) caps.push_back(-1);
-  for(int16_t c:caps) {
-    Float3 p = n.pos+Float3{0,90,0};
-    if(c>=0 && size_t(c)<n.hitCaps.size()) {
-      const auto& cap = n.hitCaps[size_t(c)];
-      p = Float3{(cap.a.x+cap.b.x)*0.5f,(cap.a.y+cap.b.y)*0.5f,(cap.a.z+cap.b.z)*0.5f};
-      }
-    if(const uint32_t id = particles.start(burnSmokeTpl,burnSmokeTex,fx::V3{p.x,p.y,p.z},++partSeed,0.f,true)) {
-      n.smokeFx.push_back(id); n.smokeFxCap.push_back(c);
-      }
+  // (Fix 1449) from the middle of the body, where the fire is
+  const Float3 p = bodyCentre(npc,n.pos);
+  if(const uint32_t id = particles.start(burnSmokeTpl,burnSmokeTex,fx::V3{p.x,p.y,p.z},++partSeed,0.f,true)) {
+    n.smokeFx.push_back(id); n.smokeFxCap.push_back(kCapCentre);
     }
   n.smokeLeft = kBurnSmokeAfter;
-  if(onLog) onLog("burn smoke: " + n.e.name + " smokes on " + std::to_string(n.smokeFx.size()) + " bone(s) (" + why + ", ours, Fix 1444-1445)");
+  if(onLog) onLog("burn smoke: " + n.e.name + " smokes from the middle of the body (" + why + ", ours, Fix 1444-1449)");
   }
 
 void World::burnSmokeTick(float dt) {
@@ -4191,9 +4216,28 @@ void World::burnSmokeTick(float dt) {
     auto& n = npcs[i];
     if(n.smokeFx.empty()) continue;
     if(n.burnLeft<=0.f) n.smokeLeft -= dt;   // (Fix 1445) while it burns the smoke goes on
-    if(n.smokeLeft>0.f && !n.off) { moveBodyEffect(i,n.pos+Float3{0,90,0},n.smokeFx,n.smokeFxCap); continue; }
+    if(n.smokeLeft>0.f && !n.off) { moveBodyEffect(i,n.pos,n.smokeFx,n.smokeFxCap); continue; }
     // its time up: no more puffs, those in the air fade where they are
     for(uint32_t id:n.smokeFx) { if(n.off) particles.stop(id); else particles.finish(id); }
     n.smokeFx.clear(); n.smokeFxCap.clear(); n.smokeLeft = 0;
     }
+  // (Fix 1449) the hero's
+  if(!heroSmokeFx.empty()) {
+    if(heroBurnLeft<=0.f) heroSmokeLeft -= dt;
+    if(heroSmokeLeft>0.f && fightImpl && fightImpl->hero!=combat::kNone) {
+      const Float3 m = fv(fightImpl->cs->view(fightImpl->hero).pos)+Float3{0,kHeroMiddle,0};
+      for(uint32_t id:heroSmokeFx) particles.moveTo(id,fx::V3{m.x,m.y,m.z});
+      }
+    else { for(uint32_t id:heroSmokeFx) particles.finish(id); heroSmokeFx.clear(); heroSmokeLeft = 0; }
+    }
+  }
+
+// (Fix 1449) the smoke of the hero burning (as a person's, Fix 1444-1448): with the fire and 4.6 s after it
+void World::startHeroBurnSmoke(const Float3& middle, const std::string& why) {
+  if(!burnSmokeReady()) return;
+  heroSmokeLeft = kBurnSmokeAfter;
+  if(!heroSmokeFx.empty()) { if(onLog && heroBurnLeft<=0.f) onLog("burn smoke: the hero smokes on after the fire (" + why + ", ours, Fix 1449)"); return; }
+  if(const uint32_t id = particles.start(burnSmokeTpl,burnSmokeTex,fx::V3{middle.x,middle.y,middle.z},++partSeed,0.f,true))
+    heroSmokeFx.push_back(id);
+  if(onLog) onLog("burn smoke: the hero smokes (" + why + ", ours, Fix 1449)");
   }
