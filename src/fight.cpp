@@ -1963,6 +1963,11 @@ void World::startBodyEffect(const std::string& name, size_t npc, const Float3& a
   // covered the whole body, on 3 still too much (the user, 22.12: a third of it); the smoke rises with it (startBurnSmoke)
   const bool fire = name=="eff_magic_firespell_target_01";
   if(fire && picked.size()>1) picked = {picked[picked.size()/2]};
+  // (Fix 1447) [nasze] and a third of its size: the flames rose some 1.5 m, now 0.5 m (the user, 22.12) - the start place,
+  // flight, acceleration and size of its particles x 1/3
+  const size_t before = fx.size();
+  struct Shrink { World& w; std::vector<uint32_t>& fx; size_t from; bool on;
+                  ~Shrink() { if(on) for(size_t k=from;k<fx.size();++k) w.particles.setScale(fx[k],1.f/3.f); } } shrink{*this,fx,before,fire};
   if(picked.empty()) {
     startEffect(name,at,why,true,&fx);
     caps.resize(fx.size(),-1);

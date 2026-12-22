@@ -72,6 +72,10 @@ void Particles::moveTo(uint32_t id, const V3& p, bool continuous) {
     }
   }
 
+void Particles::setScale(uint32_t id, float scale) {
+  for(auto& e:list) if(e.id==id) { e.scale = scale; return; }
+  }
+
 void Particles::finish(uint32_t id) {
   for(auto& e:list) if(e.id==id) {
     e.persistent = false;
@@ -121,6 +125,10 @@ void Particles::spawn(Emitter& e, Particle& q) {
     loc   = V3{loc.x*c+loc.z*s,loc.y,-loc.x*s+loc.z*c};
     q.vel = V3{q.vel.x*c+q.vel.z*s,q.vel.y,-q.vel.x*s+q.vel.z*c};
     }
+  // (Fix 1447) ours: a smaller effect - its start place, its flight and its size by the emitter's scale
+  q.scale = e.scale;
+  loc = loc*e.scale;
+  q.vel = q.vel*e.scale;
   q.pos = e.pos+loc;
   if(t.spin) {
     q.spin     = range(t.startSpin,0,3)*kTwoPi;
@@ -131,6 +139,7 @@ void Particles::spawn(Emitter& e, Particle& q) {
   q.size[1] = range(t.startSize,1,3);
   q.size[2] = range(t.startSize,2,3);
   if(t.uniformSize) q.size[1] = q.size[2] = q.size[0];
+  for(float& s:q.size) s *= e.scale;
   // the frames: (NumU+1) x (NumV+1), SubdivisionStart at least 0, SubdivisionEnd at most the last
   const int total = (t.numU+1)*(t.numV+1);
   const int lo = std::max(0,t.subStart);
@@ -152,10 +161,10 @@ void Particles::step(const g3::ParticleTemplate& t, Particle& p, float dt, const
   // where it is not 0; VelocityLoss taken off (vel -= vel * loss * dt, the loss a random value of its range)
   const V3 before = p.pos;
   p.pos = p.pos+V3{p.vel.x*p.velFactor.x,p.vel.y*p.velFactor.y,p.vel.z*p.velFactor.z}*dt;
-  p.vel = p.vel+V3{t.acceleration[0],t.acceleration[1],t.acceleration[2]}*dt;
+  p.vel = p.vel+V3{t.acceleration[0],t.acceleration[1],t.acceleration[2]}*(dt*p.scale);
   float* v[3] = {&p.vel.x,&p.vel.y,&p.vel.z};
   for(int k=0; k<3; ++k) {
-    if(t.maxVelocity[k]!=0.f) *v[k] = std::clamp(*v[k],-std::fabs(t.maxVelocity[k]),std::fabs(t.maxVelocity[k]));
+    if(t.maxVelocity[k]!=0.f) *v[k] = std::clamp(*v[k],-std::fabs(t.maxVelocity[k])*p.scale,std::fabs(t.maxVelocity[k])*p.scale);
     *v[k] -= *v[k]*range(t.velocityLoss,k,3)*dt;
     }
   // the ground (the port's collision: the ground under it, not the meshes): counted; dead past a random number of

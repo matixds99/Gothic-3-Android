@@ -160,7 +160,7 @@ Spis sekcji: Walka: śmierć, ogłuszenie, ciosy, wartości · Statusy i ochrony
 
 ## Statusy i ochrony
 
-- **[nasze]** (Fix 1444) Dym po wypaleniu postaci: `VFX_Env_Smoke_Torch_01` z kłębami 1,0–1,2 s, 12/s, przez 1,8 s (razem ok. 3 s) – życzenie użytkownika; gra po zgaszeniu nic nie pokazuje. `World::startBurnSmoke` w `src/fight.cpp`. Tylko NPC, bohater bez dymu. Fix 1445: dym także w trakcie palenia (20/s, 1,0–1,4 s, 1,6 s po zgaszeniu), ogień płonącej postaci na 3 kościach zamiast 6 (`startBodyEffect`). Fix 1446: na 1 kości.
+- **[nasze]** (Fix 1444) Dym po wypaleniu postaci: `VFX_Env_Smoke_Torch_01` z kłębami 1,0–1,2 s, 12/s, przez 1,8 s (razem ok. 3 s) – życzenie użytkownika; gra po zgaszeniu nic nie pokazuje. `World::startBurnSmoke` w `src/fight.cpp`. Tylko NPC, bohater bez dymu. Fix 1445: dym także w trakcie palenia (20/s, 1,0–1,4 s, 1,6 s po zgaszeniu), ogień płonącej postaci na 3 kościach zamiast 6 (`startBodyEffect`). Fix 1446: na 1 kości. Fix 1447: w skali 1/3 (ok. 0,5 m zamiast 1,5 m, `Particles::setScale`).
 - **[brak]** Lód z pocisków (czary Ice ze ścieżką 3) i ogień z czarów na bohatera (`Perk_ResistHeat`/`ResistCold`).
   Ogień ze strzał bohatera jest od Fix 660, ze strzał NPC (także na bohatera) od Fix 1167, z broni wręcz bohatera od Fix 656,
   z broni wręcz NPC (ogień i lód, także na bohatera) od Fix 1399.

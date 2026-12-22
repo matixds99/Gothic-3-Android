@@ -41,6 +41,7 @@ struct Particle {
   float size[3] = {1,1,1};           // StartSize (half the side of the quad)
   float sizeFactor[3] = {1,1,1};
   float spin = 0, spinRate = 0;      // radians, radians per second
+  float scale = 1;                   // (Fix 1447) of its emitter: its place, flight and size so many times (ours)
   float frame = 0;
   float color[4] = {1,1,1,1};
   int   collisions = 0, maxCollisions = 0;
@@ -54,6 +55,7 @@ struct Emitter {
   V3       from;                     // previous point for a fast moving emitter
   bool     smoothMove = false;
   bool     turned = false;           // (Fix 1423) the local frame of its entity: start place and velocity turned by yaw
+  float    scale = 1;                // (Fix 1447) ours: the effect smaller (its start place, velocity, acceleration, size)
   float    yaw = 0;
   uint32_t id = 0;
   bool     persistent = false;       // of the world (gCEffect_PS): until stopped; else ends with its particles
@@ -82,7 +84,8 @@ class Particles {
     size_t stopIf(const std::function<bool(const g3::ParticleTemplate&)>& pred);            // gone with its particles (OnExitProcessingRange: the entity's effect killed)
     // an emitter carried along (a runtime effect of an entity that walks: its new particles start at p)
     void moveTo(uint32_t id, const V3& p, bool continuous = false);
-    void setYaw(uint32_t id, float yaw);   // (Fix 1423) the emitter in the frame of its entity (turned about y)
+    void setYaw(uint32_t id, float yaw);
+    void setScale(uint32_t id, float scale);   // (Fix 1447) ours: the whole effect so many times smaller / bigger   // (Fix 1423) the emitter in the frame of its entity (turned about y)
 
     void update(float dt, const Ground& ground);
 
