@@ -877,15 +877,25 @@ po `bCVector::Invert` (od słońca), GroundLight z (0, −1, 0). Domyślne pół
 
 **Światło wypalone (`Lightmaps.pak`, `.xlmp`) i rim light (Fix 1391, `Engine.dll`, `ge_default.fx`):**
 
-- `Lightmaps.pak`: 11 233 plików `<model>_{GUID}.xlmp`, jeden na postawiony obiekt (GUID w nazwie – najpewniej encji,
-  do potwierdzenia na próbce). `eCResourceLightmap_PS::Read` (0x101cbb70): u16 wersja (≥ 4), `eCResourceBase_PS`,
+- `Lightmaps.pak`: 11 233 plików `<model>_{GUID}.xlmp`, jeden na postawiony obiekt (3369 modeli; 217 z nich stawianych
+  wiele razy, np. `G3_Object_Stone_05` × 2641). `eCResourceLightmap_PS::Read` (0x101cbb70): u16 wersja (≥ 4), `eCResourceBase_PS`,
   float, ścieżka modelu (bCString; pusta = brak), u32 `eELightmapType` (0 PerVertex, 1 Mixed), float skala (wersja > 1),
   u32 liczba elementów (podsiatek), dla każdego bool + `eCLightmap`, na końcu (wersja > 2) bool + siatka AO.
 - `eCLightmap::Write` (0x101d3e90): u16 3, u8 1, u32 n, n × 4 B (kolor wierzchołka = `vCol1` shadera), u8 1, u32 m,
   m × 12 B (kierunek padania światła = `vTex7`), u16 liczba bitmap, bitmapy (`eCLightmapBitmap`, typ Mixed).
 - `ge_default.fx` (`XFX_VERTEXLIGHTMAP`): światło statyczne = `vCol1.rgb × 4`, do niego otoczenie (SH) × `vCol1.a` (AO
   wierzchołka) × `VDAScale(N·E)`, potem słońce, światła punktowe, rim light; połysk ze światła statycznego wzdłuż
-  `vTex7`. Port tego jeszcze nie czyta (potrzebna próbka `.xlmp` z modelem).
+  `vTex7`. Fix 1392/1393: port czyta kolory wierzchołków.
+- Plik (9 próbek z 22.12, każda czyta się do końca): GENOMFLE, obiekt `eCResourceLightmap_PS` z jedną właściwością
+  (`ResourcePriority`), potem `Read`: u16 4, u16 + u32, float, ścieżka modelu (indeks napisu), u32 typ (próbki: 1 Mixed),
+  float 0,04, u32 liczba elementów = podsiatek modelu. Liczby kolorów = wierzchołki podsiatek w tej samej kolejności,
+  kolor D3DCOLOR (BGRA), alfa = AO wierzchołka modelu. W dużych ścianach lochu kolory prawie czarne – światło jest w obrazkach.
+- `eCLightmapBitmap::Read` (0x101d46c0): u32 0x11223344, u16, 5 × u32 (dwa ostatnie: szerokość, wysokość), u32 rozmiar +
+  piksele BGRA, a gdy pikseli > 0 jeszcze u32 rozmiar + dane; bez liczby magicznej pierwsze u32 to pole, potem 4 × u32,
+  u32 rozmiar + piksele. To kawałki tekstury na współrzędnych lightmapy – port ich nie rysuje.
+- GUID z nazwy `.xlmp` to GUID encji w skompilowanej komórce świata (`Projects_compiled/G3_World_01/SysDyn_{…}/
+  G3_World_01_x…_CStat.node`): `u16 0x53, u16 1, GUID` (16 bajtów, pierwsze trzy pola little-endian), potem 21 bajtów, a za
+  nimi macierze lokalna i światowa obiektu (GUID = początek macierzy − 39). Sprawdzone na 9 z 9 próbek (Fix 1393).
 - Rim light: `XFX_PS_RIMLIGHT` zawsze w `eCShaderDefault::GetDeclarations` (0x10242cb0) i `eCShaderSkin` (0x10254b80).
   `colRimLight` = (`Render.RimLightStart` 0,65, `Render.RimLightEnd` 2,2, `Render.RimLightIntensity` 1,0, 1) z `ge3.ini`
   `[Engine.Setup]` (`OnInitializeEngine` 0x1000c3e0). Dla `bRimLightSkin` = 0: światło += (clamp(światło, 0, 0,5) × r + g) ×

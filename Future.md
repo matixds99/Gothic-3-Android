@@ -79,7 +79,8 @@ Zasady:
 
 ## Świat, światło, pogoda
 
-- Światło wypalone w wierzchołkach (`vCol1 × 4`) i AO wierzchołka obiektów. Odczytane (Fix 1391, `docs/formats.md`): pliki `.xlmp` w `Lightmaps.pak` (jeden na obiekt, `<model>_{GUID}`), format `eCLightmap`; potrzebna próbka `.xlmp` z modelem i plikiem sektora.
+- ~~Światło wypalone w wierzchołkach (`vCol1 × 4`) – Fix 1392/1393: kolory `.xlmp` dla każdego postawionego obiektu (GUID encji z komórki).~~
+- Obrazki lightmap typu Mixed (`eCLightmapBitmap`: kawałki tekstury na współrzędnych lightmapy, `CreateLightmapUVGroups`) – w nich większość światła ścian lochów (`…SP01_S01_01`: 4079 obrazków); kierunek padania światła (`vTex7`, połysk ze światła statycznego).
 - ~~Rim light (`XFX_PS_RIMLIGHT`)~~ (Fix 1391; bez koloru skóry); połysk od świateł punktowych.
 - Chmury (grubość, kolor) i Glow z `WeatherStates.g3ws`.
 - Burza piaskowa Varantu i mgła z cząsteczkami.
