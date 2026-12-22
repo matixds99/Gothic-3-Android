@@ -2268,6 +2268,7 @@ bool World::missileStrikeHero(const Projectile& p, const Float3& at, bool head) 
   combat::MissileExtra mx;
   mx.pathStyle3 = p.pathStyle3; mx.victimFrozen = heroFreezeLeft>0.f;
   mx.fireName = p.name.find("Fire")!=std::string::npos || p.name.find("Explosive")!=std::string::npos;
+  mx.quality = uint32_t(p.quality);
   // (an area spell's DoDamage has no projectile: 0x1002af20 false)
   const auto o = F.cs->missileHit(sh.fid,F.hero,wd,p.mult,head,cv(at),cv(p.dir),p.spell,p.manaUsed,false,!p.area,mx);
   F.missile.on = false;
@@ -2355,6 +2356,7 @@ bool World::missileStrike(size_t i, const Projectile& p, const Float3& at, bool 
   combat::MissileExtra mx;
   mx.pathStyle3 = p.pathStyle3; mx.victimFrozen = n.freezeLeft>0.f || n.frozenStatus;
   mx.fireName = p.name.find("Fire")!=std::string::npos || p.name.find("Explosive")!=std::string::npos;
+  mx.quality = uint32_t(p.quality);
   const auto o = F.cs->missileHit(shooterId,n.fid,wd,p.mult,head,cv(at),cv(p.dir),p.spell,p.manaUsed,p.deityPerk,!p.area,mx);
   F.missile.on = false;
   // CanBurn (0x1002d530) / CanFreeze (0x1002d7b0) for a spell's projectile: DamageType Fire (4) / Ice (5) and

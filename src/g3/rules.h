@@ -583,6 +583,22 @@ inline Reel reelOf(int strength, bool humanOrOrc, bool weaponDrawn, bool melee, 
 // before the protection of the one struck is taken off.
 inline int creatureBlowOnPerson(int damage, bool summoned = false) { return summoned ? damage/2 : damage/10; }
 
+// (Fix 1402) the blow of an NPC (AssessHit 0x1002b580, 0x1002bf6x..0x1002c0a0): GetStrength (FUN_10033540) - in the normal
+// balance always, whatever the damager (a sword, an arrow, a bolt: weaponBlow, the DamageAmount x HitMultiplier with its x2
+// of the head and of FUN_10007250, does not count), and with a Level under 2. The alternative balance (eSSetupEngine
+// +0x1ea), a man or an orc (FUN_10010f20) striking with no projectile of a bow / crossbow (FUN_1002af70) and no spell
+// (FUN_1002af20): on the player - its fists (the damager named Fist) strength x 0.75 (0x101075e0), an orc (species 5)
+// weaponBlow / 7 (0x10107770) + strength x 0.75, the others weaponBlow / 9 (0x10107768) + strength x 0.9 (0x101075a0);
+// on another - the fists strength / 2, the rest the strength. (The creature on a person and the spell's x2 come after.)
+inline int npcBlow(int strength, int level, int weaponBlow, bool humanoid, bool orc, bool rangedItem, bool spell, bool fist,
+                   bool victimPlayer, bool alt) {
+  if(!alt || level<2 || !humanoid || rangedItem || spell) return strength;
+  if(!victimPlayer) return fist ? strength/2 : strength;
+  if(fist) return int(float(strength)*0.75f);
+  if(orc)  return int(float(weaponBlow)/7.f + float(strength)*0.75f);
+  return int(float(weaponBlow)/9.f + float(strength)*0.9f);
+  }
+
 // The blow by the move it is struck with (OnHit, 0x1002c255, the gEAction of the one striking), on what the
 // protection left: QuickAttack/R/L half, HackAttack double, PowerAttack and SprintAttack double (with a weapon in
 // each hand, gEUseType 2 in both, only in the last phase of the move); other moves as they are. Not under 0.
@@ -782,11 +798,25 @@ inline const std::vector<std::string>& ammoOrder(bool crossbow) {
 // AssessHit (0x1002b580) with a projectile as the damager: its DamageAmount (Shoot: the projectile's own plus the
 // DamageAmount of the bow) x its HitMultiplier (ftol), x2 when the bone touched has "_Head" in its name; the hero adds
 // the bonus of his skills and half his dexterity (the damager an item: FUN_1002af70)
-inline int missileBlow(int damageAmount, float hitMultiplier, bool head, bool hero, int skillBonus, int dexterity, int typeFactor = 1) {
+// GetQualityBonus (0x1006af10) of the damager's gCItem_PS Quality, given the blow so far: damaged (0x100) takes half of
+// it, 0x20 (sharpened), 0x40 (blessed) and 0x80 add 10 each
+inline int qualityBonus(uint32_t quality, int base) {
+  int bonus = 0;
+  if(quality&0x100) bonus -= base/2;
+  if(quality&0x20) bonus += 10;
+  if(quality&0x40) bonus += 10;
+  if(quality&0x80) bonus += 10;
+  return bonus;
+  }
+// (Fix 1403) the hero (AssessHit 0x1002c0a0..0x1002c1d8, the damager a projectile of a bow / crossbow, FUN_1002af70):
+// blow + GetQualityBonus of the arrow / bolt (on the blow after the x2) + GetPlayerSkillDamageBonus + dexterity / 2
+// (FUN_10033630; GetStrength / 2 for any other damager)
+inline int missileBlow(int damageAmount, float hitMultiplier, bool head, bool hero, int skillBonus, int dexterity, int typeFactor = 1,
+                       uint32_t quality = 0) {
   int d = int(float(damageAmount)*hitMultiplier);
   if(typeFactor==2) d *= 2;           // FUN_10007250 (damageTypeFactor)
   if(head) d *= 2;
-  if(hero) d += skillBonus + std::max(0,dexterity/2);
+  if(hero) d += qualityBonus(quality,d) + skillBonus + std::max(0,dexterity/2);
   return std::max(0,d);
   }
 // AssessHit (0x1002bcd6..0x1002bd59) for the hero's spell: its damager is a spell (0x1002aeb0); the blow is the

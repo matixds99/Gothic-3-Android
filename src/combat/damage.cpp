@@ -6,6 +6,18 @@ namespace rules = g3::rules;
 
 namespace {
 bool humanOrOrc(const FighterData& f) { return f.species==0 || f.species==5 || f.kind.empty() || f.kind=="orc"; }
+// (Fix 1402) rules::npcBlow of the input: the weapon's blow as AssessHit has it before (DamageAmount x HitMultiplier, x2 of
+// FUN_10007250 and of the head)
+int npcBlowOf(const DamageInput& in, bool alt) {
+  const FighterData& a = *in.attacker;
+  const bool fist = !in.weapon || in.weapon->fist;
+  const int wd = fist ? 0 : in.weapon->damage;
+  int wb = int(float(wd)*(in.missile || in.spell ? in.hitMultiplier : 1.f));
+  if(in.typeFactor==2) wb *= 2;
+  if(in.head) wb *= 2;
+  const bool ranged = in.missile && !in.spell;
+  return rules::npcBlow(a.strength,a.level,wb,humanOrOrc(a),a.species==5 || a.kind=="orc",ranged,in.spell,fist,in.victim && in.victim->hero,alt);
+  }
 }
 
 int combat::blowDamage(const DamageInput& in, bool alt) {
@@ -16,9 +28,11 @@ int combat::blowDamage(const DamageInput& in, bool alt) {
   // FUN_10007250 (in.typeFactor 2): DamageAmount x HitMultiplier doubled - only the player's blow keeps it, an NPC's
   // blow is its strength (AssessHit 0x1002b580)
   const int f = in.typeFactor==2 ? 2 : 1;
-  int dmg = in.spell ? (a.hero ? rules::spellBlow(wd,in.hitMultiplier,in.head,in.projectile,in.manaUsed,a.intelligence,in.deityPerk,f) : a.strength) :
-            in.missile ? rules::missileBlow(wd,in.hitMultiplier,in.head,a.hero,in.skillBonus,a.dexterity,a.hero ? f : 1) :
-            a.hero ? rules::heroBlow(wd*f,1.f,a.strength,0,in.skillBonus) : a.strength;
+  // (Fix 1402) an NPC: rules::npcBlow - its strength, also for its arrows and bolts (before: (arrow + bow) x the draw)
+  int dmg = !a.hero ? npcBlowOf(in,alt) :
+            in.spell ? rules::spellBlow(wd,in.hitMultiplier,in.head,in.projectile,in.manaUsed,a.intelligence,in.deityPerk,f) :
+            in.missile ? rules::missileBlow(wd,in.hitMultiplier,in.head,true,in.skillBonus,a.dexterity,f,in.quality) :
+            rules::heroBlow(wd*f,1.f,a.strength,0,in.skillBonus);
   // a creature (neither a man nor an orc) on one that is: a tenth, a summoned one half (OnHit 0x1002bff3)
   if(!a.hero && !v.hero && !humanOrOrc(a) && humanOrOrc(v))
     dmg = rules::creatureBlowOnPerson(dmg,a.summoned);
@@ -59,8 +73,9 @@ int combat::blowBeforeProtection(const DamageInput& in) {
   const FighterData& v = *in.victim;
   const int wd = in.weapon && !in.weapon->fist ? in.weapon->damage : 0;
   const int f = in.typeFactor==2 ? 2 : 1;
-  int dmg = in.missile ? rules::missileBlow(wd,in.hitMultiplier,in.head,a.hero,in.skillBonus,a.dexterity,a.hero ? f : 1) :
-            a.hero ? rules::heroBlow(wd*f,1.f,a.strength,0,in.skillBonus) : a.strength;
+  int dmg = !a.hero ? npcBlowOf(in,false) :
+            in.missile ? rules::missileBlow(wd,in.hitMultiplier,in.head,true,in.skillBonus,a.dexterity,f,in.quality) :
+            rules::heroBlow(wd*f,1.f,a.strength,0,in.skillBonus);
   if(!a.hero && !v.hero && !humanOrOrc(a) && humanOrOrc(v))
     dmg = rules::creatureBlowOnPerson(dmg,a.summoned);
   return std::max(0,dmg);

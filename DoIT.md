@@ -734,6 +734,9 @@ Spis sekcji: Walka: śmierć, ogłuszenie, ciosy, wartości · Statusy i ochrony
 - **[brak]** Kamera celowania (tryb 2 w `PS_Ranged`), animacja cięciwy (`StartPlayAni` na przedmiocie łuku), dźwięki
   strzału poza efektem `eff_ani_fight_bow_shoot_01`, skradanie z łukiem/kuszą (`PS_Ranged_Sneak`,
   `PS_Ranged_CrossBowSneak_Loop`), skok z łukiem (`PS_Ranged_Jump`), klawisz przeładowania (0x27) na ekranie.
+- **[zrobione]** Fix 1402–1403: obrażenia pocisków jak `AssessHit` – NPC siła (strzała i łuk się nie liczą), bohater
+  (strzała + łuk) × naciąg, ×2 głowa, + jakość strzały + perki + zręczność/2. `GetPlayerSkillDamageBonus` dostaje w porcie
+  `DamageAmount` broni w ręce zamiast ciosu po naciągu (gra: cios + jakość) **[zgad]**.
 - **[zgad]** Fix 1166: `FuncOnTargetHit` z szablonu strzały uruchamiany tylko dla strzału bohatera w osobę, z wiązaniem
   portu (self = bohater, other = cel); gra: self = trafiony, other = pocisk. Które strzały mają `EffectPointImpact` /
   `EffectTargetHit` / `FuncOnTargetHit` – wyjdzie z logu (`gCProjectile_PS of …`); obszaru wybuchu w DLL nie ma

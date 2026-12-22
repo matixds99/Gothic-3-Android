@@ -29,6 +29,7 @@ struct DamageInput {
   float  hitMultiplier = 1.f;
   bool   head        = false;
   bool   pathStyle3  = false;      // a spell's projectile of PathStyle 3 (a PowerCast): AssessHit x2 (0x1002c1xx)
+  uint32_t quality   = 0;          // (Fix 1403) the projectile's gCItem_PS Quality (rules::qualityBonus)
   int    typeFactor  = 1;          // FUN_10007250: 2 doubles DamageAmount x HitMultiplier (the hero's blow; an NPC's is its strength)
   };
 

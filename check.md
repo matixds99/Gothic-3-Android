@@ -11,6 +11,8 @@ Zasady:
 
 ## Postacie i walka
 
+- Fix 1402–1404, łuki i kusze: odesłać nowy `weapons.txt` (część „Luki i kusze”: wartości łuków, kusz, strzał i bełtów). W logu przy trafieniu strzałą NPC `NPC: its strength …, the arrow and the bow not counting (AssessHit, Fix 1402)`, strzałą bohatera z jakością `+ GetQualityBonus of quality … (Fix 1403)`. Na PC: czy orkowy łucznik zabiera tyle życia co cios wręcz tego samego orka; czy wybuchowa strzała rani kogoś obok trafionego (DLL: nie).
+
 - ~~Fix 1398–1400, broń i ogień: `weapons.txt` obok `settings.ini` (po wczytaniu gry albo `weapons` w konsoli) – odesłać; czy wartości zgadzają się z PC (ten sam miecz, ta sama siła). Log: `weapons (Fix 1398)`, `DamageHitMultiplier … (Fix 1399)`, walka z NPC z ognistym/lodowym mieczem (`set burning by … of …`), lawa pieca w Nordmarze (`touch damage:` przy wczytaniu i przy wejściu, czy nie ma `has no solid triangles`). Na PC: jak szybko lawa zabiera życie (raz czy co chwilę).~~ – log 22.12: lawa rzeki (500) i jeziora (10 000 000) zabija bohatera (`touch damage: the hero on …`), brak `has no solid triangles`; `weapons.txt` 95 broni, wszystkie `DamageHitMultiplier` 1. Zostaje: walka z NPC z ognistym/lodowym mieczem i tempo lawy na PC.
 
 - ~~Fix 1371/1372: archiwa plików Miltena~~ (lista 21.12: wszystko w podstawowych `.pak`, bez łatek).

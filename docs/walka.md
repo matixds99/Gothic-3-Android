@@ -1824,6 +1824,31 @@ wszystkich tych wyjątków ani fizyki PhysX.
   `_compiledPhysic.pak` port nie czyta), kapsuła także dla czworonogów, ostrze z `OffsetLeft/Right` zamiast kształtu
   `MeleeWeapon` przedmiotu.
 
+## Obrażenia łuku i kuszy (Fix 1402–1404)
+
+`Shoot` (0x10086450) tworzy pocisk z szablonu amunicji; jego `DamageAmount` = strzała + łuk, `HitMultiplier` = naciąg
+(łuk: 0,2 zaraz po nałożeniu, `PS_Ranged_PowerAim` do 1,0 po 1,95 s: `min(1, t/1,95) × 0,8 + 0,2`; kusza zawsze 1,0).
+`AssessHit` (0x1002b580) z pociskiem przedmiotu jako zadającym (`FUN_1002af70`):
+
+1. `cios = (int)(DamageAmount × HitMultiplier)` (`FUN_100c9970`), ×2 gdy `FUN_10007250` = 2 (np. „Explosive”/„Fire” na
+   szkieletach i lodowych golemach), ×2 gdy trafiona kość ma `_Head`.
+2. **Bohater** (0x1002c0a0..0x1002c1d8): `+ GetQualityBonus(cios)` (0x1006af10: jakość 0x100 −cios/2, 0x20/0x40/0x80 po
+   +10) `+ GetPlayerSkillDamageBonus(cios + jakość)` (0x1002e410) `+ zręczność/2` (`FUN_10033630`; dla zadającego, który
+   nie jest pociskiem, siła/2 – `FUN_10033540`).
+3. **NPC** (0x1002bf6x): `cios = GetStrength` – strzała i łuk się nie liczą. Tylko alternatywny balans (`eSSetupEngine`
+   +0x1ea), poziom ≥ 2, człowiek/ork (`FUN_10010f20`), zadający nie pocisk łuku/kuszy i nie czar: na gracza pięści
+   siła × 0,75 (0x101075e0), ork broń/7 (0x10107770) + siła × 0,75, inni broń/9 (0x10107768) + siła × 0,9 (0x101075a0);
+   na innych pięści siła/2, reszta siła. Potem stwór na człowieka /10 (przywołany /2), czar NPC ×2.
+4. Ochrona typu 3 (Missile) w procentach – alternatywny balans odejmuje ochronę jako liczbę tylko przy ciosie nie z
+   pocisku łuku/kuszy (0x1002c21f). Tarcza (`FUN_100040f0(9,2)`) parując pocisk bierze cały cios w wytrzymałość
+   (z `Perk_Shield_2` połowę).
+5. `IsDeadlyDamage`: pocisk zabija, poza tępą strzałą (Impact) na człekokształtnym – ogłusza.
+
+Strzały specjalne nie mają w DLL nic poza szablonem: `gCEntity::DoExplode` (0x1008f130) tylko zwraca `true`, więc
+**wybuchowa strzała nie zadaje obrażeń obszarowych** – to jej `DamageAmount`, jakość 0x8 (podpala, `CanBurn` od
+naciągu 0,5) i efekt `EffectPointImpact`/`EffectTargetHit`. Wartości wszystkich łuków, kusz, strzał i bełtów zapisuje
+`weapons.txt` (Fix 1404).
+
 ## Dotyk zadającego, lawa i broń (Fix 1398–1400)
 
 - **`OnTouchDamage`** (0x100b47b0) → **`DoLogicalDamage`** (0x100b4f50) → **`AssessHit`** (0x1002b580). `DoLogicalDamage`:

@@ -1776,6 +1776,36 @@ int main() {
     std::printf("  stamina for an arrow on the shield: %.0f\n",sp-d.cs.resources(d.orc)->sp());
     expect(out==Outcome::Blocked && std::fabs(sp-d.cs.resources(d.orc)->sp()-55.f)<0.5f,"an arrow on a shield: the whole blow in stamina");
   }
+  std::printf("-- Fix 1402/1403: the damage of arrows and bolts (AssessHit 0x1002b580)\n");
+  {
+    Duel d;
+    FighterData h; h.name = "PC_Hero"; h.hero = true; h.level = 5; h.strength = 40; h.dexterity = 30; h.hpMax = 1000;
+    d.cs.setData(d.hero,h);
+    d.cs.setResources(d.hero,1000.f,1000.f,100.f,100.f);
+    FighterData o; o.name = "OrcArcher"; o.kind = "orc"; o.species = 5; o.level = 10; o.strength = 70; o.hpMax = 400; o.team = 1; o.attitudeToHero = 4;
+    d.cs.setData(d.orc,o);
+    d.cs.setResources(d.orc,400.f,400.f,100.f,100.f);
+    // the NPC's arrow (60 + its bow 40 at full draw): its blow is its strength, 70 (before Fix 1402: 100)
+    WeaponData arrow; arrow.fist = false; arrow.damage = 100; arrow.damageType = 3; arrow.useType = 5;
+    float before = d.cs.resources(d.hero)->hp();
+    d.cs.missileHit(d.orc,d.hero,arrow,1.f,false,Vec3{0,100,0},Vec3{0,0,1});
+    std::printf("  an NPC's arrow: %.0f\n",before-d.cs.resources(d.hero)->hp());
+    expect(std::fabs(before-d.cs.resources(d.hero)->hp()-70.f)<0.5f,"Fix 1402: an NPC's arrow takes its strength, not arrow + bow");
+    // the hero's sharp arrow (quality 0x20): 60 x 1.0 + 10 (GetQualityBonus 0x1006af10) + DEX/2 15 = 85
+    MissileExtra mx; mx.quality = 0x20;
+    WeaponData sharp; sharp.fist = false; sharp.damage = 60; sharp.damageType = 3; sharp.useType = 5;
+    before = d.cs.resources(d.orc)->hp();
+    d.cs.missileHit(d.hero,d.orc,sharp,1.f,false,Vec3{0,100,0},Vec3{0,0,1},false,0,false,true,mx);
+    std::printf("  the hero's sharp arrow: %.0f\n",before-d.cs.resources(d.orc)->hp());
+    expect(std::fabs(before-d.cs.resources(d.orc)->hp()-85.f)<0.5f,"Fix 1403: the quality bonus of the arrow (+10 for 0x20)");
+    // the alternative balance: a man with a sword on the player - weapon / 9 + strength x 0.9; an orc weapon / 7 + strength x 0.75;
+    // its arrow still the strength
+    expect(g3::rules::npcBlow(100,10,90,true,false,false,false,false,true,true)==100 &&
+           g3::rules::npcBlow(100,10,70,true,true,false,false,false,true,true)==85 &&
+           g3::rules::npcBlow(100,10,90,true,false,true,false,false,true,true)==100 &&
+           g3::rules::npcBlow(100,10,90,true,false,false,false,false,true,false)==100 &&
+           g3::rules::npcBlow(100,10,0,true,false,false,false,true,false,true)==50,"Fix 1402: rules::npcBlow (normal and alternative balance)");
+  }
   std::printf("-- the speed of the moves (0x100042a0)\n");
   {
     MoveSet hm; hm.useType = 2;

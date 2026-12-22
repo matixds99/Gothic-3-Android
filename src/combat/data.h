@@ -19,6 +19,7 @@ struct MissileExtra {
   bool pathStyle3   = false;
   bool victimFrozen = false;
   bool fireName     = false;
+  uint32_t quality  = 0;       // (Fix 1403) gCItem_PS Quality of the arrow / bolt (GetQualityBonus in AssessHit)
   };
 
 // The weapon in the hand. From its item template (.tple of Items): gCDamage_PS Damage and DamageType

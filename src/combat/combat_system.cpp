@@ -1323,7 +1323,7 @@ Outcome CombatSystem::resolve(Fighter& att, Fighter& vic, const Vec3& point, boo
   di.phase = att.dur>0 && att.t/att.dur>0.5f ? 2 : 1;
   if(missile_) { di.missile = true; di.hitMultiplier = missile_->hitMultiplier; di.head = missile_->head; di.phase = 1;
                  di.spell = missile_->spell; di.manaUsed = missile_->manaUsed; di.deityPerk = missile_->perk; di.projectile = missile_->projectile;
-                 di.pathStyle3 = missile_->x.pathStyle3; }
+                 di.pathStyle3 = missile_->x.pathStyle3; di.quality = missile_->x.quality; }
   di.typeFactor = typeFactor;
   // AssessHit: the blow of the hero gets the bonus of his skills (0x1002e410, given the weapon's damage x its
   // multiplier and the quality bonus - the port keeps no quality: 0); without the script none (as before)
@@ -1493,7 +1493,9 @@ Outcome CombatSystem::resolve(Fighter& att, Fighter& vic, const Vec3& point, boo
        r==Reel::None ? "no reel" : "stumble") + ")" + protectionNote(di,tuning_.altBalance) +
       (missile_ ? ", projectile damage " + std::to_string(att.weapon.damage) + " x HitMultiplier " + std::to_string(missile_->hitMultiplier).substr(0,4) +
                   (missile_->head ? ", head x2" : "") + (missile_->spell ? std::string(missile_->projectile ? ", a spell: min(blow,100) x2" : ", an area spell (DoDamage)") + " + blow x INT " + std::to_string(att.data.intelligence) +
-                  "/100 (ManaUsed " + std::to_string(missile_->manaUsed) + ")" : att.data.hero ? ", + DEX/2 " + std::to_string(att.data.dexterity/2) : std::string()) +
+                  "/100 (ManaUsed " + std::to_string(missile_->manaUsed) + ")" : att.data.hero ? ", + DEX/2 " + std::to_string(att.data.dexterity/2) +
+                  (missile_->x.quality ? ", + GetQualityBonus of quality " + std::to_string(missile_->x.quality) + " (Fix 1403)" : std::string()) :
+                  ", NPC: its strength " + std::to_string(att.data.strength) + ", the arrow and the bow not counting (AssessHit, Fix 1402)") +
                   (missile_->spell && !att.data.hero ? (missile_->projectile ? ", NPC: strength x2 (0x1002af20)" : ", NPC: strength") : std::string()) +
                   (missile_->spell && missile_->projectile && missile_->x.pathStyle3 ? ", PathStyle 3 x2" : "") : std::string()) +
       (typeFactor==2 ? std::string(", FUN_10007250 2: damage type ") + std::to_string(dmgType) + " on species " + std::to_string(vic.data.species) +

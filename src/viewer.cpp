@@ -17154,22 +17154,72 @@ void Viewer::writeWeaponList(const std::string& why) {
              g3::rules::blowByMove(blow,2) << " / " << g3::rules::blowByMove(blow,3) << "\n";
       }
     }
+  // (Fix 1404) the bows and crossbows (gEUseType 5 / 6) and their ammunition (4 arrows, 7 bolts): Shoot (0x10086450) gives the
+  // projectile the DamageAmount of the arrow + that of the bow, AssessHit takes it x HitMultiplier (the draw: a bow 0.2 just
+  // nocked .. 1.0 full after 1.95 s, a crossbow always 1.0), x2 on the head, + GetQualityBonus of the arrow + dexterity / 2
+  std::vector<const g3::ItemTemplate*> launchers, ammo;
+  for(auto& [g,t]:world->itemTemplates()) {
+    if(t.useType==5 || t.useType==6) launchers.push_back(&t);
+    else if(t.useType==4 || t.useType==7) ammo.push_back(&t);
+    }
+  auto byName = [](std::vector<const g3::ItemTemplate*>& v) {
+    std::sort(v.begin(),v.end(),[](const g3::ItemTemplate* a, const g3::ItemTemplate* b) {
+      if(a->useType!=b->useType) return a->useType<b->useType;
+      if(a->damage!=b->damage) return a->damage<b->damage;
+      return a->name<b->name;
+      });
+    v.erase(std::unique(v.begin(),v.end(),[](const g3::ItemTemplate* a, const g3::ItemTemplate* b) { return a->name==b->name; }),v.end());
+    };
+  byName(launchers); byName(ammo);
+  auto plainAmmo = [&](int useType) -> const g3::ItemTemplate* {
+    for(auto* a:ammo) if(a->useType==useType && a->quality==0) return a;   // Arrow / Bolt: no quality
+    for(auto* a:ammo) if(a->useType==useType) return a;
+    return nullptr;
+    };
+  const int dex = attr.dex;
+  if(out) {
+    out << "\nLuki i kusze (Fix 1404). Zrecznosc bohatera teraz: " << dex << ".\n"
+           "Strzal bohatera = (DamageAmount strzaly + DamageAmount luku) x HitMultiplier (naciag: luk 0.2 od razu .. 1.0 po 1.95 s,\n"
+           "kusza zawsze 1.0), x2 w glowe, + jakosc strzaly (GetQualityBonus) + zrecznosc/2 (AssessHit 0x1002b580); przed ochrona.\n"
+           "Strzal NPC to jego sila - strzala i luk sie nie licza (AssessHit, jak cios wrecz).\n"
+           "Ochrona: typ 3 Missile (ochrona przed pociskami), 1 Impact (strzala tepa - nie zabija ludzi i orkow: IsDeadlyDamage).\n\n";
+    out << "rodzaj | szablon | DamageAmount | DamageType | jakosc | wymagania | ze zwykla strzala/beltem: pelny / w glowe / szybki (0.2)\n";
+    for(auto* l:launchers) {
+      const auto& t = *l;
+      const auto* a = plainAmmo(t.useType==5 ? 4 : 7);
+      const int dmg = t.damage + (a ? a->damage : 0);
+      std::string req;
+      for(auto& [tag,v]:t.reqAttribs) if(!tag.empty()) req += (req.empty() ? "" : " ") + tag + " " + std::to_string(v);
+      char q[16]; std::snprintf(q,sizeof(q),"0x%x",unsigned(t.quality));
+      const uint32_t aq = a ? uint32_t(a->quality) : 0u;
+      out << (t.useType==5 ? "Bow" : "Crossbow") << " | " << t.name << " | " << t.damage << " | " << t.damageType << " | " << q << " | " << (req.empty() ? "-" : req) <<
+             " | " << g3::rules::missileBlow(dmg,1.f,false,true,0,dex,1,aq) << " / " << g3::rules::missileBlow(dmg,1.f,true,true,0,dex,1,aq) << " / " <<
+             (t.useType==5 ? std::to_string(g3::rules::missileBlow(dmg,0.2f,false,true,0,dex,1,aq)) : std::string("-")) << "\n";
+      }
+    out << "\nrodzaj | szablon | DamageAmount | DamageType | jakosc | EffectPointImpact | EffectTargetHit | FuncOnTargetHit | z najslabszym lukiem/kusza: pelny\n";
+    for(auto* p:ammo) {
+      const auto& t = *p;
+      const g3::ItemTemplate* weakest = nullptr;
+      for(auto* l:launchers) if((l->useType==5)==(t.useType==4) && (!weakest || l->damage<weakest->damage)) weakest = l;
+      char q[16]; std::snprintf(q,sizeof(q),"0x%x",unsigned(t.quality));
+      out << (t.useType==4 ? "Arrow" : "Bolt") << " | " << t.name << " | " << t.damage << " | " << t.damageType << " | " << q << " | " <<
+             (t.projImpactFx.empty() ? "-" : t.projImpactFx) << " | " << (t.projTargetFx.empty() ? "-" : t.projTargetFx) << " | " <<
+             (t.projOnHit.empty() ? "-" : t.projOnHit) << " | " <<
+             (weakest ? std::to_string(g3::rules::missileBlow(t.damage+weakest->damage,1.f,false,true,0,dex,1,uint32_t(t.quality))) + " (" + weakest->name + ")" : std::string("-")) << "\n";
+      }
+    }
   if(world->onLog) world->onLog("weapons (Fix 1398): " + std::to_string(rows.size()) + " melee templates - 1H " + std::to_string(count[0]) + ", 2H " + std::to_string(count[1]) +
       ", staff " + std::to_string(count[2]) + ", halberd " + std::to_string(count[3]) + ", axe " + std::to_string(count[4]) + "; " +
-      std::to_string(mult) + " with DamageHitMultiplier other than 1 (Fix 1399); " + std::to_string(blanks) + " templates without DamageAmount left out (Fix 1401); " + (out ? "weapons.txt written (" + why + ")" : std::string("weapons.txt not written")));
+      std::to_string(mult) + " with DamageHitMultiplier other than 1 (Fix 1399); " + std::to_string(blanks) + " templates without DamageAmount left out (Fix 1401); bows " +
+      std::to_string(std::count_if(launchers.begin(),launchers.end(),[](const g3::ItemTemplate* t) { return t->useType==5; })) + ", crossbows " +
+      std::to_string(std::count_if(launchers.begin(),launchers.end(),[](const g3::ItemTemplate* t) { return t->useType==6; })) + ", ammunition " +
+      std::to_string(ammo.size()) + " (Fix 1404); " + (out ? "weapons.txt written (" + why + ")" : std::string("weapons.txt not written")));
   weaponListWritten = true;
   }
 
 // GetQualityBonus (Script_Game.dll 0x1006af10): damaged (0x100) takes half the base, sharpened (0x20), 0x40 (blessed) and
 // 0x80 add 10 each
-int Viewer::qualityBonus(uint32_t quality, int base) {
-  int bonus = 0;
-  if(quality&0x100) bonus -= base/2;
-  if(quality&0x20) bonus += 10;
-  if(quality&0x40) bonus += 10;
-  if(quality&0x80) bonus += 10;
-  return bonus;
-  }
+int Viewer::qualityBonus(uint32_t quality, int base) { return g3::rules::qualityBonus(quality,base); }
 
 // The grindstone (PS_Interact_GrindStone 0x10071530 -> GUI2::OpenSharpen): sharpening the weapon is ApplyQuality 0x20
 // (0x10068040). Needs Perk_SharpenBlade (HUD_MissingSkill + StartSayDoesntWork), refuses an already sharp weapon
