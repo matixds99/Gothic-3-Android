@@ -11,7 +11,8 @@ Zasady:
 
 ## Postacie i walka
 
-- Fix 1457: płomień pochodni o 10 cm wyżej (od połowy głowicy) i mniejszy (x0,4) – zrzut.
+- Fix 1458: kształt płomienia pochodni w ręce – odesłać log z linią `hero torch: the emitters (Fix 1458)` i `fx: effect … (the hero's torch)` (wziąć pochodnię raz); z niego poprawka kształtu.
+- ~~Fix 1457: płomień pochodni o 10 cm wyżej (od połowy głowicy) i mniejszy (x0,4) – zrzut.~~ – wysokość dobra (użytkownik 22.12); kształt płomienia → Fix 1458
 - ~~Fix 1456: płomień pochodni w ręce – mniejszy (x0,5), idzie z pochodnią bez smugi; dym zostaje za nią.~~ – działa (użytkownik 22.12); wysokość i rozmiar → Fix 1457
 - ~~Fix 1455: pochodnia bez broni w prawej ręce (ruchy gry w lustrze); wyciągnięcie miecza – szybkie przełożenie do lewej i wyciągnięcie; schowanie – pochodnia wraca do prawej. Czy przełożenie wygląda płynnie, czy ręka trzyma ją prosto (zrzut), czy chód w bok / obrót idą w dobrą stronę.~~ – przełożenie z prawej do lewej działa (użytkownik 22.12, nagranie); ogień za duży i ze smugą → Fix 1456
 - Fix 1454: ruchy z pochodnią – wzięcie (ręka unosi pochodnię), chodzenie, bieg, skradanie, wyciągnięcie i schowanie miecza z pochodnią, cios mieczem z pochodnią w lewej, schowanie pochodni. Czy pochodnia leży w lewej dłoni prosto (nie bokiem ani do góry nogami) – zrzut; w logu `hero torch motion files no role takes` (co jeszcze nieużyte) i `the end N cm over his feet`.

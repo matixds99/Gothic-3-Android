@@ -172,17 +172,35 @@ void World::heroTorchTick(bool slotOk) {
   if(show!=heroTorchShown) {
     heroTorchShown = show;
     if(show) {
-      startEffect(heroTorchEffect,tip,"the hero's torch",false,&heroTorchFx);
+      startEffect(heroTorchEffect,tip,"the hero's torch",!heroTorchFxLogged,&heroTorchFx);
       // (Fix 1456) [nasze] the user (22.12): the flame too big and left behind as he walked - the flame's particles go
       // with the torch (the smoke's stay in the air, a trail as it should be), the whole effect at kTorchFxScale
+      // (Fix 1458) the game: eCParticle_PS CoordinateSystem (Engine.dll Spawn 0x10150530 / SpawnParticle 0x10150480) - 1
+      // Relative keeps a particle's place relative to its entity (it moves with it), 0 Independent puts it in the world;
+      // the port carries the flame's ones and leaves the smoke's (Fix 1456); each template's value goes to the log
       int flames = 0, smokes = 0;
+      std::string detail;
       for(uint32_t id:heroTorchFx) {
         particles.setScale(id,kTorchFxScale);
-        bool smoke = false;
-        for(const auto& e:particles.emitters()) if(e.id==id && e.t!=nullptr) smoke = g3::lowerName(e.t->name).find("smoke")!=std::string::npos;
+        const g3::ParticleTemplate* t = nullptr;
+        for(const auto& e:particles.emitters()) if(e.id==id) t = e.t;
+        const bool smoke = t!=nullptr && g3::lowerName(t->name).find("smoke")!=std::string::npos;
         particles.setAttached(id,!smoke);
         ++(smoke ? smokes : flames);
+        if(t!=nullptr && !heroTorchAttachLogged) {
+          auto f = [](float v) { return std::to_string(int(std::lround(v))); };
+          detail += " | " + t->name + ": coordinate " + std::to_string(t->coordinateSystem) + ", shape " + std::to_string(t->startLocationShape) +
+                    " box " + f(t->startBox[0]) + "," + f(t->startBox[1]) + "," + f(t->startBox[2]) + ".." + f(t->startBox[3]) + "," + f(t->startBox[4]) + "," + f(t->startBox[5]) +
+                    " sphere " + f(t->startSphere[0]) + ".." + f(t->startSphere[1]) + " offset " + f(t->startOffset[0]) + "," + f(t->startOffset[1]) + "," + f(t->startOffset[2]) +
+                    ", velocity " + f(t->startVelocity[0]) + "," + f(t->startVelocity[1]) + "," + f(t->startVelocity[2]) + ".." + f(t->startVelocity[3]) + "," + f(t->startVelocity[4]) + "," + f(t->startVelocity[5]) +
+                    ", size " + f(t->startSize[0]) + ".." + f(t->startSize[3]) + (t->uniformSize ? " uniform" : "") + (t->useSizeScale ? " curve" : "") +
+                    ", spin " + (t->spin ? "yes " + std::to_string(t->startSpin[0]).substr(0,4) + ".." + std::to_string(t->startSpin[3]).substr(0,4) + " rate " + std::to_string(t->spinsPerSecond[0]).substr(0,4) + ".." + std::to_string(t->spinsPerSecond[3]).substr(0,4) : std::string("no")) +
+                    ", facing " + std::to_string(t->facing) + ", frames " + std::to_string((t->numU+1)*(t->numV+1)) + " (" + std::to_string(t->subStart) + ".." + std::to_string(t->subEnd) +
+                    (t->randomSubdivision ? " random" : "") + (t->useSubdivisionScale ? " curve" : "") + "), draw " + std::to_string(t->drawStyle) +
+                    ", " + std::to_string(int(t->particlesPerSecond)) + "/s life " + std::to_string(t->lifetime[0]).substr(0,4) + ".." + std::to_string(t->lifetime[1]).substr(0,4);
+          }
         }
+      if(onLog && !detail.empty()) onLog("hero torch: the emitters (Fix 1458)" + detail);
       if(onLog && !heroTorchAttachLogged) {
         heroTorchAttachLogged = true;
         onLog("hero torch: " + std::to_string(flames) + " flame emitters carried with it, " + std::to_string(smokes) + " smoke left in the air, the effect x" +
