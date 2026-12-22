@@ -1452,6 +1452,7 @@ class World {
       int                                   eatBegin = -1, eatEnd = -1;       // Hero_Stand_None_Meat_P0_Use_*
       int                                   drinkBegin = -1, drinkEnd = -1;   // Hero_Stand_None_Potion_P0_Use_*
       int                                   taking = 0;      // 1 reaching down, 2 rising with it
+      float                                 takingFor = 0.f; // (Fix 1412) how long the take runs (a guard: over 4 s it is let go)
       // opening a chest: Hero_Kneel_None_None_P0_OpenChest_Begin/Loop/End _N_ (the motions of the one using it)
       int                                   chestBegin = -1, chestLoop = -1, chestEnd = -1;
       int                                   kneel = 0;       // 1 kneeling down, 2 at the open chest, 3 rising

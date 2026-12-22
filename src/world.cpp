@@ -1770,6 +1770,17 @@ void World::animateHero(float dt, const HeroState& st, uint8_t frame) {
     }
   const bool fightHeld = a.fightHold>0.f;
   a.fightHold = std::max(0.f,a.fightHold-dt);
+  // (Fix 1412) a guard [nasze]: a take of an item (not the left-hand use) never lasts 4 s - one stuck so holds the hero
+  // still (heroBusy); let go with the item taken
+  if(a.taking!=0 && !a.useLeft && a.takeBegin!=a.eatBegin && a.takeBegin!=a.drinkBegin) {   // not eating / drinking
+    a.takingFor += dt;
+    if(a.takingFor>4.f) {
+      if(a.taking==1) ++a.grabs;
+      a.taking = 0;
+      if(onLog) onLog("hero take: stuck over 4 s (motion " + std::to_string(a.cur) + ") - let go, the hero free (Fix 1412)");
+      }
+    }
+  else a.takingFor = 0.f;
   // walking holding the parade: the steps of Parade_..._Move_Walk_N_<way> where the game has them, else the legs of
   // walking in the stance under the arms of holding the parade (overlaid after the pose). Before, the held pose of
   // the parade slid over the ground.
@@ -1795,7 +1806,14 @@ void World::animateHero(float dt, const HeroState& st, uint8_t frame) {
       }
     }
   else if(fightMotion && !st.air) {
-    // the fight (src/combat) plays its motion: a blow, the parade, reeling, falling; each asked anew from its start
+    // (Fix 1412) taking an item in the fight (the sword the Defeat dropped, picked up while the foes come again): the
+    // fight's motion wins, so the take never played and a.taking stayed on - heroBusy for ever, the stick dead (the
+    // user's log 22.12: busy 1 from the take to the end, the hero stuck stooping). As in a jump: he takes it at once
+    if(a.taking!=0 && !a.useLeft) {
+      if(a.taking==1 && a.takeBegin!=a.eatBegin && a.takeBegin!=a.drinkBegin) ++a.grabs;
+      a.taking = 0;
+      if(onLog) onLog("hero take: cut by the fight's motion - the item taken at once, the hero free (Fix 1412)");
+      }
     want = a.fightClip;
     if(a.fightSeq!=a.fightShown) { restart = true; a.fightShown = a.fightSeq; }
     }

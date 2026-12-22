@@ -105,3 +105,4 @@ Zasady:
 - Wiązania `GUI2::GetActivePage` / `IsAnyPageOpen` (Fix 947) – zrobione, nie sprawdzone z DLL.
 - Inna wersja `Script_Game.dll` niż oryginalna: adresy funkcji – log `scriptdll: …`.
 - Fix 1411: bandyci po powaleniu bohatera dobijają go (log `GetOutlawAttitude 4 … (Fix 1411)` i `the hero is killed`); zwykli mieszkańcy / świadkowie bójki nadal tylko powalają (`test calm`); powalenie trucizną bez przycięcia klatki.
+- Fix 1412: podniesienie miecza w trakcie walki (po powaleniu) – bohater potem chodzi; w logu `hero take: cut by the fight's motion` zamiast stałego `busy 1`.
