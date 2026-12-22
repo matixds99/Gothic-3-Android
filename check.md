@@ -134,3 +134,4 @@ Zasady:
 - Fix 1437: puszczenie przycisku w ciosie mocy (do 0,2 s zwykły cios, do 0,5 s `SimpleWhirl`), puszczenie w `PierceAttack` do 0,7 s – `QuickAttack`; linie `attack key let go N ms into …`.
 - Fix 1438: dwa miecze, szybkie stuknięcia – cios mocy za każdym razem; jedna broń bez zmian.
 - Fix 1439: dwa miecze – szybkie stuknięcia (ok. 6/s) świder bez przerw, wolne (ok. 2/s) ciosy na zmianę; linie `two 1H: a quick tap (N ms after the last)`.
+- Fix 1440: dwa miecze, szybkie stuknięcia – świder zawsze w tę samą stronę (`P0_PowerAttack_*_R`), także po zwykłym ciosie; linia `the twirl of quick taps from P0`.

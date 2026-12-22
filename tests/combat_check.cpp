@@ -2057,6 +2057,33 @@ int main() {
     expect(c==1 ? power : !power,c==0 ? "one weapon: quick taps no PowerAttack" : c==1 ? "two 1H: quick taps the PowerAttack (Fix 1439)" :
                                                                          "two 1H: slow taps the Attacks, no PowerAttack (Fix 1439)");
     }
+  // Fix 1440 (ours): the twirl of a quick tap after an Attack that ends in P1 still plays the P0 PowerAttack (the P1 one
+  // turns the other way)
+  {
+    MoveSet mv;
+    for(int i=0; i<3; ++i) {
+      auto& b = mv.blows[0][size_t(i)];
+      b.hit.valid = b.recover.valid = true; b.hit.clip = 10; b.hit.duration = 0.6f; b.hit.startPose = 1; b.hit.endPose = 2;
+      b.recover.clip = 11; b.recover.duration = 0.3f;
+      }
+    auto& p0 = mv.blows[1][0];
+    p0.raise.valid = p0.hit.valid = p0.recover.valid = true; p0.raise.clip = 100; p0.hit.clip = 101; p0.recover.clip = 102;
+    p0.raise.duration = p0.hit.duration = p0.recover.duration = 0.3f;
+    auto& p1 = mv.posed[0][1][0];
+    p1.raise.valid = p1.hit.valid = p1.recover.valid = true; p1.raise.clip = 200; p1.hit.clip = 201; p1.recover.clip = 202;
+    p1.raise.duration = p1.hit.duration = p1.recover.duration = 0.3f;
+    for(int i=0; i<3; ++i) { auto& q = mv.posed[0][0][size_t(i)]; q = mv.blows[0][size_t(i)]; q.hit.startPose = 2; q.hit.endPose = 1; }
+    Duel dt(5000,80.f,false,{},false,mv);
+    auto t = dt.cs.tuning(); t.dualTapPower = true; dt.cs.setTuning(t);
+    FighterData hd; hd.name = "PC_Hero"; hd.hero = true; hd.level = 5; hd.strength = 40; hd.hpMax = 200; hd.spMax = 100;
+    hd.dualWield = true; dt.cs.setData(dt.hero,hd);
+    auto tap = [&]() { dt.cs.input(dt.hero,Action::Attack); dt.cs.setAttackHeld(dt.hero,true); dt.run(0.03f); dt.cs.setAttackHeld(dt.hero,false); };
+    tap(); dt.run(0.32f); tap(); dt.run(0.07f); tap(); dt.run(1.5f);
+    const bool p0Played = std::find(dt.ha.clips.begin(),dt.ha.clips.end(),100)!=dt.ha.clips.end();
+    const bool p1Played = std::find(dt.ha.clips.begin(),dt.ha.clips.end(),200)!=dt.ha.clips.end();
+    std::printf("  twirl after a blow ending in P1: P0 %s, P1 %s\n",p0Played ? "yes" : "no",p1Played ? "yes" : "no");
+    expect(p0Played && !p1Played,"two 1H: the twirl of a quick tap after a blow ending in P1 is the P0 PowerAttack (Fix 1440)");
+  }
   // Fix 955: the protection of a person (GetProtectionFire etc. 0x100348c0): (LevelMax +10 Hard / -10 Easy, at least 1) x 1.5, at most 80
   expect(g3::rules::npcProtection(10)==15 && g3::rules::npcProtection(10,2)==30 && g3::rules::npcProtection(10,0)==1 &&
          g3::rules::npcProtection(5,0)==1 && g3::rules::npcProtection(100)==80,"NPC protection: level x 1.5, difficulty +-10, cap 80");

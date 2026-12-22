@@ -2769,6 +2769,8 @@ przycisku (ta sama funkcja, przycisk puszczony w stanie):
 Fix 1438 **[nasze]**: przy dwóch broniach 1H stuknięcie w trakcie ciosu to następny `PowerAttack` (prośba użytkownika).
 Fix 1439 **[nasze]**: tylko stuknięcie do 300 ms po poprzednim (`Tuning::dualFastTap`); przerywa zwykły cios zaczęty
 mniej niż 300 ms wcześniej; puszczenie przycisku go nie zamienia (reguła Fix 1437 pominięta).
+Fix 1440 **[nasze]**: ten cios mocy zawsze z P0 (`Hero_Stand_1H_1H_P0_PowerAttack_*_R`), nie z pozy końca poprzedniego
+ciosu (P1 dawało `_L`, obrót w drugą stronę).
 
 **Broń naturalna NPC.** `AssureItems` używa statystyk z szablonu przedmiotu znalezionego w danych gry. Jeżeli szablon
 broni z zestawu skarbów istnieje, ale modelu nie udało się załadować, fallback broni naturalnej nie nadpisuje jej

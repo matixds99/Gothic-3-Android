@@ -1263,4 +1263,4 @@ podniesione przedmioty, sektory historii). Zgadywane: `QuickSlot` 1..9 → miejs
 - **[nasze]** Fix 1434: wywar w kotle (tarcza na 4/5 wysokości, obrazek i kolor z portu) – w plikach gry nie znaleziony.
 - ~~**[nasze]** Fix 1436: próg ciosu mocy na ekranie dotykowym 200 ms~~ – Fix 1437: znowu 100 ms jak w grze, z regułą puszczenia przycisku z DLL.
 - ~~**[nasze]** Fix 1438: dwie bronie 1H – każde stuknięcie w trakcie ciosu daje cios mocy~~ – Fix 1439: tylko szybkie (do 300 ms).
-- **[nasze]** Fix 1439: dwie bronie 1H – stuknięcie do 300 ms po poprzednim daje cios mocy („świder”), wolniejsze zwykłe ciosy; próg 300 ms zgadywany między tempem 6/s a 2/s użytkownika.
+- **[nasze]** Fix 1439: dwie bronie 1H – stuknięcie do 300 ms po poprzednim daje cios mocy („świder”), wolniejsze zwykłe ciosy; próg 300 ms zgadywany między tempem 6/s a 2/s użytkownika. Fix 1440: ten świder zawsze z P0 (`P0_PowerAttack_*_R`).

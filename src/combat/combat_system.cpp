@@ -458,6 +458,12 @@ bool CombatSystem::startAction(Fighter& f, Action a) {
     // the pose it begins in: where the last motion has left the body (GetPrimaryPoseExt: for the attacks the pose
     // itself) - a blow during the first half of the Recover of the last one begins in that blow's end pose
     f.blowPose = poseNow(f);
+    if(a==Action::PowerAttack && f.id==player_ && f.data.dualWield && tuning_.dualTapPower && f.lastTapQuick && f.blowPose!=1) {
+      // (Fix 1440) [nasze] the twirl of quick taps with two 1H always from P0 (the user: Hero_Stand_1H_1H_P0_PowerAttack_*_R);
+      // after an Attack ending in P1 it took the P1 one (_L), the twirl the other way round
+      log("fight: " + f.data.name + " two 1H: the twirl of quick taps from P0, not P" + std::to_string(f.blowPose-1) + " (ours, Fix 1440)");
+      f.blowPose = 1;
+      }
     if(!f.moves.hasPose(a,f.blowPose)) {
       log("fight: " + f.data.name + " has no blow from P" + std::to_string(f.blowPose-1) + " (the game fails the command): from P0");
       f.blowPose = 1;
