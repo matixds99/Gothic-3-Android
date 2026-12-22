@@ -10945,6 +10945,40 @@ void World::init() {
     findTalkObjects();
     if(onLog) {
       onLog("dialogues: " + std::to_string(talks.size()) + ", quests: " + std::to_string(talks.questCount()));
+      // (Fix 1394) who speaks the Say lines (Entity1 of gCInfoScriptLine_PS): player, npc, the owner by name, someone else;
+      // and the choices of the player (type 3, 4) whose first spoken line is not the player's - the user saw lines he
+      // picked spoken by the person
+      {
+        std::map<std::string,int> who;
+        int sayN = 0, choiceNpcFirst = 0;
+        std::string firstEx;
+        for(auto& in:talks.all()) {
+          bool first = true;
+          for(size_t i=0; i<in.lines.size(); ++i) {
+            const auto& l = in.lines[i];
+            const std::string c = g3::lowerName(l.command);
+            if(c!="say" && c!="saysvm" && c!="showsubtitle") continue;
+            ++sayN;
+            const std::string e = g3::lowerName(l.entity1);
+            std::string k = e=="player" ? "player" : e=="npc" ? "npc" : e.empty() ? "(empty)" :
+                            e==g3::lowerName(in.owner) ? "(the owner)" : l.entity1;
+            ++who[k];
+            if(first && (in.type==3 || in.type==4) && e!="player" && c=="say") {
+              ++choiceNpcFirst;
+              if(firstEx.size()<900) firstEx += " " + in.owner + "/" + in.name + "#" + std::to_string(i) + "[" + l.entity1 + "]" +
+                                                (i>0 ? "(after " + in.lines[0].command + " [" + in.lines[0].entity1 + "])" : std::string());
+              }
+            first = false;
+            }
+          }
+        std::string w;
+        std::vector<std::pair<int,std::string>> v;
+        for(auto& [k,n]:who) v.emplace_back(n,k);
+        std::sort(v.rbegin(),v.rend());
+        for(size_t i=0; i<v.size() && i<40; ++i) w += " " + v[i].second + " " + std::to_string(v[i].first);
+        onLog("dialogues: Entity1 of " + std::to_string(sayN) + " spoken lines:" + w + " (Fix 1394)");
+        onLog("dialogues: " + std::to_string(choiceNpcFirst) + " choices of the player whose first spoken line is not his:" + firstEx + " (Fix 1394)");
+      }
       // (Fix 1345) the infos of the guards' news (31 EnclaveCrime) and the bosses' (32 PoliticalCrime): whose they are
       for(int cond : {31,32}) {
         std::map<std::string,int> owners;

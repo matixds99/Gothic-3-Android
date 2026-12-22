@@ -13028,6 +13028,7 @@ void Viewer::talkNext() {
       // the voice: INFO_<voice>_<speaker>_<key without INFO_>_<Language>.ogg
       talk.voice = SoundEffect();
       talk.dur   = std::clamp(float(txt.size())*0.065f,1.8f,9.f);
+      std::string voiceFile;     // (Fix 1394) the log
       if(sound && g3::lowerName(l.text).rfind("info_",0)==0) {
         const std::string want = "_" + g3::lowerName(l.text.substr(5)) + "_" + g3::lowerName(world->gameLanguage()) + ".ogg";
         for(auto& f:world->findFiles(want)) {
@@ -13051,6 +13052,7 @@ void Viewer::talkNext() {
               break;
               }
             talk.voice = sound->load(snd);      // it plays together with the mouth (below)
+            voiceFile  = f;
             }
           catch(const std::exception& e) {
             if(world->onLog) world->onLog("voice " + f + ": " + e.what());
@@ -13058,6 +13060,11 @@ void Viewer::talkNext() {
           break;
           }
         }
+      // (Fix 1394) who says it: the line, its Entity1, the name over it, whose mouth, the recording
+      if(world->onLog)
+        world->onLog("say " + talk.owner + "/" + in.name + " " + l.command + " [" + l.entity1 + (l.entity2.empty() ? "" : " -> " + l.entity2) + "] " + l.text +
+                     ": shown as '" + talk.speaker + "', " + (lowerEq(l.entity1,"player") ? "the hero's mouth" : "the person's mouth") +
+                     ", recording " + (voiceFile.empty() ? std::string("none") : voiceFile) + " (Fix 1394)");
       // the mouth of the person (its own lines only): the movement of the line (.xlip of the game), else a made up
       // one as long as the line
       const bool byHero = lowerEq(l.entity1,"player");
