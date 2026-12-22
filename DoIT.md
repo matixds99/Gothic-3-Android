@@ -1258,3 +1258,4 @@ podniesione przedmioty, sektory historii). Zgadywane: `QuickSlot` 1..9 → miejs
 - **[zgad]** Fix 1424: przerwanie czynności przy rozmowie (ruch wyjścia, potem ta sama część od nowa) – na podstawie opisu użytkownika z PC; stan `ZS_Talk` z DLL w tym miejscu nieodczytany.
 - **[zgad]** Fix 1425: wyjście z pulpitu = `_Begin` od tyłu (brak `_End` w plikach; jak gra kończy pulpit u NPC – nieodczytane).
 - **[zgad]** Fix 1429: odbicie `eCColorSrcCubeSampler` rysowane światłem nieba (hemisfera) zamiast sześciennej tekstury gry.
+- **[zgad]** Fix 1432: układ ścian tekstury sześciennej w `.ximg` (wybierany gładszy z dwóch) i orientacja ścian D3D w osiach świata portu.

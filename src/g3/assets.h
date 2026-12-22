@@ -70,6 +70,7 @@ struct MaterialInfo {
   // (Fix 1429) a SelfIllumination of the reflection: the cube sampler x this map (its channel, -1 rgb)
   bool        envIllum = false;
   std::string envImage;
+  std::string envCube;                     // (Fix 1432) the picture of the eCColorSrcCubeSampler
   int         envChan = -1;
   float       illumVertex = 0;             // x the channel layerBlendChannel of the vertex colour
   float       illumConst[3] = {0,0,0};

@@ -2612,6 +2612,11 @@ class World {
     const g3::Vfs&    vfs;
     Tempest::Texture2d white;
     Tempest::Texture2d flatNormal;     // a normal map that changes nothing (128,128,255)
+    // (Fix 1432) the cube picture of the reflections (eCColorSrcCubeSampler: G3_Misc_Cubemap_01), unfolded to a picture of
+    // longitude x latitude (Tempest has no cube textures) - bound at 11 for shader/mesh.frag
+    Tempest::Texture2d envTex;
+    bool               envTried = false, envOk = false;
+    bool               loadEnvCube(const std::string& name);
     // the normal map of a picture (<name>_Normal_NN next to <name>_Diffuse_NN), or the flat one
     std::unordered_map<const Tempest::Texture2d*,const Tempest::Texture2d*> normalMaps;
     std::set<const Tempest::Texture2d*> dxt5Textures;

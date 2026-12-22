@@ -6,6 +6,8 @@ layout(binding = 1) uniform sampler2D diffuse2;   // blended terrain: second tex
 layout(binding = 4) uniform sampler2D normalMap;  // relief of the picture (flat when it has none)
 // (Fix 1159) the gloss of the material (src/world.h SpecUbo): its map and its values
 layout(binding = 8) uniform sampler2D specMap;
+// (Fix 1432) the cube picture of the reflections (G3_Misc_Cubemap_01) unfolded: longitude x latitude, y up
+layout(binding = 11) uniform sampler2D envMap;
 layout(binding = 9, std140) uniform Spec {
   vec4 color;   // rgb: constant colour (1 with a map), w: 1 on
   vec4 power;   // x: exponent, y: channel of the map for the colour (-1 rgb, 0..3, -2 no map), z: channel for the
@@ -227,9 +229,17 @@ void main() {
   if(spec.layer.w > 0.5) {
     vec3  ev = normalize(scene.camera.xyz - inWorld);
     vec4  em = texture(specMap, inUV, farBias);
-    float ch = spec.layer.w - 2.0;
+    bool  cube = spec.layer.w > 9.5;
+    float ch = spec.layer.w - (cube ? 12.0 : 2.0);
     vec3  mk = ch < -0.5 ? em.rgb : vec3(em[int(ch + 0.5)]);
-    color += hemisphere(reflect(-ev, n)) * mk;
+    vec3  rd = reflect(-ev, n);
+    // (Fix 1432) the cube picture of the game (eCColorSrcCubeSampler) by the mirrored direction; without it the sky light
+    vec3  env = hemisphere(rd);
+    if(cube) {
+      vec2 ll = vec2(atan(rd.x, rd.z) * 0.15915494 + 0.5, acos(clamp(rd.y, -1.0, 1.0)) * 0.31830989);
+      env = textureLod(envMap, ll, 0.0).rgb;
+      }
+    color += env * mk;
     }
   // (Fix 1159) the gloss (XFX_SPECULAR, CalcPhongSpecular of the game's shader): the colour of the material (its map or
   // a constant) x the specular colour of the sun (eCDirectionalLight_PS SpecularColor = LightSpecularColor of the

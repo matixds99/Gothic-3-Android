@@ -4241,6 +4241,9 @@ const SpecMat* World::specularOf(const std::string& key, const g3::MaterialInfo&
     u.illum[0]  = info.illumConst[0]; u.illum[1] = info.illumConst[1]; u.illum[2] = info.illumConst[2];
     u.illum[3]  = info.illumVertex;
     u.layer[3]  = info.envIllum ? 2.f+float(info.envChan) : 0.f;   // (Fix 1429) 1: rgb, 2..5: .r .g .b .a of the map at 8
+    // (Fix 1432) the cube picture of the game unfolded: +10 (the shader reads it at 11 in place of the sky light)
+    if(info.envIllum && !envTried && !info.envCube.empty()) { envTried = true; envOk = loadEnvCube(info.envCube); }
+    if(info.envIllum && envOk) u.layer[3] += 10.f;
     };
   if(why.empty()) {
     SpecUbo u = {};
@@ -12458,12 +12461,12 @@ void World::draw(Encoder<CommandBuffer>& enc, const RenderPipeline& pso, const R
     enc.setPipeline(solidStep==1 && opaqueSkinPso!=nullptr ? *opaqueSkinPso : *skinPso);
     bound0 = bound1 = bound4 = nullptr; bound9 = nullptr;
     enc.setBinding(2,scene);
-    enc.setBinding(3,shadowMap,shadowSampler);
+    enc.setBinding(3,shadowMap,shadowSampler); enc.setBinding(11,envOk ? envTex : white);   // (Fix 1432)
     drawList({h},false);
     enc.setPipeline(basePso);
     bound0 = bound1 = bound4 = nullptr; bound9 = nullptr;
     enc.setBinding(2,scene);
-    enc.setBinding(3,shadowMap,shadowSampler);
+    enc.setBinding(3,shadowMap,shadowSampler); enc.setBinding(11,envOk ? envTex : white);   // (Fix 1432)
     };
   // the cells: once in the solid pass (whole cells out of reach or sight passed over), remembered for the others
   // (Fix 1053) the cells instanced: every mesh in sight once per part, all its instances at once (their models in
@@ -12473,7 +12476,7 @@ void World::draw(Encoder<CommandBuffer>& enc, const RenderPipeline& pso, const R
     enc.setPipeline(*ip);
     bound0 = bound1 = bound4 = nullptr; bound9 = nullptr;
     enc.setBinding(2,scene);
-    enc.setBinding(3,shadowMap,shadowSampler);
+    enc.setBinding(3,shadowMap,shadowSampler); enc.setBinding(11,envOk ? envTex : white);   // (Fix 1432)
     enc.setBinding(5,instBuf[instSlot]);
     enc.setBinding(10,lmBuf[instSlot]);    // (Fix 1393) the lightmaps of the placed objects
     push.model[7] = 0.f;   // (Fix 1168) not read by mesh_inst.vert: the plant mark is in each instance
@@ -12518,7 +12521,7 @@ void World::draw(Encoder<CommandBuffer>& enc, const RenderPipeline& pso, const R
         enc.setPipeline(pass==0 ? *grassDepthPso : *grassColorPso);
         bound0 = bound1 = bound4 = nullptr; bound9 = nullptr;
         enc.setBinding(2,scene);
-        enc.setBinding(3,shadowMap,shadowSampler);
+        enc.setBinding(3,shadowMap,shadowSampler); enc.setBinding(11,envOk ? envTex : white);   // (Fix 1432)
         enc.setBinding(5,instBuf[instSlot]);
         enc.setBinding(10,lmBuf[instSlot]);
         for(const auto& g:instGroups)
@@ -12528,7 +12531,7 @@ void World::draw(Encoder<CommandBuffer>& enc, const RenderPipeline& pso, const R
     enc.setPipeline(restore);
     bound0 = bound1 = bound4 = nullptr; bound9 = nullptr;
     enc.setBinding(2,scene);
-    enc.setBinding(3,shadowMap,shadowSampler);
+    enc.setBinding(3,shadowMap,shadowSampler); enc.setBinding(11,envOk ? envTex : white);   // (Fix 1432)
     for(const Instance* in:instOneByOne)
       if((passMaskOf(*in->mesh) & want) || (solidStep==2 && in->ghost>=0.f))
         drawOne(*in,false);
@@ -12708,7 +12711,7 @@ void World::draw(Encoder<CommandBuffer>& enc, const RenderPipeline& pso, const R
     enc.setPipeline(waterPass ? waterPso : basePso);
     bound0 = bound1 = bound4 = nullptr; bound9 = nullptr;    // (a new pipeline: its bindings are set anew)
     enc.setBinding(2,scene);
-    enc.setBinding(3,shadowMap,shadowSampler);
+    enc.setBinding(3,shadowMap,shadowSampler); enc.setBinding(11,envOk ? envTex : white);   // (Fix 1432)
     if(waterPass)
       enc.setBinding(4,*sceneDepth,shadowSampler);
     // (Fix 1246) the hero and what he holds first: he stands right before the camera and covers a good part of the
@@ -12821,12 +12824,12 @@ void World::draw(Encoder<CommandBuffer>& enc, const RenderPipeline& pso, const R
         enc.setPipeline(step==1 && opaqueSkinPso!=nullptr ? *opaqueSkinPso : *skinPso);
         bound0 = bound1 = bound4 = nullptr; bound9 = nullptr;
         enc.setBinding(2,scene);
-        enc.setBinding(3,shadowMap,shadowSampler);
+        enc.setBinding(3,shadowMap,shadowSampler); enc.setBinding(11,envOk ? envTex : white);   // (Fix 1432)
         drawList(skinned,false);
         enc.setPipeline(basePso);
         bound0 = bound1 = bound4 = nullptr; bound9 = nullptr;
         enc.setBinding(2,scene);
-        enc.setBinding(3,shadowMap,shadowSampler);
+        enc.setBinding(3,shadowMap,shadowSampler); enc.setBinding(11,envOk ? envTex : white);   // (Fix 1432)
         }
       }
     }                    // (Fix 1241) the steps of the solid world
@@ -12842,7 +12845,7 @@ void World::draw(Encoder<CommandBuffer>& enc, const RenderPipeline& pso, const R
         enc.setPipeline(*bp);
         bound0 = bound1 = bound4 = nullptr; bound9 = nullptr;
         enc.setBinding(2,scene);
-        enc.setBinding(3,shadowMap,shadowSampler);
+        enc.setBinding(3,shadowMap,shadowSampler); enc.setBinding(11,envOk ? envTex : white);   // (Fix 1432)
         drawCells(*bp);
         }
       blendPass = 0;
@@ -12858,3 +12861,132 @@ void World::draw(Encoder<CommandBuffer>& enc, const RenderPipeline& pso, const R
     }
   }
 
+// (Fix 1432) the cube picture of the reflections (eCColorSrcCubeSampler ImageFilePath G3_Misc_Cubemap_01.dds: the
+// cauldron, gold, the statues). Tempest has no cube textures: its six faces are unfolded here into one picture of
+// longitude x latitude (256 x 128), read in shader/mesh.frag by the mirrored direction. The faces in the order and the
+// orientation of D3D (+X -X +Y -Y +Z -Z); how the .ximg of the game lays a cube out is not read - of the two layouts
+// (each face with its levels, or each level with its faces) the smoother one is taken [zgad], see the log
+bool World::loadEnvCube(const std::string& name) {
+  std::string key = g3::lowerName(name);
+  for(const char* ext:{".dds",".tga"}) if(key.size()>4 && key.ends_with(ext)) key.resize(key.size()-4);
+  if(const auto sl = key.find_last_of("/\\"); sl!=std::string::npos) key.erase(0,sl+1);
+  auto log = [&](const std::string& s) { if(onLog) onLog("env cube " + key + ": " + s + " (Fix 1432)"); };
+  std::vector<uint8_t> d;
+  bool ximg = false;
+  if(vfs.exists(key+".dds")) d = vfs.read(key+".dds");
+  else if(vfs.exists(key+".ximg")) { d = vfs.read(key+".ximg"); ximg = true; }
+  if(d.empty()) { log("no .dds or .ximg - the sky light stays (Fix 1429)"); return false; }
+  uint32_t W = 0, H = 0, size = 0;
+  char fc[5] = {};
+  size_t data = 0;
+  bool levelsUp = false;   // the levels smallest first (the .ximg of the game)
+  if(!ximg) {
+    if(d.size()<128 || std::memcmp(d.data(),"DDS ",4)!=0) { log("not a DDS"); return false; }
+    std::memcpy(&H,d.data()+12,4); std::memcpy(&W,d.data()+16,4); std::memcpy(fc,d.data()+84,4);
+    uint32_t caps2 = 0; std::memcpy(&caps2,d.data()+112,4);
+    data = 128; size = uint32_t(d.size()-128);
+    log("DDS " + std::to_string(W) + "x" + std::to_string(H) + " " + fc + ", caps2 0x" + [&]{ char b[16]; std::snprintf(b,sizeof(b),"%x",caps2); return std::string(b); }());
+    }
+  else {
+    const char* tag = "G3IMG";
+    auto it = std::search(d.begin(),d.end(),tag,tag+5);
+    if(it==d.end()) { log("no G3IMG"); return false; }
+    const size_t p = size_t(it-d.begin());
+    if(p+49>d.size()) return false;
+    std::memcpy(&W,d.data()+p+9,4); std::memcpy(&H,d.data()+p+13,4);
+    std::memcpy(fc,d.data()+p+33,4); std::memcpy(&size,d.data()+p+41,4);
+    data = p+49;
+    levelsUp = true;
+    std::string hdr;
+    for(size_t k=p+5; k<p+49; ++k) { char b[4]; std::snprintf(b,sizeof(b),"%02x",d[k]); hdr += b; }
+    log(".ximg " + std::to_string(W) + "x" + std::to_string(H) + " fourcc " + [&]{ std::string s; for(int k=0;k<4;++k) s += std::isprint(uint8_t(fc[k])) ? fc[k] : '?'; return s; }() +
+        ", " + std::to_string(size) + " bytes of data, header " + hdr);
+    }
+  if(W==0 || H==0 || data+size>d.size()) { log("bad size"); return false; }
+  const bool dxt1 = std::memcmp(fc,"DXT1",4)==0, dxt35 = std::memcmp(fc,"DXT3",4)==0 || std::memcmp(fc,"DXT5",4)==0;
+  const uint32_t bpp = dxt1 ? 0 : dxt35 ? 0 : 4;    // uncompressed: 4 bytes a texel (BGRA) [zgad: any other format not read]
+  auto levelBytes = [&](uint32_t w, uint32_t h) -> uint32_t {
+    if(dxt1 || dxt35) return std::max(1u,(w+3)/4)*std::max(1u,(h+3)/4)*(dxt1 ? 8u : 16u);
+    return w*h*bpp;
+    };
+  std::vector<uint32_t> lv;
+  for(uint32_t w=W,h=H;;) { lv.push_back(levelBytes(w,h)); if(w==1 && h==1) break; w = std::max(1u,w/2); h = std::max(1u,h/2); }
+  uint32_t chain = 0; for(auto b:lv) chain += b;
+  const uint32_t top = lv[0];
+  // the number of levels kept: as many as fit six times
+  uint32_t kept = 0, keptBytes = 0;
+  for(auto b:lv) { if((keptBytes+b)*6>size) break; keptBytes += b; ++kept; }
+  if(kept==0) { log("smaller than six faces of " + std::to_string(top) + " bytes"); return false; }
+  log(std::to_string(kept) + " levels of " + std::to_string(lv.size()) + " kept, " + std::to_string(keptBytes*6) + " of " + std::to_string(size) + " bytes");
+  // the top level of face f: layout A (face after face, each with its levels), layout B (level after level, six faces each)
+  auto faceAt = [&](int layout, int f) -> size_t {
+    if(layout==0) {
+      const size_t face = data + size_t(f)*keptBytes;
+      return levelsUp ? face + (keptBytes-top) : face;
+      }
+    if(levelsUp) return data + size_t(keptBytes-top)*6 + size_t(f)*top;
+    return data + size_t(f)*top;
+    };
+  auto texel = [&](size_t at, uint32_t x, uint32_t y, float rgb[3]) {
+    x = std::min(x,W-1); y = std::min(y,H-1);
+    if(!(dxt1 || dxt35)) {
+      const uint8_t* q = d.data()+at+(size_t(y)*W+x)*4;
+      rgb[0] = q[2]/255.f; rgb[1] = q[1]/255.f; rgb[2] = q[0]/255.f;
+      return;
+      }
+    const size_t bs = dxt1 ? 8 : 16, bw = std::max(1u,(W+3)/4);
+    const uint8_t* b = d.data()+at+((y/4)*bw+x/4)*bs+(dxt1 ? 0 : 8);
+    const uint16_t c0 = uint16_t(b[0]|(b[1]<<8)), c1 = uint16_t(b[2]|(b[3]<<8));
+    auto col = [](uint16_t c, float o[3]) { o[0] = float((c>>11)&31)/31.f; o[1] = float((c>>5)&63)/63.f; o[2] = float(c&31)/31.f; };
+    float a[3], e[3]; col(c0,a); col(c1,e);
+    const uint32_t bits = uint32_t(b[4])|(uint32_t(b[5])<<8)|(uint32_t(b[6])<<16)|(uint32_t(b[7])<<24);
+    const uint32_t code = (bits>>(2*((y%4)*4+x%4)))&3;
+    for(int k=0;k<3;++k)
+      rgb[k] = code==0 ? a[k] : code==1 ? e[k] : (c0>c1 || !dxt1) ? (code==2 ? (2*a[k]+e[k])/3 : (a[k]+2*e[k])/3) : (code==2 ? (a[k]+e[k])/2 : 0.f);
+    };
+  // the smoother layout: the mean difference of neighbouring texels over the six faces
+  int layout = 0;
+  {
+    double rough[2] = {0,0};
+    for(int L=0; L<2; ++L)
+      for(int f=0; f<6; ++f)
+        for(uint32_t y=1; y<H; y+=std::max(1u,H/32))
+          for(uint32_t x=1; x<W; x+=std::max(1u,W/32)) {
+            float p0[3], p1[3];
+            texel(faceAt(L,f),x,y,p0); texel(faceAt(L,f),x-1,y,p1);
+            rough[L] += std::fabs(p0[0]-p1[0])+std::fabs(p0[1]-p1[1])+std::fabs(p0[2]-p1[2]);
+            }
+    layout = rough[1]<rough[0] ? 1 : 0;
+    char b[160];
+    std::snprintf(b,sizeof(b),"layout %s (roughness face after face %.1f, level after level %.1f)",layout==0 ? "face after face" : "level after level",rough[0],rough[1]);
+    log(b);
+    }
+  // unfolded: longitude x latitude, the y axis up
+  const int OW = 256, OH = 128;
+  Pixmap pm(OW,OH,TextureFormat::RGBA8);
+  auto* px = reinterpret_cast<uint8_t*>(pm.data());
+  double mean[3] = {0,0,0};
+  for(int j=0; j<OH; ++j)
+    for(int i=0; i<OW; ++i) {
+      const float phi = (float(i)+0.5f)/float(OW)*6.2831853f-3.1415927f, th = (float(j)+0.5f)/float(OH)*3.1415927f;
+      const float x = std::sin(th)*std::sin(phi), y = std::cos(th), z = std::sin(th)*std::cos(phi);
+      const float ax = std::fabs(x), ay = std::fabs(y), az = std::fabs(z);
+      int f; float sc, tc, ma;
+      if(ax>=ay && ax>=az) { ma = ax; if(x>0) { f = 0; sc = -z; tc = -y; } else { f = 1; sc = z; tc = -y; } }
+      else if(ay>=az)      { ma = ay; if(y>0) { f = 2; sc = x; tc = z; }  else { f = 3; sc = x; tc = -z; } }
+      else                 { ma = az; if(z>0) { f = 4; sc = x; tc = -y; } else { f = 5; sc = -x; tc = -y; } }
+      const float s = (sc/ma+1.f)*0.5f, t = (tc/ma+1.f)*0.5f;
+      float c[3];
+      texel(faceAt(layout,f),uint32_t(std::clamp(s*float(W),0.f,float(W-1))),uint32_t(std::clamp(t*float(H),0.f,float(H-1))),c);
+      uint8_t* o = px+(size_t(j)*OW+size_t(i))*4;
+      for(int k=0;k<3;++k) { o[k] = uint8_t(std::clamp(c[k],0.f,1.f)*255.f+0.5f); mean[k] += c[k]; }
+      o[3] = 255;
+      }
+  envTex = device.texture(pm,true);
+  char b[128];
+  std::snprintf(b,sizeof(b),"unfolded to %dx%d, its mean colour %.2f %.2f %.2f - bound at 11 for the reflections",OW,OH,
+                mean[0]/(OW*OH),mean[1]/(OW*OH),mean[2]/(OW*OH));
+  log(b);
+  (void)chain;
+  return true;
+  }

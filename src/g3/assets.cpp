@@ -384,6 +384,7 @@ void readColorGraph(const std::vector<uint8_t>& d, const std::vector<std::string
         if(const auto sl = ret.envImage.find_last_of("/\\"); sl!=std::string::npos) ret.envImage.erase(0,sl+1);
         ret.envChan   = chan(cx ? si->proxies[1].comp : si->proxies[0].comp);
         const GraphElem* cube = cx ? x : y;
+        ret.envCube = cube->image;
         note += " SelfIllumination the reflection: cube {" + cube->props + "} x " + ret.envImage + comps[ret.envChan+2] +
                 " (the port: its sky light mirrored, Fix 1429);";
         }
