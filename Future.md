@@ -106,3 +106,4 @@ Zasady:
 - Instancjonowanie części modeli postaci (do 7000 wywołań na klatkę w miastach).
 - Kolizja w miastach (do 900 tys. trójkątów): promień budowy; kolizja z `.xnvmsh`.
 - Rzadsza aktualizacja dalekich postaci.
+- Światło własne materiałów z bardziej złożonym grafem (log 22.12, `not drawn`): kryształy (`g3_nature_crystal_green_01_b`), kocioł (`g3_objects_interact_cauldron_01_a`), beczka metalowa, przedmioty (`g3_objects_items_02_a`), śnieg (`SelfIllumination` z osobnego obrazka – maska). Potrzebne: ogólne liczenie grafu (sampler z innym obrazkiem, łącznik z próbką) w shaderze albo wypiekanie do tekstury; log był ograniczony do 60 materiałów (Fix 1390 zostawia w nim tylko te ciekawe).

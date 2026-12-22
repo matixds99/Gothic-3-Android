@@ -374,6 +374,11 @@ void readColorGraph(const std::vector<uint8_t>& d, const std::vector<std::string
     else note += " SelfIllumination " + si->cls + " " + guidHex(si->guid) + " not drawn;";
     }
   ret.graph = std::to_string(G.size()) + " elements:" + note;
+  // (Fix 1390) one still layer and no SelfIllumination drawn: nothing the plain picture does not show - not a material of
+  // the graph (the log of 22.12: 50 of 60 such, each with a buffer of its own for nothing)
+  if(ret.layers==1 && !ret.illum && ret.layer[0].scroll[0]==0 && ret.layer[0].scroll[1]==0 &&
+     note.find("not drawn")==std::string::npos)
+    ret.layers = 0;
   }
 }
 
