@@ -1259,3 +1259,4 @@ podniesione przedmioty, sektory historii). Zgadywane: `QuickSlot` 1..9 → miejs
 - **[zgad]** Fix 1425: wyjście z pulpitu = `_Begin` od tyłu (brak `_End` w plikach; jak gra kończy pulpit u NPC – nieodczytane).
 - **[zgad]** Fix 1429: odbicie `eCColorSrcCubeSampler` rysowane światłem nieba (hemisfera) zamiast sześciennej tekstury gry.
 - **[zgad]** Fix 1432: układ ścian tekstury sześciennej w `.ximg` (wybierany gładszy z dwóch) i orientacja ścian D3D w osiach świata portu.
+- **[zgad]** Fix 1433: `ZS_ObserveSuspect` przy skrzyni nie kończy się po przekroczeniu `DAT_101074c4`, dopóki bohater jest przy skrzyni (koniec obserwacji na PC nieodczytany).

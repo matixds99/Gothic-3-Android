@@ -127,3 +127,4 @@ Zasady:
 - Fix 1430: Sebastian przy pulpicie (nie w środku); przy skrzyni Sebastian kończy czytanie i po reakcji wraca z ruchem wejścia; strażnicy bez „resetu”.
 - Fix 1431: stać przy skrzyni Sebastiana / Marla – obserwujący patrzą stale, bez obracania się w kółko; po odejściu wracają do czynności.
 - Fix 1432: kocioł / złoto – odbicie z `G3_Misc_Cubemap_01`; w logu linie `env cube …` (układ, średni kolor); czy odbicie nie jest odwrócone (góra/dół, lewo/prawo) względem PC.
+- Fix 1433: przy skrzyni Sebastian kończy czytanie i patrzy na bohatera bez „czytania w powietrzu”; strażnicy patrzą cały czas; w logu `draw: g3_objects_interact_cauldron_01_a … (Fix 1433)` – tryb odbicia kotła; zrzut kotła z PC do porównania.

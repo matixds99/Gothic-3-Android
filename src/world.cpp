@@ -4281,6 +4281,7 @@ const SpecMat* World::specularOf(const std::string& key, const g3::MaterialInfo&
       sm->uboPlain = device.ubo(plain);
       sm->graph = info.layers>0;
       sm->gloss = true;
+      if(info.envIllum) { sm->envKey = key; sm->envMode = u.layer[3]; }
       ret = sm.get();
       specMats[key] = std::move(sm);
       ++specStats[std::string("on: colour ") + (sc.kind==1 ? "map" : "constant") + ", exponent " + powFrom];
@@ -4303,6 +4304,7 @@ const SpecMat* World::specularOf(const std::string& key, const g3::MaterialInfo&
     sm->ubo = device.ubo(u);
     sm->uboPlain = device.ubo(u);
     sm->graph = true;
+    if(info.envIllum) { sm->envKey = key; sm->envMode = u.layer[3]; }
     ret = sm.get();
     specMats[key] = std::move(sm);
     }
@@ -12391,6 +12393,11 @@ void World::draw(Encoder<CommandBuffer>& enc, const RenderPipeline& pso, const R
     const bool gloss = specularOn && !noRelief;
     const SpecMat* sm = part.spec!=nullptr && (gloss || part.spec->graph) ? part.spec : noSpec.get();
     const auto* ubo = gloss || sm==noSpec.get() ? &sm->ubo : &sm->uboPlain;
+    if(!sm->envKey.empty() && !sm->envDrawn) {
+      sm->envDrawn = true;
+      if(onLog) onLog("draw: " + sm->envKey + " with the reflection (mode " + std::to_string(int(sm->envMode)) + (sm->envMode>9.5f ? ", the cube picture" : ", the sky light") +
+                      ", gloss " + (gloss ? "on" : "off") + ", its mask " + (sm->map==&white ? std::string("none") : std::string("bound")) + ") (Fix 1433)");
+      }
     if(static_cast<const void*>(ubo)==bound9) return;
     enc.setBinding(8,*sm->map,texSampler);
     enc.setBinding(9,*ubo);

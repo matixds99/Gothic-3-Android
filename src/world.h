@@ -102,6 +102,10 @@ struct SpecMat {
   Tempest::UniformBuffer<SpecUbo>   uboPlain;   // (Fix 1387) the same without the gloss (the option off)
   bool                              graph = false;
   bool                              gloss = false;
+  // (Fix 1433) a material of the reflection: its name, its mode (SpecUbo layer.w), logged at its first draw
+  std::string                       envKey;
+  float                             envMode = 0;
+  mutable bool                      envDrawn = false;
   };
 
 // GPU side of the loaded part of the world: unique meshes, their textures and the placed instances.
@@ -387,7 +391,7 @@ class World {
     void           npcZoneReact(size_t i, int kind);
     // (Fix 1314) ZS_ObserveSuspect for the hero at someone's chest where no owned zone lies (Reddock): it watches him
     // (seated: from its seat) while he stays by the chest (heroByChest)
-    void           npcObserveHero(size_t i) { if(i<npcs.size() && npcs[i].zone==0) { npcZoneReact(i,1); if(npcs[i].zone==1) npcs[i].zoneFree = true; } }
+    void           npcObserveHero(size_t i);   // (Fix 1314/1433)
     bool           heroByChest = false;
     int            npcZoneReaction(size_t i) const { return i<npcs.size() ? npcs[i].zone : 0; }
     // Fix 808: ZS_ReactToDamage (Script_Game.dll 0x10020820), set by AssessAgressor (0x10024490) for a calm person
@@ -2934,6 +2938,7 @@ class World {
     bool                              routineStep(Npc& n, float dt, bool near);
     bool                              atWork(const Npc& n);
     bool                              atWorkPart(const Npc& n) const;   // (Fix 1430)
+    std::set<std::string>             observeFarLogged;                 // (Fix 1433)
     // (Fix 1424-1426) the way out of the routine's part (put away, _End or _Begin backwards): set up / played on
     bool                              routineWayOut(Npc& n);
     bool                              routineWayOutStep(Npc& n, float dt);   // (Fix 1424) at its work station, turned to it

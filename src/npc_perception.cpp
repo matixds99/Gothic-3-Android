@@ -92,7 +92,14 @@ void World::npcZoneReact(size_t i, int kind) {
     if(onLog) onLog("zone: " + n.e.name + " " + n.rtnSub + ": the way out of it before reacting, begun again after it (Fix 1426/1430)");
     }
   // _AI_StandUp: up from a seat (ZS_ObserveSuspect stays seated only when it sees him: above)
-  leaveSeat(n); n.chatWith = -1; if(!wayOut) n.action = 0; n.walk = 2; n.path.clear();
+  // (Fix 1433) not leaveSeat with the way out: its routineReset emptied the way out at once and left its motion (the
+  // bookstand's _Begin, no more backwards) looping - Sebastian turned to the hero reading with his hands in the air
+  if(wayOut) {
+    if(n.seat>=0 && size_t(n.seat)<seats.size() && seats[size_t(n.seat)].user==int(i)) seats[size_t(n.seat)].user = -1;
+    n.seat = -1;
+    }
+  else leaveSeat(n);
+  n.chatWith = -1; if(!wayOut) n.action = 0; n.walk = 2; n.path.clear();
   n.rtnWayOut = wayOut;
   n.zone = kind; n.zonePos = 0; n.zoneTaskT = 0; n.zoneStateT = 0;
   static const char* tasks[6] = {"","ZS_ObserveSuspect","ZS_ReactToZone","ZS_Threaten","ZS_ReactToSneak","ZS_ReactToWeapon"};
@@ -523,7 +530,13 @@ bool World::zoneStep(Npc& n, float dt, const Float3& hero, bool near) {
   if(n.zone==1) {
     if(n.zoneStateT>1.f) {
       n.zoneStateT = 0;
-      if(d>zoneTimes.far) return end("the hero " + std::to_string(int(d)) + " cm away, over DAT_101074c4");
+      // (Fix 1433) watching him by the chest it saw him at: on while he stays by it, however far (the user: the guards
+      // of Reddock 7.5 - 9 m away ended it at once over DAT_101074c4 and began it again half a second later, back and
+      // forth; they must watch him the whole time he is at the chest) [zgad: the end of the watching at a chest on the
+      // PC not read]
+      if(d>zoneTimes.far && !(heroByChest && n.zoneFree)) return end("the hero " + std::to_string(int(d)) + " cm away, over DAT_101074c4");
+      if(d>zoneTimes.far && onLog && observeFarLogged.insert(n.e.name).second)
+        onLog("zone: " + n.e.name + " ZS_ObserveSuspect: the hero " + std::to_string(int(d)) + " cm away but still by the chest - watches on (Fix 1433)");
       }
     if(n.zoneTaskT>zoneTimes.task) {
       // still something to watch: the hero in the indoor room it stands in (and it is not his friend), in a bed
@@ -568,4 +581,12 @@ bool World::zoneStep(Npc& n, float dt, const Float3& hero, bool near) {
     return false;
     }
   return true;
+  }
+
+// (Fix 1314) the hero at a chest: those who would see him take from it watch him (ZS_ObserveSuspect)
+void World::npcObserveHero(size_t i) {
+  if(i>=npcs.size() || npcs[i].zone!=0) return;
+  auto& n = npcs[i];
+  npcZoneReact(i,1);
+  if(n.zone==1) n.zoneFree = true;
   }
