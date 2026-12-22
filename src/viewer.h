@@ -514,7 +514,6 @@ class Viewer final : public Tempest::Window {
     std::string              gateFightTown(int npc);
     std::string              gateFightPerceptionTown;
     std::unordered_set<size_t> gateFightReinforcements;
-<<<<<<< Updated upstream
     std::map<size_t,uint64_t> intruderReactAt;
     std::set<std::string>    intruderTowns;              // Fix 915
     std::map<std::string,Float3> intruderGate;           // Fix 1010: the guard post the hero passed (town -> its point)
@@ -522,9 +521,6 @@ class Viewer final : public Tempest::Window {
     std::map<std::string,uint64_t> intruderSince;
     void                     intruderUpdate();
     std::string              heroZoneLogged;
-=======
-    std::unordered_set<size_t> gateRaidEnded;     // Fix 907: ended ZS_Attack on the downed hero, not rallied again
->>>>>>> Stashed changes
     bool                     hasGateReputation(const std::string& town) const;
     int                      guardStatusOf(size_t npc) const;
     void                     rallyGateRaid(const std::string& town, int side);
