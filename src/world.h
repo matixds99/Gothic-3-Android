@@ -74,6 +74,10 @@ struct SceneUbo {
   // far plane), z FadeOutStart, w ViewRange of the plants (eCVegetation_PS, the alpha dissolve; 0 off) - shader/common.glsl
   float fog[4];
   float fogColor[4];  // (Fix 1168) rgb: FogColor of the blended weather, held to 0..1 (ARGB 8888 of eSGfxFogData +4)
+  // (Fix 1391) colRimLight of eCShaderDefault / eCShaderSkin (Engine.dll constructors 0x102428b0, 0x10254730; read in
+  // OnInitializeEngine 0x1000c3e0 from ge3.ini [Engine.Setup]
+  // Render.RimLightStart, RimLightEnd, RimLightIntensity, w 1 = on) - XFX_PS_RIMLIGHT of ge_default.fx
+  float rim[4];
   };
 
 // (Fix 1159) the gloss of a material for shader/mesh.frag (binding 9; its map at binding 8): what the shader of the
@@ -1048,6 +1052,9 @@ class World {
     // ge3.ini [Engine.Setup] Render.HDRExposure, HDRGamma, HDRVignette, HDRBlueShiftThreshold, HDRBlueShiftIntensity
     // (defaults of Engine.dll eSSetupEngine: 2.85, 0.6, 0.3, 4.0, 1.0)
     float hdrExposure = 2.85f, hdrGamma = 0.6f, hdrVignette = 0.3f, hdrBSThreshold = 4.f, hdrBSIntensity = 1.f;
+    // (Fix 1391) ge3.ini [Engine.Setup] Render.RimLightStart, RimLightEnd, RimLightIntensity (defaults of eSSetupEngine,
+    // Engine.dll: 0.65 (0x10488730), 2.2 (0x10488818), 1.0 (0x1042612c))
+    float rimStart = 0.65f, rimEnd = 2.2f, rimIntensity = 1.f;
     // ge3.ini [Options.Gamma]: slider x 0.01 x these = the gamma ramp's brightness / contrast (src/viewer.cpp
     // Viewer::gammaRamp); defaults of Game.dll (0x103d8604, 0x103d8730)
     float brightnessScaling = 0.2f, contrastScaling = 0.075f;

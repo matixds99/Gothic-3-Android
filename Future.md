@@ -79,8 +79,8 @@ Zasady:
 
 ## Świat, światło, pogoda
 
-- Światło wypalone w wierzchołkach (`vCol1 × 4`) i AO wierzchołka obiektów.
-- Rim light (`XFX_PS_RIMLIGHT`); połysk od świateł punktowych.
+- Światło wypalone w wierzchołkach (`vCol1 × 4`) i AO wierzchołka obiektów. Odczytane (Fix 1391, `docs/formats.md`): pliki `.xlmp` w `Lightmaps.pak` (jeden na obiekt, `<model>_{GUID}`), format `eCLightmap`; potrzebna próbka `.xlmp` z modelem i plikiem sektora.
+- ~~Rim light (`XFX_PS_RIMLIGHT`)~~ (Fix 1391; bez koloru skóry); połysk od świateł punktowych.
 - Chmury (grubość, kolor) i Glow z `WeatherStates.g3ws`.
 - Burza piaskowa Varantu i mgła z cząsteczkami.
 - Światło własne materiałów z bardziej złożonym grafem (log 22.12, `not drawn`): kryształy (`g3_nature_crystal_green_01_b`), kocioł (`g3_objects_interact_cauldron_01_a`), beczka metalowa, przedmioty (`g3_objects_items_02_a`), śnieg (`SelfIllumination` z osobnego obrazka – maska). Potrzebne: ogólne liczenie grafu (sampler z innym obrazkiem, łącznik z próbką) w shaderze albo wypiekanie do tekstury; log był ograniczony do 60 materiałów (Fix 1390 zostawia w nim tylko te ciekawe).

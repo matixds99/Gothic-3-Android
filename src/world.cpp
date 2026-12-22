@@ -9228,6 +9228,9 @@ void World::readGameIni(const std::string& dir, int quality) {
     hdrVignette    = ge3.getF("Engine.Setup","Render.HDRVignette",hdrVignette);
     hdrBSThreshold = ge3.getF("Engine.Setup","Render.HDRBlueShiftThreshold",hdrBSThreshold);
     hdrBSIntensity = ge3.getF("Engine.Setup","Render.HDRBlueShiftIntensity",hdrBSIntensity);
+    rimStart       = ge3.getF("Engine.Setup","Render.RimLightStart",rimStart);
+    rimEnd         = ge3.getF("Engine.Setup","Render.RimLightEnd",rimEnd);
+    rimIntensity   = ge3.getF("Engine.Setup","Render.RimLightIntensity",rimIntensity);
     brightnessScaling = ge3.getF("Options.Gamma","BrightnessScaling",brightnessScaling);
     contrastScaling   = ge3.getF("Options.Gamma","ContrastScaling",contrastScaling);
     if(onLog) {
@@ -9243,6 +9246,9 @@ void World::readGameIni(const std::string& dir, int quality) {
       char b[200];
       std::snprintf(b,sizeof(b),"ge3.ini: HDR exposure %.2f, gamma %.2f, vignette %.2f, blue shift %.2f / %.2f",
                     double(hdrExposure),double(hdrGamma),double(hdrVignette),double(hdrBSThreshold),double(hdrBSIntensity));
+      onLog(b);
+      std::snprintf(b,sizeof(b),"ge3.ini: rim light start %.2f, end %.2f, intensity %.2f (XFX_PS_RIMLIGHT, Fix 1391)",
+                    double(rimStart),double(rimEnd),double(rimIntensity));
       onLog(b);
       }
     {

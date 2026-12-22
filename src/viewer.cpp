@@ -1437,6 +1437,11 @@ void Viewer::drawShadows(Encoder<CommandBuffer>& enc, SceneUbo& s) {
     s.fog[2] = world!=nullptr ? world->vegetationFadeStart() : 0.f;
     s.fog[3] = world!=nullptr ? world->vegetationViewRange() : 0.f;
     s.fogColor[3] = settings.fog ? 1.f : 0.f;
+    // (Fix 1391) the rim light of the materials (colRimLight: start, end, intensity of ge3.ini, on)
+    s.rim[0] = world!=nullptr ? world->rimStart : 0.65f;
+    s.rim[1] = world!=nullptr ? world->rimEnd : 2.2f;
+    s.rim[2] = world!=nullptr ? world->rimIntensity : 1.f;
+    s.rim[3] = 1.f;
     fogNow[0] = fs; fogNow[1] = fe;
   }
   gammaRamp(s.ambient[3],s.sunColor[3]);   // shader/common.glsl gammaRamp: the options Jasność / Kontrast

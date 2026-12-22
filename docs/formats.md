@@ -875,6 +875,23 @@ po `bCVector::Invert` (od słońca), GroundLight z (0, −1, 0). Domyślne pół
 (0,7 0,4 0), Intensity 1. Ocena harmonik i mapowanie tonów są w plikach shaderów gry (`IP_HDRI.fx`: `fExposure`,
 `fGamma`).
 
+**Światło wypalone (`Lightmaps.pak`, `.xlmp`) i rim light (Fix 1391, `Engine.dll`, `ge_default.fx`):**
+
+- `Lightmaps.pak`: 11 233 plików `<model>_{GUID}.xlmp`, jeden na postawiony obiekt (GUID w nazwie – najpewniej encji,
+  do potwierdzenia na próbce). `eCResourceLightmap_PS::Read` (0x101cbb70): u16 wersja (≥ 4), `eCResourceBase_PS`,
+  float, ścieżka modelu (bCString; pusta = brak), u32 `eELightmapType` (0 PerVertex, 1 Mixed), float skala (wersja > 1),
+  u32 liczba elementów (podsiatek), dla każdego bool + `eCLightmap`, na końcu (wersja > 2) bool + siatka AO.
+- `eCLightmap::Write` (0x101d3e90): u16 3, u8 1, u32 n, n × 4 B (kolor wierzchołka = `vCol1` shadera), u8 1, u32 m,
+  m × 12 B (kierunek padania światła = `vTex7`), u16 liczba bitmap, bitmapy (`eCLightmapBitmap`, typ Mixed).
+- `ge_default.fx` (`XFX_VERTEXLIGHTMAP`): światło statyczne = `vCol1.rgb × 4`, do niego otoczenie (SH) × `vCol1.a` (AO
+  wierzchołka) × `VDAScale(N·E)`, potem słońce, światła punktowe, rim light; połysk ze światła statycznego wzdłuż
+  `vTex7`. Port tego jeszcze nie czyta (potrzebna próbka `.xlmp` z modelem).
+- Rim light: `XFX_PS_RIMLIGHT` zawsze w `eCShaderDefault::GetDeclarations` (0x10242cb0) i `eCShaderSkin` (0x10254b80).
+  `colRimLight` = (`Render.RimLightStart` 0,65, `Render.RimLightEnd` 2,2, `Render.RimLightIntensity` 1,0, 1) z `ge3.ini`
+  `[Engine.Setup]` (`OnInitializeEngine` 0x1000c3e0). Dla `bRimLightSkin` = 0: światło += (clamp(światło, 0, 0,5) × r + g) ×
+  smoothstep(r, g, 1 − N·E) × b. Skóra z `EnableRimLighting` i własnym kolorem (`OnNotifyPropertyValueChangedExitEx`
+  0x10255b60): światło += światło × kolor.rgb × (1 − N·E)^kolor.a × 5.
+
 **Graf koloru materiału (Fix 1387, `Engine.dll`):**
 
 - Elementy grafu zapisane jako obiekty: u8 1, u8 0, u8 1, u16 klasa (tablica napisów), u8 1, u16 0, u16 wersja, u16

@@ -23,6 +23,7 @@ layout(binding = 2, std140) uniform Scene {
   // (eCVegetation_PS FadeOutStart, ViewRange; 0: off)
   vec4 fog;
   vec4 fogColor;     // rgb: weather fog colour; a: graphics option (0 off, 1 on)
+  vec4 rim;          // (Fix 1391) colRimLight: x RimLightStart, y RimLightEnd, z RimLightIntensity, w 1 = on
   } scene;
 layout(binding = 3) uniform sampler2D shadowMap;
 

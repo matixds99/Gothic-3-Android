@@ -201,6 +201,12 @@ void main() {
   if(relief)
     lit *= clamp(4.0 * dot(nGeo, sunDir), 0.0, 1.0);
   vec3  light  = hemisphere(n) * (inAO * (ne * 0.25 + 0.75)) + sunColor * (nl * lit) + (farK < 1.0 ? pointLights(inWorld, n, inLights) * (1.0 - farK) : vec3(0.0));
+  // (Fix 1391) XFX_PS_RIMLIGHT of ge_default.fx, defined for every eCShaderDefault / eCShaderSkin (GetDeclarations
+  // 0x10242cb0, 0x10254b80); bRimLightSkin is 0 but for a skin with EnableRimLighting and its own colour (not done):
+  // diffuse light += (clamp(light, 0, 0.5) x start + end) x smoothstep(start, end, 1 - N.E) x intensity - after the
+  // sun and the point lights, before the light is put on the picture
+  if(scene.rim.w > 0.5)
+    light += (clamp(light, 0.0, 0.5) * scene.rim.x + scene.rim.y) * (smoothstep(scene.rim.x, scene.rim.y, 1.0 - ne) * scene.rim.z);
   vec3  color  = tex.rgb * light;
   // (Fix 1387) XFX_PS_SELFILLUMINATION (eCShaderDefault::GetDeclarations 0x10242cb0): the source of the material (the lava:
   // the diffuse x (vertex alpha + 0.196), eCColorSrcCombiner Multiply of an Add) added to the lit colour, not lit.
