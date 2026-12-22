@@ -102,6 +102,10 @@ class CombatSystem {
     void      clearInput(FighterId id);
     // killed by a script (Kill): it falls where it stands, no XP
     void      kill(FighterId id);
+    // (Fix 1407) OnTick (0x100b0ef0): the life a status effect takes (poisoned / burning: AddHitPoints of the regeneration
+    // 0x100b0360, -5 each). Its life gone: deadly - ZS_RagDollDead, else ZS_Unconscious (the status ends: the caller).
+    // Returns -1 no fighter / dead, 0 lives on, 1 knocked out, 2 dead
+    int       statusDamage(FighterId id, float amount, bool deadly, const std::string& why);
     void      revive(FighterId id);
 
     void      update(float dt);

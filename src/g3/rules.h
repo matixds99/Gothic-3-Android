@@ -798,6 +798,29 @@ inline const std::vector<std::string>& ammoOrder(bool crossbow) {
 // AssessHit (0x1002b580) with a projectile as the damager: its DamageAmount (Shoot: the projectile's own plus the
 // DamageAmount of the bow) x its HitMultiplier (ftol), x2 when the bone touched has "_Head" in its name; the hero adds
 // the bonus of his skills and half his dexterity (the damager an item: FUN_1002af70)
+// (Fix 1405) FUN_1000b200 (Script_Game.dll, called by the startup of the inventory): the weapon a creature fights with,
+// AssureItems(template, quality, 1) by its gESpecies - Fist for most, quality 0x2 (disease: Zombie 2, Ripper 16, Varan 18,
+// TrollFist of the Troll 7), 0x4 (poison: Bloodfly 23, SwampLurker 39, ScorpionKing 50), 0x8 (fire: FireVaran 22,
+// FireGolem 48), 0x10 (ice: IceGolem 49); a held weapon of quality 0x100 (damaged) for the Goblin 6 (It_1H_Club_01),
+// the Ogre 41 (It_Axe_OgreMorningStar_01), the Stalker 51 (It_Axe_SpikedClub_01); the Demon 4 It_2H_DemonSword_01, the
+// Dragon 52 It_Spell_Fireball. Humans and orcs (0, 5) get Fist of quality 0 too (the default)
+struct NaturalWeapon { const char* item; uint32_t quality; };
+inline NaturalWeapon naturalWeapon(int species) {
+  switch(species) {
+    case 2: case 0x10: case 0x12: return {"Fist",0x2};
+    case 4:                       return {"It_2H_DemonSword_01",0};
+    case 6:                       return {"It_1H_Club_01",0x100};
+    case 7:                       return {"TrollFist",0x2};
+    case 0x16: case 0x30:         return {"Fist",0x8};
+    case 0x17: case 0x27: case 0x32: return {"Fist",0x4};
+    case 0x29:                    return {"It_Axe_OgreMorningStar_01",0x100};
+    case 0x31:                    return {"Fist",0x10};
+    case 0x33:                    return {"It_Axe_SpikedClub_01",0x100};
+    case 0x34:                    return {"It_Spell_Fireball",0};
+    default:                      return {"Fist",0};
+    }
+  }
+
 // GetQualityBonus (0x1006af10) of the damager's gCItem_PS Quality, given the blow so far: damaged (0x100) takes half of
 // it, 0x20 (sharpened), 0x40 (blessed) and 0x80 add 10 each
 inline int qualityBonus(uint32_t quality, int base) {

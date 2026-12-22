@@ -1824,6 +1824,51 @@ wszystkich tych wyjątków ani fizyki PhysX.
   `_compiledPhysic.pak` port nie czyta), kapsuła także dla czworonogów, ostrze z `OffsetLeft/Right` zamiast kształtu
   `MeleeWeapon` przedmiotu.
 
+## Trucizna, broń naturalna, odtrutka (Fix 1405–1408)
+
+**Broń naturalna** – `FUN_1000b200` (wołana przy starcie ekwipunku, 0x1004xxxx/0x10051xxx/0x10054xxx): `AssureItems(szablon,
+jakość, 1)` według `gESpecies`:
+
+| Gatunek | Przedmiot | Jakość |
+|---|---|---|
+| 2 Zombie, 16 Ripper, 18 Varan | `Fist` | 0x2 (choroba) |
+| 7 Troll | `TrollFist` | 0x2 |
+| 22 FireVaran, 48 FireGolem | `Fist` | 0x8 (ogień) |
+| 23 Bloodfly, 39 SwampLurker, 50 ScorpionKing | `Fist` | 0x4 (trucizna) |
+| 49 IceGolem | `Fist` | 0x10 (lód) |
+| 6 Goblin | `It_1H_Club_01` | 0x100 (uszkodzona) |
+| 41 Ogre | `It_Axe_OgreMorningStar_01` | 0x100 |
+| 51 Stalker | `It_Axe_SpikedClub_01` | 0x100 |
+| 4 Demon | `It_2H_DemonSword_01` | 0 |
+| 52 Dragon | `It_Spell_Fireball` | 0 |
+| inne | `Fist` | 0 |
+
+`OnTick` dodatkowo daje krwiopijcy stojącej na materiale podłoża 3 nowy `Fist` z jakością 4 w prawej ręce. Szablony `Fist` /
+`TrollFist` leżą w `Action_Items` bez `Texture` i `GoldValue`.
+
+**Zatrucie** – `AssessHit` (0x1002c9xx), gdy trafiony przeżył i siła reakcji ≥ 1: `CanBePoisoned` (0x1002d180, self =
+trafiony, other = zadający, param = ruch 11 PierceAttack / 14 HackAttack) → `EnableStatusEffects(4, true)`:
+- gracz z `Perk_ImmuneToPoison` – nie; NPC – tylko gdy właścicielem zadającego jest gracz albo zadający ma `gCMagic_PS`
+  (pole Entity +0x94: czar `MagicPoison`, 0x10057000 woła `CanBePoisoned` z param 0);
+- nieumarły (0x10010aa0) – nie;
+- jakość zadającego 0x4 i (pocisk łuku/kuszy `FUN_1002af70`, albo typ obrażeń ≠ 2 Blade, albo ruch 11/14) – tak; zadający
+  z `gCMagic_PS` – tak. **Bez losowania** – ostrze asasyna zatruwa każdym pchnięciem i cięciem z góry.
+
+**Przebieg** – `OnTick` (0x100b0ef0) co sekundę: `AddHitPoints` z regeneracji 0x100b0360 (−5 trucizna, −5 ogień); koniec
+trucizny 0x100b0930 po `max(10, 60 − (LevelMax+Level)/2) × 12` s zegara gry (bohater 30 × 12). Życie < 1 przy truciźnie albo
+ogniu (zadanie bez „Dead”, AIMode ≠ 9):
+- gracz z bieżącym napastnikiem o powodzie innym niż 0x11 (pojedynek) i 0x12 (arena) → `ZS_RagDollDead`;
+- status 0x100 albo nie człowiek/ork (`FUN_10010f20`) → `ZS_RagDollDead`;
+- inaczej `CanBeKilled` (0x1002da00) fałsz → zgaszenie ognia i trucizny, `ZS_Unconscious`; `GetAttitude(postać, gracz)`
+  4 lub 5 → `ZS_RagDollDead`; inne → zgaszenie, `ZS_Unconscious`.
+
+Zdejmują truciznę: `MagicCurePoison` (0x10053970, `IsPoisoned` → `EnablePoisoned(false)`), `MagicHealOther` (0x10056b20),
+`Defeat` (0x10027510, powody 0/15/17/18), utrata przytomności z `OnTick`. **Mikstura z czarem** (`UseType` 16):
+`PS_MagicPotion` (0x1007d870) – `_AI_HoldInventoryItems`, `PSItem::GetSpell`, `_AI_Cast` czaru (ruch `AnimActionCast`).
+
+Port (Fix 1405–1408): tabela w `rules::naturalWeapon`, zatrucie bohatera w `fightUpdate` (obsługa trafienia), tykanie
+`CombatSystem::statusDamage` + `World::statusDeadly`, mikstura z czarem przez `heroCastStart` (kategoria 4, bez many).
+
 ## Obrażenia łuku i kuszy (Fix 1402–1404)
 
 `Shoot` (0x10086450) tworzy pocisk z szablonu amunicji; jego `DamageAmount` = strzała + łuk, `HitMultiplier` = naciąg

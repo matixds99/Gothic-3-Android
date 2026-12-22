@@ -3906,11 +3906,14 @@ const g3::ItemTemplate* World::findItemTemplate(const std::string& name) {
     const auto data = vfs.read(f);
     if(!g3::loadItemTemplate(data,f,t)) {
       // (Fix 1095) It_Spell_<name>: the stack of a learned spell, no model of its own
-      if(n.rfind("it_spell_",0)==0 && g3::loadItemTemplate(data,f,t,true)) {
-        if(t.useType<0) t.useType = 15;      // gEUseType 15 Cast (as the runes) when the template gives none
+      // (Fix 1405) Fist / TrollFist (Action_Items): the hidden weapons of FUN_1000b200 have no Texture / GoldValue either
+      const bool action = l.find("action_items")!=std::string::npos;
+      if((n.rfind("it_spell_",0)==0 || action) && g3::loadItemTemplate(data,f,t,true)) {
+        if(t.useType<0 && !action) t.useType = 15;      // gEUseType 15 Cast (as the runes) when the template gives none
         t.permanent = true;
-        if(onLog) onLog("item template " + name + ": the stack of a learned spell (" + f + ", Spell " + t.spell + ", UseType " +
-                        std::to_string(t.useType) + ", Fix 1095)");
+        if(onLog) onLog("item template " + name + (action ? ": a hidden weapon of the Action_Items (" + f + ", DamageAmount " + std::to_string(t.damage) +
+                        ", DamageType " + std::to_string(t.damageType) + ", UseType " + std::to_string(t.useType) + ", Fix 1405)" :
+                        ": the stack of a learned spell (" + f + ", Spell " + t.spell + ", UseType " + std::to_string(t.useType) + ", Fix 1095)"));
         }
       else {
         if(onLog) onLog("item template " + name + ": " + f + " is not read as an item (no Texture / GoldValue of gCItem_PS)");
@@ -5681,24 +5684,19 @@ void World::armNpc(Npc& n) {
   auto assureNaturalWeapon = [&]() {
     if(n.e.kind.empty())
       return;
-    const std::string actor = g3::lowerName(n.e.name);
-    const std::string kind = g3::lowerName(n.e.kind);
-    const char* item = "Fist";
-    if(actor.find("troll")!=std::string::npos || kind.find("troll")!=std::string::npos)
-      item = "TrollFist";
-    else if(actor.find("demon")!=std::string::npos || kind.find("demon")!=std::string::npos)
-      item = "It_2H_DemonSword_01";
-    else if(actor.find("ogre")!=std::string::npos || kind.find("ogre")!=std::string::npos)
-      item = "It_Axe_OgreMorningStar_01";
+    // (Fix 1405) the item and its quality by the species, as FUN_1000b200 gives them (before: guessed by the name -
+    // troll, demon, ogre - with the template's quality, so a bloodfly's poison, a fire varan's fire were never there)
+    const auto nw = g3::rules::naturalWeapon(n.species);
+    const char* item = nw.item;
     const auto* t = findItemTemplate(item);
-    if(t==nullptr || t->damage<=0) {
-      if(onLog) onLog("npc " + n.e.name + ": natural weapon template " + item +
-                      (t==nullptr ? " not found" : " has no DamageAmount") + "; keeping existing combat stats");
+    if(t==nullptr) {
+      if(onLog) onLog("npc " + n.e.name + ": natural weapon template " + item + " not found; keeping existing combat stats");
       return;
       }
-    n.weaponDamage = t->damage;
+    if(t->damage>0) n.weaponDamage = t->damage;
     n.weaponUseType = t->useType;
-    n.weaponQuality = uint32_t(t->quality); n.weaponName = t->name;   // (Fix 1399)
+    n.weaponQuality = nw.quality | uint32_t(t->quality); n.weaponName = t->name;   // (Fix 1399, Fix 1405: AssureItems' quality)
+    n.weaponDropped = false;
     if(t->damageType>0)
       n.weaponDamageType = t->damageType;
     // Fix 1352: an item with a model (the ogre's morning star, the demon's sword) is held in the hand, as a weapon of
@@ -5716,8 +5714,8 @@ void World::armNpc(Npc& n) {
       const std::string damageType = t->damageType>0 ? std::to_string(t->damageType) :
                                      "unavailable; retained " + std::to_string(n.weaponDamageType);
       onLog("npc " + n.e.name + ": hidden natural weapon " + t->name + ", DamageAmount " +
-            std::to_string(t->damage) + ", template DamageType " + damageType +
-            " (AssureItems; item template values)");
+            std::to_string(t->damage) + ", template DamageType " + damageType + ", quality 0x" + [&]{ char b[12]; std::snprintf(b,sizeof(b),"%x",unsigned(n.weaponQuality)); return std::string(b); }() +
+            " (FUN_1000b200: AssureItems by gESpecies " + std::to_string(n.species) + ", Fix 1405)");
       }
     };
   // its template: <folder>_<name>.tple with a character in it (Level of gCNPC_PS). Not the treasure set of the same

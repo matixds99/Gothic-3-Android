@@ -7448,7 +7448,12 @@ bool Viewer::useItem(size_t at, bool fromQuickBar) {
   if(const auto ln=g3::lowerName(e.tmpl.name); ln=="it_potion_poison" || ln=="it_scroll_blessweapon" || ln=="it_spell_blessweapon")
     return useOnWeapon(at);
   // a rune or a scroll with a spell (gCInteraction_PS Spell -> gCMagic_PS): cast it (src/magic.cpp)
-  if(!e.tmpl.spell.empty() && e.tmpl.category!=4 && world!=nullptr) {
+  // (Fix 1408) a potion (gEUseType 16) with a spell: OnPlayerUseStack sends it to PS_MagicPotion (0x1007d870) - the potion
+  // held (_AI_HoldInventoryItems), PSItem::GetSpell and _AI_Cast of that spell (its cast motion): an antidote with
+  // Spl_CurePoison runs MagicCurePoison (0x10053970: EnablePoisoned false). Cast as the port casts (no mana: category 4);
+  // the potion used up at the start [zgad: when in PS_MagicPotion it goes is not read]
+  const bool magicPotion = e.tmpl.useType==16 && !e.tmpl.spell.empty();
+  if(!e.tmpl.spell.empty() && (e.tmpl.category!=4 || magicPotion) && world!=nullptr) {
     std::string why;
     // (Fix 1018) the person locked with the target button first (a spell in the hand), else the one in the focus
     const int focusNpc = world->lockedTarget()>=0 ? world->lockedTarget() : world->spellFocus>=0 ? world->spellFocus :
@@ -7506,6 +7511,12 @@ bool Viewer::useItem(size_t at, bool fromQuickBar) {
       toast = e.title + ": " + why;
       return false;
       }
+    if(magicPotion) {
+      const std::string nm = e.tmpl.name, sp = e.tmpl.spell;   // (e is gone once the last one is used up)
+      giveItem(nm,-1);
+      if(world->onLog) world->onLog("use " + nm + ": PS_MagicPotion (0x1007d870) - its spell " + sp + " cast, the potion used up, " +
+                                    std::to_string(itemCount(nm)) + " left (Fix 1408)");
+      }
     return true;
     }
   // Fix 676: OnPlayerUseStack (Script_Game.dll 0x10069d60) sends the stack by its gEUseType: 16 Potion (with a spell
@@ -7521,8 +7532,6 @@ bool Viewer::useItem(size_t at, bool fromQuickBar) {
       if(world && world->onLog) world->onLog("use " + e.tmpl.name + ": UseType " + std::to_string(ut) + " not PS_HUD_Use (OnPlayerUseStack)");
       return false;
       }
-    if(ut==16 && !e.tmpl.spell.empty() && world && world->onLog)
-      world->onLog("use " + e.tmpl.name + ": a potion with a spell - PS_MagicPotion of the game, the port applies only its ModAttrib (Fix 676)");
     }
   const bool book = ut==44 && e.tmpl.category==3;   // Fix 1013
   if((e.tmpl.category!=4 && !book) || e.tmpl.mods.empty()) {
@@ -17139,7 +17148,9 @@ void Viewer::writeWeaponList(const std::string& why) {
     out << "Sila bohatera teraz: " << str << ". Cios = DamageAmount x DamageHitMultiplier + jakosc + sila/2 (AssessHit 0x1002b580);\n"
            "mocny (PowerAttack) x2, szybki (QuickAttack) /2; przed ochrona trafionego i premia perkow (GetPlayerSkillDamageBonus).\n"
            "Cios NPC to jego sila - bron w jego reku sie nie liczy (AssessHit).\n"
-           "Jakosc: 0x8 ogien (CanBurn, gdy zostaje < 100 zycia), 0x10 lod (CanFreeze, < 50), 0x40 blogoslawiona (+10).\n\n";
+           "Jakosc: 0x8 ogien (CanBurn, gdy zostaje < 100 zycia), 0x10 lod (CanFreeze, < 50), 0x40 blogoslawiona (+10),\n"
+           "0x4 trucizna (CanBePoisoned: bez losowania; ostrze tylko pchnieciem 11 lub cieciem z gory 14, strzala i bron obuchowa\n"
+           "zawsze; bohater 30 s, -5 zycia/s; NPC tylko od rzeczy bohatera) - Fix 1406.\n\n";
     out << "rodzaj | szablon | DamageAmount | HitMultiplier | DamageType | jakosc | wymagania | cios / mocny / szybki\n";
     for(auto& r:rows) {
       const auto& t = *r.t;

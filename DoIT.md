@@ -168,8 +168,15 @@ Spis sekcji: Walka: śmierć, ogłuszenie, ciosy, wartości · Statusy i ochrony
   `has no solid triangles` i brak obrażeń.
 - **[brak]** Pochodnia w ręku: płonąca (`Quality` 8, `gCTouchDamage_PS` z `OnTouchDamage`, `gCDamage_PS` 10 Impact/Blade)
   podpala trafionego przez `CanBurn` (przedmiot z jakością 0x8, życie po ciosie < 100). Port nie ma pochodni w ręku.
-- **[brak]** Choroba (status 8): żadna broń nie ma jakości 0x2; drugi warunek `CanBeDiseased` (pole Entity +0x94
-  zadającego) nieodczytany; skutki (regeneracja 1 zamiast 10, prędkość × `DAT_101075e0`) nie zrobione.
+- **[brak]** Choroba (status 8): jakość 0x2 mają pięści zombie, rozpruwacza, warana i trolla (Fix 1405, `FUN_1000b200`);
+  drugi warunek `CanBeDiseased` to `gCMagic_PS` zadającego (pole +0x94, czar). Stanu choroby i skutków (regeneracja 1
+  zamiast 10, prędkość × `DAT_101075e0`) port nie ma.
+- **[zgad]** Fix 1407: bohater bez napastnika (albo w pojedynku / na arenie) przy życiu < 1 od trucizny/ognia pada
+  nieprzytomny – dalsza część reguły gry (`CanBeKilled` gracza, `GetAttitude` do siebie) nie odczytana do końca. „Bieżący
+  napastnik” = osoba walki portu celująca w bohatera. Leżący nieprzytomny nie traci życia od statusu (nasze).
+- **[zgad]** Fix 1408: mikstura z czarem zużywana od razu na początku rzutu (kiedy znika w `PS_MagicPotion`, nieodczytane);
+  rzut jak czar portu (ruch rzucania, nie ruch picia). Który szablon to odtrutka i jaki ma czar – z danych gry (log `use …`).
+- **[nasze]** Fix 1406: trucizna bohatera nie ma znaku na HUD (gra: `Game.dll`, nieodczytane) – tylko log.
 - **[brak]** Alternatywny balans: połowa obrażeń w walce z powodem `Arena` (18) i mnożnik pocisków na trudnym poziomie –
   port nie ma powodu ataku Arena ani pocisków w walce.
 - **[brak]** Hełmy: do `PROT_*` bohatera liczone są pancerz, tarcza i biżuteria; port nie ma osobnego slotu hełmu.

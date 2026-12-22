@@ -1,4 +1,5 @@
 #include "items.h"
+#include "pak.h"
 
 #include <algorithm>
 #include <cstring>
@@ -176,7 +177,9 @@ bool g3::loadItemTemplate(const std::vector<uint8_t>& d, const std::string& file
     out.body.clear();       // a body without protection: a person's body part, not an armour
   // (Fix 1095) the stack of a learned spell (_spells_<deity>_story_it_spell_<name>.tple): gCItem_PS without a model, a
   // Texture or a GoldValue, its Spell the gCMagic_PS template - the item the spell book and the quick bar use
-  const bool stack = spellStack && !out.spell.empty();
+  // (Fix 1405) and the hidden weapons of Action_Items (Fist, TrollFist: FUN_1000b200), no model, Texture nor GoldValue
+  const bool actionItem = spellStack && lowerName(fileName).find("action_items")!=std::string::npos;
+  const bool stack = spellStack && (!out.spell.empty() || actionItem);
   if(!stack && (!item || (out.mesh.empty() && out.body.empty())))
     return false;
   out.name = itemTemplateName(fileName,out.useType);

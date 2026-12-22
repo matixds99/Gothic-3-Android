@@ -230,6 +230,26 @@ void CombatSystem::clearInput(FighterId id) {
     }
   }
 
+int CombatSystem::statusDamage(FighterId id, float amount, bool deadly, const std::string& why) {
+  Fighter* f = find(id);
+  if(f==nullptr || f->state==State::Dead) return -1;
+  // [zgad] lying unconscious it takes nothing (the port's ZS_Unconscious gives life back while it lies)
+  if(f->unconscious || f->data.invulnerable || amount<=0.f) return 0;
+  if(f->res.hp()-amount>=1.f) { f->res.damage(amount); return 0; }
+  if(deadly) {
+    f->res.damage(f->res.hp());
+    log("fight: " + f->data.name + " dies of " + why + " (OnTick 0x100b0ef0: life under 1 -> ZS_RagDollDead, Fix 1407)");
+    die(*f,f->lastAttacker);
+    return 2;
+    }
+  f->res.damage(std::max(0.f,f->res.hp()-1.f));
+  knockOut(*f,*f,forwardOf(f->body->yaw()),why + " (OnTick 0x100b0ef0, Fix 1407)",3);
+  HitEvent e;
+  e.attacker = f->lastAttacker; e.victim = f->id; e.point = f->body->position(); e.knockedOut = true;
+  events_.onKnockedOut(e);
+  return 1;
+  }
+
 void CombatSystem::kill(FighterId id) {
   auto* f = find(id);
   if(!f || f->state==State::Dead) return;

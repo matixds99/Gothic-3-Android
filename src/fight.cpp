@@ -1408,11 +1408,33 @@ struct World::FightImpl : combat::ICombatWorldQuery, combat::ICombatEvents {
                      std::string("life left not below 50)")));
           }
         }
+    // (Fix 1406) CanBePoisoned (0x1002d180) for a blow of a person on the player (AssessHit 0x1002c9xx: he lives on and
+    // reels, strength >= 1): the damager has quality 0x4 - the Fist of a bloodfly, a swamp lurker, the scorpion king
+    // (FUN_1000b200), a poisoned blade (the assassins' swords), a PoisonArrow - and is a projectile, or its damage is not
+    // Blade, or the move is PierceAttack (11) / HackAttack (14). An NPC struck by a person is never poisoned (only by
+    // the player's things); Perk_ImmuneToPoison in heroSetStatus
+    if(e.attacker!=hero && e.victim==hero && e.outcome==combat::Outcome::Hit && !e.knockedOut && e.strength>=1 && cs->view(hero).hp>0.f)
+      if(auto* as = slotOf(e.attacker)) {
+        auto& an = w.npcs[as->npc];
+        const uint32_t q = missile.on ? uint32_t(missile.quality) : an.weaponDropped ? 0u : an.weaponQuality;
+        if(q&0x4) {
+          const int act = combat::gameAction(e.action);
+          const int dt = missile.on ? 3 : an.weaponDamageType;
+          const std::string by = (missile.on ? missile.name : an.weaponName.empty() ? std::string("its weapon") : an.weaponName) + " of " + an.e.name;
+          if(missile.on || dt!=2 || act==11 || act==14)
+            w.heroSetStatus("poisoned",true,by + " (CanBePoisoned 0x1002d180: quality 0x4, " +
+                            (missile.on ? std::string("a projectile") : dt!=2 ? "damage type " + std::to_string(dt) : "gEAction " + std::to_string(act)) + ")");
+          else if(w.onLog)
+            w.onLog("fight: the hero not poisoned by " + by + ": a blade blow (gEAction " + std::to_string(act) +
+                    ") poisons only as PierceAttack or HackAttack (CanBePoisoned 0x1002d180, Fix 1406)");
+          }
+        }
     // (Fix 1399) CanBurn (0x1002d530) / CanFreeze (0x1002d7b0) ask the damager - the weapon - and the one struck, not who
     // holds the weapon: a fire sword (Quality 0x8) or an ice sword (0x10) of a person burns / freezes as the hero's does,
     // the hero too (Perk_ResistHeat / Perk_ResistCold in heroSetStatus). Before, only the hero's weapon did
-    if(e.attacker!=hero && !missile.on && !e.fist && e.damage>0 && e.outcome!=combat::Outcome::Killed && !e.knockedOut)
-      if(auto* as = slotOf(e.attacker)) {
+    // (Fix 1405) also the hidden Fist of a creature (FUN_1000b200: quality 0x8 the fire varans and golems, 0x10 the ice golem)
+    if(e.attacker!=hero && !missile.on && e.damage>0 && e.outcome!=combat::Outcome::Killed && !e.knockedOut)
+      if(auto* as = slotOf(e.attacker); as && (!e.fist || !w.npcs[as->npc].e.kind.empty())) {
         auto& an = w.npcs[as->npc];
         const uint32_t q = an.weaponDropped ? 0u : an.weaponQuality;
         const auto v = cs->view(e.victim);
@@ -1974,6 +1996,7 @@ void World::fightReset() {
   for(uint32_t id:heroFreezeFx) particles.stop(id);
   heroBurnFx.clear(); heroFreezeFx.clear();
   heroBurnLeft = heroBurnTick = heroFreezeLeft = 0;
+  heroPoisonLeft = heroPoisonTick = 0;
   // (Fix 1273) every running effect of fire and ice of the game (spells, burning, frost - not the fires of the world, which
   // are its own entities): gone with the load
   const size_t gone = particles.stopIf([](const g3::ParticleTemplate& t) {
@@ -2291,6 +2314,40 @@ bool World::missileStrikeHero(const Projectile& p, const Float3& at, bool head) 
   return o==combat::Outcome::Hit || o==combat::Outcome::Killed;
   }
 
+// (Fix 1407) OnTick (0x100b0ef0): poisoned or burning, the life under 1 (and not already "Dead", AIMode not 9):
+//  - the player: deadly when he has a current attacker whose gEAttackReason is not Duel (0x11) nor Arena (0x12);
+//  - status 0x100 or not a man / an orc (FUN_10010f20): deadly;
+//  - else CanBeKilled (0x1002da00) false - ZS_Unconscious; GetAttitude (to the player) 4 or 5 - ZS_RagDollDead; else
+//    ZS_Unconscious (the burning and the poison end).
+// [zgad] the player with no attacker (or in a duel / at the arena) is knocked out: the rest of the game's way (CanBeKilled of
+// the player, his GetAttitude to himself) is not followed; "his current attacker" is a person of the port's fight aiming at him
+bool World::statusDeadly(combat::FighterId fid, bool hero, std::string& why) const {
+  if(!fightImpl) { why = "no fight"; return false; }
+  auto& F = *fightImpl;
+  if(hero) {
+    for(auto& s:F.slots) {
+      if(F.cs->target(s.id)!=F.hero || F.cs->view(s.id).state==combat::State::Dead) continue;
+      const auto& n = npcs[s.npc];
+      if(n.down()) continue;
+      const int reason = npcAttackReason ? npcAttackReason(s.npc) : 0;
+      if(reason==0x11 || reason==0x12) continue;
+      why = "attacked by " + n.e.name + " (gEAttackReason " + std::to_string(reason) + ")";
+      return true;
+      }
+    why = "no attacker, or a duel / the arena";
+    return false;
+    }
+  const auto* s = F.slotOf(fid);
+  if(s==nullptr) { why = "?"; return false; }
+  const auto& n = npcs[s->npc];
+  if(n.species!=0 && n.species!=5) { why = "species " + std::to_string(n.species) + ": not a man nor an orc"; return true; }
+  const auto d = F.dataOf(s->npc);
+  if(!d.canBeKilled) { why = "CanBeKilled false"; return false; }
+  if(d.attitudeToHero==4 || d.attitudeToHero==5) { why = "GetAttitude " + std::to_string(d.attitudeToHero) + " to the player"; return true; }
+  why = "GetAttitude " + std::to_string(d.attitudeToHero) + " to the player";
+  return false;
+  }
+
 // The status of the hero (see World::heroBurnLeft): burning as setNpcStatus does for a person (121 game s, the effect,
 // life taken each second as in updateNpcs), frozen: the fight holds him still for the ZS_Freeze time
 void World::heroSetStatus(const std::string& what, bool on, const std::string& why, int dmgForFreeze) {
@@ -2309,6 +2366,25 @@ void World::heroSetStatus(const std::string& what, bool on, const std::string& w
       if(onLog) onLog("magic: hero set burning by " + why + " for " + std::to_string(int(heroBurnLeft)) + " s (EnableStatusEffects 1)");
       }
     else { heroBurnLeft = 0; heroBurnTick = 0; for(uint32_t id:heroBurnFx) particles.stop(id); heroBurnFx.clear(); if(onLog) onLog("magic: hero no longer burning: " + why); }
+    }
+  else if(what=="poisoned") {
+    // (Fix 1406) CanBePoisoned (0x1002d180): the player with Perk_ImmuneToPoison never; the poison lasts 30 x 12 game s
+    // (0x100b0930: the hero 30, an NPC max(10, 60 - (LevelMax+Level)/2)), on again it starts anew
+    if(on && heroHasPerk && heroHasPerk("Perk_ImmuneToPoison")) {
+      if(onLog) onLog("fight: the hero not poisoned by " + why + ": Perk_ImmuneToPoison (CanBePoisoned 0x1002d180, Fix 1406)");
+      return;
+      }
+    if(on) {
+      const bool fresh = heroPoisonLeft<=0.f;
+      heroPoisonLeft = g3::rules::gameSecondsToReal(30.f*12.f);
+      if(fresh) heroPoisonTick = 0;
+      if(onLog) onLog("fight: the hero " + std::string(fresh ? "poisoned" : "poisoned again") + " by " + why + " for " + std::to_string(int(heroPoisonLeft)) +
+                      " s, -5 life a second (EnableStatusEffects 4, OnTick 0x100b0ef0, Fix 1406)");
+      }
+    else if(heroPoisonLeft>0.f) {
+      heroPoisonLeft = 0; heroPoisonTick = 0;
+      if(onLog) onLog("fight: the hero no longer poisoned: " + why + " (Fix 1406)");
+      }
     }
   else if(what=="frozen") {
     if(on && heroHasPerk && heroHasPerk("Perk_ResistCold")) {
@@ -3566,18 +3642,33 @@ void World::fightUpdate(float dt, Float3& heroPos, float& heroYaw, HeroFight& hf
         }
   F.gone.clear();
 
-  // poison: the life regeneration of the NPC process (0x100b0360) is lowered by 5 while the status effect 4 lasts. Ours:
-  // -5 life once a second (the call rate of that process is not read), never below 1 (the game knocks it out instead:
-  // ZS_Unconscious when its life is gone)
+  // (Fix 1407) OnTick (0x100b0ef0, once a second): AddHitPoints of the regeneration 0x100b0360, -5 poisoned and -5 burning;
+  // then, poisoned or burning with its life under 1: ZS_RagDollDead or ZS_Unconscious by statusDeadly - knocked out, its
+  // burning and its poison end (EnableStatusEffects 1 / 4 false, StopRuntimeEffect eff_magic_firespell_target_01).
+  // Before, the port never took the life under 1
+  auto npcStatusTick = [&](auto& s, const char* what) {
+    auto& n = npcs[s.npc];
+    std::string why;
+    const bool deadly = statusDeadly(s.id,false,why);
+    const int r = cs.statusDamage(s.id,5.f,deadly,std::string(what) + ", " + why);
+    if(r==1) {
+      n.poisonLeft = n.poisonTick = 0;
+      n.burnLeft = n.burnTick = 0;
+      for(uint32_t id:n.burnFx) particles.stop(id);
+      n.burnFx.clear();
+      if(onLog) onLog("fight: " + n.e.name + " knocked out by " + what + " (" + why + "): EnableStatusEffects(1/4, false), ZS_Unconscious (OnTick 0x100b0ef0, Fix 1407)");
+      }
+    else if(r==2 && onLog) onLog("fight: " + n.e.name + " killed by " + what + " (" + why + "): ZS_RagDollDead (OnTick 0x100b0ef0, Fix 1407)");
+    };
   for(auto& s:F.slots) {
     auto& n = npcs[s.npc];
     if(n.poisonLeft<=0.f) continue;
     n.poisonLeft -= dt; n.poisonTick += dt;
-    if(n.poisonLeft<=0.f) { n.poisonLeft = 0; n.poisonTick = 0; if(onLog) onLog("fight: " + n.e.name + " no longer poisoned"); continue; }
+    if(cs.view(s.id).state==combat::State::Dead) { n.poisonLeft = 0; n.poisonTick = 0; continue; }
+    if(n.poisonLeft<=0.f) { n.poisonLeft = 0; n.poisonTick = 0; if(onLog) onLog("fight: " + n.e.name + " no longer poisoned (0x100b0930)"); continue; }
     if(n.poisonTick>=1.f) {
       n.poisonTick -= 1.f;
-      if(const auto* r = cs.resources(s.id); r && r->hp()>1.f)
-        cs.setResources(s.id,std::max(1.f,r->hp()-5.f),r->hpMax(),r->sp(),r->spMax());
+      npcStatusTick(s,"the poison");
       }
     }
   // burning (status effect 1): the regeneration of 0x100b0360 lowered by 5 as for the poison (ours: -5 life a second,
@@ -3625,8 +3716,7 @@ void World::fightUpdate(float dt, Float3& heroPos, float& heroYaw, HeroFight& hf
         }
       else if(n.burnTick>=1.f) {
         n.burnTick -= 1.f;
-        if(const auto* r = cs.resources(s.id); r && r->hp()>1.f)
-          cs.setResources(s.id,std::max(1.f,r->hp()-5.f),r->hpMax(),r->sp(),r->spMax());
+        npcStatusTick(s,"the fire");          // (Fix 1407)
         }
       }
     if(n.freezeLeft>0.f) {
@@ -3646,6 +3736,29 @@ void World::fightUpdate(float dt, Float3& heroPos, float& heroYaw, HeroFight& hf
     }
   // the hero's own burning / frozen status (Fix 955): the burn takes life as that of a person does (updateNpcs), ends in water
   // deeper than burnWaterDepth, when its time is up or he dies; the freeze ends with its time (the burst effect of the thaw)
+  // (Fix 1406/1407) the hero poisoned: -5 life a second (OnTick 0x100b0ef0), 30 x 12 game s (0x100b0930); his life under
+  // 1: statusDeadly - ZS_RagDollDead (the script Kill of the port), or knocked out with the poison ended
+  auto heroStatusTick = [&](const char* what) {
+    std::string why;
+    const bool deadly = statusDeadly(F.hero,true,why);
+    const int r = cs.statusDamage(F.hero,5.f,deadly,std::string(what) + ", " + why);
+    if(r==2) {
+      F.heroKilledByScript = true;
+      F.shout(F.hero,"dead");
+      if(onLog) onLog("fight: the hero killed by " + std::string(what) + " (" + why + "): ZS_RagDollDead (OnTick 0x100b0ef0, Fix 1407)");
+      }
+    else if(r==1) {
+      if(heroPoisonLeft>0.f) heroSetStatus("poisoned",false,"knocked out (OnTick 0x100b0ef0)");
+      if(heroBurnLeft>0.f) heroSetStatus("burning",false,"knocked out (OnTick 0x100b0ef0)");
+      if(onLog) onLog("fight: the hero knocked out by " + std::string(what) + " (" + why + "): ZS_Unconscious (OnTick 0x100b0ef0, Fix 1407)");
+      }
+    };
+  if(F.hero!=combat::kNone && heroPoisonLeft>0.f) {
+    heroPoisonLeft -= dt; heroPoisonTick += dt;
+    if(cs.view(F.hero).state==combat::State::Dead) heroSetStatus("poisoned",false,"dead");
+    else if(heroPoisonLeft<=0.f) heroSetStatus("poisoned",false,"its time is up (30 x 12 game s, 0x100b0930)");
+    else if(heroPoisonTick>=1.f) { heroPoisonTick -= 1.f; heroStatusTick("the poison"); }
+    }
   if(F.hero!=combat::kNone && (heroBurnLeft>0.f || heroFreezeLeft>0.f)) {
     const auto hv = cs.view(F.hero);
     const fx::V3 at{hv.pos.x,hv.pos.y,hv.pos.z};
@@ -3660,7 +3773,7 @@ void World::fightUpdate(float dt, Float3& heroPos, float& heroYaw, HeroFight& hf
       if(!end.empty()) heroSetStatus("burning",false,end);
       else if(heroBurnTick>=1.f) {
         heroBurnTick -= 1.f;
-        if(const auto* r = cs.resources(F.hero); r && r->hp()>1.f) cs.setResources(F.hero,std::max(1.f,r->hp()-5.f),r->hpMax(),r->sp(),r->spMax());
+        heroStatusTick("the fire");           // (Fix 1407)
         }
       }
     if(heroFreezeLeft>0.f) {

@@ -1806,6 +1806,30 @@ int main() {
            g3::rules::npcBlow(100,10,90,true,false,false,false,false,true,false)==100 &&
            g3::rules::npcBlow(100,10,0,true,false,false,false,true,false,true)==50,"Fix 1402: rules::npcBlow (normal and alternative balance)");
   }
+  std::printf("-- Fix 1405/1407: natural weapons, the life a poison takes\n");
+  {
+    // FUN_1000b200: the bloodfly's Fist poisons (0x4), the fire varan's burns (0x8), the ice golem's freezes (0x10)
+    expect(std::string(g3::rules::naturalWeapon(23).item)=="Fist" && g3::rules::naturalWeapon(23).quality==0x4 &&
+           g3::rules::naturalWeapon(22).quality==0x8 && g3::rules::naturalWeapon(49).quality==0x10 &&
+           std::string(g3::rules::naturalWeapon(7).item)=="TrollFist" && g3::rules::naturalWeapon(41).quality==0x100 &&
+           g3::rules::naturalWeapon(10).quality==0,"Fix 1405: the natural weapon by the species (FUN_1000b200)");
+    Duel d;
+    FighterData o; o.name = "Raider"; o.kind = "orc"; o.species = 5; o.level = 5; o.strength = 30; o.hpMax = 100; o.team = 1; o.attitudeToHero = 4;
+    d.cs.setData(d.orc,o);
+    d.cs.setResources(d.orc,12.f,100.f,100.f,100.f);
+    // 12 - 5 = 7: lives on; then 7 - 5 = 2; then under 1: not deadly - knocked out with 1 life
+    int r1 = d.cs.statusDamage(d.orc,5.f,false,"the poison");
+    int r2 = d.cs.statusDamage(d.orc,5.f,false,"the poison");
+    int r3 = d.cs.statusDamage(d.orc,5.f,false,"the poison");
+    std::printf("  poison ticks: %d %d %d, life %.0f, unconscious %d\n",r1,r2,r3,d.cs.resources(d.orc)->hp(),int(d.cs.unconscious(d.orc)));
+    expect(r1==0 && r2==0 && r3==1 && std::fabs(d.cs.resources(d.orc)->hp()-1.f)<0.01f && d.cs.unconscious(d.orc),
+           "Fix 1407: the poison takes the life to under 1 - ZS_Unconscious (not deadly)");
+    Duel d2;
+    d2.cs.setData(d2.orc,o);
+    d2.cs.setResources(d2.orc,4.f,100.f,100.f,100.f);
+    const int r = d2.cs.statusDamage(d2.orc,5.f,true,"the poison");
+    expect(r==2 && d2.cs.view(d2.orc).state==State::Dead,"Fix 1407: deadly (a creature, a foe of the player) - ZS_RagDollDead");
+  }
   std::printf("-- the speed of the moves (0x100042a0)\n");
   {
     MoveSet hm; hm.useType = 2;

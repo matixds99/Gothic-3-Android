@@ -2156,7 +2156,11 @@ class World {
     float                                                 heroBurnLeft = 0, heroBurnTick = 0, heroFreezeLeft = 0;
     std::vector<uint32_t>                                 heroBurnFx, heroFreezeFx;
     void heroSetStatus(const std::string& what, bool on, const std::string& why, int dmgForFreeze = 0);
-    bool heroHasStatus(const std::string& what) const { return what=="burning" ? heroBurnLeft>0.f : what=="frozen" && heroFreezeLeft>0.f; }
+    bool heroHasStatus(const std::string& what) const { return what=="burning" ? heroBurnLeft>0.f : what=="poisoned" ? heroPoisonLeft>0.f : what=="frozen" && heroFreezeLeft>0.f; }
+    // (Fix 1406) the hero poisoned (PSNpc status effect 4): seconds left, to the next -5 life (OnTick 0x100b0ef0)
+    float                                                 heroPoisonLeft = 0, heroPoisonTick = 0;
+    // (Fix 1407) OnTick (0x100b0ef0): the life of a status effect gone - who dies, who goes down (the game's rule)
+    bool statusDeadly(combat::FighterId fid, bool hero, std::string& why) const;
     // ---- hero forms (src/transform.cpp): MagicTransform / MagicAnimalForm / TransformBack, the soul travel
     // (MagicSoulTravel / ReturnToBody) and PS_DuskToDawn of Script_Game.dll; FindSpawnPose of Script.dll ----
     // the constants of the scripts read from the DLL by the viewer (a guess where the DLL gave nothing sensible: logged)
