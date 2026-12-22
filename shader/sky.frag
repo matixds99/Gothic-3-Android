@@ -8,7 +8,7 @@ layout(push_constant, std140) uniform Push {
   vec4 horizon;   // rgb, w: 1 by day, 0 at night
   vec4 zenith;    // w: fBSThreshold
   vec4 sunColor;  // w: fBSIntensity
-  vec4 ramp;      // the options Jasność / Kontrast: x brightness, y exp(3 x contrast) (shader/common.glsl gammaRamp)
+  vec4 ramp;      // the options Jasność / Kontrast: x brightness, y exp(3 x contrast) (shader/common.glsl gammaRamp); z (Fix 1410) the grey of IP_Feedback.fx
   } push;
 
 // IP_HDRI.fx PS_HDRIBloom, as shader/common.glsl toneMap (the whole picture of the game goes through it)
@@ -93,5 +93,7 @@ void main() {
   vec2 p = vec2(dot(inDir, push.right.xyz) / dot(push.right.xyz, push.right.xyz),
                 -dot(inDir, push.up.xyz) / dot(push.up.xyz, push.up.xyz));
   vec3 o = toneMap(c, p * 0.5 + 0.5);
-  outColor = vec4(clamp((o - 127.0 / 255.0) * push.ramp.y + 127.0 / 255.0 + push.ramp.x, 0.0, 1.0), 1.0);
+  vec3 g = clamp((o - 127.0 / 255.0) * push.ramp.y + 127.0 / 255.0 + push.ramp.x, 0.0, 1.0);
+  g = mix(g, vec3(dot(g, vec3(0.299, 0.587, 0.114))), clamp(push.ramp.z, 0.0, 1.0));   // (Fix 1410) IP_Feedback.fx grey
+  outColor = vec4(g, 1.0);
   }

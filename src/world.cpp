@@ -9234,6 +9234,20 @@ void World::readGameIni(const std::string& dir, int quality) {
     rimStart       = ge3.getF("Engine.Setup","Render.RimLightStart",rimStart);
     rimEnd         = ge3.getF("Engine.Setup","Render.RimLightEnd",rimEnd);
     rimIntensity   = ge3.getF("Engine.Setup","Render.RimLightIntensity",rimIntensity);
+    // (Fix 1410) the feedback of the post effects (IP_Feedback.fx): low life / poison
+    feedbackFromIni = !ge3.get("Engine.Setup","Render.FeedbackHPThreshold","").empty();
+    feedbackHP    = ge3.getF("Engine.Setup","Render.FeedbackHPThreshold",feedbackHP);
+    feedbackRed   = ge3.getF("Engine.Setup","Render.FeedbackRedIntensity",feedbackRed);
+    feedbackGreen = ge3.getF("Engine.Setup","Render.FeedbackGreenIntensity",feedbackGreen);
+    feedbackGray  = ge3.getF("Engine.Setup","Render.FeedbackGrayIntensity",feedbackGray);
+    if(feedbackHP>1.f) feedbackHP *= 0.01f;     // [zgad] a percentage in the file
+    if(onLog) {
+      char b[240];
+      std::snprintf(b,sizeof(b),"ge3.ini: feedback (IP_Feedback.fx) HPThreshold %.2f, red %.2f, green %.2f, gray %.2f%s (Fix 1410)",
+                    double(feedbackHP),double(feedbackRed),double(feedbackGreen),double(feedbackGray),
+                    feedbackFromIni ? "" : " - not in ge3.ini, the port's guesses");
+      onLog(b);
+      }
     brightnessScaling = ge3.getF("Options.Gamma","BrightnessScaling",brightnessScaling);
     contrastScaling   = ge3.getF("Options.Gamma","ContrastScaling",contrastScaling);
     if(onLog) {

@@ -78,6 +78,9 @@ struct SceneUbo {
   // OnInitializeEngine 0x1000c3e0 from ge3.ini [Engine.Setup]
   // Render.RimLightStart, RimLightEnd, RimLightIntensity, w 1 = on) - XFX_PS_RIMLIGHT of ge_default.fx
   float rim[4];
+  // (Fix 1410) IP_Feedback.fx of the post effects (eCPostProcessingEffectMain): x how grey the picture is (low life:
+  // Render.FeedbackGrayIntensity x how far under Render.FeedbackHPThreshold), yzw unused
+  float feedback[4];
   };
 
 // (Fix 1159) the gloss of a material for shader/mesh.frag (binding 9; its map at binding 8): what the shader of the
@@ -1064,6 +1067,11 @@ class World {
     // (Fix 1391) ge3.ini [Engine.Setup] Render.RimLightStart, RimLightEnd, RimLightIntensity (defaults of eSSetupEngine,
     // Engine.dll: 0.65 (0x10488730), 2.2 (0x10488818), 1.0 (0x1042612c))
     float rimStart = 0.65f, rimEnd = 2.2f, rimIntensity = 1.f;
+    // (Fix 1410) ge3.ini [Engine.Setup] Render.FeedbackHPThreshold / RedIntensity / GreenIntensity / GrayIntensity (Engine.dll
+    // eSSetupEngine +0x188..+0x194 -> eCPostProcessingEffectMain::SetFeedback*Intensity, IP_Feedback.fx). [zgad] when the
+    // file lacks them: a quarter of the life (as the user's recording, Fix 1033) and 1.0
+    float feedbackHP = 0.25f, feedbackRed = 1.f, feedbackGreen = 1.f, feedbackGray = 1.f;
+    bool  feedbackFromIni = false;
     // ge3.ini [Options.Gamma]: slider x 0.01 x these = the gamma ramp's brightness / contrast (src/viewer.cpp
     // Viewer::gammaRamp); defaults of Game.dll (0x103d8604, 0x103d8730)
     float brightnessScaling = 0.2f, contrastScaling = 0.075f;

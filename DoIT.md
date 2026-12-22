@@ -176,8 +176,11 @@ Spis sekcji: Walka: śmierć, ogłuszenie, ciosy, wartości · Statusy i ochrony
   napastnik” = osoba walki portu celująca w bohatera. Leżący nieprzytomny nie traci życia od statusu (nasze).
 - **[zgad]** Fix 1408: mikstura z czarem zużywana od razu na początku rzutu (kiedy znika w `PS_MagicPotion`, nieodczytane);
   rzut jak czar portu (ruch rzucania, nie ruch picia). Który szablon to odtrutka i jaki ma czar – z danych gry (log `use …`).
-- **[nasze]** Fix 1409: znak trucizny – efekt `eff_inv_poison_01` na zatrutej postaci, turkusowy pulsujący pasek życia i zielone
-  krawędzie ekranu bohatera; znak oryginału (`Game.dll`) nieodczytany.
+- **[nasze]** Fix 1409: efekt `eff_inv_poison_01` na zatrutej postaci i turkusowy pulsujący pasek życia bohatera.
+- **[zgad]** Fix 1410: ramka `IP_Feedback.fx` – kształt to nasza maska z szumu dopasowana do zrzutów PC (tekstur i kodu
+  shadera gry nie użyto), narastanie od progu `Render.FeedbackHPThreshold` do zera życia, szarość już 35 % przy progu,
+  bicie ~1/s; kto co klatkę ustawia natężenia (`SetFeedbackIntensity1/2`) – `Game.dll`. Gdy `ge3.ini` nie ma kluczy:
+  próg 0,25 i natężenia 1,0. Brak rozmycia krawędzi (`IP_EdgeBlur.fx`).
 - **[brak]** Alternatywny balans: połowa obrażeń w walce z powodem `Arena` (18) i mnożnik pocisków na trudnym poziomie –
   port nie ma powodu ataku Arena ani pocisków w walce.
 - **[brak]** Hełmy: do `PROT_*` bohatera liczone są pancerz, tarcza i biżuteria; port nie ma osobnego slotu hełmu.

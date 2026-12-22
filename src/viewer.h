@@ -767,6 +767,11 @@ class Viewer final : public Tempest::Window {
     void                     giveItem(const std::string& name, int n);   // n < 0: takes
     void                     paintBars(Tempest::Painter& p);
     void                     paintBloodScreen(Tempest::Painter& p);
+    // (Fix 1410) IP_Feedback.fx: how far the life is under Render.FeedbackHPThreshold (0..1), the grey of the picture from
+    // it, and the ragged frame of the screen (a mask made once, tinted red at low life / green poisoned)
+    float                    feedbackLowNow() const;
+    float                    feedbackGrayNow() const;
+    std::unique_ptr<Tempest::Texture2d> feedbackMask;
     Float3                   defaultButtonPos(int b) const;
     void                     editPointer(const Tempest::MouseEvent& e, bool down, bool up);
     void                     paintEditor(Tempest::Painter& p);

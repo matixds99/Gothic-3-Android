@@ -248,5 +248,5 @@ void main() {
   if(scene.lightInfo.w < 0.0)   // the option Podgląd: the far zone tinted (magenta), the border band half
     color = mix(color, vec3(1.0, 0.0, 1.0), 0.45 * farK);
   // alpha blended (BlendMode 2 of the material: cobwebs, flags): the alpha of the picture
-  outColor = vec4(color, (inWater > 4.5 && inWater < 5.5) || inWater > 6.5 ? tex.a : 1.0);
+  outColor = vec4(feedbackGray(color), (inWater > 4.5 && inWater < 5.5) || inWater > 6.5 ? tex.a : 1.0);   // (Fix 1410)
   }

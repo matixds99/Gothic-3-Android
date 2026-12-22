@@ -76,5 +76,5 @@ void main() {
   a = max(a, foam * 0.9);
   a = mix(a, 0.97, fog);
   a *= smoothstep(0.0, 6.0, depth);
-  outColor = vec4(gammaRamp(toneMapFrag(color)), clamp(a, 0.0, 0.97));
+  outColor = vec4(feedbackGray(gammaRamp(toneMapFrag(color))), clamp(a, 0.0, 0.97));   // (Fix 1410)
   }

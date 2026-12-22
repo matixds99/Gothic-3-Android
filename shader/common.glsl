@@ -24,6 +24,7 @@ layout(binding = 2, std140) uniform Scene {
   vec4 fog;
   vec4 fogColor;     // rgb: weather fog colour; a: graphics option (0 off, 1 on)
   vec4 rim;          // (Fix 1391) colRimLight: x RimLightStart, y RimLightEnd, z RimLightIntensity, w 1 = on
+  vec4 feedback;     // (Fix 1410) x: how grey the picture is (IP_Feedback.fx, Render.FeedbackGrayIntensity at low life)
   } scene;
 layout(binding = 3) uniform sampler2D shadowMap;
 
@@ -172,4 +173,11 @@ vec3 pointLights(vec3 world, vec3 n, uint mask, bool noStatic) {
     sum += scene.lightCol[i].rgb * (fall * lam);
     }
   return sum;
+  }
+
+// (Fix 1410) IP_Feedback.fx: at low life the picture loses its colours (Render.FeedbackGrayIntensity; the weight of the
+// grey: the luminance of Rec. 601 - the shader of the game is not copied, only its effect as the PC shows it)
+vec3 feedbackGray(vec3 c) {
+  float l = dot(c, vec3(0.299, 0.587, 0.114));
+  return mix(c, vec3(l), clamp(scene.feedback.x, 0.0, 1.0));
   }

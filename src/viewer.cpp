@@ -687,6 +687,7 @@ void Viewer::drawSky(Encoder<CommandBuffer>& enc, float aspect) {
     push.zenith[3] = world->hdrBSThreshold; push.sunColor[3] = world->hdrBSIntensity;
     }
   gammaRamp(push.ramp[0],push.ramp[1]);
+  push.ramp[2] = feedbackGrayNow();   // (Fix 1410)
   enc.setPipeline(psoSky);
   enc.setPushData(push);
   enc.draw(nullptr,0,3);
@@ -1442,6 +1443,7 @@ void Viewer::drawShadows(Encoder<CommandBuffer>& enc, SceneUbo& s) {
     s.rim[1] = world!=nullptr ? world->rimEnd : 2.2f;
     s.rim[2] = world!=nullptr ? world->rimIntensity : 1.f;
     s.rim[3] = 1.f;
+    s.feedback[0] = feedbackGrayNow();   // (Fix 1410) IP_Feedback.fx: the grey at low life
     fogNow[0] = fs; fogNow[1] = fe;
   }
   gammaRamp(s.ambient[3],s.sunColor[3]);   // shader/common.glsl gammaRamp: the options Jasność / Kontrast
@@ -8479,50 +8481,84 @@ void Viewer::paintBars(Painter& p) {
     }
   }
 
-// Low-health blood vignette (as on the PC: the screen edges turn red and pulse while the life is low).
-// The game files give no threshold: the glow starts below 30% of the life, grows to full at 0 and beats about once
-// a second - GUESSED (Fix 944), the rings of the vignette are drawn by hand (the picture of the game was not found).
+// (Fix 1410) IP_Feedback.fx of the post effects (Engine.dll eCPostProcessingEffectMain: FeedbackIntensity1/2, Red, Green,
+// Gray; ge3.ini Render.FeedbackHPThreshold and the intensities). As the PC shows it (the user's screenshots, 22.12): at
+// low life a ragged red frame round the screen and the picture grey; poisoned the same frame green, the colours kept.
+// Who sets the intensities each frame is in Game.dll (not read): the frame grows from the threshold to no life [zgad],
+// beats about once a second [zgad, Fix 944]; the frame is a mask of our own (noise drawn once) - the textures and the
+// blur of IP_Feedback.fx / IP_EdgeBlur.fx are not used (the port has no post pass)
+float Viewer::feedbackLowNow() const {
+  if(stats.hpMax<=0.f || stats.hp<=0.f) return 0.f;
+  const float thr = world!=nullptr ? std::clamp(world->feedbackHP,0.01f,1.f) : 0.25f;
+  const float frac = stats.hp/stats.hpMax;
+  return frac>=thr ? 0.f : std::clamp(1.f-frac/thr,0.f,1.f);
+  }
+
+float Viewer::feedbackGrayNow() const {
+  if(!walk) return 0.f;
+  const float low = feedbackLowNow();
+  if(low<=0.f) return 0.f;
+  const float gray = world!=nullptr ? world->feedbackGray : 1.f;
+  return std::clamp(gray*(0.35f+0.65f*low),0.f,1.f);   // [zgad] already greyish at the threshold, grey at no life
+  }
+
 void Viewer::paintBloodScreen(Painter& p) {
   if(stats.hpMax<=0.f || stats.hp<=0.f) return;
-  // (Fix 1409) [nasze] poisoned: light green edges beating once a second, the same rings as the low life (the game's own
-  // sign of the poison is in Game.dll, not read)
-  if(world!=nullptr && world->heroHasStatus("poisoned")) {
-    const float t = std::chrono::duration<float>(std::chrono::steady_clock::now().time_since_epoch()).count();
-    const float beat = 0.6f+0.4f*std::sin(t*6.2832f);
-    const float W = float(w()), H = float(h());
-    const int rings = 12;
-    const float depth = std::min(W,H)*0.12f;
-    for(int i=0; i<rings; ++i) {
-      const float k = 1.f-float(i)/float(rings);
-      const float a = 0.22f*beat*k*k;
-      const float d0 = depth*float(i)/float(rings), d1 = depth*float(i+1)/float(rings);
-      p.setBrush(Brush(Color(0.20f,0.85f,0.55f,a)));
-      p.drawRect(int(0),int(d0),int(W),int(d1-d0+1));
-      p.drawRect(int(0),int(H-d1),int(W),int(d1-d0+1));
-      p.drawRect(int(d0),int(d1),int(d1-d0+1),int(H-2*d1));
-      p.drawRect(int(W-d1),int(d1),int(d1-d0+1),int(H-2*d1));
-      }
+  const bool poisoned = world!=nullptr && world->heroHasStatus("poisoned");
+  const float low = feedbackLowNow();
+  if(low<=0.f && !poisoned) return;
+  if(!feedbackMask) {
+    // the ragged frame: white, its alpha from the distance to the middle (the shape of the screen) against a border
+    // broken by streaks along the radius and blobs (a few octaves of value noise) - drawn once
+    const int N = 256;
+    Pixmap pm(N,N,TextureFormat::RGBA8);
+    auto* px = reinterpret_cast<uint8_t*>(pm.data());
+    auto hash = [](int x, int y) { uint32_t h = uint32_t(x)*374761393u + uint32_t(y)*668265263u; h = (h^(h>>13))*1274126177u; return float((h^(h>>16))&0xffffu)/65535.f; };
+    auto noise = [&](float x, float y, int wrap) {
+      const int ix = int(std::floor(x)), iy = int(std::floor(y));
+      const float fx = x-float(ix), fy = y-float(iy);
+      const float ux = fx*fx*(3.f-2.f*fx), uy = fy*fy*(3.f-2.f*fy);
+      auto at = [&](int i, int j) { return hash(((i%wrap)+wrap)%wrap,j); };
+      return (at(ix,iy)*(1-ux)+at(ix+1,iy)*ux)*(1-uy) + (at(ix,iy+1)*(1-ux)+at(ix+1,iy+1)*ux)*uy;
+      };
+    for(int y=0; y<N; ++y)
+      for(int x=0; x<N; ++x) {
+        const float u = (float(x)+0.5f)/float(N)*2.f-1.f, v = (float(y)+0.5f)/float(N)*2.f-1.f;
+        const float r = std::sqrt(u*u*0.85f+v*v);
+        const float ang = (std::atan2(v,u)+3.14159265f)/6.2831853f;     // 0..1 round the middle
+        float n = 0.f, amp = 0.5f, sum = 0.f;
+        for(int o=0; o<4; ++o) {
+          const int wrap = 24<<o;
+          n += amp*noise(ang*float(wrap),r*float(3<<o),wrap);
+          sum += amp; amp *= 0.5f;
+          }
+        n /= sum;
+        const float edge = 0.93f+0.30f*(n-0.5f)*2.f;   // (fitted to the user's screenshots of the PC)
+        float a = std::clamp((r-edge+0.16f)/0.36f,0.f,1.f);
+        a = a*a*(3.f-2.f*a);
+        px[(y*N+x)*4+0] = px[(y*N+x)*4+1] = px[(y*N+x)*4+2] = 255;
+        px[(y*N+x)*4+3] = uint8_t(a*255.f);
+        }
+    feedbackMask = std::make_unique<Texture2d>(device.texture(pm,false));
+    if(world!=nullptr && world->onLog) world->onLog("feedback: the ragged frame of the screen made (256 x 256, IP_Feedback.fx as on the PC, Fix 1410)");
     }
-  const float frac = stats.hp/stats.hpMax;
-  // (Fix 1033) from about a quarter of the life, as the user's recording of the PC (Ardea: the red edges came with the
-  // bar at ~23-25%, not yet at ~30%) - read from the picture, not from the files
-  constexpr float kStart = 0.25f;
-  if(frac>=kStart) return;
-  const float need = 1.f-frac/kStart;   // 0 at the threshold .. 1 at no life
   const float t = std::chrono::duration<float>(std::chrono::steady_clock::now().time_since_epoch()).count();
-  const float beat = 0.75f+0.25f*std::sin(t*6.2832f*(0.8f+0.8f*need));
   const float W = float(w()), H = float(h());
-  const int rings = 14;
-  const float depth = std::min(W,H)*(0.10f+0.20f*need);
-  for(int i=0; i<rings; ++i) {
-    const float k = 1.f-float(i)/float(rings);        // 1 at the edge .. 0 inside
-    const float a = (0.05f+0.30f*need)*beat*k*k;
-    const float d0 = depth*float(i)/float(rings), d1 = depth*float(i+1)/float(rings);
-    p.setBrush(Brush(Color(0.55f,0.02f,0.02f,a)));
-    p.drawRect(int(0),int(d0),int(W),int(d1-d0+1));                     // top
-    p.drawRect(int(0),int(H-d1),int(W),int(d1-d0+1));                   // bottom
-    p.drawRect(int(d0),int(d1),int(d1-d0+1),int(H-2*d1));               // left
-    p.drawRect(int(W-d1),int(d1),int(d1-d0+1),int(H-2*d1));            // right
+  auto frame = [&](Color c) {
+    p.setBrush(Brush(*feedbackMask,c,PaintDevice::Alpha,ClampMode::ClampToEdge));
+    p.drawRect(0.f,0.f,W,H,0.f,0.f,float(feedbackMask->w()),float(feedbackMask->h()));
+    };
+  // poisoned: green (Render.FeedbackGreenIntensity), beating once a second
+  if(poisoned) {
+    const float g = world!=nullptr ? std::clamp(world->feedbackGreen,0.f,1.f) : 1.f;
+    const float beat = 0.75f+0.25f*std::sin(t*6.2832f);
+    frame(Color(0.35f,0.80f,0.30f,0.85f*g*beat));
+    }
+  // low life: red (Render.FeedbackRedIntensity), stronger and faster the less life is left
+  if(low>0.f) {
+    const float r = world!=nullptr ? std::clamp(world->feedbackRed,0.f,1.f) : 1.f;
+    const float beat = 0.80f+0.20f*std::sin(t*6.2832f*(0.8f+0.8f*low));
+    frame(Color(0.75f,0.05f,0.04f,(0.45f+0.50f*low)*r*beat));
     }
   }
 
