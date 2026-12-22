@@ -546,6 +546,31 @@ bool World::townHasGuardedZone(const std::string& city) const {
   return false;
   }
 
+bool World::townZoneCentre(const std::string& city, Float3& c) const {
+  double x = 0, y = 0, z = 0, w = 0;
+  for(const auto& r:ownerZones) {
+    if(r.type!=0 || r.security<2 || r.city!=city) continue;
+    x += double(r.minX+r.maxX)*0.5*r.area; z += double(r.minZ+r.maxZ)*0.5*r.area; y += double(r.y)*r.area; w += r.area;
+    }
+  if(w<=0) return false;
+  c = Float3(float(x/w),float(y/w),float(z/w));
+  return true;
+  }
+
+bool World::inTownGuardedZone(const std::string& city, const Float3& p) const {
+  for(const auto& r:ownerZones) {
+    if(r.type!=0 || r.security<2 || r.city!=city || r.poly.size()<3) continue;
+    if(p.x<r.minX || p.x>r.maxX || p.z<r.minZ || p.z>r.maxZ) continue;
+    bool in = false;
+    for(size_t a=0, b=r.poly.size()-1; a<r.poly.size(); b=a++) {
+      const auto& A = r.poly[a]; const auto& B = r.poly[b];
+      if((A.z>p.z)!=(B.z>p.z) && p.x<(B.x-A.x)*(p.z-A.z)/(B.z-A.z)+A.x) in = !in;
+      }
+    if(in) return true;
+    }
+  return false;
+  }
+
 std::string World::heroTownZone() const {
   long best = -1;
   for(size_t i=0; i<ownerZones.size(); ++i) {

@@ -517,6 +517,7 @@ class Viewer final : public Tempest::Window {
     std::map<size_t,uint64_t> intruderReactAt;
     std::set<std::string>    intruderTowns;              // Fix 915
     std::map<std::string,Float3> intruderGate;           // Fix 1010: the guard post the hero passed (town -> its point)
+    std::set<std::string>    gateSideLogged;             // Fix 1415: guard/side logged once
     std::set<std::string>    noIntruderLogged;           // Fix 1414: the towns logged as without the intruder rule
     std::set<std::string>    intruderWasIn;              // Fix 1042: the intruder has stood in the town's zone since the flag
     std::map<std::string,uint64_t> intruderSince;

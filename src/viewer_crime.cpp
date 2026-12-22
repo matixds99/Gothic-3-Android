@@ -884,10 +884,19 @@ void Viewer::guardsUpdate() {
       // its people - than the guard point is) comes from inside: leaving, not entering - Behind, no refusal (Faring:
       // the hero walking out was stopped as if coming in and the second warning turned into the guards' raid). The
       // test before (the guard farther from its point than the hero) almost never held with the guard at its point
-      bool fromInside = false;
-      if(Float3 c; !town.empty() && world->townCentre(town,c)) {
+      // (Fix 1415) the middle of the town's own guarded zones when it has them (Geldern: the people's mean place is
+      // outside the gate, so coming in through it was taken for leaving and the guard never spoke); only for a guard
+      // point outside those zones (before the town) - a post inside them (Montera, Faring's inner gate) keeps the old way
+      bool fromInside = false, byZone = false;
+      Float3 c;
+      if(!town.empty() && !world->inTownGuardedZone(town,gp) && world->townZoneCentre(town,c)) byZone = true;
+      if(!town.empty() && (byZone || world->townCentre(town,c))) {
         const float hx = heroPos.x-c.x, hz = heroPos.z-c.z, gx = gp.x-c.x, gz = gp.z-c.z;
         fromInside = hx*hx+hz*hz < gx*gx+gz*gz;
+        if(world->onLog && gateSideLogged.insert(lo+(fromInside?"/in":"/out")).second)
+          world->onLog("guard " + who + ": the hero on the " + (fromInside ? "town's" : "outer") + " side of " + town + "'s gate: " +
+                       std::to_string(int(std::sqrt(hx*hx+hz*hz))) + " cm from the middle of " + (byZone ? "its guarded zones" : "its people") +
+                       ", the guard point " + std::to_string(int(std::sqrt(gx*gx+gz*gz))) + " cm (Fix 1415)");
         }
       if(st==0 && (dist(np,gp)>dGP || fromInside)) {
         st = talkState.nums["guard."+lo] = 4;
@@ -1026,7 +1035,7 @@ void Viewer::intruderUpdate() {
         const float dx = heroPos.x-gp.x, dz = heroPos.z-gp.z;
         bool inside = false;
         if(!intruderWasIn.count(town)) {
-          if(Float3 c; world->townCentre(town,c)) {
+          if(Float3 c; (!world->inTownGuardedZone(town,gp) && world->townZoneCentre(town,c)) || world->townCentre(town,c)) {   // Fix 1415
             const float hx = heroPos.x-c.x, hz = heroPos.z-c.z, gx = gp.x-c.x, gz = gp.z-c.z;
             inside = hx*hx+hz*hz < gx*gx+gz*gz;
             }

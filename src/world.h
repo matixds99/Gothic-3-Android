@@ -441,6 +441,11 @@ class World {
     // 0x1000f410) is 3 (an intruder) only in a zone of SecurityLevel 3 (political fame) or 2 (the town's fame), each below
     // 75; SecurityLevel 1 gives 2, none 1. Vengard has security 1 rooms only - no reputation rule there
     bool           townHasGuardedZone(const std::string& city) const;
+    // (Fix 1415) the middle of the town's own outdoor zones of SecurityLevel 2-3 (their box middles weighted by area);
+    // false: none. Which side of a gate guard the hero is on is judged by it: the mean place of the town's people
+    // (townCentre) lies outside the walls in Geldern (the temple's people), so the hero coming in was "on the town's side"
+    bool           townZoneCentre(const std::string& city, Float3& c) const;
+    bool           inTownGuardedZone(const std::string& city, const Float3& p) const;   // (Fix 1415) in one of them (polygon)
     std::string    zoneTextAt(const Float3& p) const;   // Fix 922: the owned zone at a point, for the log
     std::string    heroZoneText() const;      // Fix 916: for the log
     // the fight of the port turns a person against a target (-1 the hero, else a person) with a gEAttackReason
