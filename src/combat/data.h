@@ -254,6 +254,10 @@ struct Tuning {
   // foe in reach, else PierceAttack (a 1H weapon in slot 1, FUN_10004260) or HackAttack; a tap shorter than 201 ms - the
   // plain Attack; HackAttack let go within 0.2 s (0x101076c8) turns into WhirlAttack
   float specialHold = 0.1f, specialTap = 0.201f, whirlTap = 0.2f;
+  // (Fix 1436) the attack key without the parade held this long is the PowerAttack: 100 ms in the game
+  // (PropertyDurationPressedMSecs > 100, OnPlayerAction 0x10062480); the port's touch screen sets 200 ms - OURS (a tap of
+  // a finger lasts 80 - 150 ms, a click of a mouse less: the second of two taps came out as the power blow)
+  float powerHold = 0.1f;
   float harmAfterPierce = 0.8f, harmAfterWhirl = 0.25f, finishKillAfter = 1.2f, finishReach = 300.f;
   float hitArc       = 1.3090f;       // a target within ±75 deg before him (the focus of the port, Fix 169) - ours
   float lungeStopGap = 10.f;          // the step of a blow ends this far from the body it goes for (cm) - ours

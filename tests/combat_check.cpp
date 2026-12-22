@@ -2023,6 +2023,18 @@ int main() {
     tp.run(0.05f); tp.cs.setAttackHeld(tp.hero,false); tp.run(0.1f);
     expect(tp.cs.view(tp.hero).state==State::Windup || tp.cs.view(tp.hero).state==State::Strike,"a short tap with the parade is the plain Attack");
   }
+  // Fix 1436: the touch screen's threshold of the PowerAttack (200 ms, the game 100 ms): a finger's tap of 150 ms is the
+  // plain Attack (-10 stamina), held 300 ms the PowerAttack (-20)
+  for(int held=0; held<2; ++held) {
+    Duel th(5000,80.f,false);
+    auto t = th.cs.tuning(); t.powerHold = 0.2f; th.cs.setTuning(t);
+    const float sp0 = th.cs.resources(th.hero)->sp();
+    th.cs.input(th.hero,Action::Attack); th.cs.setAttackHeld(th.hero,true);
+    th.run(held ? 0.3f : 0.15f); th.cs.setAttackHeld(th.hero,false); th.run(0.05f);
+    const int spent = int(sp0-th.cs.resources(th.hero)->sp()+0.5f);
+    std::printf("  touch tap %d ms: stamina -%d\n",held ? 300 : 150,spent);
+    expect(held ? spent>=20 : (spent>=9 && spent<=12),held ? "a press of 300 ms on the touch screen is the PowerAttack" : "a tap of 150 ms on the touch screen is the plain Attack");
+    }
   // Fix 955: the protection of a person (GetProtectionFire etc. 0x100348c0): (LevelMax +10 Hard / -10 Easy, at least 1) x 1.5, at most 80
   expect(g3::rules::npcProtection(10)==15 && g3::rules::npcProtection(10,2)==30 && g3::rules::npcProtection(10,0)==1 &&
          g3::rules::npcProtection(5,0)==1 && g3::rules::npcProtection(100)==80,"NPC protection: level x 1.5, difficulty +-10, cap 80");

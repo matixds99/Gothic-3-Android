@@ -2755,6 +2755,11 @@ tarczę: `UseType` 3, 5, 6, 8, 0xc, 0x33 i 0x34. Tarcza (`UseType` 9) jest dopus
   Para nie ma póz P2/P3 (poza `P3_QuickAttackL_Hit`), `Attack_Raise_N_Fwd`, `HackAttack`, Raise wirowania i ciosu
   kończącego.
 
+**Przycisk ataku na dotyku (Fix 1436).** Gra: przycisk bez parady trzymany > 100 ms to `PowerAttack`
+(`PropertyDurationPressedMSecs`, `OnPlayerAction` 0x10062480), puszczony wcześniej – `Attack`. Port na ekranie dotykowym:
+próg 200 ms **[nasze]** (`Tuning::powerHold`), bo stuknięcie palcem trwa 80–150 ms i przy dwóch mieczach drugie
+stuknięcie dawało cios mocy zamiast kolejnego ciosu.
+
 **Broń naturalna NPC.** `AssureItems` używa statystyk z szablonu przedmiotu znalezionego w danych gry. Jeżeli szablon
 broni z zestawu skarbów istnieje, ale modelu nie udało się załadować, fallback broni naturalnej nie nadpisuje jej
 statystyk. Brak `DamageType` w szablonie jest odnotowany w logu; kod zachowuje dotychczasowy typ obrażeń.

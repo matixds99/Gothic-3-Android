@@ -2757,7 +2757,14 @@ void World::fightUpdate(float dt, Float3& heroPos, float& heroYaw, HeroFight& hf
     t.harmAfterPierce = pierceDelay; t.harmAfterWhirl = whirlDelay; t.finishKillAfter = finishDelay;
     fightImpl->cs->setTuning(t);
     }
-  if(!fightImpl) fightImpl.reset(new FightImpl(*this));
+  if(!fightImpl) {
+    fightImpl.reset(new FightImpl(*this));
+    // (Fix 1436) [nasze] the touch screen: the attack key a PowerAttack only past 200 ms (the game 100 ms)
+    auto t = fightImpl->cs->tuning();
+    t.powerHold = 0.2f;
+    fightImpl->cs->setTuning(t);
+    if(onLog) onLog("fight: the attack key a PowerAttack past 200 ms on the touch screen (the game 100 ms, PropertyDurationPressedMSecs; ours, Fix 1436)");
+    }
   auto& F  = *fightImpl;
   auto& cs = *F.cs;
   heroWeaponPoisoned = hf.weaponPoisoned;

@@ -148,6 +148,9 @@ void CombatSystem::input(FighterId id, Action a) {
      (f->state==State::Windup || f->state==State::Strike || f->state==State::Recover)) {
     f->comboInput.clear();
     f->comboInput.push_back(a);
+    if(a==Action::Attack)
+      log("fight: " + f->data.name + " attack key during the blow (" + (f->state==State::Windup ? "Raise" : f->state==State::Strike ? "Hit" : "Recover") +
+          " " + std::to_string(int(f->t*1000.f)) + " ms): the next Attack kept (Fix 1436)");
     return;
     }
   // the hero's attack key with the parade held (OnPlayerAction 0x10062480): decided by how long it stays down -
@@ -175,6 +178,8 @@ void CombatSystem::setAttackHeld(FighterId id, bool held) {
   if(!held && f->attackHeld) {
     if(f->pressT>=0.f) {
       // let go before the power blow began: the plain Attack
+      log("fight: " + f->data.name + " attack key let go after " + std::to_string(int((clock_-f->pressT)*1000.f)) + " ms (under " +
+          std::to_string(int(tuning_.powerHold*1000.f+0.5f)) + "): Attack (Fix 1436)");
       f->pressT = -1.f;
       f->in.push(Action::Attack,clock_);
       }
@@ -498,9 +503,9 @@ void CombatSystem::advance(Fighter& f, float dt) {
       f.in.push(Action::Attack,clock_);
       log("fight: " + f.data.name + " attack key let go before the fight saw it held -> Attack (OnPlayerAction 0x10062480, Fix 1200)");
       }
-    else if(clock_-f.pressT>0.1f) {
+    else if(clock_-f.pressT>tuning_.powerHold) {
       f.pressT = -1.f;
-      log("fight: " + f.data.name + " attack key held past 100 ms -> PowerAttack (OnPlayerAction 0x10062480)");
+      log("fight: " + f.data.name + " attack key held past " + std::to_string(int(tuning_.powerHold*1000.f+0.5f)) + " ms -> PowerAttack (OnPlayerAction 0x10062480, Fix 1436)");
       startAction(f,Action::PowerAttack);
       }
     }
