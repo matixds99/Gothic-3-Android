@@ -2685,12 +2685,21 @@ bool World::startEffect(const std::string& name, const Float3& at, const std::st
     // (Fix 1344) a torch by day: only the smoke of its effect (the templates named *smoke*)
     if(smokeOnly && g3::lowerName(t->name).find("smoke")==std::string::npos) continue;
     fx::V3 p{at.x,at.y,at.z};
+    // (Fix 1423) an effect of an entity whose template starts the particles at the entity itself (StartLocationOffset
+    // under 20 cm): where the game puts them then is not read (the bone of the command?) - the caller's place instead
+    bool entityFrame = !std::isnan(effectYaw);
+    if(entityFrame && effectFallbackOk && std::fabs(t->startOffset[0])+std::fabs(t->startOffset[1])+std::fabs(t->startOffset[2])<20.f) {
+      p = fx::V3{effectFallback.x,effectFallback.y,effectFallback.z};
+      entityFrame = false;
+      what += " (no offset in the template: the caller's place, Fix 1423)";
+      }
     for(int k=0; k<3; ++k) {
       const float o = sp.offset[k]+(sp.offset[k+3]-sp.offset[k])*rnd();
       (k==0 ? p.x : k==1 ? p.y : p.z) += o;
       }
     const uint32_t id = particles.start(*t,tex,p,partSeed,sp.timeOffset,persistent!=nullptr);
     if(id==0) { what += " spawn " + t->name + " (no texture: not drawn)"; continue; }
+    if(entityFrame) particles.setYaw(id,effectYaw);   // (Fix 1423)
     if(persistent) persistent->push_back(id);
     what += " spawn " + t->name + " bone " + (sp.boneName.empty() ? std::string("-") : sp.boneName) +
             " coordinate " + std::to_string(sp.coordinateSystem) +
@@ -3300,6 +3309,17 @@ void World::npcFace(size_t i, const Float3& at) {
     return;
   auto& n = npcs[i];
   if(n.walk==2 && seatedAction(n)) return;     // sitting or lying: it does not turn with the bench
+  // (Fix 1423) at its work (the anvil, the saw horse, the cauldron, the alchemy table ...): it stays turned to the thing
+  // - the user: talked to, the smith and the sawyer turned to the hero and hammered / sawed the air
+  if(n.walk==2 && n.rtnStage==2 && n.rtnPosed && n.rtnPoint>=0) {
+    static const char* works[] = {"ZS_Smith","ZS_Woodwork","ZS_Cook","ZS_Alchemy","ZS_Grind","ZS_Digger","ZS_Barbecue","ZS_Lumberjack"};
+    for(const char* w:works)
+      if(n.rtnSub.rfind(w,0)==0) {
+        if(onLog && workFaceLogged.insert(n.e.name).second)
+          onLog("talk: " + n.e.name + " stays turned to its work (" + n.rtnSub + "), not to the hero (Fix 1423)");
+        return;
+        }
+    }
   n.yawTarget = std::atan2(at.x-n.pos.x,at.z-n.pos.z);
   n.turning   = true;
   }

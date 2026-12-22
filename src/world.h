@@ -1108,7 +1108,10 @@ class World {
     // eff_ani_anvil_01, eff_ani_saw_push_01 / _pull_01) for a person at its step k of the loop: the game starts them by
     // the frame effects of the motion (Engine.dll UpdateFrameEffects, not read) - the port: the anvil once a loop, the
     // saw pushed at its start and pulled at its half (GUESSED)
-    void workEffect(const std::string& work, int step, const Float3& at, const std::string& who);
+    void workEffect(const std::string& work, int step, const Float3& at, const std::string& who, float yaw = NAN, const Float3* fallback = nullptr);
+    float effectYaw = NAN;
+    Float3 effectFallback; bool effectFallbackOk = false;   // (Fix 1423) the place when the template gives no offset
+    std::set<std::string> workFaceLogged;   // (Fix 1423)   // (Fix 1423) set while startEffect runs: its emitters in the frame of an entity of this yaw
     // (Fix 1334) the length in seconds of the hero's motion of an interaction (k: 0 begin, 1 loop, 2 end, 3 ambient), 0 none
     float heroActLen(const std::string& word, int k) const;
 

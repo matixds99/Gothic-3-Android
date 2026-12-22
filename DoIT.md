@@ -1254,3 +1254,4 @@ podniesione przedmioty, sektory historii). Zgadywane: `QuickSlot` 1..9 → miejs
 - **[zgad]** Fix 1415: strona bramy (wchodzi/wychodzi) od środka stref miasta o `SecurityLevel` 2–3, gdy punkt strażnika jest poza nimi; inaczej od średniego położenia mieszkańców (Fix 1009). Jak robi to gra (Behind/Front strażnika `ZS_Guard`), nieodczytane.
 - **[zgad]** Fix 1418: miejsce efektu pracy (iskry, wióry) = najniższe położenie narzędzia w pętli ruchu; w grze efekt przypięty do zdarzenia ruchu, nieodczytane.
 - **[zgad]** Fix 1422: miejsce iskier/wiórów = wierzch modelu kowadła / kozła z kłodą; w grze efekt przypięty do zdarzenia ruchu (kość?), nieodczytane.
+- **[zgad]** Fix 1423: kiedy w pętli ruchu startuje efekt pracy – nadal stały rytm (zdarzenia klatek ruchu `.xmot`, tablica pod +0x4c zasobu ruchu, nieczytane); przy szablonie bez przesunięcia miejsce z Fix 1422; czy w rozmowie gra przerywa pracę – nieodczytane (port: praca trwa, bez obrotu).

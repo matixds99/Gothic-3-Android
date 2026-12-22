@@ -9503,7 +9503,7 @@ void Viewer::interactUpdate(float dt) {
     heroUse.sfxT -= dt;
     if(heroUse.sfxT<=0.f) {
       heroUse.sfxT = std::max(0.25f,world->heroActLen("sawlog",1)*0.5f);
-      world->workEffect("saw",heroUse.sfxStep++,heroPos+Float3{0,100.f,0},"the hero");
+      { const Float3 fb = heroPos+Float3{0,100.f,0}; world->workEffect("saw",heroUse.sfxStep++,heroPos,"the hero",heroYaw,&fb); }   // (Fix 1423) on the hero, in his frame
       }
     }
   // out of the state by something else (a blow, a fall): the use ends as well

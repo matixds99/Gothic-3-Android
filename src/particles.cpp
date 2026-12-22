@@ -87,6 +87,10 @@ size_t Particles::stopIf(const std::function<bool(const g3::ParticleTemplate&)>&
   return before-list.size();
   }
 
+void Particles::setYaw(uint32_t id, float yaw) {
+  for(auto& e:list) if(e.id==id) { e.turned = true; e.yaw = yaw; }
+  }
+
 void Particles::stop(uint32_t id) {
   list.erase(std::remove_if(list.begin(),list.end(),[id](const Emitter& e) { return e.id==id; }),list.end());
   }
@@ -107,8 +111,17 @@ void Particles::spawn(Emitter& e, Particle& q) {
     }
   else if(t.startLocationShape==0)
     at = {range(t.startBox,0,3),range(t.startBox,1,3),range(t.startBox,2,3)};
-  q.pos = e.pos+at+V3{t.startOffset[0],t.startOffset[1],t.startOffset[2]};
+  V3 loc = at+V3{t.startOffset[0],t.startOffset[1],t.startOffset[2]};
   q.vel = {range(t.startVelocity,0,3),range(t.startVelocity,1,3),range(t.startVelocity,2,3)};
+  // (Fix 1423) an effect of an entity (the frame effects of a motion: Engine.dll UpdateFrameEffects 0x1002eff0 starts
+  // them on the actor's entity): its StartLocationOffset and StartVelocity are in the entity's frame - turned by its
+  // yaw (local +z its front, as World::placeNpc)
+  if(e.turned) {
+    const float c = std::cos(e.yaw), s = std::sin(e.yaw);
+    loc   = V3{loc.x*c+loc.z*s,loc.y,-loc.x*s+loc.z*c};
+    q.vel = V3{q.vel.x*c+q.vel.z*s,q.vel.y,-q.vel.x*s+q.vel.z*c};
+    }
+  q.pos = e.pos+loc;
   if(t.spin) {
     q.spin     = range(t.startSpin,0,3)*kTwoPi;
     q.spinRate = range(t.spinsPerSecond,0,3)*kTwoPi;

@@ -117,3 +117,4 @@ Zasady:
 - Fix 1420: iskry przy obuchu młota na kowadle, wióry przy zębach piły na kłodzie (log `at the tool's lowest vertex`; gdy `middle (no vertices kept)` – model narzędzia bez wierzchołków w pamięci).
 - Fix 1421: iskry na kowadle pod młotem, wióry przy pile na kłodzie (log `work effect (Fix 1418/1420/1421)`: wysokość 40–170 cm, odległość przed postacią).
 - Fix 1422: iskry na wierzchu kowadła, wióry na kłodzie przed drwalem (log `work effect (Fix 1422): … cm over its feet, … cm from it`).
+- Fix 1423: iskry i wióry na kowadle/kłodzie (log `work effect (Fix 1423)`, linie szablonów `…sparks_01.tple` / `…shavings_01.tple` z `start offset`; przy `no offset in the template` miejsce z Fix 1422); zagadani kowal i drwal pracują dalej zwróceni do obiektu.

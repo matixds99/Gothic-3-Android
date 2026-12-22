@@ -53,6 +53,8 @@ struct Emitter {
   V3       pos;                      // where it was started
   V3       from;                     // previous point for a fast moving emitter
   bool     smoothMove = false;
+  bool     turned = false;           // (Fix 1423) the local frame of its entity: start place and velocity turned by yaw
+  float    yaw = 0;
   uint32_t id = 0;
   bool     persistent = false;       // of the world (gCEffect_PS): until stopped; else ends with its particles
   float    delay = 0;                // InitialDelay (and the time offset of the effect command) still to wait
@@ -80,6 +82,7 @@ class Particles {
     size_t stopIf(const std::function<bool(const g3::ParticleTemplate&)>& pred);            // gone with its particles (OnExitProcessingRange: the entity's effect killed)
     // an emitter carried along (a runtime effect of an entity that walks: its new particles start at p)
     void moveTo(uint32_t id, const V3& p, bool continuous = false);
+    void setYaw(uint32_t id, float yaw);   // (Fix 1423) the emitter in the frame of its entity (turned about y)
 
     void update(float dt, const Ground& ground);
 

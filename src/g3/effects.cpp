@@ -245,7 +245,9 @@ bool g3::loadParticleTemplate(const std::vector<uint8_t>& d, ParticleTemplate& t
         std::to_string(t.curvesRead) + "/5" +
         // (Fix 1418) how they move: the acceleration (falling) and the ground collision
         ", acceleration " + std::to_string(int(t.acceleration[0])) + "," + std::to_string(int(t.acceleration[1])) + "," +
-        std::to_string(int(t.acceleration[2])) + ", collision " + (t.useCollision ? "yes" : "no");
+        std::to_string(int(t.acceleration[2])) + ", collision " + (t.useCollision ? "yes" : "no") +
+        ", start offset " + std::to_string(int(t.startOffset[0])) + "," + std::to_string(int(t.startOffset[1])) + "," +
+        std::to_string(int(t.startOffset[2]));
   return true;
   }
 

@@ -310,9 +310,14 @@ std::string World::enjoySetup(Npc& n, const std::string& stance, std::string ite
   return item;
   }
 
-void World::workEffect(const std::string& work, int step, const Float3& at, const std::string& who) {
+void World::workEffect(const std::string& work, int step, const Float3& at, const std::string& who, float yaw, const Float3* fallback) {
   const char* eff = work=="anvil" ? "eff_ani_anvil_01" : (step%2==0 ? "eff_ani_saw_push_01" : "eff_ani_saw_pull_01");
+  effectYaw = yaw;
+  effectFallbackOk = fallback!=nullptr;
+  if(fallback) effectFallback = *fallback;
   const bool ok = startEffect(eff,at,"the work of " + who,false);
+  effectYaw = NAN;
+  effectFallbackOk = false;
   if(onLog && workEffectLogged.insert(std::string(eff)+who).second)
     onLog("work effect (Fix 1334): " + who + " " + work + ": " + eff + (ok ? " started (its sound)" : " - not in the effect map g3.efm"));
   }
@@ -946,38 +951,33 @@ bool World::routineStep(Npc& n, float dt, bool near) {
       const float loop = std::max(0.5f,motionLen(n.action));
       n.workSfxT = saw ? loop*0.5f : loop;
       const float dx = n.pos.x-heroAt.x, dz = n.pos.z-heroAt.z;
-      // (Fix 1418) at the tool's lowest place of the loop (the hammer's head on the anvil, the saw on the log): before,
-      // 100 cm over its feet - the sparks and shavings flew from the chest. Not known yet (the first loop): as before
-      Float3 at = n.pos+Float3{0,100.f,0};
-      if(n.workHitOk) {
-        const Float3 l = n.workHit*n.scale;
-        const float c = std::cos(n.yaw), s = std::sin(n.yaw);
-        at = n.pos+Float3{l.x*c+l.z*s,l.y,-l.x*s+l.z*c};
-        if(onLog && workEffectLogged.insert("hit3:"+n.e.name).second)
-          onLog("work effect (Fix 1418/1420/1421): " + n.e.name + " " + (saw ? "saw" : "anvil") + ": at the tool's lowest " +
-                (n.workHitVerts ? "vertex " : "middle (no vertices kept) ") +
-                std::to_string(int(l.y)) + " cm over its feet, " + std::to_string(int(std::hypot(l.x,l.z))) + " cm before it");
-        }
-      // (Fix 1422) better: on the object itself - the top of its model (the anvil's face, the log on the saw horse);
-      // the anvil: over its middle; the saw: before the person on the log, as far as the object's middle lies along
-      // the way it faces (the sawyer stands beside the log, its middle off to the side). The tool's lowest point
-      // (Fix 1418-1421) put both 30-50 cm too high and too far (Keldron 127 cm up, 93 before; the user's video 22.12)
+      // (Fix 1423) as the game: the frame effect of the motion is started on the actor's entity (Engine.dll
+      // UpdateFrameEffects 0x1002eff0: the effect module's start with the entity, the event's name in the motion) - at
+      // its feet, in its frame; the place of the sparks / shavings is the StartLocationOffset of the particle template
+      // turned with the person. Fix 1418-1422 (100 cm over the feet, the tool's lowest point, the top of the object)
+      // each guessed a place in the world and missed
+      const Float3 at = n.pos;
+      // the place on the object (Fix 1422) when the template has no offset of its own
+      Float3 onObj = n.pos+Float3{0,100.f,0};
+      bool objOk = false;
       if(n.rtnPoint>=0 && size_t(n.rtnPoint)<ipoints.size()) {
         const auto& ip = ipoints[size_t(n.rtnPoint)];
         Float3 obj; float top = 0; std::string mesh;
         if(useObjectTop(ip.pos,ip.use,obj,top,mesh) && top>n.pos.y+20.f && top<n.pos.y+180.f) {
+          objOk = true;
           if(saw) {
             const Float3 fwd{std::sin(n.yaw),0.f,std::cos(n.yaw)};
             const float along = std::clamp((obj.x-n.pos.x)*fwd.x+(obj.z-n.pos.z)*fwd.z,30.f,150.f);
-            at = Float3{n.pos.x+fwd.x*along,top,n.pos.z+fwd.z*along};
+            onObj = Float3{n.pos.x+fwd.x*along,top,n.pos.z+fwd.z*along};
             }
-          else at = Float3{obj.x,top,obj.z};
-          if(onLog && workEffectLogged.insert("top:"+n.e.name).second)
-            onLog("work effect (Fix 1422): " + n.e.name + " " + (saw ? "saw" : "anvil") + ": on the top of " + mesh + ", " +
-                  std::to_string(int(top-n.pos.y)) + " cm over its feet, " + std::to_string(int(std::hypot(at.x-n.pos.x,at.z-n.pos.z))) + " cm from it");
+          else onObj = Float3{obj.x,top,obj.z};
           }
         }
-      if(dx*dx+dz*dz<2500.f*2500.f) workEffect(saw ? "saw" : "anvil",n.workSfxStep,at,n.e.name);
+      (void)objOk;
+      if(onLog && workEffectLogged.insert("feet:"+n.e.name).second)
+        onLog("work effect (Fix 1423): " + n.e.name + " " + (saw ? "saw" : "anvil") + ": on its entity (feet, yaw " +
+              std::to_string(int(n.yaw*57.2958f)) + " deg), the template's offset in its frame");
+      if(dx*dx+dz*dz<2500.f*2500.f) workEffect(saw ? "saw" : "anvil",n.workSfxStep,at,n.e.name,n.yaw,&onObj);
       ++n.workSfxStep;
       }
     }
