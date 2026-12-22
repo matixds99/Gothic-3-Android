@@ -13010,7 +13010,7 @@ bool World::loadEnvCube(const std::string& name) {
 void World::addCauldronSoup(const std::string& key, const g3::Mesh& m, std::vector<g3::Vertex>& vbo,
                             std::vector<uint32_t>& ibo, GpuMesh& gm) {
   if(soupSpec==nullptr) {
-    const int S = 128;
+    const int S = 256;   // (Fix 1435) finer: at 128 the bubbles came out as squares
     Pixmap pm(S,S,TextureFormat::RGBA8);
     auto* px = reinterpret_cast<uint8_t*>(pm.data());
     uint32_t seed = 12345u;
@@ -13024,21 +13024,23 @@ void World::addCauldronSoup(const std::string& key, const g3::Mesh& m, std::vect
         }
     // the bubbles: lighter rings with a dark middle, tiling
     for(int k=0; k<38; ++k) {
-      const float cx = rnd()*float(S), cy = rnd()*float(S), r = 1.5f+rnd()*4.5f;
-      for(int y=-8; y<=8; ++y)
-        for(int x=-8; x<=8; ++x) {
+      const float cx = rnd()*float(S), cy = rnd()*float(S), r = 3.f+rnd()*9.f;
+      for(int y=-14; y<=14; ++y)
+        for(int x=-14; x<=14; ++x) {
           const float dd = std::sqrt(float(x*x+y*y));
           if(dd>r+1.f) continue;
           const int X = (int(cx)+x+S)%S, Y = (int(cy)+y+S)%S;
-          const float ring = std::clamp(1.f-std::fabs(dd-r*0.8f)/1.2f,0.f,1.f);
-          lum[size_t(Y*S+X)] += ring*0.9f - (dd<r*0.5f ? 0.1f : 0.f);
+          const float ring = std::clamp(1.f-std::fabs(dd-r*0.8f)/2.f,0.f,1.f);
+          lum[size_t(Y*S+X)] += ring*0.35f - (dd<r*0.5f ? 0.05f : 0.f);
           }
       }
     for(int i=0; i<S*S; ++i) {
       const float l = std::clamp(lum[size_t(i)],0.f,2.f);
-      px[i*4+0] = uint8_t(std::clamp(18.f+l*22.f,0.f,255.f));
-      px[i*4+1] = uint8_t(std::clamp(40.f+l*46.f,0.f,255.f));
-      px[i*4+2] = uint8_t(std::clamp(14.f+l*14.f,0.f,255.f));
+      // (Fix 1435) the murky grey green of Gothic 2 New Balance (the user's picture: about 50 58 52 on the screen in the
+      // shade; the port's light makes a texel about three times brighter in the sun - before, a bright lime)
+      px[i*4+0] = uint8_t(std::clamp(17.f+l*8.f,0.f,255.f));
+      px[i*4+1] = uint8_t(std::clamp(21.f+l*9.f,0.f,255.f));
+      px[i*4+2] = uint8_t(std::clamp(18.f+l*7.f,0.f,255.f));
       px[i*4+3] = 255;
       }
     soupTex = device.texture(pm,true);
