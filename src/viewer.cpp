@@ -8456,8 +8456,11 @@ void Viewer::paintBars(Painter& p) {
   float x, y, bwAll, bhAll;
   barsBox(x,y,bwAll,bhAll);
   const bool art = world!=nullptr && world->uiTexture(hud::statusbar.file)!=nullptr;
+  // (Fix 1409) [nasze] poisoned: the life bar light green-turquoise, beating as the low-life edges do
+  const bool poisoned = world!=nullptr && world->heroHasStatus("poisoned");
+  const float pulse = 0.85f+0.15f*std::sin(std::chrono::duration<float>(std::chrono::steady_clock::now().time_since_epoch()).count()*6.2832f);
   const std::array<std::pair<float,Color>,3> bars = {{
-      {stats.hp/stats.hpMax,    Color(0.72f,0.07f,0.05f,1.f)},
+      {stats.hp/stats.hpMax,    poisoned ? Color(0.25f*pulse,0.90f*pulse,0.70f*pulse,1.f) : Color(0.72f,0.07f,0.05f,1.f)},
       {stats.sta/stats.staMax,  Color(0.85f,0.68f,0.12f,1.f)},
       {stats.mana/stats.manaMax,Color(0.10f,0.62f,0.80f,1.f)} }};   // the turquoise blue of the game
   for(auto& [f,c]:bars) {
@@ -8481,6 +8484,25 @@ void Viewer::paintBars(Painter& p) {
 // a second - GUESSED (Fix 944), the rings of the vignette are drawn by hand (the picture of the game was not found).
 void Viewer::paintBloodScreen(Painter& p) {
   if(stats.hpMax<=0.f || stats.hp<=0.f) return;
+  // (Fix 1409) [nasze] poisoned: light green edges beating once a second, the same rings as the low life (the game's own
+  // sign of the poison is in Game.dll, not read)
+  if(world!=nullptr && world->heroHasStatus("poisoned")) {
+    const float t = std::chrono::duration<float>(std::chrono::steady_clock::now().time_since_epoch()).count();
+    const float beat = 0.6f+0.4f*std::sin(t*6.2832f);
+    const float W = float(w()), H = float(h());
+    const int rings = 12;
+    const float depth = std::min(W,H)*0.12f;
+    for(int i=0; i<rings; ++i) {
+      const float k = 1.f-float(i)/float(rings);
+      const float a = 0.22f*beat*k*k;
+      const float d0 = depth*float(i)/float(rings), d1 = depth*float(i+1)/float(rings);
+      p.setBrush(Brush(Color(0.20f,0.85f,0.55f,a)));
+      p.drawRect(int(0),int(d0),int(W),int(d1-d0+1));
+      p.drawRect(int(0),int(H-d1),int(W),int(d1-d0+1));
+      p.drawRect(int(d0),int(d1),int(d1-d0+1),int(H-2*d1));
+      p.drawRect(int(W-d1),int(d1),int(d1-d0+1),int(H-2*d1));
+      }
+    }
   const float frac = stats.hp/stats.hpMax;
   // (Fix 1033) from about a quarter of the life, as the user's recording of the PC (Ardea: the red edges came with the
   // bar at ~23-25%, not yet at ~30%) - read from the picture, not from the files

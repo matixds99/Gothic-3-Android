@@ -176,7 +176,8 @@ Spis sekcji: Walka: śmierć, ogłuszenie, ciosy, wartości · Statusy i ochrony
   napastnik” = osoba walki portu celująca w bohatera. Leżący nieprzytomny nie traci życia od statusu (nasze).
 - **[zgad]** Fix 1408: mikstura z czarem zużywana od razu na początku rzutu (kiedy znika w `PS_MagicPotion`, nieodczytane);
   rzut jak czar portu (ruch rzucania, nie ruch picia). Który szablon to odtrutka i jaki ma czar – z danych gry (log `use …`).
-- **[nasze]** Fix 1406: trucizna bohatera nie ma znaku na HUD (gra: `Game.dll`, nieodczytane) – tylko log.
+- **[nasze]** Fix 1409: znak trucizny – efekt `eff_inv_poison_01` na zatrutej postaci, turkusowy pulsujący pasek życia i zielone
+  krawędzie ekranu bohatera; znak oryginału (`Game.dll`) nieodczytany.
 - **[brak]** Alternatywny balans: połowa obrażeń w walce z powodem `Arena` (18) i mnożnik pocisków na trudnym poziomie –
   port nie ma powodu ataku Arena ani pocisków w walce.
 - **[brak]** Hełmy: do `PROT_*` bohatera liczone są pancerz, tarcza i biżuteria; port nie ma osobnego slotu hełmu.

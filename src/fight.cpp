@@ -1330,6 +1330,9 @@ struct World::FightImpl : combat::ICombatWorldQuery, combat::ICombatEvents {
           if(n.poisonLeft<=0.f && w.onLog)
             w.onLog("fight: " + n.e.name + " poisoned by the hero's weapon for " + std::to_string(int(secs)) + " s (CanBePoisoned: " +
                     (ranged ? "ranged" : notBlade ? "damage type " + std::to_string(w.heroHandDamageType) : "gEAction " + std::to_string(act)) + ")");
+          // (Fix 1409) [nasze] the green effect of the poison on the one poisoned (Script_Game.dll starts none with
+          // EnableStatusEffects 4: eff_inv_poison_01, the effect of a poisoned blade, at the body)
+          if(n.poisonLeft<=0.f) w.startEffect("eff_inv_poison_01",fv(cs->view(e.victim).pos)+Float3{0,100,0},"poisoned " + n.e.name);
           n.poisonLeft = secs;
           }
         }
@@ -2378,6 +2381,8 @@ void World::heroSetStatus(const std::string& what, bool on, const std::string& w
       const bool fresh = heroPoisonLeft<=0.f;
       heroPoisonLeft = g3::rules::gameSecondsToReal(30.f*12.f);
       if(fresh) heroPoisonTick = 0;
+      // (Fix 1409) [nasze] the green effect of the poison at the hero (eff_inv_poison_01, the game starts none here)
+      startEffect("eff_inv_poison_01",at+Float3{0,100,0},"poisoned hero");
       if(onLog) onLog("fight: the hero " + std::string(fresh ? "poisoned" : "poisoned again") + " by " + why + " for " + std::to_string(int(heroPoisonLeft)) +
                       " s, -5 life a second (EnableStatusEffects 4, OnTick 0x100b0ef0, Fix 1406)");
       }
