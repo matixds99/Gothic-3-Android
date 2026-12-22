@@ -157,6 +157,12 @@ struct PlacedObject {
   std::string openAni, closeAni;
   int         moverState = -1, doorStatus = -1;
   MoverTrigger mover;                  // Fix 1161
+  // (Fix 1400) gCDamage_PS of a static entity (the lava of the Nordmar furnace: DamageType 4 Fire, DamageAmount 500 x
+  // 1.0 and 5000000 x 2.0 in the compiled cells): what touching it does (AssessHit 0x1002b580 with that damager);
+  // damageType -1 none
+  int         damageType = -1;
+  int         damageAmount = 0;
+  float       damageHitMultiplier = 1.f;
   };
 // What a reading of objects left out (the log of the loading of the world)
 struct SectorScan {

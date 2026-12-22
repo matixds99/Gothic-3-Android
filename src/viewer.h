@@ -972,6 +972,11 @@ class Viewer final : public Tempest::Window {
     bool                     useOnWeapon(size_t at);   // a poison potion or a bless scroll/rune on the weapon in hand
     void                     sharpenWeapon();   // the grindstone (OpenSharpen): ApplyQuality 0x20 on the weapon in hand
     static int               qualityBonus(uint32_t quality, int base);   // GetQualityBonus (0x1006af10)
+    // (Fix 1398) every melee weapon of the templates (1H, 2H, staff, halberd, axe) with its values and the blow of the hero
+    // with his strength now: Gothic3Android/weapons.txt and a summary in the log
+    void                     writeWeaponList(const std::string& why);
+    bool                     weaponListWritten = false;
+    std::string              lastMultLogged;      // (Fix 1399) the weapon whose DamageHitMultiplier went to the log
     void                     paintSmithing(Tempest::Painter& p);
     std::vector<std::string> tradeSellable() const;
     // beaten (1: knocked down, gets up) or killed (2: then the saved games); how long so far

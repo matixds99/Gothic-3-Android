@@ -14,7 +14,7 @@ Zasady:
 - ~~Oczy NPC jako szare owale bez tęczówki~~ (Fix 1368: głowy z wariantem; zrzuty 21.12 z tęczówkami).
 - ~~Twarz Miltena: obrazek `…_New_S1` z materiału nie pasuje do siatki głowy~~ (Fix 1373: obrazek siatki).
 - NPC atakują dalej po powaleniu bohatera – gra po ogłuszeniu odpuszcza (`Defeat` niżej).
-- Obrażenia od dotknięcia pochodni i ognia (`OnTouchDamage` przedmiotów).
+- Obrażenia od dotknięcia pochodni i ognia (`OnTouchDamage` przedmiotów) – lawa: Fix 1400; ogień broni NPC: Fix 1399. Zostało: pochodnia w ręku bohatera i NPC (płonąca ma jakość 8 i `gCTouchDamage_PS`, więc cios nią podpala; port nie ma pochodni w ręku).
 
 ## Walka
 
@@ -30,7 +30,7 @@ Zasady:
 
 ## Statusy i magia
 
-- Lód z czarów-pocisków; ogień z czarów i z broni NPC na bohatera (`Perk_ResistHeat` / `ResistCold`).
+- Lód z czarów-pocisków; ogień z czarów na bohatera (`Perk_ResistHeat` / `ResistCold`). ~~Ogień i lód z broni NPC~~ (Fix 1399).
 - Choroba (status 8): warunek `CanBeDiseased` i skutki (regeneracja, prędkość).
 - Bariera magiczna (−10) i zatrucie bohatera (−5) w odnawianiu życia i many; temperatura miejsca i choroba w `OnTick`.
 - `Wth_Hailstorm` także dla burzy rzuconej przez NPC.

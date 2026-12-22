@@ -1824,6 +1824,31 @@ wszystkich tych wyjątków ani fizyki PhysX.
   `_compiledPhysic.pak` port nie czyta), kapsuła także dla czworonogów, ostrze z `OffsetLeft/Right` zamiast kształtu
   `MeleeWeapon` przedmiotu.
 
+## Dotyk zadającego, lawa i broń (Fix 1398–1400)
+
+- **`OnTouchDamage`** (0x100b47b0) → **`DoLogicalDamage`** (0x100b4f50) → **`AssessHit`** (0x1002b580). `DoLogicalDamage`:
+  zadający = przedmiot/encja z `gCDamage_PS`, napastnik = właściciel (`PSInteraction::GetOwner`; brak → `None`).
+  `FUN_10007250` = 0 → bez obrażeń; bohater z `IsCheatGodEnabled` albo status 0x80 trafionego/napastnika → bez obrażeń;
+  `AIMode` trafionego 5, 6, 8, 9 → bez; gracz w oknie GUI, pływający, nurkujący, `AniState` 0x10 / 0xF → bez. Potem
+  `AssessHit` i reakcja: wynik 0x20/0x21/0x25 → `SendPerceptionDefeat`, 0x23/0x24/0x26 → `FUN_10032720`, inne →
+  `FUN_100322f0`; efekt trafienia z materiałów fizyki obu kształtów; `SetLastInflictor`.
+- **`AssessHit` bez napastnika:** `DamageAmount` × `DamageHitMultiplier` (całkowite, `FUN_100c9970`), × 2 gdy
+  `FUN_10007250` = 2, × 2 przy kości `_Head`; siła, umiejętności i jakość dochodzą tylko przy napastniku-bohaterze.
+  Port: `rules::envBlow` (potem ochrona jak zwykle).
+- **`CanBurn`** (0x1002d530), zadający bez pocisku: przedmiot → jakość 0x8 i życie po ciosie < 100; nie przedmiot →
+  `DamageType` 4 (Fire). Port: `rules::envBurns`. Gatunki 3, 4, 7, 0x30, 0x31, 0x34 i bohater z `Perk_ResistHeat` – nigdy.
+- **Lawa (Fix 1400):** encje statyczne z samym `gCDamage_PS` (bez `gCTouchDamage_PS`); w próbkach komórek
+  `G3_World_01_x55000y0z125000_CStat` / `x65000…`: `G3_Nordmar_Dungeon_SP01_Melter_Lava_Lake_01_01` (Fire, 5 000 000 × 2,0)
+  i `…_Melter_Lava_01_01` (Fire, 500 × 1,0), materiał kształtu 19 (w `Engine.dll` lista `eEShapeMaterial` kończy się na 18 –
+  nazwa nieznana). Kto zgłasza dotyk statycznej siatki – `Game.dll` (nieodczytane). Port: trójkąty kolizji takich
+  encji niosą numer obrażeń (`Collision::dmg`), `World::groundDamage` (promień w dół spod stóp), cios przy pierwszym
+  kroku i co 1 s **[zgad]**, bohater i NPC walki portu.
+- **Broń wręcz (Fix 1399):** mnożnik `DamageHitMultiplier` broni zmieniają tylko stany łuku (`PS_Ranged_*`, 0x100837e0,
+  0x10084b90, 0x10085550); broń wręcz ma mnożnik szablonu. Cios bohatera = `DamageAmount` × mnożnik + `GetQualityBonus` +
+  siła / 2 + `GetPlayerSkillDamageBonus`; cios NPC = jego siła. `CanBurn` / `CanFreeze` pytają broń zadającego, więc
+  ognisty/lodowy miecz NPC działa jak bohatera (także na bohatera). `weapons.txt` (Fix 1398) wypisuje wszystkie bronie
+  wręcz z tymi wartościami.
+
 ## Ostrze kontra kości (Fix 491)
 
 **Gry tego nie ma.** Gothic 3 łączy dotyk broni (`gCTouchDamage_PS`) z kształtem `WeaponTrigger` postaci w PhysX

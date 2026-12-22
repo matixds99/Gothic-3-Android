@@ -757,6 +757,11 @@ rekordy `gCAmbientEnvironment` (MinNumSounds, MaxNumSounds `int`, MinSpawnDelay,
 
 **gCEffect_PS** (encje świata): `Effect` (napis, nazwa w `g3.efm`), `Offset` (`bCVector`, ostatnie 12 bajtów).
 
+**gCDamage_PS** (encje świata, Fix 1400): blok `DamageType` (`gEDamageType`, 6 B), `DamageAmount` (`long`),
+`DamageManaMultiplier`, `DamageHitMultiplier` (`float`), `ManaUsed`. Odróżniany od `gCDamageReceiver_PS` (też ma
+`DamageAmount`) obecnością `DamageHitMultiplier`. Na statycznych siatkach lawy pieca w Nordmarze (ogień 500 × 1,0 i
+5 000 000 × 2,0); `gCTouchDamage_PS` przy nich nie ma.
+
 ## Pogoda (`Library/WeatherStates.g3ws`) – Fix 509
 
 Czyta `Engine.dll` `eCWeatherAdmin::LoadWeatherStates` (0x1028c870). Napisy to indeksy u16 do tablicy na końcu

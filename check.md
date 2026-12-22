@@ -11,6 +11,8 @@ Zasady:
 
 ## Postacie i walka
 
+- Fix 1398–1400, broń i ogień: `weapons.txt` obok `settings.ini` (po wczytaniu gry albo `weapons` w konsoli) – odesłać; czy wartości zgadzają się z PC (ten sam miecz, ta sama siła). Log: `weapons (Fix 1398)`, `DamageHitMultiplier … (Fix 1399)`, walka z NPC z ognistym/lodowym mieczem (`set burning by … of …`), lawa pieca w Nordmarze (`touch damage:` przy wczytaniu i przy wejściu, czy nie ma `has no solid triangles`). Na PC: jak szybko lawa zabiera życie (raz czy co chwilę).
+
 - ~~Fix 1371/1372: archiwa plików Miltena~~ (lista 21.12: wszystko w podstawowych `.pak`, bez łatek).
 - Fix 1373: twarz Miltena z bliska (powinna być jak na PC) i kolor jego włosów (plik: ciemnobrązowe; u nas jasne?);
   w logu `head material G3_Animation_Head_Special_Milten_01: … kept (Fix 1373)`.

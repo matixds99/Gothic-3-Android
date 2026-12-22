@@ -1408,6 +1408,51 @@ struct World::FightImpl : combat::ICombatWorldQuery, combat::ICombatEvents {
                      std::string("life left not below 50)")));
           }
         }
+    // (Fix 1399) CanBurn (0x1002d530) / CanFreeze (0x1002d7b0) ask the damager - the weapon - and the one struck, not who
+    // holds the weapon: a fire sword (Quality 0x8) or an ice sword (0x10) of a person burns / freezes as the hero's does,
+    // the hero too (Perk_ResistHeat / Perk_ResistCold in heroSetStatus). Before, only the hero's weapon did
+    if(e.attacker!=hero && !missile.on && !e.fist && e.damage>0 && e.outcome!=combat::Outcome::Killed && !e.knockedOut)
+      if(auto* as = slotOf(e.attacker)) {
+        auto& an = w.npcs[as->npc];
+        const uint32_t q = an.weaponDropped ? 0u : an.weaponQuality;
+        const auto v = cs->view(e.victim);
+        const int lifeLeft = int(v.hp);
+        const int act = combat::gameAction(e.action);
+        if((q&0x18) && an.weaponUseType!=5 && an.weaponUseType!=6 && v.hp>0.f) {
+          auto* vs = slotOf(e.victim);
+          const int species = e.victim==hero ? 0 : vs ? w.npcs[vs->npc].species : 0;
+          const bool humanoid = species==0 || species==5;
+          const std::string by = an.weaponName + " of " + an.e.name;
+          const std::string who = (e.victim==hero ? std::string("the hero") : vs ? w.npcs[vs->npc].e.name : std::string("?")) +
+                                  " (species " + std::to_string(species) + ", life left " + std::to_string(lifeLeft) + ")";
+          if((q&0x8) && g3::rules::meleeBurns(q,species,lifeLeft)) {
+            if(e.victim==hero) w.heroSetStatus("burning",true,by + " (CanBurn 0x1002d530: quality 0x8, life left < 100, Fix 1399)");
+            else if(vs) {
+              auto& n = w.npcs[vs->npc];
+              const bool fresh = n.burnLeft<=0.f;
+              n.burnLeft = g3::rules::kStatusSecondsOurs;
+              if(fresh) { n.burnTick = 0; w.startBodyEffect("eff_magic_firespell_target_01",vs->npc,fv(v.pos),"burning " + n.e.name,n.burnFx,n.burnFxCap); }
+              if(w.onLog) w.onLog("fight: " + who + (fresh ? " set burning" : " burning again") + " by " + by + " (CanBurn 0x1002d530: quality 0x8, life left < 100, Fix 1399)");
+              }
+            }
+          else if((q&0x8) && w.onLog)
+            w.onLog("fight: " + who + " not set burning by " + by + " (CanBurn 0x1002d530: " +
+                    (g3::rules::burnFreezeImmune(species) ? std::string("its species never burns") : std::string("life left not below 100")) + ", Fix 1399)");
+          if((q&0x10) && e.strength>=1 && !(act==11 && humanoid) && g3::rules::meleeFreezes(q,species,lifeLeft)) {
+            if(e.victim==hero) w.heroSetStatus("frozen",true,by + " (CanFreeze 0x1002d7b0: quality 0x10, life left < 50, Fix 1399)",int(e.damage));
+            else if(vs) {
+              auto& n = w.npcs[vs->npc];
+              n.freezeLeft = g3::rules::kStatusSecondsOurs;
+              n.freezeKind = g3::rules::freezeEffectKind(species);
+              cs->freezeFor(e.victim,n.freezeLeft);
+              for(uint32_t id:n.freezeFx) w.particles.stop(id);
+              n.freezeFx.clear();
+              w.startBodyEffect("eff_magic_icespell_target_0" + std::to_string(n.freezeKind),vs->npc,fv(v.pos),"frozen " + n.e.name,n.freezeFx,n.freezeFxCap);
+              if(w.onLog) w.onLog("fight: " + who + " frozen by " + by + " (CanFreeze 0x1002d7b0: quality 0x10, life left < 50, Fix 1399)");
+              }
+            }
+          }
+        }
     // the hero struck someone who was not his enemy: it fights him now (AssessHit)
     if(e.attacker==hero)
       if(auto* s = slotOf(e.victim); s && !w.npcs[s->npc].defender) {
@@ -3622,6 +3667,63 @@ void World::fightUpdate(float dt, Float3& heroPos, float& heroYaw, HeroFight& hf
       if(heroFreezeLeft<=0.f || hv.state==combat::State::Dead) heroSetStatus("frozen",false,"its time is up (ZS_Freeze_Loop 0x10059160)");
       }
     }
+  // (Fix 1400) gCDamage_PS of what the feet stand on (the lava of the furnace in Nordmar, no gCTouchDamage_PS of its own):
+  // DoLogicalDamage (0x100b4f50) with no inflictor -> AssessHit (0x1002b580): DamageAmount x DamageHitMultiplier, x2 by
+  // FUN_10007250, less the protection against its type (rules::envBlow); a Fire damager that is no item sets the one
+  // touched burning (CanBurn 0x1002d530). [zgad] the touch: the ground under the feet (a ray down, the mesh of that
+  // entity), a blow on the first step and again each second while it stands there (how often the engine reports the touch
+  // of a static mesh to the scripts is in Game.dll, not here); the people of the port's fight only. The god cheat
+  // (IsCheatGodEnabled) spares the hero, as DoLogicalDamage does
+  if(!envDamages.empty()) {
+    static uint32_t roll = 777u;
+    auto touch = [&](combat::FighterId id, const std::string& who, bool isHero, int species, uint16_t& on, float& t, size_t npc) {
+      const auto v = cs.view(id);
+      if(v.state==combat::State::Dead) { on = 0; return; }
+      const uint16_t d = groundDamage(fv(v.pos));
+      if(d==0 || d>envDamages.size()) { on = 0; t = 0; return; }
+      t -= dt;
+      if(d==on && t>0.f) return;
+      on = d; t = 1.f;
+      const auto& e = envDamages[d-1];
+      if(isHero && hf.invulnerable) { if(onLog) onLog("touch damage: the hero on " + e.mesh + " - god (IsCheatGodEnabled): none (Fix 1400)"); return; }
+      const int tf = g3::rules::damageTypeFactor(e.type,species,false,false);
+      const int kind = g3::rules::protectionKind(e.type);
+      const int prot = isHero ? hf.protection[kind] : g3::rules::npcProtection(std::max({1,npcs[npc].level,npcs[npc].levelMax}),difficulty);
+      roll = roll*1664525u+1013904223u;
+      const int dmg = g3::rules::envBlow(e.amount,e.mult,tf,prot,altBalance && isHero,int((roll>>16)&1u));
+      const auto* r = cs.resources(id);
+      if(r==nullptr) return;
+      const float left = r->hp()-float(dmg);
+      std::string what;
+      if(left<=0.f) {
+        what = "dies";
+        if(isHero) { F.heroKilledByScript = true; cs.kill(F.hero); F.shout(F.hero,"dead"); }
+        else cs.kill(id);
+        }
+      else {
+        cs.setResources(id,left,r->hpMax(),r->sp(),r->spMax());
+        what = "life " + std::to_string(int(left));
+        }
+      if(onLog) onLog("touch damage: " + who + " on " + e.mesh + ": DamageAmount " + std::to_string(e.amount) + " x " +
+                      std::to_string(e.mult).substr(0,4) + (tf==2 ? " x2 (FUN_10007250)" : "") + ", protection " + std::to_string(prot) +
+                      " -> " + std::to_string(dmg) + ", " + what + " (DoLogicalDamage 0x100b4f50 -> AssessHit, Fix 1400)");
+      if(left>0.f && g3::rules::envBurns(e.type,species)) {
+        if(isHero) heroSetStatus("burning",true,e.mesh + " (CanBurn 0x1002d530: a Fire damager, no item)");
+        else {
+          auto& n = npcs[npc];
+          const bool fresh = n.burnLeft<=0.f;
+          n.burnLeft = g3::rules::kStatusSecondsOurs;
+          if(fresh) { n.burnTick = 0; startBodyEffect("eff_magic_firespell_target_01",npc,fv(v.pos),"burning " + n.e.name,n.burnFx,n.burnFxCap); }
+          if(onLog) onLog("touch damage: " + n.e.name + " set burning by " + e.mesh + " (CanBurn 0x1002d530: a Fire damager, no item)");
+          }
+        }
+      };
+    if(F.hero!=combat::kNone && !F.heroDead) touch(F.hero,"the hero",true,0,heroEnvOn,heroEnvT,0);
+    for(auto& s:F.slots) {
+      auto& n = npcs[s.npc];
+      touch(s.id,n.e.name,false,std::max(0,n.species),n.envOn,n.envT,s.npc);
+      }
+  }
   if(std::fabs(heroPos.x-heroIn.x)+std::fabs(heroPos.z-heroIn.z)<1.f) {
     heroPos = F.heroBody.pos;
     heroYaw = F.heroBody.ang;

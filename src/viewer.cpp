@@ -11688,6 +11688,7 @@ void Viewer::startPendingTalks() {
 // The fight (src/combat through World::fightUpdate): the hero's values in, his life and stamina back, the sounds of
 // the blows, the XP of the enemies he killed (OnEnemyKilled), his death
 void Viewer::fightTick(float dt) {
+  if(!weaponListWritten && world && !world->itemTemplates().empty()) writeWeaponList("at the start of the game");
   if(world==nullptr)
     return;
   using pclk = std::chrono::steady_clock;
@@ -11763,7 +11764,16 @@ void Viewer::fightTick(float dt) {
       // (PSItem::GetQuality: the item's Quality - its template's gCItem_PS Quality, fire and ice swords 8 / 0x10, blessed
       // 0x40 -, with what was put on it since)
       const uint32_t q = e.quality | uint32_t(e.tmpl.quality);
-      hf.weaponDamage = e.tmpl.damage+qualityBonus(q,e.tmpl.damage); hf.damageType = e.tmpl.damageType>0 ? e.tmpl.damageType : 2;
+      // (Fix 1399) AssessHit (0x1002b580): DamageAmount x DamageHitMultiplier of the damager (made whole, FUN_100c9970)
+      // before the rest of the blow; only the ranged states change the multiplier at run time (PS_Ranged, the draw), a melee
+      // weapon keeps that of its template. Before, the multiplier of a melee weapon was left out
+      const float mult = e.tmpl.hitMultiplier>0.f ? e.tmpl.hitMultiplier : 1.f;
+      hf.weaponDamage = int(float(e.tmpl.damage)*mult)+qualityBonus(q,e.tmpl.damage); hf.damageType = e.tmpl.damageType>0 ? e.tmpl.damageType : 2;
+      if(std::fabs(mult-1.f)>0.001f && lastMultLogged!=e.tmpl.name) {
+        lastMultLogged = e.tmpl.name;
+        if(world->onLog) world->onLog("fight: " + e.tmpl.name + " DamageAmount " + std::to_string(e.tmpl.damage) + " x DamageHitMultiplier " + std::to_string(mult).substr(0,4) +
+            " = " + std::to_string(int(float(e.tmpl.damage)*mult)) + " (AssessHit 0x1002b580, Fix 1399)");
+        }
       hf.useType = std::max(0,e.tmpl.useType);
       hf.weaponPoisoned = (q&0x4)!=0;
       hf.weaponQuality = q;
@@ -17087,6 +17097,62 @@ bool Viewer::canCraftSmithing(const g3::RecipeTemplate& recipe, std::string* rea
     }
   if(reason!=nullptr) reason->clear();
   return true;
+  }
+
+// (Fix 1398) the melee weapons of the game as the port reads them (gCDamage_PS DamageAmount / DamageType / DamageHitMultiplier,
+// gCItem_PS Quality and ReqAttrib, gCInteraction_PS UseType) and the blow of the hero with each by AssessHit (0x1002b580):
+// DamageAmount x DamageHitMultiplier + GetQualityBonus + strength / 2 (rules::heroBlow); PowerAttack and SprintAttack x2,
+// QuickAttack / 2 (OnHit, rules::blowByMove); before the protection of the one struck and the bonus of the perks
+// (GetPlayerSkillDamageBonus asks the DLL with a victim). An NPC's blow is its strength: the weapon in its hand does not count
+void Viewer::writeWeaponList(const std::string& why) {
+  namespace fs = std::filesystem;
+  if(world==nullptr) return;
+  struct Row { int kind; const g3::ItemTemplate* t; };
+  std::vector<Row> rows;
+  auto kindOf = [](int ut) { return ut==2 ? 0 : ut==3 ? 1 : ut==12 ? 2 : ut==51 ? 3 : ut==52 ? 4 : -1; };
+  static const char* kindName[5] = {"1H","2H","Staff","Halberd","Axe"};
+  int count[5] = {}, mult = 0;
+  for(auto& [g,t]:world->itemTemplates()) {
+    const int k = kindOf(t.useType);
+    if(k<0) continue;
+    rows.push_back({k,&t});
+    ++count[k];
+    if(t.hitMultiplier>0.f && std::fabs(t.hitMultiplier-1.f)>0.001f) ++mult;
+    }
+  std::sort(rows.begin(),rows.end(),[](const Row& a, const Row& b) {
+    if(a.kind!=b.kind) return a.kind<b.kind;
+    if(a.t->damage!=b.t->damage) return a.t->damage<b.t->damage;
+    return a.t->name<b.t->name;
+    });
+  // one template a name (the same item in several files)
+  rows.erase(std::unique(rows.begin(),rows.end(),[](const Row& a, const Row& b) { return a.t->name==b.t->name; }),rows.end());
+  const int str = attr.str;
+  const fs::path dir = !saveDir.empty() ? fs::path(saveDir) : settingsFile.empty() ? fs::path(".") : fs::path(settingsFile).parent_path();
+  std::ofstream out(dir/"weapons.txt",std::ios::trunc);
+  if(out) {
+    out << "Gothic 3 Android: bronie wrecz (Fix 1398), " << why << "\n";
+    out << "Sila bohatera teraz: " << str << ". Cios = DamageAmount x DamageHitMultiplier + jakosc + sila/2 (AssessHit 0x1002b580);\n"
+           "mocny (PowerAttack) x2, szybki (QuickAttack) /2; przed ochrona trafionego i premia perkow (GetPlayerSkillDamageBonus).\n"
+           "Cios NPC to jego sila - bron w jego reku sie nie liczy (AssessHit).\n"
+           "Jakosc: 0x8 ogien (CanBurn, gdy zostaje < 100 zycia), 0x10 lod (CanFreeze, < 50), 0x40 blogoslawiona (+10).\n\n";
+    out << "rodzaj | szablon | DamageAmount | HitMultiplier | DamageType | jakosc | wymagania | cios / mocny / szybki\n";
+    for(auto& r:rows) {
+      const auto& t = *r.t;
+      const float m = t.hitMultiplier>0.f ? t.hitMultiplier : 1.f;
+      const int base = int(float(t.damage)*m) + qualityBonus(uint32_t(t.quality),t.damage);
+      const int blow = g3::rules::heroBlow(base,1.f,str);
+      std::string req;
+      for(auto& [tag,v]:t.reqAttribs) if(!tag.empty()) req += (req.empty() ? "" : " ") + tag + " " + std::to_string(v);
+      char q[16]; std::snprintf(q,sizeof(q),"0x%x",unsigned(t.quality));
+      out << kindName[r.kind] << " | " << t.name << " | " << t.damage << " | " << (t.hitMultiplier>0.f ? std::to_string(t.hitMultiplier).substr(0,4) : std::string("-")) <<
+             " | " << t.damageType << " | " << q << " | " << (req.empty() ? "-" : req) << " | " << blow << " / " <<
+             g3::rules::blowByMove(blow,2) << " / " << g3::rules::blowByMove(blow,3) << "\n";
+      }
+    }
+  if(world->onLog) world->onLog("weapons (Fix 1398): " + std::to_string(rows.size()) + " melee templates - 1H " + std::to_string(count[0]) + ", 2H " + std::to_string(count[1]) +
+      ", staff " + std::to_string(count[2]) + ", halberd " + std::to_string(count[3]) + ", axe " + std::to_string(count[4]) + "; " +
+      std::to_string(mult) + " with DamageHitMultiplier other than 1 (Fix 1399); " + (out ? "weapons.txt written (" + why + ")" : std::string("weapons.txt not written")));
+  weaponListWritten = true;
   }
 
 // GetQualityBonus (Script_Game.dll 0x1006af10): damaged (0x100) takes half the base, sharpened (0x20), 0x40 (blessed) and

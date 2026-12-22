@@ -1976,6 +1976,15 @@ int main() {
   expect(g3::rules::rangedMoveSpeed(0x2b,false,false)==1.5f && g3::rules::rangedMoveSpeed(0x29,false,false)==1.f &&
          g3::rules::rangedMoveSpeed(0x2c,true,false)==0.75f && g3::rules::rangedMoveSpeed(0x2b,true,true)==1.5f*0.75f*1.25f,"ranged move speed modifiers");
 
+  // Fix 1400: the gCDamage_PS of a static entity (the lava of the furnace, Fire 500 x 1.0 and 5000000 x 2.0): no strength,
+  // FUN_10007250 x2 (fire on an ice golem), the protection in percent (the alternative balance on the hero as a number)
+  expect(g3::rules::envBlow(500,1.f,1,0,false)==500 && g3::rules::envBlow(500,1.f,1,40,false)==300 &&
+         g3::rules::envBlow(500,1.f,2,0,false)==1000 && g3::rules::envBlow(500,1.f,0,0,false)==0 &&
+         g3::rules::envBlow(5000000,2.f,1,80,false)==2000000 && g3::rules::envBlow(500,1.f,1,40,true)==460,
+         "Fix 1400: the blow of a damager with no inflictor (lava) - DamageAmount x HitMultiplier less the protection");
+  expect(g3::rules::envBurns(4,0) && !g3::rules::envBurns(2,0) && !g3::rules::envBurns(4,48) && !g3::rules::envBurns(4,3),
+         "Fix 1400: a Fire damager that is no item burns (CanBurn), not the species that never burn");
+
   // ---- regressions of the user's reports (each with the number of its fix) --------------------------------------
   std::printf("-- Fix 1198: the hero knocked out while getting up lies down again and wakes\n");
   for(int variant=0; variant<2; ++variant) {

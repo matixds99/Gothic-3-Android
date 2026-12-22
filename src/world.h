@@ -183,6 +183,15 @@ class World {
     // what the ground is made of (by the name of its texture): for the sound of the steps
     // the eEShapeMaterial under the feet: of the collision shape of the entity whose mesh it is (0 None: none known)
     uint8_t groundMaterial(const Float3& feet) const;
+    // (Fix 1400) gCDamage_PS of a static entity (the lava of the furnace in Nordmar): the damager of AssessHit when the
+    // feet are on its mesh (DoLogicalDamage 0x100b4f50 with no inflictor). groundDamage: 1 + the one under the feet, 0 none
+    struct EnvDamage { int type = 0; int amount = 0; float mult = 1.f; std::string mesh; };
+    std::vector<EnvDamage> envDamages;
+    uint16_t groundDamage(const Float3& feet) const;
+    const std::unordered_map<std::string,g3::ItemTemplate>& itemTemplates() const { return itemsByGuid; }   // (Fix 1398)
+    uint16_t envDamageOf(const g3::PlacedObject& o);
+    float    heroEnvT = 0;            // to the next blow of what he stands on
+    uint16_t heroEnvOn = 0;           // what he stood on (1 + envDamages), 0 nothing
     // Items lying in the world (from the item templates, matched by their model)
     struct Focus {
       bool        valid = false;
@@ -1317,6 +1326,7 @@ class World {
       bool           smallCull = false;  // (Fix 1071) a static object of a cell: culled when small on the screen (CullSmallObjects)
       uint32_t       lmAt = 0;           // (Fix 1393) 1 + where its lightmap begins in lmPool, 0 none
       uint32_t       lmFile = 0;         // (Fix 1393) 1 + its .xlmp in lmNames (the pool built anew), 0 none
+      uint16_t       envDamage = 0;      // (Fix 1400) 1 + its gCDamage_PS in envDamages (lava), 0 none
       };
 
     const GpuMesh*            mesh(const std::string& name);
@@ -1637,6 +1647,8 @@ class World {
       bool                                  weaponDropped = false; // DropHandItems done
       uint64_t                              fetchId = 0;           // the dropped weapon it goes back for (ZS_FetchWeapon, approximated)
       float                                 fetchT = 0;
+      float                                 envT = 0;      // (Fix 1400) to the next blow of what it stands on (lava)
+      uint16_t                              envOn = 0;     //   1 + envDamages of it, 0 nothing
       std::string                           droppedName;           // the weapon that fell from it (not in its loot)
       int                                   weaponUseType = -1;    // gEUseType of its weapon's template (-1 not known)
       float                                 fightT = 0;         // since it began to fall
@@ -1652,6 +1664,8 @@ class World {
       float                                 fStuckT = 0;     // running to its foe and not getting on (s)
       float                                 fOrbit = 1.f;    // the way it circles waiting for its turn (+1 / -1)
       int                                   weaponDamage = 0, weaponDamageType = 2;   // of its weapon (template)
+      uint32_t                              weaponQuality = 0;   // (Fix 1399) gCItem_PS Quality of it: 0x8 burning, 0x10 frozen (CanBurn / CanFreeze)
+      std::string                           weaponName;          // (Fix 1399) its template (the log)
       const GpuMesh*                        weapon = nullptr;   // in its right hand (from its treasure sets)
       bool                                  bowSlotLogged = false;
       std::string                           weaponMesh;         // its .xcmsh (the blade of the fight from its bounds)
@@ -2382,6 +2396,7 @@ class World {
       float                              x0 = 0, z0 = 0;
       std::vector<Float3>                tris;           // 3 points per triangle, world space
       std::vector<uint8_t>               surf;           // per triangle: Surface
+      std::vector<uint16_t>              dmg;            // (Fix 1400) per triangle: 1 + its entity's gCDamage_PS in envDamages, 0 none
       std::vector<std::vector<uint32_t>> buckets;        // triangles touching each square
       std::vector<Float3>                waterTris;      // the water surfaces, 3 points per triangle
       std::vector<std::vector<uint32_t>> waterBuckets;
@@ -2403,6 +2418,7 @@ class World {
       const std::vector<uint32_t>* water = nullptr;
       Mat4                         model;
       uint8_t                      material = 0;
+      uint16_t                     envDamage = 0;      // (Fix 1400) Instance::envDamage
       bool                         useMasked = false;
       const void*                  meshId = nullptr;   // for the names in the log
       };
@@ -2498,7 +2514,8 @@ class World {
     // each frame (the fighters, the people at their place). Cleared with each build of the collision
     struct GroundMemo { float x = 0, z = 0, yMax = 0, y = 0; uint32_t gen = 0; bool hit = false, used = false; };
     mutable std::array<GroundMemo,1024> groundMemo;
-    bool                      verticalRay(const Float3& o, float dy, float maxT, float& tOut, Float3* normal, uint8_t* surface) const;
+    bool                      verticalRay(const Float3& o, float dy, float maxT, float& tOut, Float3* normal, uint8_t* surface,
+                                          uint16_t* envDamage = nullptr) const;
     std::set<std::string>     headMaterialLogged;
     std::set<std::string> headNumberLogged;   // (Fix 1014)
     std::set<std::string> bloodflyMaterialLogged;

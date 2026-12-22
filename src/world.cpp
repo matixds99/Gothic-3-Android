@@ -5698,6 +5698,7 @@ void World::armNpc(Npc& n) {
       }
     n.weaponDamage = t->damage;
     n.weaponUseType = t->useType;
+    n.weaponQuality = uint32_t(t->quality); n.weaponName = t->name;   // (Fix 1399)
     if(t->damageType>0)
       n.weaponDamageType = t->damageType;
     // Fix 1352: an item with a model (the ogre's morning star, the demon's sword) is held in the hand, as a weapon of
@@ -5864,6 +5865,7 @@ void World::armNpc(Npc& n) {
         n.weaponMesh   = it->second.mesh;
         n.weaponDamage = it->second.damage;
         n.weaponUseType = it->second.useType;
+        n.weaponQuality = uint32_t(it->second.quality); n.weaponName = it->second.name;   // (Fix 1399)
         n.weaponDamageType = it->second.damageType>0 ? it->second.damageType : 2;
         n.weaponBlade = it->second.blade;
         n.weaponBladeFrom = {it->second.bladeFrom[0],it->second.bladeFrom[1],it->second.bladeFrom[2]};
@@ -8828,7 +8830,7 @@ std::unique_ptr<World::ColBuild> World::collisionSnapshot(const Float3& p) {
          in.center.z+in.radius<c0.z0 || in.center.z-in.radius>c0.z0+2*kColHalf)
         continue;
       ColSource s;
-      s.model = in.model; s.material = uint8_t(in.material); s.useMasked = masked; s.meshId = in.mesh;
+      s.model = in.model; s.material = uint8_t(in.material); s.useMasked = masked; s.meshId = in.mesh; s.envDamage = in.envDamage;
       if(kept.count(in.mesh)) {
         s.pos = &in.mesh->cpuPos; s.solid = &in.mesh->solidIdx; s.masked = &in.mesh->maskedIdx; s.water = &in.mesh->waterIdx;
         } else {
@@ -8925,6 +8927,7 @@ void World::collisionFill(ColBuild& b) {
         tris.push_back(a); tris.push_back(bb); tris.push_back(cc);
         if(list!=2) {
           col.surf.push_back(s.material);
+          col.dmg.push_back(s.envDamage);
           col.triBox.push_back({mnx,mxx,mnz,mxz});
           }
         for(int z=bz0; z<=bz1; ++z)
@@ -9036,7 +9039,7 @@ void World::placementCheck(const Float3& p) {
 // (Fix 1040, ours) a ray straight down or up: only the bucket under it, each triangle first by its square from above,
 // then the height of its plane at (x, z) - the same hit as Moller-Trumbore (both sides; a wall seen edge-on from
 // above is left out as there), without the cross products for each triangle of the bucket
-bool World::verticalRay(const Float3& o, float dy, float maxT, float& tOut, Float3* normal, uint8_t* surface) const {
+bool World::verticalRay(const Float3& o, float dy, float maxT, float& tOut, Float3* normal, uint8_t* surface, uint16_t* envDamage) const {
   const int bx = int(std::floor((o.x-col.x0)/kColBucket)), bz = int(std::floor((o.z-col.z0)/kColBucket));
   if(bx<0 || bz<0 || bx>=col.n || bz>=col.n)
     return false;
@@ -9071,6 +9074,8 @@ bool World::verticalRay(const Float3& o, float dy, float maxT, float& tOut, Floa
       }
     if(surface!=nullptr)
       *surface = bestT<col.surf.size() ? col.surf[bestT] : 0;
+    if(envDamage!=nullptr)
+      *envDamage = bestT<col.dmg.size() ? col.dmg[bestT] : 0;
     }
   return hit;
   }
@@ -10260,6 +10265,29 @@ bool World::humanStepEffect(int gait, bool right, const Float3& feet, bool hero)
   return startEffect(name,feet,"step, material " + std::to_string(int(m)),false);
   }
 
+// (Fix 1400) what the feet stand on, when its entity has a gCDamage_PS (a ray 30 cm above them, 80 cm down: as groundMaterial)
+uint16_t World::groundDamage(const Float3& feet) const {
+  if(!col.valid || envDamages.empty()) return 0;
+  float t = 0; uint16_t d = 0;
+  if(verticalRay(feet+Float3{0,30.f,0},-1.f,80.f,t,nullptr,nullptr,&d)) return d;
+  return 0;
+  }
+
+// (Fix 1400) the gCDamage_PS of a static entity in envDamages (one entry for each mesh and values), logged once
+uint16_t World::envDamageOf(const g3::PlacedObject& o) {
+  if(o.damageType<0 || o.damageAmount<=0) return 0;
+  for(size_t i=0; i<envDamages.size(); ++i) {
+    const auto& e = envDamages[i];
+    if(e.type==o.damageType && e.amount==o.damageAmount && e.mult==o.damageHitMultiplier && e.mesh==o.mesh) return uint16_t(i+1);
+    }
+  if(envDamages.size()>=65000) return 0;
+  envDamages.push_back({o.damageType,o.damageAmount,o.damageHitMultiplier,o.mesh});
+  if(onLog) onLog("touch damage: " + o.mesh + " (" + o.name + ") at " + std::to_string(int(o.m[12])) + "," + std::to_string(int(o.m[13])) + "," +
+                  std::to_string(int(o.m[14])) + ": gCDamage_PS DamageType " + std::to_string(o.damageType) + ", DamageAmount " +
+                  std::to_string(o.damageAmount) + " x " + std::to_string(o.damageHitMultiplier).substr(0,4) + " (Fix 1400)");
+  return uint16_t(envDamages.size());
+  }
+
 uint8_t World::groundMaterial(const Float3& feet) const {
   float   t = 0;
   uint8_t s = 0;
@@ -11434,8 +11462,15 @@ bool World::loadCellStep(int64_t key, Cell& c, int64_t budgetUs) {
     const auto& o = c.pending[c.pendingNext++];
       const size_t instBefore = c.instances.size();
       addObject(c,o.mesh,o.m,o.vegetation ? kVegetationRange : 0.f,o.shapeMaterial,o.vegetation ? o.vegColor : 0xffffffffu);
-      if(!o.vegetation && c.instances.size()>instBefore)
+      if(!o.vegetation && c.instances.size()>instBefore) {
         attachLightmap(c.instances[instBefore],o.mesh,o.guid);     // (Fix 1393)
+        if(o.damageType>=0) {
+          auto& in = c.instances[instBefore];
+          in.envDamage = envDamageOf(o);                             // (Fix 1400)
+          if(in.envDamage && in.mesh && in.mesh->solidIdx.empty() && onLog)
+            onLog("touch damage: " + o.mesh + " has no solid triangles - nothing to stand on, its damage not given (Fix 1400)");
+          }
+        }
       if(o.useType==101)
         addDoor(c,o,c.instances.size()>instBefore ? instBefore : SIZE_MAX);
       addEntityExtras(c,o);
@@ -11562,8 +11597,10 @@ void World::addLocationObject(Cell& c, const g3::PlacedObject& o) {
       }
     const size_t before = c.instances.size();
     addObject(c,o.mesh,o.m,0.f,o.shapeMaterial);
-    if(c.instances.size()>before)
+    if(c.instances.size()>before) {
       attachLightmap(c.instances[before],o.mesh,o.guid);         // (Fix 1393)
+      if(o.damageType>=0) c.instances[before].envDamage = envDamageOf(o);   // (Fix 1400)
+      }
     if(o.useType==106 && c.instances.size()>before && !c.chests.empty() && c.chests.back().loc==size_t(&o-c.locations.data()))
       c.chests.back().inst = before;      // its model: the lid moves when it is opened
     if(o.useType==101)

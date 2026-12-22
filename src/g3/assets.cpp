@@ -902,7 +902,8 @@ std::vector<PlacedObject> g3::loadSectorObjects(const std::vector<uint8_t>& d, S
                  std::vector<std::string> treasure; int shapeMaterial = -1; WeatherZone zone;
                  bool navOffset = false; float offsetPos[3] = {}, offsetRot[4] = {0,0,0,1}; int aniDirection = -1;
                  int offsetPoses = 0; std::vector<std::array<float,7>> poses; std::vector<int> poseDirs;
-                 std::string openAni, closeAni; int moverState = -1, doorStatus = -1; MoverTrigger mover; };
+                 std::string openAni, closeAni; int moverState = -1, doorStatus = -1; MoverTrigger mover;
+                 int damageType = -1, damageAmount = 0; float damageMult = 1.f; };
   static const char* hexd = "0123456789abcdef";
   auto guidAt = [&](const uint8_t* g) {
     std::string out;
@@ -917,7 +918,16 @@ std::vector<PlacedObject> g3::loadSectorObjects(const std::vector<uint8_t>& d, S
     bool any = false;
     int blockEnabled = -1;        // IsEnabled of this block (Fix 1161: kept for the trigger of a mover)
     uint8_t waterProperties = 0;
+    // (Fix 1400) a gCDamage_PS block: DamageType, DamageAmount, DamageManaMultiplier, DamageHitMultiplier, ManaUsed (the
+    // block of gCDamageReceiver_PS has a DamageAmount too, but no DamageHitMultiplier)
+    bool damageBlock = false;
+    for(auto& pr:props) if(pr.name=="DamageHitMultiplier" && pr.type=="float" && pr.size==4) damageBlock = true;
     for(auto& pr:props) {
+      if(damageBlock) {
+        if(pr.name=="DamageType" && pr.size==6 && pr.type.find("gEDamageType")!=std::string_view::npos) { e.damageType = int(pr.enumValue()); any = true; }
+        if(pr.name=="DamageAmount" && pr.size==4) { int32_t v = 0; std::memcpy(&v,pr.data,4); e.damageAmount = v; }
+        if(pr.name=="DamageHitMultiplier" && pr.size==4) std::memcpy(&e.damageMult,pr.data,4);
+        }
       uint16_t id = 0;
       if(pr.name=="Effect" && pr.u16(id) && id<S.size() && !S[id].empty()) {
         e.effect = S[id];
@@ -1135,6 +1145,7 @@ std::vector<PlacedObject> g3::loadSectorObjects(const std::vector<uint8_t>& d, S
       if(x.moverState>=0)     o.moverState = x.moverState;
       if(x.doorStatus>=0)     o.doorStatus = x.doorStatus;
       if(x.mover.any())       o.mover = x.mover;
+      if(x.damageType>=0) { o.damageType = x.damageType; o.damageAmount = x.damageAmount; o.damageHitMultiplier = x.damageMult; }
       for(auto& t:x.treasure) o.treasure.push_back(t);
       has = true;
       }

@@ -44,6 +44,7 @@ const ConCommand kCommands[] = {
   {"xp",     "<ile>",                 "doświadczenie"},
   {"heal",   "",                      "pełne życie, mana i wytrzymałość"},
   {"god",    "",                      "nieśmiertelność wł./wył."},
+  {"weapons", "",                     "bronie wręcz i cios bohatera teraz: weapons.txt (Fix 1398)"},
   {"kill",   "[postać]",              "zabija wroga w celu albo najbliższego (do 15 m)"},
   {"npc",    "<postać>",              "gdzie jest postać i czy żyje"},
   {"quest",  "<zadanie> [run|success|fail]", "stan zadania albo jego zmiana"},
@@ -291,6 +292,10 @@ void Viewer::conExec(const std::string& line) {
   else if(cmd=="heal") {
     stats.hp = stats.hpMax; stats.mana = stats.manaMax; stats.sta = stats.staMax;
     conPrint("pełne życie, mana i wytrzymałość",2);
+    }
+  else if(cmd=="weapons") {
+    writeWeaponList("the console");
+    conPrint("bronie wręcz zapisane w weapons.txt (obok settings.ini)",2);
     }
   else if(cmd=="god") {
     conGod = !conGod;

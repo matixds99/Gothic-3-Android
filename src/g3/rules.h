@@ -261,7 +261,24 @@ inline StaminaSpeed combatStaminaSpeed(int action, int useType, float sp) {
 // (not a bow or a crossbow - FUN_1002af70 -, he not transformed): the protection taken off as a number; a blow it stops wholly
 // (under 1) still does (1 or 2) % (Entity::GetRandomNumber(2) + 1) when it was over 39 or a HackAttack (14),
 // PowerAttack (2) or SprintAttack (9). roll: 0 or 1.
-inline int afterProtection(int damage, int protection, bool altOnHero, int action = 0, int roll = 0) {
+inline int afterProtection(int damage, int protection, bool altOnHero, int action = 0, int roll = 0);
+
+// (Fix 1400) a damager with no inflictor (DoLogicalDamage 0x100b4f50 -> AssessHit 0x1002b580 with the gCDamage_PS of a
+// static entity: the lava of the Nordmar furnace): DamageAmount x DamageHitMultiplier (made whole, FUN_100c9970), x2 when
+// FUN_10007250 gives 2 (typeFactor), no strength or skill of anyone; less the protection against its DamageType
+// (GetProtection), the alternative balance on the hero as a number. typeFactor 0: no damage at all
+inline int envBlow(int amount, float hitMultiplier, int typeFactor, int protection, bool altOnHero, int roll = 0) {
+  if(typeFactor==0) return 0;
+  long long d = (long long)(double(amount)*double(hitMultiplier));
+  if(typeFactor==2) d *= 2;
+  d = std::min<long long>(d,2000000000ll);
+  return afterProtection(int(d),protection,altOnHero,0,roll);
+  }
+// CanBurn (0x1002d530) for a damager that is no item and no projectile: its DamageType is Fire (4); the species that
+// never burn (3, 4, 7, 48, 49, 52) and the hero with Perk_ResistHeat are refused before
+inline bool envBurns(int damageType, int species) { return damageType==4 && !burnFreezeImmune(species); }
+
+inline int afterProtection(int damage, int protection, bool altOnHero, int action, int roll) {
   if(!altOnHero)
     return std::max(0,damage - damage*protection/100);
   int left = damage - protection;

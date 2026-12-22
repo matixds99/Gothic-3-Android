@@ -158,8 +158,16 @@ Spis sekcji: Walka: śmierć, ogłuszenie, ciosy, wartości · Statusy i ochrony
 
 ## Statusy i ochrony
 
-- **[brak]** Lód z pocisków (czary Ice ze ścieżką 3) i ogień z czarów oraz od broni NPC na bohatera
-  (`Perk_ResistHeat`/`ResistCold`). Ogień ze strzał bohatera jest od Fix 660, ze strzał NPC (także na bohatera) od Fix 1167, z broni wręcz od Fix 656.
+- **[brak]** Lód z pocisków (czary Ice ze ścieżką 3) i ogień z czarów na bohatera (`Perk_ResistHeat`/`ResistCold`).
+  Ogień ze strzał bohatera jest od Fix 660, ze strzał NPC (także na bohatera) od Fix 1167, z broni wręcz bohatera od Fix 656,
+  z broni wręcz NPC (ogień i lód, także na bohatera) od Fix 1399.
+- **[zgad]** Fix 1400: obrażenia od lawy (`gCDamage_PS` encji statycznej) – dotyk to podłoże pod stopami (promień w dół
+  na siatkę encji), cios przy pierwszym kroku i co 1 s. Jak często silnik zgłasza dotyk i czy przez skrypt (`OnTouchDamage`
+  zaczyna od grupy kolizji zadającego 1/6) – `Game.dll`. Tylko bohater i NPC w walce portu. Śmiertelny cios zabija
+  (`kill`), nie ogłusza – `IsDeadlyDamage` bez zadającego nieodczytane. Gdy siatka lawy nie ma trójkątów stałych, log
+  `has no solid triangles` i brak obrażeń.
+- **[brak]** Pochodnia w ręku: płonąca (`Quality` 8, `gCTouchDamage_PS` z `OnTouchDamage`, `gCDamage_PS` 10 Impact/Blade)
+  podpala trafionego przez `CanBurn` (przedmiot z jakością 0x8, życie po ciosie < 100). Port nie ma pochodni w ręku.
 - **[brak]** Choroba (status 8): żadna broń nie ma jakości 0x2; drugi warunek `CanBeDiseased` (pole Entity +0x94
   zadającego) nieodczytany; skutki (regeneracja 1 zamiast 10, prędkość × `DAT_101075e0`) nie zrobione.
 - **[brak]** Alternatywny balans: połowa obrażeń w walce z powodem `Arena` (18) i mnożnik pocisków na trudnym poziomie –
