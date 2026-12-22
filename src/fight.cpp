@@ -36,7 +36,7 @@ bool kindParades(const std::string& kind) {
 
 combat::MoveSet World::fightMoves(const std::string& k, const std::vector<std::unique_ptr<g3::Motion>>& list,
                                   const std::function<int(const std::string&)>& addFile, std::string& log,
-                                  const std::string& left) {
+                                  const std::string& left, const std::string& right) {
   combat::MoveSet ms;
   std::unordered_map<std::string,int> got;     // a file loaded once even when several roles take it
   std::unordered_map<int,std::string> filesByClip;
@@ -118,6 +118,15 @@ combat::MoveSet World::fightMoves(const std::string& k, const std::vector<std::u
     for(auto& f:vfs.findPrefix(k+"_stand_none_"+ws[w]+"_p0_attack_hit_n_fwd_")) if(f.ends_with(".xmot")) { has = true; break; }
     if(has) { std::rotate(ws.begin(),ws.begin()+long(w),ws.begin()+long(w)+1); break; }
     }
+  // (Fix 1460) a weapon asked for (the hero's 2H): its motions first when it has its plain blow
+  if(!right.empty())
+    for(size_t w=0; w<ws.size(); ++w) {
+      if(ws[w]!=right) continue;
+      bool has = false;
+      for(auto& f:vfs.findPrefix(k+"_stand_none_"+right+"_p0_attack_hit_n_fwd_")) if(f.ends_with(".xmot")) { has = true; break; }
+      if(has) std::rotate(ws.begin(),ws.begin()+long(w),ws.begin()+long(w)+1);
+      break;
+      }
   ms.useType = ws[0]=="1h" ? 2 : ws[0]=="2h" ? 3 : ws[0]=="fist" ? 8 : 0;
   auto stand  = [&](const std::string& act) { std::vector<std::string> v; for(auto& w:ws) v.push_back(k+"_stand_none_"+w+"_p0_"+act); return v; };
   auto parade = [&](const std::string& act) { std::vector<std::string> v; for(auto& w:ws) v.push_back(k+"_parade_none_"+w+"_p0_"+act); return v; };

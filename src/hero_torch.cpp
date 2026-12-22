@@ -29,26 +29,38 @@ static constexpr float kTorchFlameLift = 10.f;
 
 // (Fix 1454) the game's motions of the torch (Hero_*_Torch_*) in place of the 1H ones while it is in the hand, or back
 void World::heroTorchSets(bool on) {
+  (void)on;     // (heroTorch says whether it is in the hand)
+  heroWeaponSets(heroTorch!=nullptr ? "the torch taken" : "the torch put away");
+  }
+
+// (Fix 1460) the motions of the weapon worn: moving with it drawn (sets[1], the melee set kept aside while a bow is in
+// use), drawing it, its fight. The 2H, the axe and the halberd (gEUseType 3 / 0x34 / 0x33: both hands) take the
+// Hero_*_None_2H_* motions; a 1H with the torch the Torch_1H ones (Fix 1454); two 1H the pair's (Fix 1165); else the 1H's
+void World::heroWeaponSets(const char* why) {
   if(!heroAnim) return;
   auto& a = *heroAnim;
-  const bool use = on && a.torchOwn>0;
-  const bool draw = use && a.drawBeginT>=0 && a.drawEndT>=0;
-  a.drawBegin = draw ? a.drawBeginT : a.drawBegin1H;
-  a.drawEnd   = draw ? a.drawEndT   : a.drawEnd1H;
+  a.setsUseType = heroHandUseType;
+  const bool both  = heroHandUseType==3 || heroHandUseType==0x33 || heroHandUseType==0x34;
+  const bool twoH  = both && a.twoHOwn>0;
+  const bool torch = !both && heroTorch!=nullptr && a.torchOwn>0;
+  const bool draw2 = both && a.drawBegin2H>=0 && a.drawEnd2H>=0;
+  const bool drawT = torch && a.drawBeginT>=0 && a.drawEndT>=0;
+  a.drawBegin = draw2 ? a.drawBegin2H : drawT ? a.drawBeginT : a.drawBegin1H;
+  a.drawEnd   = draw2 ? a.drawEnd2H   : drawT ? a.drawEndT   : a.drawEnd1H;
   auto& target = a.rangedKind==0 ? a.sets[1] : a.meleeSet;
-  target = use && a.torch1HOwn>0 ? a.torch1HSet : a.offWorn ? a.dualSet : a.singleSet;
+  target = twoH ? a.twoHSet : torch && a.torch1HOwn>0 ? a.torch1HSet : a.offWorn ? a.dualSet : a.singleSet;
   if(a.rangedKind==0 && a.stance==1) useSet(a,1);
-  a.waterMode = -1;     // the moving mode picked again (the torch's set or not)
-  const bool fight = use && (heroMovesTorch.blows[0][0].hit.valid || heroMovesTorch.paradeBegin.valid);
-  if(fight) heroMoves = heroMovesTorch;
-  else {
-    heroMovesAreDual = a.offWorn && (heroMovesDual.blows[0][0].hit.valid || heroMovesDual.paradeBegin.valid);
-    heroMoves = heroMovesAreDual ? heroMovesDual : heroMovesSingle;
-    }
+  a.waterMode = -1;     // the moving mode picked again
+  const bool fight2 = both && heroMoves2H.useType==3 && heroMoves2H.blows[0][0].hit.valid;
+  const bool fightT = torch && (heroMovesTorch.blows[0][0].hit.valid || heroMovesTorch.paradeBegin.valid);
+  heroMovesAreDual = !both && !torch && a.offWorn && (heroMovesDual.blows[0][0].hit.valid || heroMovesDual.paradeBegin.valid);
+  heroMoves = fight2 ? heroMoves2H : fightT ? heroMovesTorch : heroMovesAreDual ? heroMovesDual : heroMovesSingle;
   heroMovesChanged = true;
-  if(onLog) onLog(std::string("hero torch motions ") + (on ? "on" : "off") + ": moving " + (use ? "Hero_Stand_Torch_None / _Torch_1H" : "the usual") +
-                  ", drawing the 1H " + (draw ? "Hero_Stand_Torch_1H_P0_HoldRight" : "the usual") + ", fight " +
-                  (fight ? "Hero_Stand_Torch_1H_*" : heroMovesAreDual ? "two 1H" : "one weapon") + " (Fix 1454)");
+  if(onLog) onLog(std::string("hero weapon motions (") + why + ", useType " + std::to_string(heroHandUseType) + "): moving " +
+                  (twoH ? "Hero_Stand_None_2H" : torch && a.torch1HOwn>0 ? "Hero_Stand_Torch_1H" : a.offWorn ? "two 1H" : "Hero_Stand_None_1H") +
+                  ", drawing " + (draw2 ? "Hero_Stand_None_2H Hold" : drawT ? "Hero_Stand_Torch_1H HoldRight" : "Hero_Stand_None_1H HoldRight") +
+                  ", fight " + (fight2 ? "2H" : fightT ? "torch and 1H" : heroMovesAreDual ? "two 1H" : "one weapon") +
+                  (both && !twoH ? " (no 2H moving set in the files - the 1H's)" : "") + " (Fix 1454/1460)");
   }
 
 std::string World::setHeroTorch(const std::string& item, const std::string& why) {
@@ -167,7 +179,8 @@ void World::heroTorchTick(bool slotOk) {
   if(heroTorch==nullptr || !heroAnim) return;
   auto& a = *heroAnim;
   if(heroTorchLeaving && a.seq.empty()) { setHeroTorch("","HoldLeft_End over"); return; }
-  if(a.inHand && (a.rangedKind!=0 || heroHandUseType!=2)) {
+  // (Fix 1460) already when the drawing begins: both hands go to the weapon (the 2H, the axe, the halberd, the staff, the bow)
+  if((a.inHand || a.drawing==1) && (a.rangedKind!=0 || heroHandUseType!=2)) {
     setHeroTorch("",std::string("FUN_10002550: ") + (a.rangedKind!=0 ? "the bow / crossbow takes the left hand" : "a weapon of both hands empties the left one") +
                     " (useType " + std::to_string(heroHandUseType) + ")");
     if(onTorchPutAway) onTorchPutAway();

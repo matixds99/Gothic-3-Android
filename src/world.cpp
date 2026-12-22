@@ -999,6 +999,26 @@ void World::loadHeroMotions() {
                "; drawing the 1H beside it " + std::to_string(a.drawBeginT) + "/" + std::to_string(a.drawEndT) + "; fight: " +
                (heroMovesTorch.blows[0][0].hit.valid ? "yes" : "no blow") + "\n";
     heroLog += "hero torch fight motions (Fix 1454): " + tl + "\n";
+    // (Fix 1460) the 2H: its moving set (what it lacks: the 1H one), drawing it, its fight
+    loadSet("hero_stand_none_2h_p0_",a.twoHSet);
+    a.twoHOwn = own(a.twoHSet);
+    fillFrom(a.twoHSet,a.singleSet);
+    a.drawBegin2H = motion("hero_stand_none_2h_p0_hold_begin_n_fwd_",true);
+    a.drawEnd2H   = motion("hero_stand_none_2h_p0_hold_end_n_fwd_",true);
+    if(a.drawBegin2H<0 || a.drawEnd2H<0) {
+      a.drawBegin2H = motion("hero_stand_none_2h_p0_holdright_begin_n_fwd_",true);
+      a.drawEnd2H   = motion("hero_stand_none_2h_p0_holdright_end_n_fwd_",true);
+      }
+    std::string l2;
+    heroMoves2H = fightMoves("hero",a.motions,[&](const std::string& f) {
+      const bool loop = f.find("_move_")!=std::string::npos || f.find("_loop")!=std::string::npos;
+      return add(f,0,!loop);
+      },l2,"none","2h");
+    for(auto& pw:heroMoves2H.paradeWalk)
+      if(pw.valid && size_t(pw.clip)<a.speed.size() && pw.speed>0.f) a.speed[size_t(pw.clip)] = pw.speed;
+    heroLog += "hero 2H motions (Fix 1460): moving " + std::to_string(a.twoHOwn) + " of 10 own (Hero_Stand_None_2H_P0_Move_*), drawing " +
+               std::to_string(a.drawBegin2H) + "/" + std::to_string(a.drawEnd2H) + ", fight " + (heroMoves2H.useType==3 ? "Hero_*_None_2H_*" : "none of the 2H") + "\n";
+    heroLog += "hero 2H fight motions (Fix 1460): " + l2 + "\n";
     // (Fix 1455) mirrored for the right hand: the ways left / right and the turns change places
     auto mir = [](const HeroAnim::Set& s) {
       HeroAnim::Set m = s;
@@ -1742,6 +1762,8 @@ void World::animateHero(float dt, const HeroState& st, uint8_t frame) {
   auto done = [&]() { return a.cur>=0 && a.t>=dur(a.cur); };
   auto pick = [](int m, int fallback) { return m>=0 ? m : fallback; };
 
+  // (Fix 1460) the weapon worn changed its kind (1H / 2H ...): its motions
+  if(heroHandUseType!=a.setsUseType && a.drawing==0) heroWeaponSets("the weapon's kind");
   // (Fix 1455) the torch in the right hand: no weapon drawn or being drawn (drawing: handed over to the left at once)
   a.torchMirror = heroTorch!=nullptr && a.torchOwn>0 && a.stance==0 && !a.inHand && a.drawing==0 && !heroRuneShown;
   // in water: the motions of wading or swimming in place of those of the land (unarmed only)
@@ -4172,16 +4194,9 @@ void World::setHeroOffWeapon(const std::string& meshName) {
     a.offWorn = dual;
     a.offLogged.clear();
     // the moving set of the stance: the pair's (its own motions or the 1H ones), kept aside while a bow is in use
-    auto& target = a.rangedKind==0 ? a.sets[1] : a.meleeSet;
-    target = heroTorch!=nullptr && a.torch1HOwn>0 ? a.torch1HSet : dual ? a.dualSet : a.singleSet;   // (Fix 1454)
-    if(a.rangedKind==0 && a.stance==1) useSet(a,1);
     }
-  // the fight's motions: the pair's while two 1H are worn (the combat system takes them in fightUpdate)
-  if(heroTorch==nullptr && dual!=heroMovesAreDual && (dual ? heroMovesDual.blows[0][0].hit.valid || heroMovesDual.paradeBegin.valid : true)) {
-    heroMoves = dual ? heroMovesDual : heroMovesSingle;
-    heroMovesAreDual = dual;
-    heroMovesChanged = true;
-    }
+  // the moving set and the fight's motions: the pair's while two 1H are worn (Fix 1460: one place for all of them)
+  heroWeaponSets("the second 1H");
   if(onLog)
     onLog("hero second 1H " + (meshName.empty() ? std::string("none") : meshName + (heroOffWeapon ? "" : ": model missing")) +
           "; fight motions of " + (heroMovesAreDual ? "two 1H" : "one weapon") + " (Fix 1165)");

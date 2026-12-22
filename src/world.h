@@ -1477,6 +1477,10 @@ class World {
       // (Fix 1455) the torch in the RIGHT hand with no weapon (the user's wish): the game's Torch motions (left hand)
       // mirrored left <-> right; the sets with the ways and turns swapped; which clips are mirrored then
       Set                                   torchSetMir, sneakTorchMir;
+      // (Fix 1460) the 2H (and the axe / halberd, gEUseType 3 / 0x34 / 0x33, held in both hands): Hero_Stand_None_2H_P0_Move_*,
+      // drawn by Hero_Stand_None_2H_P0_Hold(Right)_Begin / _End; the use type the sets were last made for
+      Set                                   twoHSet;
+      int                                   twoHOwn = 0, drawBegin2H = -1, drawEnd2H = -1, setsUseType = -1;
       std::vector<char>                     torchClip;
       int                                   torchRightSlot = -1;
       bool                                  torchMirror = false, curMir = false, prevMir = false;
@@ -2942,6 +2946,7 @@ class World {
     void                              heroTorchPose(const Mat4& slot);
     void                              heroTorchTick(bool slotOk);
     void                              heroTorchSets(bool on);    // (Fix 1454) the torch's motions in place of the 1H ones
+    void                              heroWeaponSets(const char* why);   // (Fix 1460) the moving / drawing / fight motions of the weapon
     bool                              heroTorchLeaving = false;  // (Fix 1454) HoldLeft_End playing, then gone
     bool                              heroTorchGame() const { return heroAnim && heroAnim->torchOwn>0; }   // its motions there
     bool                              heroTorchInstance(Instance& out) const;
@@ -3157,14 +3162,15 @@ class World {
     combat::MoveSet                   heroMoves;          // the hero's motions of the fight (into heroAnim->motions)
     // (Fix 1165) the hero's fight with one weapon and with two 1H (Hero_*_1H_1H_* first, the one-weapon motion where the
     // files have none); heroMoves is the one in use
-    combat::MoveSet                   heroMovesSingle, heroMovesDual, heroMovesTorch;   // (Fix 1454) the torch's: Hero_Stand_Torch_1H_*
+    combat::MoveSet                   heroMovesSingle, heroMovesDual, heroMovesTorch, heroMoves2H;   // (Fix 1460) 2H   // (Fix 1454) the torch's: Hero_Stand_Torch_1H_*
     bool                              heroMovesAreDual = false;
     bool                              heroMovesChanged = false;   // the combat system takes heroMoves anew
     // the motions of the fight of a kind (k: "hero" for people and the hero, "orc", "wolf"...): find(prefix) loads the
     // first file of that beginning and gives its index, any(word, start) the first with the word in it
     combat::MoveSet                   fightMoves(const std::string& k, const std::vector<std::unique_ptr<g3::Motion>>& list,
                                                  const std::function<int(const std::string&)>& addFile, std::string& log,
-                                                 const std::string& left = "none");   // (Fix 1165) "1h": the pair's motions first
+                                                 const std::string& left = "none",    // (Fix 1165) "1h": the pair's motions first
+                                                 const std::string& right = "");      // (Fix 1460) "2h": that weapon's motions first
     struct FightImpl;
     struct FightDel { void operator()(FightImpl* p) const; };   // (FightImpl is complete only in fight.cpp)
     std::unique_ptr<FightImpl,FightDel> fightImpl;
