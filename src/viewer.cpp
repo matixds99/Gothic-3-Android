@@ -6535,6 +6535,30 @@ bool Viewer::saveGame(int i) {
     }
   }
 
+// (Fix 1483) "Nowa gra" as a reset of the whole story: what the scripts and the story changed in the world while the
+// game before was played or loaded goes back to the world files. Before, only resetGame ran: the routines set by the
+// scripts stayed (the user, 23.12: after loading a game past Ardea, a new game had Diego in Braga, Milten in the
+// monastery, Gorn in the prison of Gotha - OnEnclaveSectorRefresh of the old game had sent them there, so none of them
+// stood by the hero at the raid), and so did the towns as the scripts left them (PSEnclave Switched, PoliticalAlignment:
+// "Switched Ardea true" kept the refresh of Ardea done) and the friends' places at the fire of Ardea
+void Viewer::resetStory(const char* why) {
+  std::string log;
+  if(world!=nullptr) {
+    const auto changed = world->routineChanges();
+    for(auto& [i,r]:changed) log += " " + world->npcEntity(i) + "(" + r + ")";
+    world->resetRoutines();              // SetRoutine back to the first routine, at its place (as loading does)
+    }
+  const size_t towns = enclaveAlign.size()+enclaveSwitched.size()+enclaveUnswitched.size();
+  enclaveAlign.clear(); enclaveSwitched.clear(); enclaveUnswitched.clear();
+  notifyQueue.clear();
+  friendSpots.clear(); friendSpotT = friendSwapT = friendChatT = 0;
+  storyAt = 0; gathered = false; shAt = 0; mobCheckAt = 0; mobFireclanLogged = false;
+  guardTalkAt.clear();
+  if(world!=nullptr && world->onLog)
+    world->onLog(std::string("story reset (") + why + ", Fix 1483): routines back to the first ones:" + (log.empty() ? std::string(" none changed") : log) +
+                 "; " + std::to_string(towns) + " town states of the scripts (Switched, PoliticalAlignment) cleared, the friends' places at Ardea's fire forgotten");
+  }
+
 void Viewer::resetGame() {
   stopBookSpeech(true);
   gold = 0;
@@ -7162,6 +7186,7 @@ bool Viewer::loadGame(int i, const std::string& path) {
   talkState.day = day;
   talkState.hour = hr;
   crimeSeen.clear();
+  resetStory("a game loaded");     // (Fix 1483) nothing of the game before; the routines of the save come back below
   world->resetSectors();
   for(auto& [sec,on]:secs)
     world->setSector(sec,on);
@@ -16271,6 +16296,7 @@ void Viewer::startNewGame() {
     return;
     }
   resetGame();
+  resetStory("a new game");      // (Fix 1483) the whole story back to the world files
   resetMusicAfterLoad = true;
   musicVictory = false;
   musicVictoryDue.clear();

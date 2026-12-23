@@ -677,6 +677,7 @@ class Viewer final : public Tempest::Window {
     uint64_t                 chestPending = 0;  // a chest opened: when (its window waits for the kneeling and the lid)
     std::map<std::string,uint64_t> guardTalkAt;   // guard/info: when it last began the talk itself (20 s apart)
     void                     storyUpdate();      // Ardea after the battle: the friends come to speak; leading
+    void                     resetStory(const char* why);   // (Fix 1483) the story back to the world files (a new game, loading)
     uint64_t                 storyAt = 0;
     bool                     gathered = false;
     // (Fix 1306) the places of the friends at the fire of Ardea (Gorn, Diego, Milten): back to them after a fight or the
