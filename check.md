@@ -13,6 +13,7 @@ Zasady:
 
 - Fix 1461: beczka z wodą – ruch picia, +10 życia; palenisko – podpis, młot i miecz w rękach, ruch pracy do przycisku akcji. Log: linie `PS_Interact_DrinkWaterBarrel`, `PS_Interact_Forge` (czy ruchy znalezione: `begin … loop …`). – beczka: „bohater nie wie, co zrobić” (użytkownik 22.12); lista przyszła – ruchy były czytane, brakowało miejsca przy beczce → Fix 1463.
 - Fix 1462: palenisko bez młota w rękach.
+- Fix 1469: okno umiejętności – `Perk_OrcHunter` w „Zdolnościach łowieckich”: jaka ikona (log `skill icon Perk_OrcHunter`; gdy kafelek z nazwą – odesłać linię z listą obrazków perków), porównać z PC.
 - Fix 1467: strzał z łuku z `Perk_Hunter_1/2` w zwierzę / `Perk_OrcHunter` w orka – większe obrażenia. Log: `GetPlayerSkillDamageBonus (use 4 - the projectile …) = N`; z kuszy `use 7` (perki kuszy).
 - Fix 1468: choroba bohatera (czar choroby od skryptu): wytrzymałość +1/s, z `Perk_ImmuneToDisease` – `not diseased`. Brak w grze przeciwnika zarażającego – sprawdzić, skąd przychodzi (log `the hero diseased`).
 - Fix 1466: ofiara skrytobójstwa – zatoczenie i upadek na twarz (`_N_Back`). Log: `ZS_PiercedDead (Fix 1465/1466): PierceStumble_N_Back + , LiePiercedDead fall + N_Back lying +`.

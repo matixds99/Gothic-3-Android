@@ -4803,6 +4803,23 @@ std::string Viewer::skillIconKey(const std::string& name) {
       world->onLog("skill icon: the spell pictures of g3.igl:" + all);
       }
     }
+  // (Fix 1469) a perk whose picture has another spelling in g3.igl (the texture of It_Perk_OrcHunter was not found: the
+  // perk fell out of the view): a perk picture whose name without '_' is the perk's, else holds it or is held in it
+  // [zgad: the real texture name not read; the candidates go to the log]
+  if(key.empty() && n.rfind("perk_",0)==0) {
+    auto flat = [](std::string s) { s.erase(std::remove(s.begin(),s.end(),'_'),s.end()); return s; };
+    const std::string part = flat(n.substr(5));
+    std::string all;
+    for(auto& [m,e]:uiImgs) {
+      if(m.rfind("it_perk",0)!=0 || m.ends_with("_grey")) continue;
+      const std::string stem = flat(m.substr(7));
+      all += " " + m;
+      if(stem==part) { key = m; break; }
+      if(key.empty() && stem.size()>=5 && part.size()>=5 && (stem.find(part)!=std::string::npos || part.find(stem)!=std::string::npos)) key = m;
+      }
+    if(!key.empty()) why += (why.empty() ? "" : ", ") + std::string("taken ") + key + " (Fix 1469)";
+    else if(world!=nullptr && world->onLog) world->onLog("skill icon " + name + ": the perk pictures of g3.igl:" + all + " (Fix 1469)");
+    }
   skillIcons[n] = key;
   if(world!=nullptr && world->onLog && (!why.empty() || skillIcons.size()<=3)) {
     std::string near;
@@ -5423,8 +5440,11 @@ void Viewer::paintInventory(Painter& p) {
     {
       int withIcon = 0;
       for(auto* t:all) { HudSprite ic; bool tn = false; if(iconOf(*t,false,ic,tn)) ++withIcon; }
+      // (Fix 1469) Perk_OrcHunter stays: the game teaches it (Teach_OrcHunter of the teachers' voices,
+      // GetPlayerSkillDamageBonus 0x1002e410 asks for it) - in the PC view of the hunting skills
+      auto kept = [](const g3::SkillTemplate& t) { return g3::lowerName(t.name)=="perk_orchunter"; };
       if(withIcon*2>int(all.size()))
-        all.erase(std::remove_if(all.begin(),all.end(),[&](auto* t) { HudSprite ic; bool tn = false; return !iconOf(*t,false,ic,tn); }),all.end());
+        all.erase(std::remove_if(all.begin(),all.end(),[&](auto* t) { HudSprite ic; bool tn = false; return !kept(*t) && !iconOf(*t,false,ic,tn); }),all.end());
       }
     auto orderOf = [&](const g3::SkillTemplate* t) {
       const auto* it = itemTemplateCached("It_"+t->name);
