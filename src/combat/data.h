@@ -280,7 +280,10 @@ struct Tuning {
   float hitArc       = 1.3090f;       // a target within ±75 deg before him (the focus of the port, Fix 169) - ours
   float lungeStopGap = 10.f;          // the step of a blow ends this far from the body it goes for (cm) - ours
   float reelCarryScale = 1.f;         // the reeling carries as far as its motion says (CalcAniVelocity) - Game.dll
-  float orcReelCarryScale = 0.35f;    // guessed: Orc stumble motions can name ~200 cm of carry; cap the visible recoil
+  // (Fix 1517) as the hero: gCCharacterMovement_PS::CalcAniVelocity (Game.dll 0x100e1cd0) moves every character by
+  // the root of its motion (position now - position before, over the frame time, smoothed) - no factor by kind. The
+  // 0.35 the orcs had (Fix 784-803) was ours, a guess; 1: the orcs reel as far as their motions say, as the hero
+  float orcReelCarryScale = 1.f;
   bool  altBalance   = false;         // the alternative balancing of the options of the game (rules.h)
 
   // ---- the feel of the fight (Fix 410): all ours - GUESSED, set for the touch screen ----

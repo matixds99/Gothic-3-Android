@@ -13,6 +13,7 @@ Zasady:
 
 - Fix 1461: beczka z wodą – ruch picia, +10 życia; palenisko – podpis, młot i miecz w rękach, ruch pracy do przycisku akcji. Log: linie `PS_Interact_DrinkWaterBarrel`, `PS_Interact_Forge` (czy ruchy znalezione: `begin … loop …`). – beczka: „bohater nie wie, co zrobić” (użytkownik 22.12); lista przyszła – ruchy były czytane, brakowało miejsca przy beczce → Fix 1463.
 - Fix 1462: palenisko bez młota w rękach.
+- Fix 1517: orkowie po ciosie cofają się jak bohater (`reaction carries … scale 1.000000`); sprawdzić, czy ok. 2 m przy zachwianiu nie jest za dużo.
 - Fix 1515–1516: miecz dotyka ciała przed trafieniem, atakujący robi krok do przodu (`blade reached … it touches the bone`, mało `the blow ended` z dużym N cm); walka nie stała się trudniejsza (tyle samo trafień); zabity leży w miejscu (`lies still as a solid body`, brak `still moving after 8 s`).
 - Fix 1512–1514: krew i ugięcie kości w miejscu trafienia na ciele (`struck … inside on bone`); zabity odlatuje od trafienia przez pierś (`off its chest`), po sprężystości leży jako sztywna bryła bez rozsypywania kończyn (`a solid body now`), bez drgania i zapadania się w ziemię.
 - Fix 1510–1511: po wczytaniu zapisu zabici nadal lecą jak szmaciane lalki (`killed again: … reset`), odrzut o połowę słabszy.

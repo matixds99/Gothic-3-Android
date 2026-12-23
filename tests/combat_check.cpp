@@ -1029,7 +1029,8 @@ int main() {
     expect(d.cs.resources(d.orc)->hp()<200.f,"the orc lost hit points");
     expect(d.ev.staggers>0,"the orc staggers");
   }
-  std::printf("-- the orc's named stumble distance is scaled\n");
+  // Fix 1517: no longer scaled (the 0.35 of the orcs was ours) - carried as far as its motion names, as the hero
+  std::printf("-- the orc's named stumble distance is carried whole\n");
   {
     MoveSet moves;
     moves.stumbleR.valid = true;
@@ -1040,7 +1041,7 @@ int main() {
     d.run(1.5f);
     const float carried = d.ob.p.z-120.f;
     std::printf("  orc carried %.0f cm of the 200 cm motion\n",carried);
-    expect(carried>=60.f && carried<=75.f,"the orc is carried back about 70 cm, not 200");
+    expect(carried>=185.f && carried<=210.f,"the orc is carried back the 200 cm its motion names, as the hero (Fix 1517)");
   }
   std::printf("-- knockdown and get-up motions\n");
   {
@@ -1150,6 +1151,21 @@ int main() {
     e.run(0.7f);
     expect(std::find(e.oa.clips.begin(),e.oa.clips.end(),10)==e.oa.clips.end() && !e.ev.outcomes.empty(),
            "an orc struck hard only reels, it is not sat down (Fix 1498)");
+  }
+  {
+    // Fix 1517: an orc reels as far as its motion carries, as the hero (CalcAniVelocity: no factor by kind)
+    MoveSet moves;
+    for(MoveData* m : {&moves.quickStumble,&moves.stumbleL,&moves.stumbleR}) { m->valid = true; m->clip = 20; m->duration = 0.6f; m->moveLength = 120.f; }
+    Duel d(1000,80.f,false,moves);
+    d.cs.setTuning(Tuning{});
+    { Tuning t = d.cs.tuning(); t.livingHitImpulse = false; t.hitImpulse = false; d.cs.setTuning(t); }
+    d.cs.setTarget(d.orc,kNone);
+    const float z0 = d.ob.p.z;
+    float far = 0.f;
+    d.cs.input(d.hero,Action::Attack);
+    for(int i=0; i<90; ++i) { d.cs.update(1.f/60.f); far = std::max(far,d.ob.p.z-z0); }
+    std::printf("  (the orc carried back %.0f cm by its reel of 120)\n",far);
+    expect(!d.ev.outcomes.empty() && far>100.f,"an orc reels back as far as its motion says, as the hero (Fix 1517)");
   }
   {
     // Fix 1498: an orc goes down at a tenth of its life - unconscious when the blow is not deadly

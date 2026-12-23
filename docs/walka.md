@@ -5738,3 +5738,5 @@ Tryb 2: `FindStackIndex` stosu dystansowego, brak → broń biała. Tryb 3: `FUN
 przy bajcie ustawień 0x1ea == 1 albo 0x1eb ≠ 0: trudność 1 → 2, 2 → 3. Wręcz (tryb 1): wróg atakujący mnie – od razu;
 inaczej pierwszy wróg z liczbą atakujących < dozwolonej, potem pierwszy pełny, na końcu gracz (≤ 2500, `GetAttitude` ≥ 4,
 nie `AIMode` 6/8/9). Strzelec/mag: najbliższy < 2000 z `IsFreeLOS`.
+
+- `gCCharacterMovement_PS::CalcAniVelocity` (`Game.dll` 0x100e1cd0): prędkość postaci z przesunięcia korzenia ruchu między klatkami (wygładzona), dla każdego gatunku tak samo – port: `carryTotal` = `moveLength` ruchu × `reelCarryScale` (1), także dla orków (Fix 1517).
