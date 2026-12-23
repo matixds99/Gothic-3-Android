@@ -823,6 +823,21 @@ void World::loadHeroMotions() {
       heroLog += std::string("hero sneak with a ") + (k==0 ? "staff" : "torch") + ": stand " + std::to_string(ss.stand) + " walk " + std::to_string(ss.walk[0]) + "\n";
       }
   }
+  // (Fix 1473) sneaking with a rune in the right hand (PS_Magic_Sneak 0x1007d190: AniState 3, SetMovementMode 3):
+  // Hero_Sneak_None_Cast_P0_ (Move_Stand, Move_Walk_N_<way>, Move_Turn90 - the full list of the game files); what it
+  // lacks: the unarmed sneaking
+  {
+    auto& sc = a.sneakCast;
+    loadSet("hero_sneak_none_cast_p0_",sc);
+    int own = (sc.stand>=0) + (sc.walk[0]>=0);
+    auto fill = [](int& x, int y) { if(x<0) x = y; };
+    fill(sc.stand,a.sneak.stand);
+    for(int d=0; d<4; ++d) { fill(sc.walk[d],a.sneak.walk[d]); fill(sc.run[d],sc.walk[d]); }
+    for(int d=0; d<2; ++d) fill(sc.turn[d],a.sneak.turn[d]);
+    a.sneakCastOwn = own;
+    heroLog += "hero sneak with a rune (Hero_Sneak_None_Cast, Fix 1473): stand " + std::to_string(sc.stand) + " walk " + std::to_string(sc.walk[0]) +
+               ", own " + std::to_string(own) + "\n";
+  }
   // (Fix 1077) moving with a rune in the right hand (PS_Magic_Loop): the set of the Cast use type, Hero_Stand_None_Cast_P0_
   // (Move_Stand, Move_Walk / Run_N_<way>, Move_Turn90) by the names of the other sets; what it lacks: the unarmed ones
   {
@@ -1814,6 +1829,8 @@ void World::animateHero(float dt, const HeroState& st, uint8_t frame) {
     if(wm==0 && w==0 && st.sneak && a.drawing==0) {
       // (Fix 1454) the torch in the left hand, no weapon: Hero_Sneak_Torch_None
       if(a.stance==0 && !a.inHand && heroTorch!=nullptr && !heroTorchLeaving && heroTorchGame() && (a.sneakTorch.stand>=0 || a.sneakTorch.walk[0]>=0)) { sneakSet = a.torchMirror ? &a.sneakTorchMir : &a.sneakTorch; sneakKey = 7; }
+      // (Fix 1473) the rune in the hand (PS_Magic_Sneak): Hero_Sneak_None_Cast
+      else if(a.stance==0 && !a.inHand && heroRuneShown && a.sneakCastOwn>0) { sneakSet = &a.sneakCast; sneakKey = 8; }
       else if(a.stance==0 && !a.inHand && (a.sneak.stand>=0 || a.sneak.walk[0]>=0)) { sneakSet = &a.sneak; sneakKey = 1; }
       else if(a.stance==1 && a.inHand && a.rangedKind!=0) {
         const auto& r = a.rangedSets[size_t(a.rangedKind-1)];
@@ -1853,7 +1870,7 @@ void World::animateHero(float dt, const HeroState& st, uint8_t frame) {
         }
       if(onLog) onLog(std::string("hero movement mode: ") + (wm==6 ? std::string(a.torchMirror ? "torch in the right hand (Hero_Stand_Torch_None_P0_Move_* mirrored, Fix 1455)" : "torch in the left hand (Hero_Stand_Torch_None_P0_Move_*, Fix 1454)") : wm==5 ? std::string("ranged weapon without the ammunition in the hand (") + (a.rangedKind==1 ? "Hero_Stand_Bow_None" : "Hero_Stand_CrossBow_None") + "_P0_Move_*)" : wm==4 ? "rune in the hand (PS_Magic, Hero_Stand_None_Cast_P0_Move_*)" : wm==3 ? "sneak (gEAniState 3)" : wm==2 ? "swim (7)" : wm==1 ? "wade (10)" : "land") +
                       (wm==3 ? std::string(", set ") + (sneakKey==1 ? "Hero_Sneak_None_None" : sneakKey==2 ? "Hero_Sneak_Bow_None" :
-                       sneakKey==3 ? "Hero_Sneak_Bow_Arrow" : sneakKey==4 ? "Hero_Sneak_CrossBow_None" : sneakKey==5 ? "Hero_Sneak_CrossBow_Bolt" : sneakKey==6 ? "Hero_Sneak_Staff_None" : "Hero_Sneak_Torch_None") : std::string()) +
+                       sneakKey==3 ? "Hero_Sneak_Bow_Arrow" : sneakKey==4 ? "Hero_Sneak_CrossBow_None" : sneakKey==5 ? "Hero_Sneak_CrossBow_Bolt" : sneakKey==6 ? "Hero_Sneak_Staff_None" : sneakKey==8 ? "Hero_Sneak_None_Cast (Fix 1473)" : "Hero_Sneak_Torch_None") : std::string()) +
                       ", motions stand " + std::to_string(a.stand) + " fwd " + std::to_string(a.walk[0]));
       }
     else if(st.sneak && w==0 && wm==0 && onLog && a.stance==1 && a.inHand && a.rangedKind==0 && !sneakMeleeLogged) {

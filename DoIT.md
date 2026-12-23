@@ -284,7 +284,7 @@ Spis sekcji: Walka: śmierć, ogłuszenie, ciosy, wartości · Statusy i ochrony
 - **[zgad]** Fix 1160: `ZS_Attack` z percepcji walki kończy się, gdy przeciwnik leży (dobijania NPC przez NPC –
   `HasAttackReasonToKill` – port nie ma); zlecenie odrzucane dalej niż 2500 cm od bohatera (9000 w najeździe), bo walka
   portu działa tylko przy nim; `GetCurrentAttacker` NPC bez przypisanego napastnika = jego cel w walce.
-- **[brak]** Skradanie z zaklęciem w ręce (`Hero_Sneak_None_Cast`, `Staff_Cast`): port nie ma `PS_Magic` z dobyciem runy. Pochodni
+- **[brak]** Skradanie z zaklęciem w ręce: ~~`Hero_Sneak_None_Cast`~~ (Fix 1473); `Staff_Cast` (kostur i runa naraz) – nie. Pochodni
   i kostura bohater nie nosi z własnymi ruchami (kostur gra jako broń 1H); zestawy skradania są podpięte (Fix 792).
 - **[brak]** `Hero_Sneak_*_Ambient_Loop` nieużywany (port stoi w `Move_Stand`).
 - **[brak]** Nieprzeniesione:

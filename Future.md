@@ -43,7 +43,7 @@ Zasady:
 - `SendPerceptionMurder` przy zabiciu zwierzęcia lub potwora przez bohatera.
 - `ZS_Attack` NPC na NPC z `AssessActivePerception` poza walką (wróg, ofiara zwierzęcia).
 - Reakcje percepcji wobec innych postaci poza walką; efekty statusu 0x40/0x80; `PS_Ranged` bohatera w percepcji.
-- Skradanie z zaklęciem w ręce i z kosturem; pętla `Hero_Sneak_*_Ambient_Loop`.
+- Skradanie ~~z zaklęciem w ręce~~ (Fix 1473) i z kosturem razem z runą (`Hero_Sneak_Staff_Cast`); pętla `Hero_Sneak_*_Ambient_Loop`.
 - Rutyny zwierząt przez `planDay` (punkty według `RoutineNames`).
 - Pełne stany `CurrentTask` dla postaci z mniej niż dwoma punktami.
 - `NavigationMap.xnav`: strefy przedmiotów użytkowych (3e) i nakładające się koła (3c).

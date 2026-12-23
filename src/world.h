@@ -1552,6 +1552,8 @@ class World {
       float                                 runeUpperW = 0;     // the arm holding the rune over the legs of walking (0..1)
       int                                   runeWalkLogged = 0;
       Set                                   sneakStaff, sneakTorch;   // Hero_Sneak_Staff_None, Hero_Sneak_Torch_None (a staff / a torch in the hand)
+      Set                                   sneakCast;                // (Fix 1473) Hero_Sneak_None_Cast (a rune in the hand, PS_Magic_Sneak)
+      int                                   sneakCastOwn = 0;
       int                                   waterMode = 0;
       float                                 swimFeet = 0;    // feet under the surface while swimming (cm)
       // motions played once each, one after another (the orc boulder, the hard landing)
