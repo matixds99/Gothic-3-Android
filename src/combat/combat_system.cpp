@@ -1489,7 +1489,7 @@ Outcome CombatSystem::resolve(Fighter& att, Fighter& vic, const Vec3& point, boo
         events_.onHit(e);
         events_.onKill(e);
         log("fight: " + att.data.name + " kills " + vic.data.name + " from behind (AssessHit 0x1002b580: AIMode 0, not in its FOV, PierceAttack, "
-            "Perk_Assassin): life 0 -> " + (vic.data.humanoid ? std::string("ZS_PiercedDead: PierceStumble ") + (vic.moves.pierceStumble.valid ? "+" : "-") +
+            "Perk_Assassin): life 0 -> " + (vic.data.humanoid ? std::string("ZS_PiercedDead: PierceStumble_N_Back ") + (vic.moves.pierceStumbleBack.valid || vic.moves.pierceStumble.valid ? "+" : "-") +
             ", LiePiercedDead " + (vic.moves.piercedDeadFall.valid ? "+" : "-") + " (Fix 1465)" : std::string("dead (0x1002cd38)")) + " (Fix 1464)");
         die(vic,att.id);
         if(att.data.hero || (att.data.partyMember && !vic.data.partyMember)) {

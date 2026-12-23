@@ -392,17 +392,17 @@ combat::MoveSet World::fightMoves(const std::string& k, const std::vector<std::u
       }
     log += "; ways down (Fix 1397):" + have;
     // (Fix 1465) ZS_PiercedDead: the fall of LiePiercedDead (gEAction 38) and lying in it
+    // (Fix 1466) the victim of Perk_Assassin is struck from behind: _N_Back (on its face; lista_PIERCED 23.12: Hero_ has
+    // LiePiercedDead_Begin only as _N_Back, Orc_ both) - the _N_Fwd one where no _N_Back is
     std::string fn;
-    ms.piercedDeadFall = data(first(stand("liepierceddead_begin_n_fwd_"),&fn));
-    if(!ms.piercedDeadFall.valid)
-      for(auto& f:vfs.findPrefix(k+"_stand_"))
-        if(f.find("_liepierceddead_")!=std::string::npos && f.find("_begin_")!=std::string::npos && f.ends_with(".xmot")) {
-          const int i = load(f); if(i>=0) { ms.piercedDeadFall = data(i); fn = f; break; }
-          }
-    std::string w = "none";
-    for(auto& x:ws) if(fn.find("_stand_none_"+x+"_p")!=std::string::npos) { w = x; break; }
-    ms.piercedDeadHold = data(first({k+"_liepierceddead_none_"+w+"_p0_ambient_loop_n_fwd_",k+"_liepierceddead_none_none_p0_ambient_loop_n_fwd_"}));
-    log += std::string("; ZS_PiercedDead (Fix 1465): LiePiercedDead fall ") + (ms.piercedDeadFall.valid ? "+" : "-") +
+    ms.piercedDeadFall = data(first(stand("liepierceddead_begin_n_back_"),&fn));
+    if(!ms.piercedDeadFall.valid) ms.piercedDeadFall = data(first(stand("liepierceddead_begin_n_fwd_"),&fn));
+    const bool back = fn.find("_n_back_")!=std::string::npos;
+    ms.piercedDeadHold = data(first({k+"_liepierceddead_none_none_p0_ambient_loop_n_"+std::string(back ? "back_" : "fwd_"),
+                                     k+"_liepierceddead_none_none_p0_ambient_loop_n_fwd_"}));
+    ms.pierceStumbleBack = data(first(stand("piercestumble_hit_n_back_")));
+    log += std::string("; ZS_PiercedDead (Fix 1465/1466): PierceStumble_N_Back ") + (ms.pierceStumbleBack.valid ? "+" : "-") +
+           ", LiePiercedDead fall " + (ms.piercedDeadFall.valid ? (back ? "+ N_Back" : "+ N_Fwd") : "-") +
            " lying " + (ms.piercedDeadHold.valid ? "+" : "-");
   }
   auto has = [](const combat::MoveData& m) { return m.valid ? "+" : "-"; };

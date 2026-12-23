@@ -13,6 +13,7 @@ Zasady:
 
 - Fix 1461: beczka z wodą – ruch picia, +10 życia; palenisko – podpis, młot i miecz w rękach, ruch pracy do przycisku akcji. Log: linie `PS_Interact_DrinkWaterBarrel`, `PS_Interact_Forge` (czy ruchy znalezione: `begin … loop …`). – beczka: „bohater nie wie, co zrobić” (użytkownik 22.12); lista przyszła – ruchy były czytane, brakowało miejsca przy beczce → Fix 1463.
 - Fix 1462: palenisko bez młota w rękach.
+- Fix 1466: ofiara skrytobójstwa – zatoczenie i upadek na twarz (`_N_Back`). Log: `ZS_PiercedDead (Fix 1465/1466): PierceStumble_N_Back + , LiePiercedDead fall + N_Back lying +`.
 - Fix 1465: ofiara skrytobójstwa pada ruchem gry (zatoczenie po pchnięciu, upadek `LiePiercedDead`), bez ragdolla. Log: `ZS_PiercedDead (Fix 1465): LiePiercedDead fall + lying +` (czy pliki znalezione) i `ZS_PiercedDead <postać>: …`.
 - Fix 1464: `give Perk_KnockOut` / `give Perk_Assassin` w konsoli (albo nauka u nauczyciela, jeśli któryś uczy), skradanie za mieszkańcem w rutynie: mocny cios pałką/obuchem z tyłu – powalony bez obrażeń; pchnięcie z tyłu – zabity od razu. Log: `knocks … down from behind`, `kills … from behind`, przy niepowodzeniu `… is an ordinary one: its AIMode N` / `it sees him`. Sprawdzić też, czy nauczyciele w grze uczą tych perków.
 - Fix 1463: beczka z wodą – podejście i obrót do beczki, picie, dźwięk wody, +10 życia. Log: `use … standing outside the station, N cm`, `PS_Interact_DrinkWaterBarrel: drinking - … effect …`, `drunk, HitPoints a -> b`.

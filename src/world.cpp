@@ -8502,7 +8502,8 @@ void World::updateNpcs(const Float3& hero, float dt, uint8_t frame) {
       auto mdur = [&](int m) { return m>=0 ? motions[size_t(m)]->duration : 0.5f; };
       // (Fix 1465) ZS_PiercedDead (0x1001b2d0): _AI_PierceStumble, then LiePiercedDead (gEAction 38), then lying
       const auto& pm = fs->moves;
-      const int pStum = n.deathPierced && pm.pierceStumble.valid ? pm.pierceStumble.clip : -1;
+      const int pStum = !n.deathPierced ? -1 : pm.pierceStumbleBack.valid ? pm.pierceStumbleBack.clip :     // (Fix 1466) from behind
+                        pm.pierceStumble.valid ? pm.pierceStumble.clip : -1;
       const int pFall = n.deathPierced && pm.piercedDeadFall.valid ? pm.piercedDeadFall.clip : -1;
       if(n.fight==5 && n.deathPierced && (pStum>=0 || pFall>=0)) {
         if(c.cur==pStum && pStum>=0 && c.t<mdur(pStum)) {}
