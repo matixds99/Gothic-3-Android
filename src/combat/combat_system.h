@@ -244,6 +244,7 @@ class CombatSystem {
     struct Missile { float hitMultiplier = 1.f; bool head = false; Vec3 dir; bool spell = false; int manaUsed = 0; bool perk = false;
                      bool projectile = true; MissileExtra x; };   // projectile false: the damager of an area spell (DoDamage)
     const Missile*     missile_ = nullptr;   // resolve() of a projectile (missileHit)
+    int                boneInside_ = 0;      // (Fix 1512) hits put on the bone inside, logged the first
     ICombatWorldQuery& world_;
     ICombatEvents&     events_;
     Tuning             tuning_;

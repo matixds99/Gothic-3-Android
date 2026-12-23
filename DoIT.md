@@ -1310,3 +1310,5 @@ podniesione przedmioty, sektory historii). Zgadywane: `QuickSlot` 1..9 → miejs
 - **[zgad]** Fix 1505: podrzut zabitego 300–450 cm/s w górę + 1/5 pchnięcia w poziomie; mięśnie puszczają po lądowaniu (1/4 węzłów na ziemi) w 0,3 s.
 - **[zgad]** Fix 1507: sprężystość ciała na ziemi 0,18 na krok, dopasowanie kształtu do pozy leżenia z obrotem (zastępstwo sprężyn stawów `BoneJointSpring` 20050 z gry).
 - **[zgad]** Fix 1509: kierunek odrzutu = od punktu trafienia przez oś ciała + kierunek ciosu; poziomo 0,35 pchnięcia + 80·blisko trafienia + 120·wysokość nad biodrami.
+- **[nasze]** Fix 1512: punkt trafienia na kapsule kości najbliższej ostrzu (do 160 cm), nie na WeaponTrigger z gry.
+- **[nasze]** Fix 1513–1514: ciało stałe po sprężystości (dopasowanie kształtu k=1 wokół piersi, ziemia podnosi całą bryłę) – w grze stawy PhysX.

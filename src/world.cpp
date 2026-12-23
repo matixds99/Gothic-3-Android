@@ -8142,6 +8142,31 @@ void World::resetSectors() {
     }
   }
 
+// (Fix 1507/1513) the rotation of the polar decomposition of A (Newton: R <- (R + R^-T) / 2, from A scaled):
+// shape matching (Mueller 2005), A = sum (p - cp)(q - cq)^T. False (R identity): no proper rotation found
+static bool polarRotation(const double A[3][3], float R[3][3]) {
+  for(int x=0; x<3; ++x) for(int y=0; y<3; ++y) R[x][y] = x==y ? 1.f : 0.f;
+  double M[3][3]; double sc = 0;
+  for(int x=0; x<3; ++x) for(int y=0; y<3; ++y) sc = std::max(sc,std::fabs(A[x][y]));
+  if(sc<=1e-6) return false;
+  for(int x=0; x<3; ++x) for(int y=0; y<3; ++y) M[x][y] = A[x][y]/sc;
+  auto det3 = [](const double m[3][3]) {
+    return m[0][0]*(m[1][1]*m[2][2]-m[1][2]*m[2][1])-m[0][1]*(m[1][0]*m[2][2]-m[1][2]*m[2][0])+m[0][2]*(m[1][0]*m[2][1]-m[1][1]*m[2][0]);
+    };
+  for(int it=0; it<12; ++it) {
+    const double det = det3(M);
+    if(std::fabs(det)<1e-12) return false;
+    double IT[3][3];   // inverse transposed = cofactors / det
+    IT[0][0] =  (M[1][1]*M[2][2]-M[1][2]*M[2][1])/det; IT[0][1] = -(M[1][0]*M[2][2]-M[1][2]*M[2][0])/det; IT[0][2] =  (M[1][0]*M[2][1]-M[1][1]*M[2][0])/det;
+    IT[1][0] = -(M[0][1]*M[2][2]-M[0][2]*M[2][1])/det; IT[1][1] =  (M[0][0]*M[2][2]-M[0][2]*M[2][0])/det; IT[1][2] = -(M[0][0]*M[2][1]-M[0][1]*M[2][0])/det;
+    IT[2][0] =  (M[0][1]*M[1][2]-M[0][2]*M[1][1])/det; IT[2][1] = -(M[0][0]*M[1][2]-M[0][2]*M[1][0])/det; IT[2][2] =  (M[0][0]*M[1][1]-M[0][1]*M[1][0])/det;
+    for(int x=0; x<3; ++x) for(int y=0; y<3; ++y) M[x][y] = 0.5*(M[x][y]+IT[x][y]);
+    }
+  if(det3(M)<=0.5) return false;
+  for(int x=0; x<3; ++x) for(int y=0; y<3; ++y) R[x][y] = float(M[x][y]);
+  return true;
+  }
+
 void World::ragdoll(Npc& n, float dt) {
   auto& c = *n.ch;
   auto& r = c.rag;
@@ -8180,6 +8205,20 @@ void World::ragdoll(Npc& n, float dt) {
     r.t = r.still = r.groundT = 0;
     r.floorRaised = 0;
     r.landT = -1.f;
+    r.rigid = false; r.shape.clear();
+    // (Fix 1513/1514, asked for) the centre of the body: its chest - the uppermost node of the spine (the deepest of
+    // those named *spine*, not an end), else a node named *chest*, else the mass centre
+    r.chest = -1;
+    {
+      auto depthOf = [&](int b) { int d = 0; while(b>=0) { b = c.skeleton.parentOf(b); ++d; } return d; };
+      int bestD = -1;
+      for(size_t i=0; i<count; ++i) {
+        std::string nm = c.skeleton.nodeName(int(i));
+        for(auto& ch:nm) ch = char(std::tolower((unsigned char)ch));
+        const bool spine = nm.find("spine")!=std::string::npos && nm.find("end")==std::string::npos;
+        if((spine || nm.find("chest")!=std::string::npos) && depthOf(int(i))>bestD && c.skeleton.parentOf(int(i))>=0) { bestD = depthOf(int(i)); r.chest = int(i); }
+        }
+    }
     r.skin0.assign(c.mats.begin(),c.mats.begin()+long(count));
     r.mats = r.skin0;
     r.g0.resize(count); r.p0.resize(count); r.kids.assign(count,{});
@@ -8230,11 +8269,14 @@ void World::ragdoll(Npc& n, float dt) {
     Float3 away = dir;
     std::string awayWhy = "the way of the blow";
     if(n.musclesOn) {
-      Float3 side{n.pos.x-at.x,0.f,n.pos.z-at.z};
+      // (Fix 1514, asked for) from the struck place through the chest of its skeleton (before: through its feet)
+      const Float3 chestW = r.chest>=0 ? point(model,r.p0[size_t(r.chest)]) : n.pos;
+      Float3 side{chestW.x-at.x,0.f,chestW.z-at.z};
       if(side.length()>8.f*n.scale) {
         away = normalize(normalize(side)+dir);
         if(away.length()<0.5f) away = normalize(side);
-        awayWhy = "away from the struck place (" + std::to_string(int(side.length())) + " cm off its axis)";
+        awayWhy = "away from the struck place (" + std::to_string(int(side.length())) + " cm off its chest " +
+                  (r.chest>=0 ? c.skeleton.nodeName(r.chest) : std::string("(none: its feet)")) + ", Fix 1514)";
         }
       n.fallDir = away;      // the bend of its muscles (Fix 1501) the same way
       }
@@ -8331,8 +8373,20 @@ void World::ragdoll(Npc& n, float dt) {
       }
     if(muscle<=1e-3f) {
       n.musclesOn = false;
+      // (Fix 1513, ours - asked for) the spring over: a solid body, not limp - its shape now kept as one rigid
+      // thing (shape matching at full strength each step), it settles on the ground as a whole and does not fall
+      // apart (before: the links alone, the limbs crumbled)
+      if(r.landT>=0.f) {
+        r.rigid = true;
+        r.shape.assign(r.p.begin(),r.p.end());
+        Float3 m{}; int nn = 0;
+        for(size_t i=0; i<count; ++i) if(simulated(int(i))) { m = m+r.shape[i]; ++nn; }
+        if(r.chest>=0) m = r.p[size_t(r.chest)];          // (Fix 1514) about its chest
+        else if(nn>0) m = m*(1.f/float(nn));
+        if(nn>0) for(auto& q:r.shape) q = q-m;
+        }
       if(onLog) onLog("ragdoll: " + n.e.name + " muscles let go after " + std::to_string(r.t).substr(0,4) + " s" +
-                      (r.landT>=0.f ? ", " + std::to_string(r.t-r.landT).substr(0,4) + " s on the ground: no spring any more (Fix 1508)" : std::string(" (Fix 1503)")));
+                      (r.landT>=0.f ? ", " + std::to_string(r.t-r.landT).substr(0,4) + " s on the ground: no spring any more, a solid body now (Fix 1508/1513)" : std::string(" (Fix 1503)")));
       }
     else {
       target.resize(count);
@@ -8396,22 +8450,7 @@ void World::ragdoll(Npc& n, float dt) {
             const float av[3] = {a.x,a.y,a.z}, bv[3] = {b.x,b.y,b.z};
             for(int x=0; x<3; ++x) for(int y=0; y<3; ++y) A[x][y] += double(av[x])*bv[y];
             }
-          // Newton: R <- (R + R^-T) / 2, from A scaled
-          double M[3][3]; double sc = 0;
-          for(int x=0; x<3; ++x) for(int y=0; y<3; ++y) sc = std::max(sc,std::fabs(A[x][y]));
-          bool ok = sc>1e-6;
-          for(int x=0; x<3; ++x) for(int y=0; y<3; ++y) M[x][y] = ok ? A[x][y]/sc : (x==y ? 1. : 0.);
-          for(int it=0; it<12 && ok; ++it) {
-            const double det = M[0][0]*(M[1][1]*M[2][2]-M[1][2]*M[2][1])-M[0][1]*(M[1][0]*M[2][2]-M[1][2]*M[2][0])+M[0][2]*(M[1][0]*M[2][1]-M[1][1]*M[2][0]);
-            if(std::fabs(det)<1e-12) { ok = false; break; }
-            double IT[3][3];   // inverse transposed = cofactors / det
-            IT[0][0] =  (M[1][1]*M[2][2]-M[1][2]*M[2][1])/det; IT[0][1] = -(M[1][0]*M[2][2]-M[1][2]*M[2][0])/det; IT[0][2] =  (M[1][0]*M[2][1]-M[1][1]*M[2][0])/det;
-            IT[1][0] = -(M[0][1]*M[2][2]-M[0][2]*M[2][1])/det; IT[1][1] =  (M[0][0]*M[2][2]-M[0][2]*M[2][0])/det; IT[1][2] = -(M[0][0]*M[2][1]-M[0][1]*M[2][0])/det;
-            IT[2][0] =  (M[0][1]*M[1][2]-M[0][2]*M[1][1])/det; IT[2][1] = -(M[0][0]*M[1][2]-M[0][2]*M[1][0])/det; IT[2][2] =  (M[0][0]*M[1][1]-M[0][1]*M[1][0])/det;
-            for(int x=0; x<3; ++x) for(int y=0; y<3; ++y) M[x][y] = 0.5*(M[x][y]+IT[x][y]);
-            }
-          const double det = M[0][0]*(M[1][1]*M[2][2]-M[1][2]*M[2][1])-M[0][1]*(M[1][0]*M[2][2]-M[1][2]*M[2][0])+M[0][2]*(M[1][0]*M[2][1]-M[1][1]*M[2][0]);
-          if(ok && det>0.5) for(int x=0; x<3; ++x) for(int y=0; y<3; ++y) R[x][y] = float(M[x][y]);
+          polarRotation(A,R);
           }
         const Float3 mp = cp*(1.f/float(nn)), mq = ct*(1.f/float(nn));
         for(size_t i=0; i<count; ++i) {
@@ -8422,6 +8461,36 @@ void World::ragdoll(Npc& n, float dt) {
           if(to.y<r.floor[i]) to.y = r.floor[i];
           r.p[i] = r.p[i]+(to-r.p[i])*k;
           }
+        }
+      }
+    // (Fix 1513) the solid body: every node onto the rigid shape turned and moved as the body lies now
+    if(r.rigid && r.shape.size()==count) {
+      Float3 cp{}; int nn = 0;
+      for(size_t i=0; i<count; ++i) if(simulated(int(i))) { cp = cp+r.p[i]; ++nn; }
+      if(nn>0) {
+        cp = r.chest>=0 ? r.p[size_t(r.chest)] : cp*(1.f/float(nn));   // (Fix 1514) the chest its centre
+        double A[3][3] = {};
+        for(size_t i=0; i<count; ++i) {
+          if(!simulated(int(i))) continue;
+          const Float3 a = r.p[i]-cp, b = r.shape[i];
+          const float av[3] = {a.x,a.y,a.z}, bv[3] = {b.x,b.y,b.z};
+          for(int x=0; x<3; ++x) for(int y=0; y<3; ++y) A[x][y] += double(av[x])*bv[y];
+          }
+        float R[3][3];
+        polarRotation(A,R);
+        for(size_t i=0; i<count; ++i) {
+          if(!simulated(int(i))) continue;
+          const Float3 q = r.shape[i];
+          r.p[i] = cp+Float3{R[0][0]*q.x+R[0][1]*q.y+R[0][2]*q.z,R[1][0]*q.x+R[1][1]*q.y+R[1][2]*q.z,R[2][0]*q.x+R[2][1]*q.y+R[2][2]*q.z};
+          }
+        // the ground bears the whole: a node under its floor lifts the solid body (not that node alone: no bend)
+        float lift = 0.f;
+        for(size_t i=0; i<count; ++i) if(simulated(int(i))) lift = std::max(lift,r.floor[i]-r.p[i].y);
+        if(lift>0.f)
+          for(size_t i=0; i<count; ++i) if(simulated(int(i))) {
+            r.p[i].y += lift;
+            r.prev[i].y = r.p[i].y;      // it rests on the ground: no fall left, no bounce
+            }
         }
       }
     }

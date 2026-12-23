@@ -1709,6 +1709,10 @@ int main() {
     int hits = 0; for(auto o:d.ev.outcomes) if(o==Outcome::Hit) ++hits;
     std::printf("  (WeaponTrigger only: hits %d, bent %zu, blade %d, point %.0f %.0f %.0f)\n",hits,d.oa.bent.size(),int(d.ev.last.bladeContact),d.ev.last.point.x,d.ev.last.point.y,d.ev.last.point.z);
     expect(hits==1 && d.oa.bent.size()==1 && d.oa.bent[0]==3,"a blow on the WeaponTrigger bends the nearest bone (Fix 1497)");
+    // Fix 1512: the hit is put on that bone inside the body: on the surface of its capsule facing the blade (the
+    // capsule at z 150, radius 20: the point at z ~130), not where the blade touched the trigger
+    const Vec3 pt = d.ev.last.point;
+    expect(std::fabs(pt.z-130.f)<6.f && pt.y>=89.f && pt.y<=141.f,"the hit point lies on the struck bone inside the body (Fix 1512)");
   }
   {
     // the parade met at the weapon of the one holding it: blocked there; the blow of the one striking goes on (the

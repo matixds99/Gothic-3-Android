@@ -1340,24 +1340,40 @@ Outcome CombatSystem::resolve(Fighter& att, Fighter& vic, const Vec3& point, boo
   // capsule (21 of 555 in a log) moved the body at all
   const HitContactResult* contact = contactIn;
   HitContactResult nearest;
+  // (Fix 1512, ours - asked for) the hit inside the skeleton: the bone capsule nearest to the blade itself (its
+  // segment now, from the hilt to the tip - not only the point it touched the WeaponTrigger at, up to 62 cm before
+  // the body in a log) takes the blow; the point of the hit is on that capsule, at its surface facing the blade -
+  // the blood, the spring of the bone (Fix 1497) and the throw of the killed (Fix 1509) start there
+  Vec3 bonePoint{};
+  bool onBone = false;
   if(!contact && bladeContact && !missile_ && tuning_.boneHits && vic.anim && att.blade.hasPrev) {
     std::vector<BoneHitCapsule> caps;
     if(vic.anim->boneCapsules(caps) && !caps.empty()) {
       float best = 1e30f;
+      Vec3 onBlade{}, onCap{};
+      float capR = 0.f;
       for(const auto& c:caps) {
         Vec3 onP, onC;
-        const float d = segmentDistance(point,point,c.a,c.b,&onP,&onC)-c.radius;
-        if(d<best) { best = d; nearest.hitBoneId = c.bone; nearest.parentBone = c.parent; nearest.part = c.part; }
+        const float d = segmentDistance(att.blade.hilt,att.blade.tip,c.a,c.b,&onP,&onC)-c.radius;
+        if(d<best) { best = d; nearest.hitBoneId = c.bone; nearest.parentBone = c.parent; nearest.part = c.part; onBlade = onP; onCap = onC; capR = c.radius; }
         }
-      if(nearest.hitBoneId>=0 && best<60.f) {
-        nearest.hit = true; nearest.hitPoint = point; nearest.hitEntity = vic.id;
+      if(nearest.hitBoneId>=0 && best<160.f) {
+        const Vec3 out = onBlade-onCap;
+        bonePoint = length(out)>1e-3f ? onCap+normalize(out)*capR : onCap;
+        onBone = true;
+        nearest.hit = true; nearest.hitPoint = bonePoint; nearest.hitEntity = vic.id;
         nearest.swingDirection = att.blade.velocityAt(0.75f);
         contact = &nearest;
+        ++boneInside_;
+        if(boneInside_<=12)
+          log("fight: " + att.data.name + "'s blade struck " + vic.data.name + " inside on bone " + std::to_string(nearest.hitBoneId) +
+              " (" + std::to_string(int(std::max(0.f,best))) + " cm from the blade, the trigger touched " +
+              std::to_string(int(length(point-bonePoint))) + " cm from it): the hit there (Fix 1512, ours)");
         }
       }
     }
   HitEvent e;
-  e.attacker = att.id; e.victim = vic.id; e.action = att.action; e.point = point;
+  e.attacker = att.id; e.victim = vic.id; e.action = att.action; e.point = onBone ? bonePoint : point;
   e.bladeContact = bladeContact;
   e.missile = missile_!=nullptr;
   if(contact) {
@@ -1376,7 +1392,7 @@ Outcome CombatSystem::resolve(Fighter& att, Fighter& vic, const Vec3& point, boo
     const float y = std::clamp(point.y-pv.y,0.f,vic.data.height);
     e.point = pv+Vec3{0,y,0}+e.normal*vic.data.radius;
     }
-  else if(const Vec3 rad = flat(point-pv); length(rad)>1.f) e.normal = normalize(rad);
+  else if(const Vec3 rad = flat(e.point-pv); length(rad)>1.f) e.normal = normalize(rad);
   // the push of this blow (impulse.h): the swing of the blade from the side of its motion (_L: from the left of the
   // attacker to its right... the blade goes the other way: an _L blow throws to the attacker's right) - GUESSED
   ImpulseInput ii;
