@@ -1850,9 +1850,9 @@ void ScriptDll::bindEngine() {
     size_t n;
     const uint32_t bits = c.arg(0);
     const bool on = (c.arg(1)&0xff)!=0;
-    if(entityOf(c.self())==kHero) {        // the hero: burning (1), frozen (2), poisoned (4, Fix 1406); no disease state
-      static const char* st[3] = {"burning","frozen","poisoned"};
-      for(int k=0; k<3; ++k)
+    if(entityOf(c.self())==kHero) {        // the hero: burning (1), frozen (2), poisoned (4, Fix 1406), diseased (8, Fix 1467)
+      static const char* st[4] = {"burning","frozen","poisoned","diseased"};
+      for(int k=0; k<4; ++k)
         if(bits&(1u<<k)) {
           change(std::string(st[k]) + (on ? " on hero" : " off hero"));
           if(!dry && host.setStatus) host.setStatus(size_t(-1),st[k],on);

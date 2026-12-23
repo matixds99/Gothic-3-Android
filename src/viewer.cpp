@@ -11510,13 +11510,19 @@ void Viewer::scriptSelfTest() {
   // weapon kind, species and answer once in the log
   world->skillBonusScript = [this](int v, int damageType, int useType, bool fist, int base) {
     if(!scriptDll) return -1;
-    scriptDll->weapons[ScriptDll::kHero] = ScriptDll::WeaponInfo{fist ? "Fist" : weapon,std::max(damageType,0),std::max(useType,0)};
+    // (Fix 1467) a shot: the damager of AssessHit is the projectile, not the bow - GetPlayerSkillDamageBonus (0x1002e410)
+    // asks GetUseType of it: 4 Arrow -> Perk_Bow_2/_3, Perk_Hunter_1 (IsGame 0x10057fc0) / Perk_Hunter_2 (IsAnimal
+    // 0x10057bd0) + the blow, Perk_OrcHunter (Orc) +25; anything else -> Perk_Crossbow_2/_3. The port gave the bow (5)
+    // or the crossbow (6): a bow shot took the crossbow's perks and never the hunter's
+    const int ut = useType==5 ? 4 : useType==6 ? 7 : useType;
+    scriptDll->weapons[ScriptDll::kHero] = ScriptDll::WeaponInfo{fist ? "Fist" : weapon,std::max(damageType,0),std::max(ut,0)};
     int r = 0;
     const bool ok = scriptDll->callFunction("GetPlayerSkillDamageBonus",ScriptDll::kHeroWeapon,ScriptDll::npcHandle(size_t(v)),base,r);
     const bool used = ok && scriptDll->missingInCall.empty();
     const std::string key = std::to_string(useType) + "/" + std::to_string(world->npcSpecies(size_t(v))) + "/" + std::to_string(r) + (used ? "u" : "n");
     if(deadlyLogged.insert("skill:"+key).second && world->onLog)
-      world->onLog("scriptdll: GetPlayerSkillDamageBonus (use " + std::to_string(useType) + ", on " + world->npcEntity(size_t(v)) + ", blow " +
+      world->onLog("scriptdll: GetPlayerSkillDamageBonus (use " + std::to_string(ut) + (ut!=useType ? " - the projectile, Fix 1467" : "") +
+                   ", on " + world->npcEntity(size_t(v)) + ", species " + std::to_string(world->npcSpecies(size_t(v))) + ", blow " +
                    std::to_string(base) + ") = " + std::to_string(r) + (used ? " (Script_Game.dll, used; ours 0)" :
                    ok ? " (not used: missing " + scriptDll->missingInCall + ")" : " (stopped)"));
     return used ? r : -1;
@@ -17925,8 +17931,8 @@ void Viewer::heroRegenTick() {
 
 // Fix 884: the stamina of the hero in OnTick (Script_Game.dll 0x100b0ef0, every second, of every person): AddStamina
 // (0x10036900) of what 0x100b0520 gives. For the player: sprinting -10 (Perk_Sprinter -5; with the alternative
-// balancing, setup byte +0x1ea, -8 / -4), with UsedByPlayer (MagicSpeedUp) -1; jumping 0; diseased +1 (the port has
-// no disease); in heat / cold without Perk_ResistHeat / Perk_ResistCold +2 (the temperature of the place, +0xd0, is
+// balancing, setup byte +0x1ea, -8 / -4), with UsedByPlayer (MagicSpeedUp) -1; jumping 0; diseased +1 (Fix 1467);
+// in heat / cold without Perk_ResistHeat / Perk_ResistCold +2 (the temperature of the place, +0xd0, is
 // not in the port); else +10. Not with AIMode 9 (dead), nor - with the alternative balancing - while a page of the
 // GUI is open; AddStamina nothing while GuardStatus is 0 (MagicKeepStamina). Before: a drain per frame the fight's
 // value overwrote, and a refill of ours (18/s after 0.8 s, faster standing, slower in the parade)
@@ -17943,6 +17949,7 @@ void Viewer::heroStaminaTick() {
     why = heroSpeedUp ? "sprinting, UsedByPlayer (MagicSpeedUp)" : sprinter ? "sprinting, Perk_Sprinter" : "sprinting";
     }
   else if(heroJumped && !onGround) { d = 0; why = "jumping"; }
+  else if(world->heroHasStatus("diseased")) { d = 1; why = "diseased (IsDiseased, Fix 1467)"; }
   staTickDelta += float(d);
   if(world->onLog && (staTickLogged!=d)) {
     staTickLogged = d;

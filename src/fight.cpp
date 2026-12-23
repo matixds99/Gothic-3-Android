@@ -1462,6 +1462,11 @@ struct World::FightImpl : combat::ICombatWorldQuery, combat::ICombatEvents {
             w.onLog("fight: the hero not poisoned by " + by + ": a blade blow (gEAction " + std::to_string(act) +
                     ") poisons only as PierceAttack or HackAttack (CanBePoisoned 0x1002d180, Fix 1406)");
           }
+        // (Fix 1467) CanBeDiseased (0x1002d370) next in AssessHit: the damager of quality 0x2 (no template of the game
+        // has it; a spell as the damager is MagicDisease, run by the script), the one struck not evil (the hero is not)
+        if(q&0x2)
+          w.heroSetStatus("diseased",true,(missile.on ? missile.name : an.weaponName.empty() ? std::string("its weapon") : an.weaponName) +
+                          " of " + an.e.name + " (CanBeDiseased 0x1002d370: quality 0x2)");
         }
     // (Fix 1399) CanBurn (0x1002d530) / CanFreeze (0x1002d7b0) ask the damager - the weapon - and the one struck, not who
     // holds the weapon: a fire sword (Quality 0x8) or an ice sword (0x10) of a person burns / freezes as the hero's does,
@@ -2475,6 +2480,20 @@ void World::heroSetStatus(const std::string& what, bool on, const std::string& w
       heroPoisonLeft = 0; heroPoisonTick = 0;
       if(onLog) onLog("fight: the hero no longer poisoned: " + why + " (Fix 1406)");
       }
+    }
+  else if(what=="diseased") {
+    // (Fix 1467) CanBeDiseased (0x1002d370): the player with Perk_ImmuneToDisease never. The disease has no time of its
+    // own (OnTick 0x100b0ef0 does not end it): it lasts until EnableDiseased(false) - MagicCureDisease (0x10053a90).
+    // What it does to the player: stamina +1 a second instead of +10 (0x100b0520); the slower motions of the fight
+    // (FUN_100042a0, x0.75) are for an NPC only
+    if(on && heroHasPerk && heroHasPerk("Perk_ImmuneToDisease")) {
+      if(onLog) onLog("fight: the hero not diseased by " + why + ": Perk_ImmuneToDisease (CanBeDiseased 0x1002d370, Fix 1467)");
+      return;
+      }
+    if(on!=heroDiseased && onLog)
+      onLog("fight: the hero " + std::string(on ? "diseased" : "no longer diseased") + ": " + why +
+            (on ? " (EnableStatusEffects 8: stamina +1 a second instead of +10, 0x100b0520; Fix 1467)" : " (Fix 1467)"));
+    heroDiseased = on;
     }
   else if(what=="frozen") {
     if(on && heroHasPerk && heroHasPerk("Perk_ResistCold")) {
@@ -3886,6 +3905,7 @@ void World::fightUpdate(float dt, Float3& heroPos, float& heroYaw, HeroFight& hf
   if(F.hero!=combat::kNone && heroPoisonLeft>0.f) {
     heroPoisonLeft -= dt; heroPoisonTick += dt;
     if(cs.view(F.hero).state==combat::State::Dead) heroSetStatus("poisoned",false,"dead");
+    if(heroDiseased && cs.view(F.hero).state==combat::State::Dead) heroSetStatus("diseased",false,"dead");   // (Fix 1467)
     else if(heroPoisonLeft<=0.f) heroSetStatus("poisoned",false,"its time is up (30 x 12 game s, 0x100b0930)");
     else if(heroPoisonTick>=1.f) { heroPoisonTick -= 1.f; heroStatusTick("the poison"); }
     }

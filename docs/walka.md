@@ -567,7 +567,10 @@ starcie) – `EnableStatusEffects(1,false)`, `StopRuntimeEffect`.
 **Choroba (status 8):** `CanBeDiseased` – bohater bez `Perk_ImmuneToDisease`; NPC tylko od rzeczy bohatera; nie
 nieumarły; jakość 0x2 broni albo nieodczytana właściwość zadającego (pole Entity +0x94). Skutki: regeneracja 0x100b0520
 1 zamiast 10, prędkość ruchu w walce × `DAT_101075e0`; leczy `EnableDiseased(false)`. Żaden szablon broni nie ma jakości
-0x2 (wartości `Quality` w grze: 0x40, 0x8, 0x4, 0x10) – port choroby nie ma.
+0x2 (wartości `Quality` w grze: 0x40, 0x8, 0x4, 0x10). Druga droga to czar jako zadający (`MagicDisease` 0x10057160 –
+`GetSpell` niepuste). Bohater (Fix 1467): `Perk_ImmuneToDisease` → nigdy; chory bez końca czasu (OnTick go nie kończy) do
+`EnableDiseased(false)` (`MagicCureDisease`); wytrzymałość +1 na sekundę zamiast +10 (0x100b0520); spowolnienie ruchów
+walki (`FUN_100042a0` × 0,75) dotyczy tylko NPC.
 
 **Jakość przedmiotu:** `PSItem::GetQuality` – właściwość `gCItem_PS.Quality` (long) przedmiotu, przy stworzeniu z szablonu;
 w porcie: szablon | to, co nałożono (trucizna, błogosławieństwo, ostrzenie).
@@ -751,8 +754,11 @@ Tekst w interpreterze ma przed sobą dword licznika (niski short); `~bCString` z
   morderstwo raz, gdy ktoś je zapamiętał. Bez DLL: morderstwo tylko pokojowej osoby (nasze). Log `crime: … killed by
   the hero: SendPerceptionMurder …`.
 - **`GetPlayerSkillDamageBonus`** (0x1002e410, self = broń bohatera, other = trafiony, param = cios przed premią):
-  czar – premia równa ciosowi przy perku maga bóstwa czaru; łuk/kusza – `Perk_Bow_3` 25, `_2` +25, łowca
-  (`Perk_Hunter_1` dla gatunków 11, 14, 15, 29; `_2` dla 8–23, 29, 33, 34, 39) + cios, `Perk_OrcHunter` +25 na orki;
+  czar – premia równa ciosowi przy perku maga bóstwa czaru; pocisk (`FUN_1002af70`: zadający to przedmiot) – według
+  `GetUseType` zadającego, czyli **pocisku**: 4 Arrow → `Perk_Bow_3` 25, `_2` +25, łowca + cios (`Perk_Hunter_1`, gdy
+  `IsGame` 0x10057fc0: gatunki 11, 14, 15, 29; inaczej `Perk_Hunter_2`, gdy `IsAnimal` 0x10057bd0: 8–20, 22, 23, 29, 33,
+  34, 39), `Perk_OrcHunter` +25 na orki (gatunek 5); każdy inny pocisk (7 Bolt) → `Perk_Crossbow_3` 25, `_2` +25 i nic
+  więcej (łowca tylko z łuku). Port do Fix 1467 podawał typ broni (5 łuk, 6 kusza) – strzał z łuku dostawał perki kuszy;
   wręcz – broń w prawej ręce: 1H `Perk_1H_3` 25, `_2` +25 (dwie 1H: `Perk_1H1H_SecretBonus`, `_2`), topór / 2H /
   halabarda `Perk_Axe_3`/`_2`, kij `Perk_Staff_3`/`_2`; `Perk_OrcSlayer` +25 na orki, `Perk_Paladin` +25 na
   nieumarłych (0x10010aa0). `AssessHit` dodaje ją do ciosu bohatera (obok premii jakości 0x1006af10 i połowy siły).
