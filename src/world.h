@@ -2082,6 +2082,10 @@ class World {
       // solver (points and links, no joints) folded the body on the spot - the game's PhysX one topples it
       bool                                  ragReady = false;
       float                                 fallT = 0;        // (Fix 1500) s since its fall began (the slowed fall)
+      float                                 fallU = 0;        // (Fix 1501) 0..1 of the fall (1: on the ground)
+      Float3                                fallPush{};       // (Fix 1501) the throw of its body by the killing blow (cm/s, world)
+      Float3                                fallDir{};        // (Fix 1501) the way the blow went (world, flat)
+      int                                   fallLogged = 0;
       bool                                  deathPierced = false;   // (Fix 1465) ZS_PiercedDead: PierceStumble, LiePiercedDead
       Float3                                deathHitPoint, deathHitDir, deathHitVelocity;
       bool                                  deathHitKnown = false;
@@ -3365,6 +3369,7 @@ class World {
     // laid over the pose, the capsules posed in the world
     void                              fitHitCapsules(Npc& n, NpcChar& c);
     void                              applyFlinch(Npc& n, NpcChar& c, float dt);
+    void                              fallTension(Npc& n, NpcChar& c);     // (Fix 1501)
     void                              poseHitCapsules(Npc& n, NpcChar& c);
     // (Fix 1041) the people to pose this frame (updateNpcs) and the worker threads that pose and skin them
     struct PoseJob { size_t npc = 0; float dt = 0; bool fightHeld = false; const MotionSet* fs = nullptr; float dur = 0; bool needB = false; };

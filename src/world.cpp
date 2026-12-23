@@ -6788,6 +6788,50 @@ void World::applyFlinch(Npc& n, NpcChar& c, float dt) {
     }
   }
 
+// (Fix 1501, ours - asked for) the muscles of a body killed in its flight: the trunk bent away from the struck side
+// (along the blow, from the lowest spine node), the head and the upper arms lagging behind it (the other way, a
+// whip); at once in 0.12 s, then let go as it comes to the ground (1 - u^2 of the fall). The game: PhysX joints
+void World::fallTension(Npc& n, NpcChar& c) {
+  const size_t count = std::min(c.skeleton.size(),c.mats.size());
+  auto depth = [&](int b) { int d = 0; while(b>=0) { b = c.skeleton.parentOf(b); ++d; } return d; };
+  auto under = [&](int i, int b) { while(i>=0) { if(i==b) return true; i = c.skeleton.parentOf(i); } return false; };
+  int spine = -1, neck = -1;
+  std::vector<int> arms;
+  for(size_t i=0; i<count; ++i) {
+    std::string nm = c.skeleton.nodeName(int(i));
+    for(auto& ch:nm) ch = char(std::tolower((unsigned char)ch));
+    if(nm.find("spine")!=std::string::npos && (spine<0 || depth(int(i))<depth(spine))) spine = int(i);
+    if((nm.find("neck")!=std::string::npos || nm.ends_with("_head") || nm.find("head_head")!=std::string::npos) && (neck<0 || depth(int(i))<depth(neck))) neck = int(i);
+    if(nm.find("_arm_arm_1")!=std::string::npos && nm.find("end")==std::string::npos) arms.push_back(int(i));
+    }
+  if(spine<0) return;
+  const float rise = std::min(1.f,n.fallT/0.12f), hold = 1.f-n.fallU*n.fallU;
+  const float A = 0.45f*rise*hold*std::clamp(n.fallPush.length()/200.f+0.5f,0.5f,1.f);
+  if(A<1e-3f) return;
+  // axis (world): up x dir - a positive turn tips the up of the body toward the way of the blow
+  const Float3 up{0,1,0}, aw = normalize(cross(up,n.fallDir));
+  const Float3 r0{n.model.m[0],n.model.m[1],n.model.m[2]}, r1{n.model.m[4],n.model.m[5],n.model.m[6]}, r2{n.model.m[8],n.model.m[9],n.model.m[10]};
+  const Float3 ax = normalize(Float3{dot(aw,r0),dot(aw,r1),dot(aw,r2)});
+  auto turn = [&](int bone, float angle) {
+    if(bone<0 || size_t(bone)>=count) return;
+    const float s = std::sin(angle), co = std::cos(angle), t = 1.f-co, x = ax.x, y = ax.y, z = ax.z;
+    const float R[3][3] = {{t*x*x+co, t*x*y-s*z, t*x*z+s*y},{t*x*y+s*z, t*y*y+co, t*y*z-s*x},{t*x*z-s*y, t*y*z+s*x, t*z*z+co}};
+    const g3::Vec3 p = c.skeleton.position(c.mats,bone);
+    const float pv[3] = {p.x,p.y,p.z};
+    g3::Affine d;
+    for(int i=0; i<3; ++i) { for(int j=0; j<3; ++j) d.r[i][j] = R[i][j]; d.t[i] = pv[i]-(R[i][0]*pv[0]+R[i][1]*pv[1]+R[i][2]*pv[2]); }
+    for(size_t i=0; i<count; ++i) if(under(int(i),bone)) c.mats[i] = g3::affineMul(d,c.mats[i]);
+    };
+  turn(spine,A);
+  turn(neck,-0.5f*A);
+  for(int a:arms) turn(a,-0.7f*A);
+  if(onLog && n.fallLogged<1 && rise>=1.f) {
+    ++n.fallLogged;
+    onLog("fall: " + n.e.name + " muscles: " + c.skeleton.nodeName(spine) + " bent " + std::to_string(int(A*57.3f)) + " deg along the blow, " +
+          (neck>=0 ? c.skeleton.nodeName(neck) : std::string("(no neck)")) + " and " + std::to_string(arms.size()) + " arms lagging (Fix 1501, ours)");
+    }
+  }
+
 void World::poseHitCapsules(Npc& n, NpcChar& c) {
   if(!c.capsFitted) fitHitCapsules(n,c);
   n.hitCaps.clear();
@@ -8702,6 +8746,13 @@ void World::updateNpcs(const Float3& hero, float dt, uint8_t frame) {
           n.fallT += dt;
           const float D = mdur(fs->fall), real = D*kFallSlow;
           const float u = std::clamp(n.fallT/std::max(0.05f,real),0.f,1.f);
+          n.fallU = u;
+          // (Fix 1501) the throw: slid over the ground (walls and bodies stop it, as every step of the port)
+          if(n.fallPush.length()>5.f && dt>0.f) {
+            const Float3 moved = slideNpc(n,n.fallPush.x*dt,n.fallPush.z*dt);
+            if(moved.length()<0.3f*n.fallPush.length()*dt) n.fallPush = n.fallPush*0.3f;    // against a wall: stopped
+            n.fallPush = n.fallPush*std::exp(-dt/0.35f);
+            }
           c.t = D*(0.5f*u+0.5f*u*u);
           if(u>=1.f) c.t = D;
           if(c.t>=mdur(fs->fall)) {
@@ -8710,6 +8761,7 @@ void World::updateNpcs(const Float3& hero, float dt, uint8_t frame) {
                     std::to_string(int(mdur(fs->fall)*1000.f)) + " ms of the motion over " + std::to_string(int(n.fallT*1000.f)) +
                     " ms, slowed as a body toppling, 600 ms out of its last pose - Fix 1496/1500), the ragdoll from its end");
             n.ragReady = true;
+            n.fallDir = {}; n.fallPush = {};       // (Fix 1501) on the ground: the muscles let go, the throw ends
             if(fs->die>=0) { c.cur = fs->die; c.t = 0; } else n.fight = 6;
             }
           }
@@ -8717,7 +8769,20 @@ void World::updateNpcs(const Float3& hero, float dt, uint8_t frame) {
           if(c.t>=mdur(fs->die)) n.fight = 6;
           }
         else if(fs->fall>=0) {
-          c.cur = fs->fall; c.t = 0; n.fallT = 0;
+          c.cur = fs->fall; c.t = 0; n.fallT = 0; n.fallU = 0;
+          // (Fix 1501, ours - asked for) the killed body thrown back by the force of the blow (the game: the impulse of
+          // PhysX on its ragdoll): along the blow, 1.5 x the push of combat (impulse.h), 120..320 cm/s, slowing (0.35 s)
+          n.fallPush = {}; n.fallDir = {};
+          if(n.deathRagdoll && n.deathHitKnown) {
+            Float3 d = n.deathHitDir; d.y = 0;
+            if(d.length()>0.01f) {
+              d = normalize(d);
+              const float sp = std::clamp(n.deathHitVelocity.length()*1.5f,120.f,320.f);
+              n.fallDir = d; n.fallPush = d*sp;
+              if(onLog) onLog("fall: " + n.e.name + " thrown by the killing blow at " + std::to_string(int(sp)) +
+                              " cm/s, its muscles bent away from the struck side (Fix 1501, ours)");
+              }
+            }
           c.fadeTime = 0.6f;     // (Fix 1500, ours) the muscles let go of the last pose over 0.6 s, not 0.2
           }
         else if(fs->die>=0)  { c.cur = fs->die;  c.t = 0; n.ragReady = true; }
@@ -9020,7 +9085,7 @@ void World::updateNpcs(const Float3& hero, float dt, uint8_t frame) {
   auto needsB = [&](const PoseJob& j) {
     const Npc& n = npcs[j.npc];
     const auto& c = *n.ch;
-    return c.flinch.active() || n.fight==1 || (n.deathRagdoll && (n.fight==5 || n.fight==6) && (c.rag.on || (n.deathHitKnown && !c.rag.tried && (n.ragReady || n.fight==6))));
+    return c.flinch.active() || n.fight==1 || (n.fight==5 && n.fallDir.length()>0.5f) || (n.deathRagdoll && (n.fight==5 || n.fight==6) && (c.rag.on || (n.deathHitKnown && !c.rag.tried && (n.ragReady || n.fight==6))));
     };
   for(auto& j:poseJobs) j.needB = needsB(j);
   auto stageAC = [&](size_t i) {
@@ -9038,6 +9103,7 @@ void World::updateNpcs(const Float3& hero, float dt, uint8_t frame) {
     dbg::step("update: people, flinch / hit capsules / ragdoll (stage B, main thread)");
     dbg::who(n.e.name.c_str());
     if(c.flinch.active()) applyFlinch(n,c,j.fightHeld ? 0.f : j.dt);
+    if(n.fight==5 && n.fallDir.length()>0.5f) fallTension(n,c);
     if(n.fight==1) poseHitCapsules(n,c); else n.hitCaps.clear();
     // (Fix 1499) its blade held at the surface of the body it strikes
     if(n.fight==1 && n.weapon && n.weaponBlade && n.weaponInHand() && n.rangedKind==0 && c.handSlot>=0 && (n.stopVictim!=-1 || c.stop.angle>0.f)) {
