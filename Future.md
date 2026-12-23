@@ -103,20 +103,21 @@ Zasady:
 
 ## Interpreter i skrypty na żywo (plan z Fix 1531–1536)
 
-Szczegóły: `docs/walka.md`, „Interpreter x86 na żywo”. Kolejność etapów:
+Od Fix 1553 plan pracy z DLL prowadzimy w `x86.md` (otwarte punkty niżej przeniesione tam). Szczegóły: `docs/walka.md`,
+„Interpreter x86 na żywo”.
 
 - ~~Etap 1: szybszy interpreter, efekty ze skryptów (`EffectSystem::StartEffect` w miejscu, `ExistsEffect`, `PSEffect::*`), konsola `dll` / `prop`, wartości skryptów w zapisie.~~ (Fix 1531–1536)
 - ~~Etap 2: jednostka przetwarzania skryptów portu (`gCScriptProcessingUnit::ProcessScript`, `Game.dll` 0x1016f120): stos stanów w pamięci interpretera, `RunScriptState` / `RunScriptFunction` / callbacki po nazwie, `StateTime` / `TaskTime`. Najpierw w cieniu (na sucho, obok stanów portu, porównanie w logu)~~ (Fix 1537–1540, 1545–1548; w cieniu).
-- Etap 2b: stany z DLL na żywo rodzinami (ustawienie): najpierw rutyny ludzi (`ZS_Smith`, `ZS_Guard`, `ZS_HangAround`…), gdy log cienia pokaże, że idą jak na PC. Do tego w jednostce: `PSNavigation::GetGotoStatus` (stany `ZS_WaitForFreeDestination` / `ZS_Deadlock`), `PSInventory::HoldStacks` / `EquipStackToSlot` (przedmioty w rękach w nazwie ruchu), druga encja `PlayAni`, `other` jednostki, skala czasu +0x168, `GetSleepingPoint` i inne brakujące funkcje silnika (`x86check`: 89).
+- ~~Etap 2b: stany z DLL na żywo rodzinami (ustawienie): najpierw rutyny ludzi (`ZS_Smith`, `ZS_Guard`, `ZS_HangAround`…), gdy log cienia pokaże, że idą jak na PC. Do tego w jednostce: `PSNavigation::GetGotoStatus` (stany `ZS_WaitForFreeDestination` / `ZS_Deadlock`), `PSInventory::HoldStacks` / `EquipStackToSlot` (przedmioty w rękach w nazwie ruchu), druga encja `PlayAni`, `other` jednostki, skala czasu +0x168, `GetSleepingPoint` i inne brakujące funkcje silnika (`x86check`: 89).~~ (przeniesione do `x86.md`, Fix 1553)
 - ~~Etap 3: animacje ze skryptów – `Entity::GetAni` (nazwa jak `GetAniName`, `Game.dll` 0x1016f840) oraz `StartPlayAni` / `sAIPlayAniInstr` na ruchach portu (wczytanie `.xmot` po nazwie dla dowolnej postaci).~~ (Fix 1541–1544; na postaci tylko z `shadow live on`).
-- Etap 3b: tabela kierunków ruchu (`Fwd` …), poza z `gCNPC_PS::GetPrimaryPoseExt` (dziś `P0`), wybór wariantu ruchu jak w grze (`eCAnimationAdmin::GetAniVariation` / `SetAniVariationMax` z `Engine.dll`; dziś pierwszy plik), aktor stworzeń (dziś tylko ludzie, „Hero”).
-- Przedmioty w rękach ze skryptów: ~~ekwipunek jednostki, `HoldStacks`, ręce w nazwie ruchu, przedmioty widoczne na postaci~~ (Fix 1549). Dalej: `GetLeft/RightEquipSlot` (dokąd wraca stos z ręki), `AssureItemsEx` (dwa ostatnie argumenty), w jednostce `GetGotoStatus`, `SetCurrentDestinationPoint`, `GetEntities`, `EnableCollisionWith`, `ForceNextPose`, `ResetInteractAnimation`, `GetVelocity` (najczęstsze braki w logu z telefonu).
-- Koszt cienia na telefonie: ok. 2 s procesora na minutę dla 6 jednostek (35 mln instrukcji x86) – pamięć podręczna zdekodowanych instrukcji (etap 6) albo rzadsze klatki jednostek daleko od bohatera.
+- ~~Etap 3b: tabela kierunków ruchu (`Fwd` …), poza z `gCNPC_PS::GetPrimaryPoseExt` (dziś `P0`), wybór wariantu ruchu jak w grze (`eCAnimationAdmin::GetAniVariation` / `SetAniVariationMax` z `Engine.dll`; dziś pierwszy plik), aktor stworzeń (dziś tylko ludzie, „Hero”).~~ (przeniesione do `x86.md`, Fix 1553)
+- ~~Przedmioty w rękach ze skryptów: ekwipunek jednostki, `HoldStacks`, ręce w nazwie ruchu, przedmioty widoczne na postaci (Fix 1549). Dalej: `GetLeft/RightEquipSlot` (dokąd wraca stos z ręki), `AssureItemsEx` (dwa ostatnie argumenty), w jednostce `GetGotoStatus`, `SetCurrentDestinationPoint`, `GetEntities`, `EnableCollisionWith`, `ForceNextPose`, `ResetInteractAnimation`, `GetVelocity` (najczęstsze braki w logu z telefonu).~~ (przeniesione do `x86.md`, Fix 1553)
+- ~~Koszt cienia na telefonie: ok. 2 s procesora na minutę dla 6 jednostek (35 mln instrukcji x86) – pamięć podręczna zdekodowanych instrukcji (etap 6) albo rzadsze klatki jednostek daleko od bohatera.~~ (przeniesione do `x86.md`, Fix 1553)
 - ~~Etap 4: ruch i walka ze skryptów – `sAIGotoInstr` / `sAIWaitInstr` / `sAICombatMoveInstr` na `moveTo` i walkę portu.~~ (Fix 1551: walka wręcz ludzi; przełącznik wł./wył. Fix 1552)
-- Etap 4b: dalsza część walki ze skryptów – łuk i magia (`sAIPrepareAimInstr`, `sAIPlayAimInstr`, `ZS_Attack_Shoot` / `_Cast`), stworzenia (aktor inny niż „Hero”), reakcje na ciosy z `AssessHit` skryptu (potknięcia, `ZS_Stunned`, `_AI_Die`) zamiast portu, obrażenia ze skryptu, przesunięcie rodzajów celu 5/6 `sAIGotoStart`, chód w rutynie z `sAIGotoInstr` zamiast planu dnia portu (`planDay`).
-- Etap 5: `Music::Trigger*` (`HandleMusicSituation`) i `PSCamera` (stany `PS_*`) z DLL.
-- Etap 6: szybszy interpreter – pamięć podręczna zdekodowanych instrukcji (dziś ok. 65 mln instrukcji/s w kontenerze).
-- `PSEffect` broni w ręku i pocisków (`Shoot`, `ZS_Attack_Shoot`: efekty łuku) – encja broni nie ma pola `Effect` (Fix 1533).
+- ~~Etap 4b: dalsza część walki ze skryptów – łuk i magia (`sAIPrepareAimInstr`, `sAIPlayAimInstr`, `ZS_Attack_Shoot` / `_Cast`), stworzenia (aktor inny niż „Hero”), reakcje na ciosy z `AssessHit` skryptu (potknięcia, `ZS_Stunned`, `_AI_Die`) zamiast portu, obrażenia ze skryptu, przesunięcie rodzajów celu 5/6 `sAIGotoStart`, chód w rutynie z `sAIGotoInstr` zamiast planu dnia portu (`planDay`).~~ (przeniesione do `x86.md`, Fix 1553)
+- ~~Etap 5: `Music::Trigger*` (`HandleMusicSituation`) i `PSCamera` (stany `PS_*`) z DLL.~~ (przeniesione do `x86.md`, Fix 1553)
+- ~~Etap 6: szybszy interpreter – pamięć podręczna zdekodowanych instrukcji (dziś ok. 65 mln instrukcji/s w kontenerze).~~ (przeniesione do `x86.md`, Fix 1553)
+- ~~`PSEffect` broni w ręku i pocisków (`Shoot`, `ZS_Attack_Shoot`: efekty łuku) – encja broni nie ma pola `Effect` (Fix 1533).~~ (przeniesione do `x86.md`, Fix 1553)
 
 ## Grafika i jakość (plan rysowania świata)
 

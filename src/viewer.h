@@ -843,7 +843,7 @@ class Viewer final : public Tempest::Window {
       int quickLoot = 1;     // quickloot button for fallen NPCs
       int quickBar = 1;      // the quick bar of the HUD shown (1) or hidden (0): GUI2::ToggleQuickSlots of OnToggleQuickSlots (0x1006ca70)
       int logMode = 2;       // Gothic3-log.txt: 0 off, 1 normal (fewer lines of the scripts), 2 full (ours; the default keeps what was)
-      int dllUnits = 1;      // (Fix 1552) Interpreter DLL: 0 off, 1 on (the units of the scripts, their motions, items and fight)
+      int dllUnits = 1;      // (Fix 1552, 1553) Interpreter DLL: 0 off, 1 on - the new work of the x86 interpreter (Fix 1531+): units, motions, items, fight, script effects, console dll live / prop set
       int scriptReport = 0;  // skrypty-raport.txt: the script functions still missing, written by itself (ours)
       int videos  = 0;   // the intro of a new game and the credits; (Fix 1278) off on every phone, no option (Bink crashed a driver)
       int altBalance = 0;  // the "alternative balancing" of the game's options (other formulas of its scripts)

@@ -443,6 +443,8 @@ void Viewer::conExec(const std::string& line) {
         if(!entityOf(w[i],h)) { conPrint("dll: nie ma postaci " + w[i],3); return; }
         ents.push_back(h);
         }
+      // (Fix 1553) changing the game from the interpreter (Fix 1534) only with the option Interpreter DLL on: else dry
+      if(live && settings.dllUnits==0) { conPrint("dll: Interpreter DLL wyłączony (Testy i logi) – tylko na sucho",3); live = false; }
       const uint32_t self  = ents.size()>0 ? ents[0] : ScriptDll::kHero;
       const uint32_t other = ents.size()>1 ? ents[1] : ents.size()==1 ? ScriptDll::kHero : ScriptDll::kNone;
       const auto kind = scriptDll->kindOf(name);
@@ -484,6 +486,7 @@ void Viewer::conExec(const std::string& line) {
     // the game at once
     uint32_t h = 0;
     if(arg(1).empty() || !entityOf(arg(1),h)) { conPrint("prop: podaj postać (hero albo jej nazwa), potem filtr albo właściwość i wartość",3); return; }
+    if(w.size()>=4 && settings.dllUnits==0) { conPrint("prop: Interpreter DLL wyłączony (Testy i logi) – zapis właściwości niedostępny, tylko odczyt",3); return; }
     if(w.size()>=4) {
       std::string before;
       for(auto& p:scriptDll->props(h,arg(2))) if(lower(p.name)==lower(arg(2)) || lower(p.cls+"."+p.name)==lower(arg(2))) { before = p.value; break; }

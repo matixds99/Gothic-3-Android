@@ -999,7 +999,7 @@ Spis sekcji: Walka: śmierć, ogłuszenie, ciosy, wartości · Statusy i ochrony
 - **[częściowo] Stany `ZS_*` / `PS_*`, polecenia `_AI_*` i callbacki z DLL (Fix 1534, 1537–1548):** jednostka przetwarzania
   skryptów jest (`src/script_unit.cpp`, opis w `docs/walka.md`, „Jednostka skryptów”), ale tylko **w cieniu**: na sucho obok
   stanów C++ portu, dla 6 najbliższych ludzi w rutynie. Na żywo ruchy i przedmioty w rękach (Fix 1549–1550, ustawienie
-  „Interpreter DLL (postacie)” w „Testy i logi”, domyślnie włączone).
+  „Interpreter DLL” (Fix 1553; dawniej „Interpreter DLL (postacie)”) w „Testy i logi”, domyślnie włączone).
   Plan dalszych etapów w `Future.md`.
 - **[nasze/zgad] Jednostka skryptów (Fix 1537–1550):**
   - **[nasze]** dojście (`sAIGotoInstr`): koniec, gdy postać portu stoi do 150 cm od celu albo na swoim miejscu, najpóźniej
@@ -1015,7 +1015,8 @@ Spis sekcji: Walka: śmierć, ogłuszenie, ciosy, wartości · Statusy i ochrony
     istnieją tylko w jednostce); stos z ręki wraca do slotu z pliku świata (w grze `GetLeft/RightEquipSlot`,
     nieodczytane); `AssureItemsEx` bez dwóch ostatnich argumentów; `MergeStacks` / `SortStacks` / `ArrangeStacks` nic
     nie robią; `IsRenderingEnabled` postaci jednostek = prawda;
-  - **[nasze]** live domyślnie włączony (Fix 1550, prośba użytkownika; od Fix 1552 przełącznik tylko wł./wył.), przedmioty skryptów mają pierwszeństwo przed
+  - **[nasze]** live domyślnie włączony (Fix 1550, prośba użytkownika; od Fix 1552 przełącznik tylko wł./wył.; od Fix 1553
+    obejmuje też efekty ze skryptów i konsolowe `dll live` / zapis `prop` – plan w `x86.md`), przedmioty skryptów mają pierwszeństwo przed
     narzędziami planu dnia, gdy postać stoi na miejscu z ruchem skryptu;
   - **[zgad]** `StartPlayAni`: kolejność argumentów z nazwy importu, pętla = nie;
   - **[zgad]** `PSParty::GetMembers(true)` w jednostce: najpierw sama postać (`Script.dll` nieodczytany);

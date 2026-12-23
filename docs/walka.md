@@ -6027,7 +6027,8 @@ gra `Hero_Stand_None_Bread_P0_Use_Begin` / `_End` i odkłada; kowal przy kowadle
 Port, live: przedmioty ze slotów 2 i 1 jednostki widać w rękach postaci (`World::setScriptItems`, w `npcTools` przed
 narzędziami planu dnia; log `tools: … (its scripts, Fix 1549)`).
 
-**Ustawienie** (Fix 1550, od Fix 1552 tylko wł./wył.): „Testy i logi” → „Interpreter DLL (postacie)”: `wyłączony` /
+**Ustawienie** (Fix 1550, od Fix 1552 tylko wł./wył., od Fix 1553 cała nowa praca z DLL – lista w `x86.md`): „Testy i
+logi” → „Interpreter DLL”: `wyłączony` /
 `włączony` (domyślnie, klucz `dllunits` w `settings.ini`, dawne 1 i 2 = włączony). Włączony: jednostki, ich ruchy i
 przedmioty na postaciach oraz walka ze skryptów (etap 4). Konsola `shadow on|off` zmienia ustawienie; `shadow live
 [on|off]` tylko na tę sesję. Log `dll units: … (…, Fix 1552)`.

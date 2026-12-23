@@ -10655,6 +10655,7 @@ void Viewer::applyDllUnits(const std::string& why) {
     world->clearScriptMotions();
     shadowShown.clear();
     for(size_t i=0; i<world->npcCount(); ++i) if(auto* D = world->npcDll(i)) D->on = false;
+    world->scriptEffect(0,"",-1,"the option Interpreter DLL off");   // (Fix 1553) the effects the scripts kept on entities (Fix 1533)
     }
   if(world && world->onLog && (was!=on || wasLive!=live))
     world->onLog(std::string("dll units: ") + (!on ? "off" : "on: the units of the scripts, their motions and items on the people and their fight") +
@@ -11116,8 +11117,10 @@ void Viewer::scriptSelfTest() {
   // (Fix 1533) the other effect functions of the scripts that act (spells, the engine's events, the console's dll live):
   // EffectSystem::StartEffect at a pose (none where the pose is zero or 100 m from the hero [nasze]: the pose of an
   // engine function the port lacks), ExistsEffect, PSEffect of a person or the hero (World::scriptEffect)
+  // (Fix 1553) only with the option Interpreter DLL on (the effects of the scripts are of the interpreter's new work)
   host.effectAt = [this,log](const std::string& name, ScriptDll::V3 p) {
     if(!scriptActs || !world) return;
+    if(settings.dllUnits==0) { log("scriptfx: StartEffect " + name + ": the option Interpreter DLL is off - not started (Fix 1553)"); return; }
     const float dx = p.x-heroPos.x, dy = p.y-heroPos.y, dz = p.z-heroPos.z;
     if((p.x==0 && p.y==0 && p.z==0) || dx*dx+dy*dy+dz*dz>10000.f*10000.f) {
       log("scriptfx: StartEffect " + name + " at " + std::to_string(int(p.x)) + "," + std::to_string(int(p.y)) + "," + std::to_string(int(p.z)) +
@@ -11129,6 +11132,7 @@ void Viewer::scriptSelfTest() {
   host.effectExists = [this](const std::string& name) { return world && world->effectExists(name); };
   host.entityEffect = [this,log](uint32_t h, const std::string& name, int how) {
     if(!scriptActs || !world) return how!=-2;
+    if(settings.dllUnits==0 && how>0) { log("scriptfx: start " + name + ": the option Interpreter DLL is off - not started (Fix 1553)"); return true; }
     size_t n;
     int who = -2;
     if(h==ScriptDll::kHero) who = -1;
@@ -15142,7 +15146,7 @@ void Viewer::paintOptions(Painter& p) {
       add("Tryb testowy",onoff,&st.test,ActTest);
       add("Raport skryptów",onoff,&st.scriptReport,ActScriptReport);
       // (Fix 1550) the units of the scripts of Script_Game.dll for the people near the hero (src/script_unit.cpp)
-      add("Interpreter DLL (postacie)",{"wyłączony","włączony"},&st.dllUnits,ActDllUnits);
+      add("Interpreter DLL",{"wyłączony","włączony"},&st.dllUnits,ActDllUnits);
       // (Fix 1203) a button, no setting: the scenario tests on a copy of the game (src/scenario.cpp)
       add("Testy scenariuszy",{"uruchom"},nullptr,ActScenarios,true);
       // (Fix 1205) a button: the walk through the story without playing (story.txt)
