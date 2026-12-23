@@ -5740,3 +5740,97 @@ inaczej pierwszy wróg z liczbą atakujących < dozwolonej, potem pierwszy pełn
 nie `AIMode` 6/8/9). Strzelec/mag: najbliższy < 2000 z `IsFreeLOS`.
 
 - `gCCharacterMovement_PS::CalcAniVelocity` (`Game.dll` 0x100e1cd0): prędkość postaci z przesunięcia korzenia ruchu między klatkami (wygładzona), dla każdego gatunku tak samo – port: `carryTotal` = `moveLength` ruchu × `reelCarryScale` (1), także dla orków (Fix 1517); od Fix 1519 u NPC (nie u bohatera) razy `npcKnockbackScale` 0,5 – nasza zmiana na życzenie, w grze jej nie ma.
+
+## Interpreter x86 na żywo: efekty, konsola `dll` / `prop`, plan stanów `ZS_*` (Fix 1531–1536)
+
+Pytanie: czy interpreter `Script_Game.dll` może czytać skrypty wprost i zmieniać wartości gry w czasie gry, i czy może
+tak jak PC ustawiać animacje i efekty. Odpowiedź z pomiarów i z dekompilacji `Game.dll`:
+
+**Pomiary** (kontener Claude, fałszywy świat `x86check`; telefon będzie miał inne liczby):
+- `Script_Game.dll` 1.75: 874 skrypty po nazwie (387 funkcji, 384 stany, 55 poleceń SI `_AI_*`, 45 callbacków, 3 rutyny)
+  i 21 poleceń informacji `IS_*`. Na sucho do końca 866, zatrzymane 8. Brakujących funkcji silnika 114 → 111 (Fix 1533).
+- Importy: 943, z funkcją hosta 469 → 475 (Fix 1533), 12 zmiennych, bez funkcji hosta 462 → 456.
+- 387 funkcji na sucho z `self` = postać: 286 do końca bez braków, 101 trafia na brakującą funkcję silnika.
+- Szybkość: ok. 40 → 65 mln instrukcji x86/s (Fix 1531). `AssessActivePerception`: 5679 instrukcji i 855 wywołań silnika
+  (prawie same konstruktory, destruktory, przypisania i porównania `Entity`), 140 → 93 µs; `AssessTalk` 25 → 17 µs.
+  Przed Fix 1531 jedna trzecia czasu szła na dwa odczyty `steady_clock` przy każdym wywołaniu importu, a dużo na
+  43–60 zapisów po 4 bajty w `fillEntity` przy każdej encji. Teraz: licznik procesora (`cntvct_el0` / `rdtsc`),
+  jeden zapis całej encji, szybkie ścieżki `r32`/`w32` w obrębie strony.
+- Port woła na żywo (zmiany w świecie, `scriptActs`): `AssessPlayerZone`, `AssessAgressor`, `AssessTalk`, `AssessTarget`,
+  `StartSayAttackEnd`, `NotifyEnclave`, `StartSayRefuseTalk`, `OnInit` / `OnPlayerChanged` / `OnPlayerScriptFinished`,
+  skrypty przestępstw (`viewer_crime.cpp`) i skrypty czarów bohatera i NPC (`FuncOnTargetHit`: `Magic*`). Razem port woła
+  po nazwie 29 skryptów (reszta tylko po wynik, np. `IsDeadlyDamage`); stany `ZS_*` / `PS_*` są przeniesione do C++.
+
+**Funkcje** (387) już działają przez interpreter. **Stany** (384), **polecenia SI** (55) i callbacki potrzebują portowej
+wersji jednostki przetwarzania skryptów z `Game.dll`. Na PC wygląda to tak:
+- `gCScriptRoutine_PS::OnProcess` → `gCScriptProcessingUnit::ProcessScript` (0x1016f120), co klatkę: czas stanu i zadania
+  rośnie o czas klatki × lokalna skala czasu (+0x168) × `DAT_10308038`; najpierw sprawdza trwającą instrukcję SI (+0x74);
+  potem pętla po wierzchu stosu: wpis stanu (bajt 1) → `gCScriptAdmin::RunScriptState`, wpis funkcji albo polecenia SI →
+  `RunScriptFunction` (wpis zdjęty, gdy zwróci 1); potem `RunLocalCallback` / `RunTaskCallback`, `UpdateTaskTime` /
+  `UpdateStateTime`; pusty stos → `DetectDailyRoutineTask`.
+- `SetCurrentAIState` (0x1016f5b0): stos od nowa z jednym wpisem stanu; zeruje `StatePosition`, `StateTime`,
+  `CurrentState`, `CurrentBreakBlock`.
+- Stos `bTObjStack<gScriptRunTimeSingleState>` = {wskaźnik, liczba, pojemność}; wpis 0x18 B: +0 pozycja (int), +4 nazwa
+  (`bCString`), +8 bajt „stan”, +0xc obiekt argumentów, +0x10 lokalny callback (`bCString`, przepisany z poprzedniego wpisu).
+- Stany to korutyny: punkty wznowienia (`StatePosition`) mają numery z licznika globalnego `DAT_1011a058`, nadawane raz.
+  Przykład: `ZS_HangAround` (0x10093de0) kładzie na stos `_AI_HoldInventoryItems` z obiektem
+  `gSArgsFor__AI_HoldInventoryItems`, potem `SetState` według UseType (0x53 stołek, 0x54 ławka, 0x55 fajka wodna, 0x59
+  pieczenie mięsa / siedzenie, 0x5a siedzenie na ziemi, inaczej stanie). Pierwszy krok na sucho (`dll ZS_HangAround`, Fix
+  1534) zatrzymuje się na `gCScriptAdmin::RunScriptFunction`, którego port jeszcze nie ma.
+- Instrukcje SI (`Game.dll`, wołane z DLL): `sAIWaitInstr` (0x10169280: czas czekania w +0x98 / +0x9c, ustawia +0x74),
+  `sAIGotoInstr` (0x10169310: nawigacja +0x128, ruch +300, `GetGoalReached`), `sAIPlayAniInstr`, `sAICombatMoveInstr`,
+  `sAIPlayAimInstr`, `sAIPrepareAimInstr`, `sAIOutputInstr`. Liczba funkcji DLL, które ich używają: `sAIWaitInstr` 41,
+  `sAIPlayAniInstr` 37, `sAICombatMoveInstr` 22, `sAIGotoInstr` 13, `sAIPlayAimInstr` 5; `Entity::GetAni` 38;
+  `Entity::StartPlayAni` 8 (`ZS_Attack_Shoot`, `_AI_Say_Ex`, `_AI_UseInventoryItem`, `PS_Interact_Bookstand`,
+  `PS_Interact_Stoneplate`, `PS_Magic_Summon_Abort`, `PS_Ranged_PowerAim`, `PS_Ranged_Reload`).
+- **Animacje** idą prawie zawsze ze stanów (`sAIPlayAniInstr` z nazwą z `GetAni`), więc wymagają tej jednostki. Nazwę
+  składa `gCScriptProcessingUnit::GetAniName` (0x1016f840) z części rozdzielonych `_`: drugie słowo nazwy aktora
+  (`eCWrapper_emfx2Actor::GetActorName`), stan ruchu (`g_pstrAniStateString`, zestaw 0x2d), użycie przedmiotu w slocie 2
+  i w slocie 1 (`g_ppszUseTypes`, indeks do 0x38, inaczej `None`; bez ekwipunku albo przy akcji 0x3c: `None_None`), poza
+  (`gCNPC_PS::GetPrimaryPoseExt`, `g_pstrPoseString`; bez `gCNPC_PS`: `P0`), akcja (`g_pstrActionString`), dalsza część
+  z argumentu, `N` / `O` (flaga) i reszta (kolejność argumentów w dekompilacji częściowo niepewna). Port składa nazwy ruchów
+  po swojemu (`world.cpp`); ten wzór będzie potrzebny dopiero ze stanami z DLL.
+
+**Efekty ze skryptów (Fix 1533)** – wywołania w `Script_Game.dll`:
+- `EffectSystem::StartEffect` (na encji albo w miejscu z `bCMatrix`, pozycja +0x30): 28 funkcji, m.in. `ZS_RagDollDead`,
+  `AssessHit`, `_AI_StartCastPhase`, `_AI_HoldInventoryItems`, `_AI_Unlock`, `GiveXP`, `MagicSummon`, `MagicAnimalForm`,
+  `MagicHypnosis`, `MagicTransform`, `ReturnToBody`, `ZS_Freeze_Loop`, `ZS_Stunned`, `OnToucheBarrier`, `OnPlayerUseStack`,
+  `PS_Interact_Door`, `Shoot`, `ZS_DiveIn`, `DoLogicalDamage`, `OnItemTouchesLevel`, `OnItemReceived`;
+  `EffectSystem::ExistsEffect`: 1 (`OnItemTouchesLevel`).
+- `PSEffect::StartEffect`: 7 (`_AI_StartCastPhase`, `MagicTeleport`, `ZS_Freeze`, `ZS_Decay`, `ZS_Hailstorm_Loop`,
+  `ZS_Mist_Loop`, `ZS_Mist_NoAggro_Loop`); `PSEffect::StopEffect`: 20 (`Kill`, `Defeat`, `ResetAll`, `AssessHit`,
+  `_AI_StartCastPhase`, `ZS_Evade*`, `MagicSummon`, `MagicTeleport`, `ZS_Freeze_Loop`, `PS_HUD`, `PS_Magic_FlameSword`,
+  `OnExitProcessingRange`, `ZS_DiveIn`, `PS_Swim`, `OnTick` …); `PSEffect::StartRuntimeEffect`: 6 (`ZS_Attack_Shoot`,
+  `AssessHit`, `_AI_Parade`, `MagicSoulTravel`, `OnEnterMagicBarrier`, `PS_Ranged_PowerAim`); `PSEffect::StopRuntimeEffect`:
+  7 (`ResetAll`, `OnLeaveMagicBarrier`, `PS_Magic_Loop`, `Shoot`, `PS_Swim`, `OnTick` …).
+- Inne „ustawienia w grze”: `Music::Trigger` 1 (`HandleMusicSituation`), `PSCamera` 21 funkcji (stany `PS_*`).
+- `gCEffect_PS` (`Game.dll`): `StartEffect` (0x100614e0) – jeden efekt encji: ta sama nazwa nic nie robi, inna zatrzymuje
+  poprzedni, zawsze `true`; `StartRuntimeEffect(nazwa, bCVector*)` (0x10061320) – mapa efektów po nazwie, `true` przy
+  niepustej nazwie; `StopRuntimeEffect(nazwa, bool)` (0x100613e0) – `false`, gdy go nie ma; `StopAllRuntimeEffects`
+  (0x10061440).
+- Port: `World::scriptEffect` (start i stop według tych reguł; efekt idzie za postacią, `scriptEffectsTick`),
+  `World::effectExists`, efekt w miejscu z macierzy. Działa tylko w skrypcie wołanym na żywo (`scriptActs`); na sucho
+  wpis `did` mówi, co by się stało. **[nasze]** Miejsce zerowe albo dalej niż 100 m od bohatera jest odrzucane (log
+  `scriptfx: StartEffect … no place`), bo brakująca funkcja silnika daje śmieciową pozycję. Pole `Effect` (+0x90) encji
+  postaci ma teraz uchwyt (wcześniej 0, więc `PSEffect` na postaciach trafiało w pustą encję). **[zgad]** Że postać gry ma
+  `gCEffect_PS`, wynika z tego, że skrypty go na niej wołają (`Kill` i `Defeat` na ofierze, `ZS_Freeze`, `_AI_Parade`);
+  żaden skrypt nie sprawdza +0x90 na 0. Broń w ręku nadal bez `Effect`: `Shoot` / `ZS_Attack_Shoot` (efekty łuku) idą w
+  pustą encję.
+
+**Konsola (Fix 1534–1535):**
+- `dll <Funkcja> [postać] [druga] [liczba] [live]` – funkcja na sucho (wypisuje zmiany jako `zmienia: …`) albo na żywo
+  (`live`); stan albo polecenie SI – pierwszy krok od pozycji 0, zawsze na sucho (`ScriptDll::stepOnce`). Domyślnie
+  `self` = bohater; jedna podana postać: ona jest `self`, bohater `other`. Wypisuje wynik, instrukcje, µs, zmiany i
+  brakujące funkcje silnika (`m.missLog`, Fix 1532); log `dll: … (Fix 1534)`.
+- `prop <postać|hero> [filtr]` – 112 getterów, które importuje DLL, wywołanych jak przez skrypt; typ wyniku z nazwy
+  importu (`M` float w st(0), `_N` / `K` / `J` / `H` / `I` / wyliczenie w eax, `bCString` i `Entity` przez ukryty
+  wskaźnik). `prop <kto> <Właściwość> <wartość>` – setter (100 importów; typ argumentu `M`, `K`/`J`/`H`/`I`, `_N`, `W4`,
+  `VbCString`) od razu w grze; np. `prop Hamlar LastPlayerCrime 0`. Setter bez funkcji hosta tylko liczy wywołanie
+  (komunikat to mówi). Log `prop: … (Fix 1535)`.
+
+**Zapis (Fix 1536):** wartości, które skrypty zapisały we właściwościach postaci i bohatera (Fix 997: `Ransacked`,
+`DefeatedByPlayer`, `StatePosition`, `TaskPosition` …), idą do zapisu jako `sprop=wartość indeks encja Prop@Klasa` i
+wracają po wczytaniu, po `resetMemories` (postać pod tym samym indeksem, gdy ma tę samą encję, inaczej pierwsza o tej
+nazwie). Silnik trzyma je w encji, więc są też w zapisie PC.
+
+**Plan dalszych etapów** – w `Future.md` (sekcja „Interpreter i skrypty na żywo”).

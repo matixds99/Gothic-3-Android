@@ -175,6 +175,12 @@ Zasady:
 
 ## Interpreter DLL
 
+- Fix 1531–1532: szybszy interpreter, zachowanie bez zmian (raport `x86check` taki sam jak przed). W logu `profile: slow part` mniej czasu skryptów; brakujące funkcje silnika w liniach skryptów jak dotąd.
+- Fix 1533: efekty ze skryptów – linie `scriptfx:` (czary: `MagicSoulTravel`, bariera magiczna, `ReturnToBody`). Sprawdzić, czy efekt nie pokazuje się podwójnie (efekt portu i efekt skryptu) i czy znika (`StopEffect` / `StopRuntimeEffect`). Linia `scriptfx: StartEffect … no place` to miejsce odrzucone (zero albo dalej niż 100 m).
+- Fix 1534: konsola `dll AssessTalk Hamlar` (na sucho) i `dll ZS_Smith Keldron` (pierwszy krok stanu): wynik, `zmienia:`, `bez funkcji silnika`; linia `dll: … (Fix 1534)`. Czas na telefonie (µs) do porównania z kontenerem (AssessTalk ok. 17 µs).
+- Fix 1535: `prop hero`, `prop Hamlar crime`, potem `prop Hamlar LastPlayerCrime 0` – czy Hamlar potem rozmawia; linie `prop: … (Fix 1535)`.
+- Fix 1536: przeszukać ciało (`Ransacked`), zapisać, wczytać – w logu `values the scripts wrote on people restored from the save … (Fix 1536)`, a ciało dalej przeszukane według skryptów.
+
 - Wiązania `GUI2::GetActivePage` / `IsAnyPageOpen` (Fix 947) – zrobione, nie sprawdzone z DLL.
 - Inna wersja `Script_Game.dll` niż oryginalna: adresy funkcji – log `scriptdll: …`.
 - Fix 1411: bandyci po powaleniu bohatera dobijają go (log `GetOutlawAttitude 4 … (Fix 1411)` i `the hero is killed`); zwykli mieszkańcy / świadkowie bójki nadal tylko powalają (`test calm`); powalenie trucizną bez przycięcia klatki.

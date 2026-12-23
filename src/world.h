@@ -1078,6 +1078,18 @@ class World {
     bool startEffect(const std::string& name, const Float3& at, const std::string& why, bool logEach = true,
                      std::vector<uint32_t>* persistent = nullptr, const std::string& voice = {}, bool* soundQueued = nullptr,
                      bool smokeOnly = false);
+    // (Fix 1533) EffectSystem::ExistsEffect of the scripts: the effect map has the name (OnItemTouchesLevel asks before
+    // eff_col_arrow_<material>_01)
+    bool effectExists(const std::string& name);
+    // (Fix 1533) the effects of an entity as Game.dll gCEffect_PS keeps them, started by the scripts (PSEffect):
+    //   how 1  StartEffect (0x100614e0): its one effect - another name stops the one before, the same name again nothing
+    //   how 2  StartRuntimeEffect (0x10061320): one more, by name, each name once
+    //   how 0  StopEffect: the one of StartEffect;  how -2 StopRuntimeEffect (0x100613e0): the one of that name
+    //   how -1 all of them (a new game, a loaded game)
+    // npc: the person, -1 the hero. Kept on it and moved with it every frame (scriptEffectsTick). True: started or stopped
+    bool scriptEffect(int npc, const std::string& name, int how, const std::string& why);
+    void scriptEffectsTick();
+    size_t scriptEffectCount() const { return scriptFx.size(); }
     // a step of the hero (Game.dll 0x100dd0a0..0x100dd870): EFF_Step_Human_<Walk|Run|Sprint>_<Left|Right>_<material>_01
     // by the eEShapeMaterial under his feet; false where the effect map has no such effect (the game: nothing)
     bool heroStepEffect(int gait, bool right, const Float3& feet);
@@ -1090,6 +1102,11 @@ class World {
     // its colours white (the alpha of its curves kept): the wisp
     std::vector<uint32_t> startScaledLight(const std::string& effect, const Float3& at, float k);
     std::vector<std::pair<g3::ParticleTemplate,int>> scaledLight;   // the templates made, their textures
+    struct ScriptFx { int npc = -1; std::string name; bool runtime = false; std::vector<uint32_t> ids; };
+    std::vector<ScriptFx>             scriptFx;            // (Fix 1533) the effects the scripts keep on entities
+    void                              loadEffectMapOnce();   // (Fix 1533) Library/g3.efm, at the first effect
+    bool                              startEffectOf(const g3::Effect& e, const std::string& name, const Float3& at, const std::string& why, bool logIt,
+                                                    std::vector<uint32_t>* persistent, const std::string& voice, bool* soundQueued, bool smokeOnly);
     g3::ParticleTemplate              tinyLight[2];
     int                               tinyLightTex = -1;
     void moveParticles(uint32_t id, const Float3& p);

@@ -291,6 +291,12 @@ class ScriptDll {
       std::function<void(size_t, int)>        setPartyType;
       std::function<void(size_t, bool)>       setWaiting;
       std::function<void(const std::string&, uint32_t)> effectOn;
+      // (Fix 1533) the other effect functions of the scripts: EffectSystem::StartEffect at a pose alone (its position),
+      // EffectSystem::ExistsEffect (the effect map has the name), PSEffect of an entity (Game.dll gCEffect_PS): how 1
+      // StartEffect, 2 StartRuntimeEffect, 0 StopEffect, -2 StopRuntimeEffect (World::scriptEffect); true: done
+      std::function<void(const std::string&, V3)> effectAt;
+      std::function<bool(const std::string&)>     effectExists;
+      std::function<bool(uint32_t, const std::string&, int)> entityEffect;
       std::function<bool()>                   spellActive;
       std::function<std::string()>            spellTargetEffect;
       std::function<bool(int&, int&, std::string&)> lockInfo;
@@ -355,6 +361,7 @@ class ScriptDll {
     // and the script ran its SetTask again and again (Hamlar's ZS_Talk 378 times in a row, then SIGSEGV)
     bool     inCall = false;
     uint64_t nestedCalls = 0;
+    int      callDepth = 0;                // (Fix 1532) calls of callAddress running (the outermost one clears m.missLog)
     std::vector<std::string> did;          // what the last call changed (or would have, dry)
 
     // every script function once, dry, on these people: which engine functions they need that we do not have,
@@ -368,6 +375,27 @@ class ScriptDll {
     // it calls (import address table slots and call targets), the calls inside the DLL and the strings it points at.
     // For the cases the decompilation does not show (IS_Running_ProcessInfo 56 Spawn); empty when not found
     std::string switchCaseCalls(const std::string& function, int caseNo) const;
+
+    // (Fix 1534) a script of another kind than Function (a state, an AI command, a callback) once from its start, dry:
+    // what it does before it waits for the engine (its stack entry anew; the stack of the processing unit is not kept
+    // between calls - gCScriptProcessingUnit::ProcessScript of Game.dll is not the port's yet)
+    bool     stepOnce(const std::string& name, uint32_t self, uint32_t other, int& result);
+    // (Fix 1535) the properties of an entity as the scripts see them: each one the DLL imports a getter of
+    // (??BProperty<Name>@<Class>@@QBE...), its value as our host function gives it (a number, a bool, an enum, a float,
+    // a text, an entity), whether the DLL imports its setter too; the names holding filter (case ignored; empty: all).
+    // Read dry. A getter without a host function of ours: no value ("-")
+    struct PropView { std::string name, cls, value; bool bound = false, settable = false; };
+    std::vector<PropView> props(uint32_t handle, const std::string& filter);
+    std::vector<std::string> propNames(bool settableOnly) const;   // "Name" of each, once, sorted
+    // (Fix 1535) a property set as a script sets it: the DLL's import of its setter (??4Property<Name>@<Class>@@...) run
+    // with the value (a number, true / false, a text) - our host function, or the store of Fix 997; dry as the machine
+    // is (the caller decides). name: "Name" or "Class.Name" (case ignored). False: why says
+    bool     setProp(uint32_t handle, const std::string& name, const std::string& value, std::string& why);
+    // (Fix 1536) the values the scripts wrote on people (Fix 997's store) for the save: (entity, "Prop@Class", value),
+    // the entity a person's handle or the hero; put back as they come (a loaded game)
+    struct StoredProp { uint32_t entity = 0; std::string key; uint32_t value = 0; };
+    std::vector<StoredProp> storedOfPeople() const;
+    void     restoreStored(const std::vector<StoredProp>& v);
 
     x86::Machine m;
 
@@ -404,6 +432,8 @@ class ScriptDll {
     std::unordered_map<std::string,uint32_t> scripts;      // name -> address
     std::unordered_map<std::string,uint32_t> registrar;    // name -> its registrar
     uint32_t stateStack = 0;                               // a state stack of one empty entry (dry runs)
+    uint32_t propCell = 0, propRet = 0, propVal = 0;
+    std::unordered_map<std::string,bool> genericSetters;   // (Fix 1535) the setters only Fix 997's store binds: true when it keeps the value        // (Fix 1535) this, a result, an argument of props / setProp
     uint32_t callAs(const std::string& name, uint64_t maxSteps);
     // ---- Fix 1212: other builds of the DLL ----
     void     checkVersion();                               // the scripts against the index, the helpers, the constants; the log line

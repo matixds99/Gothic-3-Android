@@ -982,19 +982,26 @@ Spis sekcji: Walka: śmierć, ogłuszenie, ciosy, wartości · Statusy i ochrony
   `float` −1, a jako `double` wychodzi ok. 5,5·10⁻⁵, co mieści się w zakresie [−1,5; 3600]. Port bierze więc
   5,5·10⁻⁵ zamiast −1 (`MagicSoulTravel` przekazuje `float` do `StartTransform`). Fix 1212 nie zmienia zachowania 1.75 –
   do poprawy osobno.
-- **[częściowo] Interpreter – importy silnika (Fix 865–868, 997):** `x86check` (874 funkcje skryptów na sucho) pokazuje
-  114 brakujących funkcji silnika (Fix 997; wcześniej 127; starsze liczby 142/187 są nieaktualne); w całej tabeli
-  importów `Script_Game.dll` (943) bez funkcji hosta zostaje 466 (`x86check DLL --unbound`; większość to konstruktory
+- **[częściowo] Interpreter – importy silnika (Fix 865–868, 997, 1533):** `x86check` (874 funkcje skryptów na sucho) pokazuje
+  111 brakujących funkcji silnika (Fix 1533: efekty; wcześniej 114, 127; starsze liczby 142/187 są nieaktualne); w całej tabeli
+  importów `Script_Game.dll` (943) bez funkcji hosta zostaje 456 (`x86check DLL --unbound`; większość to konstruktory
   `bCObjectRefBase`, stany `ZS_*` / `PS_*` liczone natywnie w porcie i telemetria). Od Fix 997 wartość, którą skrypt zapisał do
   właściwości piszącej tylko skryptami (`PSNpc Ransacked`, `DefeatedByPlayer`, `ManaUsed`, `LastDistToTarget`,
   `PSRoutine StatePosition` / `TaskPosition` / `CommandTime`, `PSNavigation IsOnDestination`, `PSDamage DamageAmount` /
   `DamageHitMultiplier`, `PSPlayerMemory BookOf*` / `TalkedTo*` / `LPAttribs` ...), jest czytana z powrotem przez getter
-  (na encję; 0 przed zapisem; przebieg na sucho nic nie zapisuje). Nadal bez semantyki (potrzebny stan silnika, nie
+  (na encję; 0 przed zapisem; przebieg na sucho nic nie zapisuje; od Fix 1536 w zapisie gry, `sprop=`). Nadal bez semantyki (potrzebny stan silnika, nie
   zgadujemy): `PSRoutine::GetStateTime` / `GetTaskTime` (rosnący czas stanu), `gCScriptAdmin::RunScriptFunction`,
   `Entity::Spawn` / `FindSpawnPose` / `PSInteraction::SetOwner` (przywołania liczy port sam), `PSNavigation::GetGotoStatus` /
   `StopAIGoto` / `SetCurrentDestinationPoint`, `PSCharacterControl::IsPressed` / `PressedKey` (klawisze), `PSInventory`
   zestawy skarbu / `HoldStacks` / `EquipStackToSlot`, `PSItem::IsRobe` / `GetGoldValue`, `PSMagic` właściwości szablonu czaru,
   `PSQuestManager::OnNPCKilled` / `RunQuest`, `bCUnicodeString` (konstruktory, `Format`, sklejanie).
+- **[brak] Stany `ZS_*` / `PS_*`, polecenia `_AI_*` i callbacki z DLL (Fix 1534):** port nie ma jednostki przetwarzania
+  skryptów (`gCScriptProcessingUnit::ProcessScript`, `Game.dll` 0x1016f120), więc stany idą z C++ portu; konsola `dll` puszcza
+  tylko ich pierwszy krok na sucho (zatrzymuje się na `gCScriptAdmin::RunScriptFunction`). Animacje skryptów
+  (`sAIPlayAniInstr`, `Entity::GetAni`, `StartPlayAni`) zależą od tego. Plan etapów w `Future.md`.
+- **[nasze] Efekty ze skryptów (Fix 1533):** miejsce zerowe albo dalej niż 100 m od bohatera odrzucane (brakująca funkcja
+  silnika daje śmieciową pozycję); w grze bez takiego progu. **[zgad]** pole `Effect` (+0x90) encji każdej postaci (skrypty
+  wołają na postaciach `PSEffect`; czy szablon każdej postaci gry ma `gCEffect_PS` – nie sprawdzone w `.pak`).
 - **[zgad] Tryb ruchu (Fix 867):** port zna tylko tryby bohatera: spadanie 13, pływanie 7, brodzenie 10, skradanie 2;
   na lądzie zwraca 0 (wartości chodu i biegu w `gECharMovementMode` nieodczytane), u ludzi zawsze 0.
 - **[zgad] Modyfikator atrybutów (Fix 865):** `GetModifier` atrybutu = suma ModAttrib noszonej biżuterii (port wlicza je

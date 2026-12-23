@@ -1992,7 +1992,7 @@ void Viewer::render() {
         uint64_t steps0 = 0;
         if(scriptDll) {
           steps0 = scriptDll->m.steps;
-          for(auto& im:scriptDll->m.importList()) host0.push_back(im.hostUs);
+          for(auto& im:scriptDll->m.importList()) host0.push_back(im.hostTicks);
           }
         const auto t0 = pclk::now();
         fn();
@@ -2004,7 +2004,10 @@ void Viewer::render() {
             const auto& il = scriptDll->m.importList();
             uint64_t hostAll = 0;
             for(size_t k=0; k<il.size() && k<host0.size(); ++k)
-              if(il[k].hostUs>host0[k]) { d.emplace_back(il[k].hostUs-host0[k],il[k].name); hostAll += il[k].hostUs-host0[k]; }
+              if(il[k].hostTicks>host0[k]) {
+                const uint64_t hu = scriptDll->m.ticksToUs(il[k].hostTicks-host0[k]);   // (Fix 1531) ticks, not microseconds
+                d.emplace_back(hu,il[k].name); hostAll += hu;
+                }
             std::sort(d.begin(),d.end(),std::greater<>());
             top = "; " + std::to_string(scriptDll->m.steps-steps0) + " x86 instructions, engine functions " + std::to_string(hostAll/1000) + " ms";
             for(size_t k=0; k<d.size() && k<3; ++k) top += (k ? ", " : ": ") + d[k].second.substr(0,60) + " " + std::to_string(d[k].first/1000) + " ms";
@@ -6515,6 +6518,16 @@ bool Viewer::saveGame(int i) {
       if(world!=nullptr)
         for(auto& [i,r]:world->routineChanges())
           out << "routine=" << r << " " << world->npcEntity(i) << "\n";
+      // (Fix 1536) what the scripts wrote on the people and the hero (Fix 997's store: Ransacked, DefeatedByPlayer, the
+      // positions of the states ...): the engine keeps these properties on the entity, in the save with it. The value,
+      // the person's index and its entity (-1 hero), "Prop@Class"
+      if(world!=nullptr && scriptDll)
+        for(auto& s:scriptDll->storedOfPeople()) {
+          size_t n = 0;
+          if(s.entity==ScriptDll::kHero) out << "sprop=" << s.value << " -1 hero " << s.key << "\n";
+          else if(ScriptDll::isNpc(s.entity,n) && n<world->npcCount())
+            out << "sprop=" << s.value << " " << n << " " << world->npcEntity(n) << " " << s.key << "\n";
+          }
       if(world!=nullptr)
         for(auto& [id,l]:world->chestStates()) {
           out << "chest=" << id;
@@ -6616,6 +6629,7 @@ void Viewer::resetMemories(const char* why) {
                      guardTalkAt.size()+intruderReactAt.size()+crimeLogged.size();
   infoAsked.clear(); pester.clear(); attackSaidAt.clear(); attackReasons.clear(); wakeCalmed.clear();
   guardTalkAt.clear(); intruderReactAt.clear(); crimeLogged.clear(); bringLogAt.clear(); refuseLogAt.clear();
+  if(world!=nullptr) world->scriptEffect(0,"",-1,why);   // (Fix 1533) the effects the scripts kept on entities
   if(world!=nullptr && world->onLog)
     world->onLog(std::string("memories reset (") + why + ", Fix 1526): " + std::to_string(script) +
                  " values the scripts wrote on entities (PSNpc / PSRoutine / PSPlayerMemory), " + std::to_string(own) +
@@ -7090,6 +7104,8 @@ bool Viewer::loadGame(int i, const std::string& path) {
   std::array<std::string,3> jw;      // worn jewellery (its attributes are in the saved ones already)
   std::vector<std::pair<std::string,int>> battlesSaved;
   std::vector<std::pair<std::string,std::string>> routinesSaved;   // person, routine
+  struct PropSaved { uint32_t value = 0; long index = -1; std::string entity, key; };
+  std::vector<PropSaved> propsSaved;                                // (Fix 1536) what the scripts wrote on people
   std::vector<std::pair<std::string,std::string>> magicSaved;      // summon, form, soul lines
   Stats st;
   while(std::getline(in,line)) {
@@ -7179,6 +7195,13 @@ bool Viewer::loadGame(int i, const std::string& path) {
       std::string r, e;
       if(ss >> r >> e) routinesSaved.emplace_back(e,r);
       }
+    if(k=="sprop") {
+      // (Fix 1536) value, index, entity, "Prop@Class": the person at that index when its entity is still there, else the
+      // first of that entity
+      std::istringstream ss(v);
+      PropSaved s;
+      if(ss >> s.value >> s.index >> s.entity >> s.key) propsSaved.push_back(s);
+      }
     if(k=="summon" || k=="form" || k=="soul" || k=="infospawn") magicSaved.emplace_back(k,v);
     if(k=="taken")  taken.insert(std::strtoull(v.c_str(),nullptr,10));
     if(k=="dropped") {
@@ -7227,6 +7250,23 @@ bool Viewer::loadGame(int i, const std::string& path) {
   intruderTowns.clear(); intruderSince.clear(); intruderGate.clear(); intruderGateD.clear(); intruderWasIn.clear();   // Fix 1010: a loaded game starts with no intruder
   attr = at; talkState = std::move(ts);
   resetMemories("a game loaded");     // (Fix 1526)
+  if(scriptDll && world!=nullptr && !propsSaved.empty()) {
+    // (Fix 1536) then what the scripts had written on the people of this game, as the save has it: the person at the
+    // saved index while its entity is still there, else the first of that entity (-1 the hero)
+    std::vector<ScriptDll::StoredProp> back;
+    size_t lost = 0;
+    for(auto& s:propsSaved) {
+      uint32_t h = 0;
+      if(s.index<0) h = ScriptDll::kHero;
+      else if(size_t(s.index)<world->npcCount() && world->npcEntity(size_t(s.index))==s.entity) h = ScriptDll::npcHandle(size_t(s.index));
+      else if(const int i = world->npcByEntity(s.entity); i>=0) h = ScriptDll::npcHandle(size_t(i));
+      if(h!=0) back.push_back({h,s.key,s.value}); else ++lost;
+      }
+    scriptDll->restoreStored(back);
+    if(world->onLog)
+      world->onLog("scriptdll: " + std::to_string(back.size()) + " values the scripts wrote on people restored from the save (Ransacked, DefeatedByPlayer ...)" +
+                   (lost ? ", " + std::to_string(lost) + " of people not in the world" : std::string()) + " (Fix 1536)");
+    }
   arenas.clear();
   heroUse = HeroUse{};
   lootFry = false; fryPick = {};
@@ -10873,6 +10913,29 @@ void Viewer::scriptSelfTest() {
     else if(ScriptDll::isNpc(h,n) && n<world->npcCount())
       world->startEffect(name,world->npcPos(n),"spell effect on " + world->npcEntity(n),false,nullptr,world->npcVoice(n));
     else log("scriptdll: StartEffect " + name + ": no place for the entity");
+    };
+  // (Fix 1533) the other effect functions of the scripts that act (spells, the engine's events, the console's dll live):
+  // EffectSystem::StartEffect at a pose (none where the pose is zero or 100 m from the hero [nasze]: the pose of an
+  // engine function the port lacks), ExistsEffect, PSEffect of a person or the hero (World::scriptEffect)
+  host.effectAt = [this,log](const std::string& name, ScriptDll::V3 p) {
+    if(!scriptActs || !world) return;
+    const float dx = p.x-heroPos.x, dy = p.y-heroPos.y, dz = p.z-heroPos.z;
+    if((p.x==0 && p.y==0 && p.z==0) || dx*dx+dy*dy+dz*dz>10000.f*10000.f) {
+      log("scriptfx: StartEffect " + name + " at " + std::to_string(int(p.x)) + "," + std::to_string(int(p.y)) + "," + std::to_string(int(p.z)) +
+          ": no place (a zero pose or over 100 m away), not started (Fix 1533)");
+      return;
+      }
+    world->startEffect(name,Float3{p.x,p.y,p.z},"script effect at a pose (EffectSystem::StartEffect, Fix 1533)",true);
+    };
+  host.effectExists = [this](const std::string& name) { return world && world->effectExists(name); };
+  host.entityEffect = [this,log](uint32_t h, const std::string& name, int how) {
+    if(!scriptActs || !world) return how!=-2;
+    size_t n;
+    int who = -2;
+    if(h==ScriptDll::kHero) who = -1;
+    else if(ScriptDll::isNpc(h,n) && n<world->npcCount()) who = int(n);
+    if(who==-2) { log("scriptfx: " + std::string(how>0 ? "start " : "stop ") + name + ": not a person nor the hero (Fix 1533)"); return how!=-2; }
+    return world->scriptEffect(who,name,how,"script");
     };
   world->partyTypeOf = [this](const std::string& lo) { auto it = talkState.nums.find("partytype."+lo); return it==talkState.nums.end() ? 0 : it->second; };
   host.processingRange = [this]() { return world ? world->processingRange() : 4000.f; };

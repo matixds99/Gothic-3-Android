@@ -2891,6 +2891,18 @@ bool World::startEffect(const std::string& name, const Float3& at, const std::st
   if(soundQueued) *soundQueued = false;
   if(name.empty())
     return false;
+  loadEffectMapOnce();
+  auto it = effectMap.find(g3::lowerName(name));
+  // (logEach false: each name in the log once, the steps would fill it)
+  const bool logIt = logEach || effectsLogged.insert(g3::lowerName(name)).second;
+  if(it==effectMap.end()) {
+    if(onLog && logIt) onLog("fx: no effect " + name + " (" + why + ")");
+    return false;
+    }
+  return startEffectOf(it->second,name,at,why,logIt,persistent,voice,soundQueued,smokeOnly);
+  }
+
+void World::loadEffectMapOnce() {
   if(effectMapState==0) {
     effectMapState = -1;
     for(auto& f:vfs.find(".efm")) {
@@ -2913,14 +2925,88 @@ bool World::startEffect(const std::string& name, const Float3& at, const std::st
       }
     if(effectMapState<0 && onLog) onLog("fx: no effect map (Library/g3.efm) - no effects");
     }
-  auto it = effectMap.find(g3::lowerName(name));
-  // (logEach false: each name in the log once, the steps would fill it)
-  const bool logIt = logEach || effectsLogged.insert(g3::lowerName(name)).second;
-  if(it==effectMap.end()) {
-    if(onLog && logIt) onLog("fx: no effect " + name + " (" + why + ")");
-    return false;
+  }
+
+bool World::effectExists(const std::string& name) {
+  if(name.empty()) return false;
+  loadEffectMapOnce();
+  return effectMap.count(g3::lowerName(name))>0;
+  }
+
+bool World::scriptEffect(int npc, const std::string& name, int how, const std::string& why) {
+  auto stop = [this](ScriptFx& f) { for(uint32_t id:f.ids) stopParticles(id); f.ids.clear(); };
+  auto at = [this](int who, Float3& p) {
+    if(who<0) { p = heroAt; return true; }
+    if(size_t(who)>=npcs.size()) return false;
+    p = npcs[size_t(who)].pos;
+    return true;
+    };
+  const std::string lo = g3::lowerName(name);
+  auto whoName = [this](int who) { return who<0 ? std::string("the hero") : size_t(who)<npcs.size() ? npcs[size_t(who)].e.name : std::to_string(who); };
+  if(how==-1) {
+    const size_t n = scriptFx.size();
+    for(auto& f:scriptFx) stop(f);
+    scriptFx.clear();
+    if(n>0 && onLog) onLog("scriptfx: " + std::to_string(n) + " effects of the scripts on entities stopped (" + why + ", Fix 1533)");
+    return n>0;
     }
-  const g3::Effect& e = it->second;
+  if(how==0 || how==-2) {
+    bool any = false;
+    for(size_t k=0; k<scriptFx.size();) {
+      auto& f = scriptFx[k];
+      if(f.npc==npc && (how==0 ? !f.runtime : (f.runtime && g3::lowerName(f.name)==lo))) {
+        if(onLog) onLog("scriptfx: " + std::string(how==0 ? "StopEffect " : "StopRuntimeEffect ") + f.name + " on " + whoName(npc) + " (" + why + ", Fix 1533)");
+        stop(f);
+        scriptFx.erase(scriptFx.begin()+std::ptrdiff_t(k));
+        any = true;
+        }
+      else ++k;
+      }
+    return any;
+    }
+  if(name.empty()) return false;
+  Float3 p;
+  if(!at(npc,p)) return false;
+  const bool runtime = how==2;
+  for(size_t k=0; k<scriptFx.size(); ++k) {
+    auto& f = scriptFx[k];
+    if(f.npc!=npc || f.runtime!=runtime) continue;
+    if(runtime && g3::lowerName(f.name)!=lo) continue;
+    // the same name again: nothing (gCEffect_PS::StartEffect compares it, StartRuntimeEffect finds it in its map)
+    if(g3::lowerName(f.name)==lo) return true;
+    // StartEffect of another name: the one before is stopped
+    stop(f);
+    scriptFx.erase(scriptFx.begin()+std::ptrdiff_t(k));
+    break;
+    }
+  ScriptFx f;
+  f.npc = npc; f.name = name; f.runtime = runtime;
+  const bool ok = startEffect(name,p,why + " (" + (runtime ? "PSEffect::StartRuntimeEffect" : "PSEffect::StartEffect") + " on " + whoName(npc) + ", Fix 1533)",
+                              true,&f.ids,npc<0 ? std::string("Player") : npcVoice(size_t(npc)));
+  if(!ok) return false;
+  scriptFx.push_back(std::move(f));
+  return true;
+  }
+
+// the effects of the scripts on entities follow them (an emitter of the effect map started at the place of its entity)
+void World::scriptEffectsTick() {
+  for(size_t k=0; k<scriptFx.size();) {
+    auto& f = scriptFx[k];
+    Float3 p;
+    if(f.npc<0) p = heroAt;
+    else if(size_t(f.npc)<npcs.size()) p = npcs[size_t(f.npc)].pos;
+    else {
+      for(uint32_t id:f.ids) stopParticles(id);
+      scriptFx.erase(scriptFx.begin()+std::ptrdiff_t(k));
+      continue;
+      }
+    for(uint32_t id:f.ids) moveParticles(id,p);
+    ++k;
+    }
+  }
+
+bool World::startEffectOf(const g3::Effect& e, const std::string& name, const Float3& at, const std::string& why, bool logIt,
+                          std::vector<uint32_t>* persistent, const std::string& voice, bool* soundQueued, bool smokeOnly) {
   ++partSeed;
   uint32_t r = partSeed*2654435761u;
   auto rnd = [&r]() { r = r*1664525u+1013904223u; return float(r>>8)/float(1u<<24); };
@@ -8718,6 +8804,7 @@ void World::updateNpcs(const Float3& hero, float dt, uint8_t frame) {
   // (the same for the battle of a town held by the orcs: its orcs, the friends, its risen people)
   pathsThisFrame = 0;
   heroAt = hero;
+  if(!scriptFx.empty()) scriptEffectsTick();   // (Fix 1533) the effects the scripts keep on entities follow them
   if(dt>0) flockUpdate(hero,dt);     // (Fix 1226) the birds of the flocks
   for(auto& n:npcs) if(n.pathT>0) n.pathT -= dt;
   const bool ardeaRaid = !ardeaFreed() && !raiders.empty();

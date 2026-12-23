@@ -101,6 +101,18 @@ Zasady:
 - Przerwy między kwestiami SVM według rodzaju.
 - Muzyka menu sekwencerem gry (`myrtana`/`title`, potem `explore`).
 
+## Interpreter i skrypty na żywo (plan z Fix 1531–1536)
+
+Szczegóły: `docs/walka.md`, „Interpreter x86 na żywo”. Kolejność etapów:
+
+- ~~Etap 1: szybszy interpreter, efekty ze skryptów (`EffectSystem::StartEffect` w miejscu, `ExistsEffect`, `PSEffect::*`), konsola `dll` / `prop`, wartości skryptów w zapisie.~~ (Fix 1531–1536)
+- Etap 2: jednostka przetwarzania skryptów portu (`gCScriptProcessingUnit::ProcessScript`, `Game.dll` 0x1016f120): stos stanów w pamięci interpretera, `RunScriptState` / `RunScriptFunction` / callbacki po nazwie, `StateTime` / `TaskTime`. Najpierw w cieniu (na sucho, obok stanów portu, porównanie w logu), potem na żywo rodzinami stanów (ustawienie).
+- Etap 3: animacje ze skryptów – `Entity::GetAni` (nazwa jak `GetAniName`, `Game.dll` 0x1016f840) oraz `StartPlayAni` / `sAIPlayAniInstr` na ruchach portu (wczytanie `.xmot` po nazwie dla dowolnej postaci).
+- Etap 4: ruch i walka ze skryptów – `sAIGotoInstr` / `sAIWaitInstr` / `sAICombatMoveInstr` na `moveTo` i walkę portu.
+- Etap 5: `Music::Trigger*` (`HandleMusicSituation`) i `PSCamera` (stany `PS_*`) z DLL.
+- Etap 6: szybszy interpreter – pamięć podręczna zdekodowanych instrukcji (dziś ok. 65 mln instrukcji/s w kontenerze).
+- `PSEffect` broni w ręku i pocisków (`Shoot`, `ZS_Attack_Shoot`: efekty łuku) – encja broni nie ma pola `Effect` (Fix 1533).
+
 ## Grafika i jakość (plan rysowania świata)
 
 - Drzewa za ostatnim poziomem LoD do końca odległości widzenia (U1.4 – najpierw sprawdzić `eCSpeedTreeRenderBuffer`).
