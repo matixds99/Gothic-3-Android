@@ -13,6 +13,7 @@ Zasady:
 
 - Fix 1461: beczka z wodą – ruch picia, +10 życia; palenisko – podpis, młot i miecz w rękach, ruch pracy do przycisku akcji. Log: linie `PS_Interact_DrinkWaterBarrel`, `PS_Interact_Forge` (czy ruchy znalezione: `begin … loop …`). – beczka: „bohater nie wie, co zrobić” (użytkownik 22.12); lista przyszła – ruchy były czytane, brakowało miejsca przy beczce → Fix 1463.
 - Fix 1462: palenisko bez młota w rękach.
+- Fix 1525: szybki łup skrzyni bez klęczenia i bez otwierania wieka (`no kneeling and no lid`); broń do 100 cm od ciała.
 - Fix 1523–1524: fioletowy przycisk pojawia się przy skrzyni bez zamka (lub z kluczem) i zabiera wszystko. Przy ciele zabiera też broń leżącą obok (`K weapons lying within 50 cm`). Sprawdzić, że przy skrzyni z zamkiem przycisku nie ma.
 - Fix 1522: zabity NPC upada jak bohater, za każdym razem tak samo (`falls as the hero … no ragdoll (Fix 1522)`), bez rzutu, bez szmacianej lalki, bez zastygania w powietrzu.
 - ~~Fix 1519–1521~~ (części o ciele zabitego wyłączone w Fix 1522; połowa odrzutu żywych zostaje): orkowie i ludzie po ciosie cofają się o połowę mniej niż wcześniej (`reaction carries 100 cm` zamiast 200 u orków), bohater bez zmian. Zabity leżący bez ruchu 3 s puszcza mięśnie i leży jak trup (`its muscles let go, it lies as a corpse (Fix 1520)`), potem `at rest`. Stworzenia bez animacji upadku też są podrzucane (`its muscles held to its dying on the ground / its lying (Fix 1505/1521)`).

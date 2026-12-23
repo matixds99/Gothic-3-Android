@@ -1034,7 +1034,8 @@ class Viewer final : public Tempest::Window {
     std::map<size_t,std::pair<uint64_t,int>> pester;      // person -> (last time bothered, how often in a row)
     uint32_t                 shoutPick = 12345;
     void                     playDeathMusic();
-    void                     openChestNow(const World::Focus& focus);
+    void                     openChestNow(const World::Focus& focus, bool quick = false);
+    void                     quickLootChest(const char* how);   // (Fix 1525)
     // the walk to a chest before it is opened (gCNavOffset_PS): to its place, turned its way, then opened
     struct ChestWalk {
       bool         on = false;

@@ -1319,3 +1319,4 @@ podniesione przedmioty, sektory historii). Zgadywane: `QuickSlot` 1..9 → miejs
 - **[nasze]** Fix 1520: zabity leżący bez ruchu 3 s (wolniej niż 5 cm/s) puszcza mięśnie i leży bezwładnie. Bryła niespokojna przez 6 s też je puszcza. Progi zgadywane; w grze jest ragdoll PhysX ze sprężynami stawów (`BoneJointSpring`, zob. `Future.md`).
 - **[nasze]** Fix 1521: rzut z napiętymi mięśniami (Fix 1505) także dla stworzeń bez animacji upadku; mięśnie trzymają pozę konania na ziemi albo leżenia.
 - **[nasze]** Fix 1523–1524: fioletowy przycisk szybkiego łupu także przy skrzyniach bez wytrycha. Przy ciele zabiera też broń w promieniu 50 cm. W grze tego nie ma (rozszerzenie quickloot z Fix 983).
+- **[nasze]** Fix 1525: szybki łup skrzyni bez animacji klęczenia, wieka i klucza; broń przy ciele w promieniu 100 cm.

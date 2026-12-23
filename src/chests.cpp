@@ -309,6 +309,11 @@ bool World::openChest(const Focus& f, const std::function<int(const std::string&
   return true;
   }
 
+void World::skipChestMotion() {
+  if(heroAnim && heroAnim->kneelKind==0 && heroAnim->kneel!=0) heroAnim->kneel = 0;
+  if(chestAnim.phase>=0 || chestAnim.ch) stopChestAnim();
+  }
+
 void World::stopChestAnim() {
   // its still model back in its place
   auto ci = cells.find(chestAnim.cell);

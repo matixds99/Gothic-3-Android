@@ -252,6 +252,8 @@ class World {
     // quickloot (ours, Fix 983): the chest opens without a lockpick (open, opened before, unlocked by the spell or
     // the hero has its key)
     bool  chestOpensFreely(const Focus& f, const std::function<int(const std::string&)>& count) const;
+    // (Fix 1525) the quickloot: no kneeling and no lid - the hero stands on, the chest its still model again
+    void  skipChestMotion();
     bool  openChest(const Focus& f, const std::function<int(const std::string&)>& count,
                     std::vector<std::pair<std::string,int>>& out, std::string& msg, uint64_t& id,
                     bool* lockpicked = nullptr);
