@@ -69,7 +69,7 @@ struct FighterData {
   bool  sparesPlayerParty = false;  // Cannot attack the hero or a companion, even with a script target.
   bool  invulnerable = false;    // console god mode: hits still react, but do not reduce life
   bool  nonlethal  = false;    // a peaceful person: its attitude to the hero is not Hostile (IsDeadlyDamage)
-  bool  noKnockdown = false;   // raid orcs of Ardea: the Knocked rule does not apply to them
+  bool  noKnockdown = false;   // raid orcs of Ardea: the Knocked rule does not apply to them (their blows still sit them down, Fix 1495)
   // The choice of AssessHit (Script_Game.dll 0x1002b580) when a blow takes the last life: IsDeadlyDamage
   // (0x1002db80) true -> ZS_RagDollDead (dead for good), else ZS_Unconscious / ZS_LieKnockDown (lies, gets up).
   bool  canBeKilled = true;    // CanBeKilled (0x1002da00): false for Immortal, and for the player and a Friend

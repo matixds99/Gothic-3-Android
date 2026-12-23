@@ -8157,12 +8157,14 @@ void World::ragdoll(Npc& n, float dt) {
     dir = normalize(dir);
     const Float3 at = n.deathHitKnown ? n.deathHitPoint : n.pos+Float3{0,110.f*n.scale,0};
     // Approximate speeds in cm/s; the PhysX impulse units have not been converted to this solver.
+    // (Fix 1496) after the motion of falling the body lies already: a third of the push of the blow (ours)
+    const float pushScale = n.ragReady ? 0.33f : 1.f;
     const float baseSpeed = n.deathHitKnown ? std::clamp(n.deathHitVelocity.length()*1.5f,80.f,160.f) : 80.f;
     float maxSpeed = 0;
     for(size_t i=0; i<count; ++i) {
       const Float3 worldPoint = point(model,r.p0[i]);
       const float nearHit = std::max(0.f,1.f-(worldPoint-at).length()/90.f);
-      const Float3 velocity = dir*(baseSpeed+80.f*nearHit)+Float3{0,60.f*nearHit,0};
+      const Float3 velocity = (dir*(baseSpeed+80.f*nearHit)+Float3{0,60.f*nearHit,0})*pushScale;
       maxSpeed = std::max(maxSpeed,velocity.length());
       r.prev[i] = r.p0[i]-vector(inverse,velocity)*(1.f/60.f);
       }
@@ -8681,14 +8683,20 @@ void World::updateNpcs(const Float3& hero, float dt, uint8_t frame) {
         }
       else if(n.fight==5) {
         if(c.cur==fs->fall && fs->fall>=0) {
-          if(c.t>=mdur(fs->fall)) { if(fs->die>=0) { c.cur = fs->die; c.t = 0; } else n.fight = 6; }
+          if(c.t>=mdur(fs->fall)) {
+            if(n.deathRagdoll && !n.ragReady && onLog)
+              onLog("ragdoll: " + n.e.name + " fell by its motion (" + motions[size_t(fs->fall)]->name + ", " +
+                    std::to_string(int(mdur(fs->fall)*1000.f)) + " ms), the ragdoll from its end (Fix 1496)");
+            n.ragReady = true;
+            if(fs->die>=0) { c.cur = fs->die; c.t = 0; } else n.fight = 6;
+            }
           }
         else if(c.cur==fs->die && fs->die>=0) {
           if(c.t>=mdur(fs->die)) n.fight = 6;
           }
         else if(fs->fall>=0) { c.cur = fs->fall; c.t = 0; }
-        else if(fs->die>=0)  { c.cur = fs->die;  c.t = 0; }
-        else { n.fight = 6; c.fadeTime = 0.6f; }     // no motion of falling: sinks into lying
+        else if(fs->die>=0)  { c.cur = fs->die;  c.t = 0; n.ragReady = true; }
+        else { n.fight = 6; c.fadeTime = 0.6f; n.ragReady = true; }     // no motion of falling: sinks into lying
         }
       }
     if(n.fight==6 && fs) {
@@ -8987,7 +8995,7 @@ void World::updateNpcs(const Float3& hero, float dt, uint8_t frame) {
   auto needsB = [&](const PoseJob& j) {
     const Npc& n = npcs[j.npc];
     const auto& c = *n.ch;
-    return c.flinch.active() || n.fight==1 || (n.deathRagdoll && (n.fight==5 || n.fight==6) && (c.rag.on || (n.deathHitKnown && !c.rag.tried)));
+    return c.flinch.active() || n.fight==1 || (n.deathRagdoll && (n.fight==5 || n.fight==6) && (c.rag.on || (n.deathHitKnown && !c.rag.tried && (n.ragReady || n.fight==6))));
     };
   for(auto& j:poseJobs) j.needB = needsB(j);
   auto stageAC = [&](size_t i) {
@@ -9006,7 +9014,7 @@ void World::updateNpcs(const Float3& hero, float dt, uint8_t frame) {
     dbg::who(n.e.name.c_str());
     if(c.flinch.active()) applyFlinch(n,c,j.fightHeld ? 0.f : j.dt);
     if(n.fight==1) poseHitCapsules(n,c); else n.hitCaps.clear();
-    if(n.deathRagdoll && (n.fight==5 || n.fight==6) && (c.rag.on || (n.deathHitKnown && !c.rag.tried)))
+    if(n.deathRagdoll && (n.fight==5 || n.fight==6) && (c.rag.on || (n.deathHitKnown && !c.rag.tried && (n.ragReady || n.fight==6))))
       ragdoll(n,j.dt);
     poseLater.push_back(i);
     }

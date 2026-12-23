@@ -1605,7 +1605,9 @@ Outcome CombatSystem::resolve(Fighter& att, Fighter& vic, const Vec3& point, boo
     return e.outcome;
     }
   Reel r = reelOfBlow(di);
-  if(vic.data.noKnockdown && r==Reel::SitDown) r = Reel::Stumble;
+  // (Fix 1495) the raid orcs reel as OnHit gives (0x1002ce6e..: a man or an orc, strength 4 and more in close combat:
+  // ZS_SitKnockDown) - before, ours turned their sitting down into a stumble, so they never fell; noKnockdown keeps
+  // only the Knocked rule (knockDown) off them
 
   // a blow interrupts a raising always (at least a quick stumble); one in its harmful part goes on through a light
   // hit (poise), a power attack breaks it anyway

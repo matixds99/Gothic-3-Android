@@ -1766,6 +1766,7 @@ struct World::FightImpl : combat::ICombatWorldQuery, combat::ICombatEvents {
       // (Fix 1465) ZS_PiercedDead: the motions of the game, no ragdoll
       n.deathPierced = e.piercedDead;
       n.deathRagdoll = !e.piercedDead;
+      n.ragReady = false;            // (Fix 1496) after the fall
       n.deathHitKnown = true;
       n.deathHitPoint = fv(e.point);
       n.deathHitDir = fv(e.dir);

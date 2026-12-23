@@ -1299,3 +1299,4 @@ podniesione przedmioty, sektory historii). Zgadywane: `QuickSlot` 1..9 → miejs
 - **[nasze]** Fix 1489: mieszkańcy Ardei nie bronią się przed przypadkowym ciosem bohatera podczas najazdu (gra: `AssessAgressor`). Fix 1490: wybór celu orków wręcz „wolny w 10 m, inaczej najbliższy” zamiast `FUN_10001880`/`FUN_10008b30` (życzenie użytkownika).
 - **[zgad]** Fix 1491: ork bez własnego punktu `AttackPoint` dostaje najbliższy wolny punkt 108 z plików miasta; skąd nawigacja gry bierze punkt docelowy orków najazdu – nieodczytane (ich punkty rutyny w logu puste).
 - **[zgad]** Fix 1492: NPC strzela tylko nakładką „fwd” (bez odmian up/down wg kąta do celu, które ma bohater); wygaszanie 0,1 s nasze.
+- **[nasze]** Fix 1496: przy śmierci najpierw ruch upadku, potem fizyka ciała z 1/3 pchnięcia – zastępstwo fizyki PhysX gry (`ZS_RagDollDead`, tryb ruchu 0xe), której solver portu nie odtwarza.

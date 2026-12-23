@@ -2066,6 +2066,9 @@ class World {
       float                                 knockX = 0, knockZ = 0;  // pushed by a blow that struck it (cm/s)
       float                                 knockT = 0;         // how long the push lasts yet (s)
       bool                                  deathRagdoll = false;
+      // (Fix 1496, ours) the ragdoll begins after the motion of falling (its end pose), not at the blow: the port's
+      // solver (points and links, no joints) folded the body on the spot - the game's PhysX one topples it
+      bool                                  ragReady = false;
       bool                                  deathPierced = false;   // (Fix 1465) ZS_PiercedDead: PierceStumble, LiePiercedDead
       Float3                                deathHitPoint, deathHitDir, deathHitVelocity;
       bool                                  deathHitKnown = false;

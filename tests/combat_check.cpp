@@ -1120,6 +1120,23 @@ int main() {
     expect(std::find(d.oa.clips.begin(),d.oa.clips.end(),11)!=d.oa.clips.end(),
            "an NPC knocked to sitting by a blow gets up right after its fall (ZS_SitKnockDown_Loop)");
   }
+  {
+    // Fix 1495: a raid orc of Ardea (noKnockdown: the Knocked rule off) is still sat down by a strong blow, as OnHit
+    // gives for a man or an orc (before, ours made it a stumble: the orcs never fell)
+    MoveSet moves;
+    moves.sitDown.valid = moves.sitUp.valid = true;
+    moves.sitDown.clip = 10; moves.sitDown.duration = 1.5f;
+    moves.sitUp.clip = 11; moves.sitUp.duration = 0.5f;
+    Duel d(1000,80.f,false,moves);
+    FighterData hero; hero.hero = true; hero.fightLevel = 2; hero.strength = 40;
+    d.cs.setData(d.hero,hero);
+    FighterData orc = *d.cs.dataOf(d.orc); orc.noKnockdown = true; orc.kind = "orc"; orc.species = 5;
+    d.cs.setData(d.orc,orc);
+    d.cs.input(d.hero,Action::Attack);
+    d.run(0.7f);
+    expect(std::find(d.oa.clips.begin(),d.oa.clips.end(),10)!=d.oa.clips.end(),
+           "a raid orc is knocked to sitting by a strong blow (Fix 1495)");
+  }
   std::printf("-- the player knocked to sitting gets up on his attack (ZS_SitKnockDown_Loop 0x10023950)\n");
   {
     MoveSet moves;
