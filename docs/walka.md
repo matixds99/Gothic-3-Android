@@ -5686,3 +5686,10 @@ odbite względem płaszczyzny x = 0 ciała, kości Left ↔ Right; chód w bok i
   prawa = runa; inaczej prawa = kostur (dobyty).
 - Nazwa ruchu (`Game.dll` 0x100dac70 → 0x100d94b0): użycie slotu 2, potem slotu 1 → `Hero_<AniState>_Staff_Cast_…`,
   `_Staff_None_…`.
+
+## Cięciwa i dźwięki łuku (Fix 1481)
+
+- `PS_Ranged_PowerAim` 0x10084830 (łuk), `PS_Ranged_Reload` 0x100859a0 (kusza), `ZS_Attack_Shoot` 0x10018ed0 (NPC: łuk przy `FUN_100040f0(5,4)`, kusza przy `(6,0)` z akcją 0x2b): `Entity::StartPlayAni(przedmiot, GetResourceName + "_Cock", FUN_100042a0)`; napis `_Cock` pod 0x100fe068 (odwołania 0x1001908f, 0x10019629, 0x10050e5c, 0x10084973, 0x10085aea).
+- `Shoot` 0x10086450 i `ResetAll` 0x100247f0: `RevertPlayingAni(przedmiot, DAT_100fcf04 = 100.0)`; `Shoot` startuje `eff_ani_fight_bow_shoot_01`, `_AI_Shoot` 0x1004a710 – żadnego efektu (tylko `PSProjectile::Shoot`).
+- `eff_ani_fight_bow_raise_01`: `StartRuntimeEffect` na przedmiocie (łuk), zatrzymywany w `Shoot`/`ResetAll`.
+- Pliki: `<model>_Cock.xmot` i `<model>_Relax.xmot` każdego łuku i kuszy; `_Relax` w skryptach nieużywany. Dźwięki `foley/ani/fight/ranged/sfx_ani_fight_bow_draw_01..10`, `…_shoot_01..08`.

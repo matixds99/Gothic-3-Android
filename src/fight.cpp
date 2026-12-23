@@ -693,6 +693,7 @@ struct World::FightImpl : combat::ICombatWorldQuery, combat::ICombatEvents {
     bool     losFree = true;               // Entity::IsFreeLOS to the foe
     float    rayT = 0.f;                   // (Fix 1000) the next look along the rays (LOS, CanEvade) in s
     bool     shotFired = false, fireNow = false;   // ZS_Attack_Shoot: the arrow of _AI_Shoot goes now (the update spawns it)
+    bool     drawn = false, drawNow = false;       // (Fix 1481) the string drawn: its sound (the update plays it)
     int      shootPhase = -1;
     bool     drinkDone = false;            // _AI_UseItem finished: the update heals it and takes the potion
     combat::FighterId hitBy = combat::kNone;   // the last who struck it (OnTouchDamage 0x100b47b0: the Inflictor)
@@ -720,7 +721,7 @@ struct World::FightImpl : combat::ICombatWorldQuery, combat::ICombatEvents {
       if(log && logged<80 && (m!=AM::Loop))
         log("ZS_Attack: " + selfName + " -> " + g3::rules::attackMoveName(m) + " (" + why + ")");
       if(m!=AM::Loop) ++logged;
-      mv = m; mvT = 0; drinkPhase = -1; shootPhase = -1; shotFired = false;
+      mv = m; mvT = 0; drinkPhase = -1; shootPhase = -1; shotFired = false; drawn = false;
       if(m==AM::Goto || m==AM::Sprint) taskT = 0;
       }
     bool canHit(float seconds) const { return g3::rules::canHit(stamp,now,seconds,attackReason==18,extended); }
@@ -1072,6 +1073,8 @@ struct World::FightImpl : combat::ICombatWorldQuery, combat::ICombatEvents {
           // each phase at its own speed (FUN_100042a0): the cock of a crossbow 1.5, the rest 1.0, all x the disease / Arena modifier
           const float dC = (rangedKind==2 && r.cock.valid ? r.cock.duration : 0.f)/(1.5f*diseaseMod), dR = (r.raise.valid ? r.raise.duration : 0.4f)/diseaseMod;
           const float dP = (r.power.valid ? r.power.duration : 0.4f)/diseaseMod, dV = (r.recover.valid ? r.recover.duration : 0.3f)/diseaseMod;
+          // (Fix 1481) the crossbow cocked (Cock: _Cock of the item at the start) / the bow drawn (PowerRaise, after Raise)
+          if(!drawn && mvT>=(rangedKind==2 ? 0.f : dC+dR)) { drawn = true; drawNow = true; }
           if(mvT<dC+dR+dP) return Action::None;
           if(!shotFired) { shotFired = true; fireNow = true; return Action::None; }
           if(mvT<dC+dR+dP+dV) return Action::None;
@@ -2221,6 +2224,9 @@ void World::npcShoot(size_t i, const char* why) {
   if(foe==combat::kNone || !F.cs->has(foe) || n.rangedKind<=0) return;
   if(n.ammo<=0) { if(onLog) onLog("fight: " + n.e.name + " has no " + std::string(n.rangedKind==1 ? "arrow" : "bolt") + " left (AssureItems of the next ZS_Attack_Shoot gives 10-19)"); return; }
   --n.ammo;
+  // (Fix 1481) the sound of the shot: eff_ani_fight_bow_shoot_01 as Shoot (0x10086450) of the hero plays it [zgad: _AI_Shoot
+  // 0x1004a710 starts no effect - what sounds with the shot of a person on the PC is not read; the port was silent]
+  startEffect("eff_ani_fight_bow_shoot_01",n.pos+Float3{0,140.f,0},"_AI_Shoot (" + n.e.name + ")",false);
   const auto* ammo = findItemTemplate(n.rangedKind==1 ? "Arrow" : "Bolt");
   const Float3 target = fv(F.cs->view(foe).pos)+Float3{0,110.f,0};
   const Float3 eye = n.pos+Float3{0,150.f,0};
@@ -3251,6 +3257,22 @@ void World::fightUpdate(float dt, Float3& heroPos, float& heroYaw, HeroFight& hf
         const float len = dv.length();
         float t = 0; Float3 nn;
         b.losFree = len<1.f || !raycast(knee,dv*(1.f/len),len-20.f,t,&nn);
+        }
+      if(b.drawNow) {
+        // (Fix 1481) ZS_Attack_Shoot (0x10018ed0): a bow - StartRuntimeEffect eff_ani_fight_bow_raise_01 on the bow and
+        // StartPlayAni(<bow>_Cock); a crossbow - StartPlayAni(<crossbow>_Cock) with the Cock (0x2b). The sound of the string:
+        // the effect of g3.efm with sfx_ani_fight_bow_draw_* [zgad: where the game plays it from is not read]
+        b.drawNow = false;
+        auto& n = npcs[s.npc];
+        const Float3 at = n.pos+Float3{0,140.f,0};
+        if(n.rangedKind==1) startEffect("eff_ani_fight_bow_raise_01",at,"ZS_Attack_Shoot (" + n.e.name + ")",false);
+        const std::string fx = bowDrawEffect();
+        if(!fx.empty()) startEffect(fx,at,"the string of " + n.e.name + " drawn",false);
+        if(onLog && npcBowSoundLogged<6) {
+          ++npcBowSoundLogged;
+          onLog("fight: " + n.e.name + " ZS_Attack_Shoot: " + (n.rangedKind==1 ? "the bow drawn (eff_ani_fight_bow_raise_01" : "the crossbow cocked (") +
+                ", sound " + (fx.empty() ? std::string("none") : fx) + ") (Fix 1481)");
+          }
         }
       if(b.fireNow) { b.fireNow = false; npcShoot(s.npc,"ZS_Attack_Shoot"); }
       if(b.castNow) { b.castNow = false; npcCast(s.npc,b.castPower,"ZS_Attack_Cast"); }

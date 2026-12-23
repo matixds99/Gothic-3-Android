@@ -451,6 +451,7 @@ void World::rangedShoot(const RangedTick& in) {
   projectiles.push_back(p);
   ++ranged.shots;
   startEffect("eff_ani_fight_bow_shoot_01",hand,"Shoot",false);
+  rangedItemRevert("Shoot 0x10086450");
   if(onLog)
     onLog("ranged: Shoot 0x10086450 #" + std::to_string(ranged.shots) + ": " + p.name + " from " + rangedWeapon.name + ", HitMultiplier " +
           f2(p.mult) + ", ShootVelocity " + f2(p.mult*c.shootVelocity) + " km/h (x100/3.6 cm/s, Game.dll 0x10151e30), DamageAmount " + std::to_string(ranged.ammo.damage) +
@@ -701,6 +702,16 @@ void World::appendProjectileTrails(const Float3& camPos) {
   }
 
 void World::rangedUpdate(float dt, const RangedTick& in, float& heroYaw) {
+  // (Fix 1481) the string of the weapon: forward along _Cock while played, back to the rest pose in 0.1 s when reverted
+  if(ranged.itemRevert) {
+    ranged.itemT -= dt*std::max(bowCockDur,0.05f)/0.1f;
+    if(ranged.itemT<=0.f) { ranged.itemT = 0; ranged.itemRevert = false; }
+    }
+  else if(ranged.itemPlay)
+    ranged.itemT = std::min(bowCockDur,ranged.itemT+dt*ranged.itemRate);
+  // a bow put away or let down without a shot: the string back (the crossbow stays cocked while loaded) [zgad]
+  if(rangedWeapon.kind==1 && ranged.itemPlay && (ranged.phase==RPhase::Off || ranged.phase==RPhase::Walk))
+    rangedItemRevert("the bow let down");
   rangedProjectiles(dt);
   if(rangedAimInterrupted()) {
     // A hit can knock the player down after the attack key release queued a shot.
@@ -839,6 +850,7 @@ void World::rangedUpdate(float dt, const RangedTick& in, float& heroYaw) {
           ranged.powerT = 0;
           ranged.mult = g3::rules::powerAimMultiplier(0.f,c);
           startEffect("eff_ani_fight_bow_raise_01",translationOf(A.weaponLocal*heroModel),"PS_Ranged_PowerAim",false,&ranged.raiseFx);
+          rangedItemPlay(1.f,"PS_Ranged_PowerAim");
           rclip(R.power,1.f,false);
           rangedEnter(RPhase::PowerAim,"raised");
           }
@@ -865,6 +877,7 @@ void World::rangedUpdate(float dt, const RangedTick& in, float& heroYaw) {
         for(uint32_t id:ranged.raiseFx) particles.stop(id);
         ranged.raiseFx.clear();
         ranged.nocked = false; heroAmmoMesh = nullptr;
+        rangedItemRevert("the arrow put back");   // (Fix 1481) [zgad]
         noClip();
         rangedEnter(RPhase::Reload,"gEAction 0x27");
         break;
@@ -919,6 +932,7 @@ void World::rangedUpdate(float dt, const RangedTick& in, float& heroYaw) {
           ranged.powerT = 0;
           ranged.mult = g3::rules::powerAimMultiplier(0.f,c);
           startEffect("eff_ani_fight_bow_raise_01",translationOf(A.weaponLocal*heroModel),"PS_Ranged_PowerAim",false,&ranged.raiseFx);
+          rangedItemPlay(1.f,"PS_Ranged_PowerAim");
           rclip(R.power,1.f,false);
           rangedEnter(RPhase::PowerAim,"gEAction 0x28 held");
           }
@@ -939,6 +953,7 @@ void World::rangedUpdate(float dt, const RangedTick& in, float& heroYaw) {
         if(crossbow && R.cock>=0) {
           const float sp = g3::rules::crossbowCockSpeed(true,in.perk2,in.perk3,c);
           rangedClip(R.cock,-1,-1,sp,false);
+          rangedItemPlay(sp,"PS_Ranged_Reload");
           if(onLog) onLog("ranged: PS_Ranged_Reload 0x100859a0: cocking the crossbow at x" + f2(sp) + " (FUN_100042a0: " +
                           (in.perk3 ? "Perk_Crossbow_3" : in.perk2 ? "Perk_Crossbow_2" : "no perk") + ")");
           ranged.step = 1;
@@ -970,4 +985,78 @@ void World::rangedUpdate(float dt, const RangedTick& in, float& heroYaw) {
     while(d<-kPi) d += 2.f*kPi;
     heroYaw += std::clamp(d,-10.f*dt,10.f*dt);
     }
+  }
+
+// ---- (Fix 1481) the string of the weapon: Entity::StartPlayAni(item, GetResourceName + "_Cock", speed) ----
+// PS_Ranged_PowerAim (0x10084830, the bow: with eff_ani_fight_bow_raise_01) and PS_Ranged_Reload (0x100859a0, the crossbow
+// cocked at the speed of FUN_100042a0) play <the model of the item>_Cock.xmot (the string 0x100fe068 "_Cock"; the data has
+// <model>_Cock / _Relax of every bow and crossbow); Shoot (0x10086450) calls RevertPlayingAni(item, 100) - back to the rest
+// pose. The port bakes kBowPoses poses of the motion once per weapon (as the doors, World::doorRig) and draws the one of the
+// time [zgad: the 100 of RevertPlayingAni taken as 0.1 s; the _Relax motion is never played by the scripts]
+static constexpr int kBowPoses = 10;
+
+void World::rangedItemPoses() {
+  if(heroWeaponName==bowPosesOf) return;
+  bowPosesOf = heroWeaponName;
+  if(!bowPoses.empty()) device.waitIdle();       // the ones before may still be drawn by a frame in flight
+  bowPoses.clear();
+  bowCockDur = 0;
+  if(heroWeaponName.empty() || rangedWeapon.kind==0) return;
+  std::string stem = heroWeaponName;
+  if(auto k = stem.find_last_of("/\\"); k!=std::string::npos) stem = stem.substr(k+1);
+  if(auto k = stem.rfind('.'); k!=std::string::npos) stem.resize(k);
+  Cell::Door d;
+  d.o.mesh = heroWeaponName;
+  std::vector<std::unique_ptr<g3::Motion>> motions;
+  std::vector<Part> parts;
+  std::vector<uint32_t> ibo;
+  std::string why;
+  auto ch = doorRig(d,stem+"_Cock",motions,parts,ibo,why);
+  if(ch) {
+    bowCockDur = motions[0]->duration;
+    for(int k=0; k<kBowPoses; ++k) {
+      ch->skeleton.pose(ch->bound[0],bowCockDur*float(k)/float(kBowPoses-1),nullptr,0,0,ch->mats);
+      g3::skin(ch->bind,ch->influences,ch->mats,ch->out);
+      bowPoses.push_back(bakePose(*ch,heroWeapon,parts,ibo));
+      }
+    }
+  if(onLog) onLog("ranged: the string of " + heroWeaponName + ": " + (ch ? std::to_string(kBowPoses) + " poses of " + why
+                  : "not animated - " + why) + " (StartPlayAni _Cock, Fix 1481)");
+  }
+
+void World::rangedItemPlay(float rate, const char* why) {
+  rangedItemPoses();
+  ranged.itemPlay = true; ranged.itemRevert = false; ranged.itemT = 0; ranged.itemRate = rate;
+  // the sound of the drawn string: the effect of g3.efm holding sfx_ani_fight_bow_draw_* [zgad: which motion event or
+  // script plays it in the game is not read - started with the _Cock of the item]
+  if(const std::string fx = bowDrawEffect(); !fx.empty())
+    startEffect(fx,translationOf(heroAnim ? heroAnim->weaponLocal*heroModel : heroModel),std::string("the string drawn (") + why + ")",false);
+  if(onLog && ranged.shots<3) onLog(std::string("ranged: StartPlayAni ") + bowPosesOf + "_Cock at x" + std::to_string(rate).substr(0,4) + " (" + why + ")" +
+                                    (bowPoses.empty() ? ", no poses" : "") + ", sound " + (bowDrawFx.empty() ? std::string("none") : bowDrawFx) + " (Fix 1481)");
+  }
+
+void World::rangedItemRevert(const char* why) {
+  if(!ranged.itemPlay && ranged.itemT<=0.f) return;
+  ranged.itemPlay = false; ranged.itemRevert = true;
+  if(onLog && ranged.shots<3) onLog(std::string("ranged: RevertPlayingAni of the weapon, 100 (") + why + ", Fix 1481)");
+  }
+
+std::string World::bowDrawEffect() {
+  if(bowDrawFxRead || effectMapState==0) return bowDrawFx;   // the map is read with the first effect started
+  bowDrawFxRead = true;
+  std::string list;
+  for(auto& [k,e]:effectMap) {
+    bool bowish = false, draw = false;
+    std::string files;
+    for(auto& snd:e.sounds) for(auto& [f,w]:snd.files) {
+      const std::string lf = g3::lowerName(f);
+      if(lf.find("bow")!=std::string::npos || lf.find("arrow")!=std::string::npos || lf.find("bolt")!=std::string::npos) { bowish = true; files += " " + f; }
+      if(lf.find("bow_draw")!=std::string::npos) draw = true;
+      }
+    if(bowish && list.size()<3000) list += " | " + k + ":" + files;
+    if(draw && (bowDrawFx.empty() || k<bowDrawFx)) bowDrawFx = k;
+    }
+  if(onLog) onLog("ranged: the effects of g3.efm with sounds of bows:" + (list.empty() ? std::string(" none") : list) + "; the drawn string: " +
+                  (bowDrawFx.empty() ? std::string("none") : bowDrawFx) + " (Fix 1481)");
+  return bowDrawFx;
   }

@@ -2093,6 +2093,19 @@ class World {
     std::unique_ptr<HeroAnim> heroAnim;
     bool bookstandHeld = false;
     const GpuMesh*            heroWeapon = nullptr;
+    std::string               heroWeaponName;              // (Fix 1481) its model's file (the resource of StartPlayAni)
+    // (Fix 1481) the string of the bow / crossbow in the hand: <its model>_Cock.xmot (Entity::StartPlayAni of
+    // PS_Ranged_PowerAim 0x10084830 / PS_Ranged_Reload 0x100859a0), baked into kBowPoses still models along the motion
+    std::vector<std::shared_ptr<GpuMesh>> bowPoses;
+    float                     bowCockDur = 0;
+    std::string               bowPosesOf;
+    void                      rangedItemPoses();
+    void                      rangedItemPlay(float rate, const char* why);   // StartPlayAni(<item>_Cock)
+    void                      rangedItemRevert(const char* why);             // RevertPlayingAni(item, 100)
+    std::string               bowDrawEffect();             // (Fix 1481) the effect of g3.efm with sfx_ani_fight_bow_draw_*
+    std::string               bowDrawFx;
+    bool                      bowDrawFxRead = false;
+    int                       npcBowSoundLogged = 0;
     bool                      heroWeaponInstance(Instance& out) const;
     bool                      heroShieldInstance(Instance& out) const;
     const GpuMesh*            heroShield = nullptr;
@@ -2123,6 +2136,9 @@ class World {
       Float3   pick;                // ScreenCenterPickPoint
       float    pickDist = 0;
       std::vector<uint32_t> raiseFx;   // eff_ani_fight_bow_raise_01, stopped by Shoot
+      float    itemT = 0;           // (Fix 1481) the time in <item>_Cock: 0 relaxed
+      float    itemRate = 1;
+      bool     itemPlay = false, itemRevert = false;
       uint32_t shots = 0;
       };
     RangedState               ranged;

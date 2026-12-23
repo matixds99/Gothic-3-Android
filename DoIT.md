@@ -763,8 +763,7 @@ Spis sekcji: Walka: śmierć, ogłuszenie, ciosy, wartości · Statusy i ochrony
 
 ## Łuk i kusza
 
-- **[brak]** Kamera celowania (tryb 2 w `PS_Ranged`), animacja cięciwy (`StartPlayAni` na przedmiocie łuku), dźwięki
-  strzału poza efektem `eff_ani_fight_bow_shoot_01`, skradanie z łukiem/kuszą (`PS_Ranged_Sneak`,
+- **[brak]** Kamera celowania (tryb 2 w `PS_Ranged`), (animacja cięciwy i dźwięki: Fix 1481) skradanie z łukiem/kuszą (`PS_Ranged_Sneak`,
   `PS_Ranged_CrossBowSneak_Loop`), skok z łukiem (`PS_Ranged_Jump`), klawisz przeładowania (0x27) na ekranie.
 - **[zrobione]** Fix 1402–1403: obrażenia pocisków jak `AssessHit` – NPC siła (strzała i łuk się nie liczą), bohater
   (strzała + łuk) × naciąg, ×2 głowa, + jakość strzały + perki + zręczność/2. `GetPlayerSkillDamageBonus` dostaje w porcie
@@ -1291,3 +1290,4 @@ podniesione przedmioty, sektory historii). Zgadywane: `QuickSlot` 1..9 → miejs
 - **[nasze]** Fix 1477: pochodnie świata z efektem pochodni z ręki (`It_Torch_Burning`) zamiast `eff_item_torch_01` – życzenie użytkownika.
 - **[zgad]** Fix 1477: obrazek `Perk_OrcHunter` – gdy `g3.igl` nie ma własnego, obrazek `OrcSlayer`; właściwy do ustalenia z logu.
 - **[zgad]** Fix 1480: wpis `Perk_Acrobatic` w oknie umiejętności bez szablonu gry (kategoria 6); obrazek Łowcy orków = `it_perk_orcslayer`.
+- **[zgad]** Fix 1481: `RevertPlayingAni(…, 100)` po strzale jako 0,1 s; dźwięk naciągu (efekt z `sfx_ani_fight_bow_draw_*`) odtwarzany razem z `_Cock` broni i u NPC; strzał NPC z `eff_ani_fight_bow_shoot_01` (`_AI_Shoot` nie ma efektu); cięciwa łuku opuszczonego bez strzału wraca.

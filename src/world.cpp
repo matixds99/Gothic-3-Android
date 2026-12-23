@@ -4293,6 +4293,7 @@ const g3::ItemTemplate* World::findItem(std::initializer_list<const char*> words
 void World::setHeroWeapon(const std::string& meshName) {
   if(heroStaffLeft) heroSetStaffLeft(false,"another weapon");
   heroWeapon = meshName.empty() ? nullptr : mesh(meshName);
+  heroWeaponName = heroWeapon ? meshName : std::string();
   if(heroWeapon==nullptr && heroAnim) {
     // no weapon: back to the unarmed motions at once
     useSet(*heroAnim,0);
@@ -4362,6 +4363,11 @@ bool World::heroWeaponInstance(Instance& out) const {
   if(heroWeapon==nullptr || !heroVisible || form.active || !heroAnim)
     return false;
   out.mesh   = heroWeapon;
+  // (Fix 1481) the bow / crossbow in its pose of _Cock
+  if(rangedWeapon.kind!=0 && !bowPoses.empty() && bowPosesOf==heroWeaponName && ranged.itemT>0.f && bowCockDur>0.f) {
+    const int k = std::clamp(int(std::lround(ranged.itemT/bowCockDur*float(bowPoses.size()-1))),0,int(bowPoses.size())-1);
+    if(bowPoses[size_t(k)]) out.mesh = bowPoses[size_t(k)].get();
+    }
   out.model  = heroAnim->weaponLocal*heroModel;
   out.center = out.model.transformPoint(heroWeapon->center);
   out.radius = heroWeapon->radius;

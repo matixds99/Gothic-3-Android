@@ -13,6 +13,7 @@ Zasady:
 
 - Fix 1461: beczka z wodą – ruch picia, +10 życia; palenisko – podpis, młot i miecz w rękach, ruch pracy do przycisku akcji. Log: linie `PS_Interact_DrinkWaterBarrel`, `PS_Interact_Forge` (czy ruchy znalezione: `begin … loop …`). – beczka: „bohater nie wie, co zrobić” (użytkownik 22.12); lista przyszła – ruchy były czytane, brakowało miejsca przy beczce → Fix 1463.
 - Fix 1462: palenisko bez młota w rękach.
+- Fix 1481: łuk/kusza – czy cięciwa się napina przy naciągu i wraca po strzale; kusza napięta po przeładowaniu; dźwięk naciągu; NPC-łucznicy słychać przy strzale. Log: `ranged: the string of …` (czy pozy powstały), `ranged: the effects of g3.efm with sounds of bows: …` (który efekt ma naciąg).
 - ~~Fix 1480: okno umiejętności – 6 ikon w „Inne zdolności” (Akrobatyka pierwsza), głowa orka przy Łowcy orków.~~ (sprawdzone 23.12 – zgodne z PC)
 - ~~Fix 1479: „Inne zdolności”~~ (log 23.12: Perk_Acrobatic bez szablonu, obrazek nadal napisem → Fix 1480) – 6 ikon jak na PC (która brakowała: linia `skills view: not among …` w logu); Łowca orków – obrazek głowy orka zamiast „orchunt”.
 - ~~Fix 1478: okno umiejętności – ten sam układ ikon co na zrzucie z PC (bojowe: 1H×3, dwa ostrza×2, Pogromca orków; Inne: 6 ikon), bez „?”.~~ (sprawdzone 23.12 – zgodne z PC)
