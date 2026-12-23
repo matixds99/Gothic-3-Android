@@ -1704,6 +1704,8 @@ class World {
       combat::SkeletonHitReaction           flinch;
       bool                                  paradeUpper = false;  // walking under the arms of the parade (this frame)
       float                                 paradeUpperW = 0;
+      float                                 rangedW = 0, rangedT = 0;   // (Fix 1492) the shot overlay faded in, its time
+      int                                   rangedLast = -1;
       std::vector<char>                     upperMask;            // the nodes of the upper body
       int                                   paradeWalkLogged = 0;
       // (Fix 1062) the plain head (drawn) and the head with the bones of the face (only while it talks): their parts,
@@ -1783,6 +1785,9 @@ class World {
       // in the fight of src/combat (fight 1): its fighter, the motion the fight plays on it
       combat::FighterId                     fid = combat::kNone;
       int                                   fClip = -1;
+      // (Fix 1492) ZS_Attack_Shoot: the overlay (_O_) of the phase on the upper body, over the legs of the ranged stance
+      int                                   rOver = -1;
+      float                                 rOverT = 0, rOverRate = 1.f;
       bool                                  fLoop = false;
       float                                 fRate = 1.f;
       uint32_t                              fSeq = 0, fShown = 0;
@@ -1794,6 +1799,7 @@ class World {
       std::string                           weaponName;          // (Fix 1399) its template (the log)
       const GpuMesh*                        weapon = nullptr;   // in its right hand (from its treasure sets)
       bool                                  bowSlotLogged = false;
+      bool                                  rOverLogged = false;   // (Fix 1492)
       std::string                           weaponMesh;         // its .xcmsh (the blade of the fight from its bounds)
       bool                                  weaponBlade = false;
       combat::Vec3                          weaponBladeFrom, weaponBladeTo;

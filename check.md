@@ -13,6 +13,7 @@ Zasady:
 
 - Fix 1461: beczka z wodą – ruch picia, +10 życia; palenisko – podpis, młot i miecz w rękach, ruch pracy do przycisku akcji. Log: linie `PS_Interact_DrinkWaterBarrel`, `PS_Interact_Forge` (czy ruchy znalezione: `begin … loop …`). – beczka: „bohater nie wie, co zrobić” (użytkownik 22.12); lista przyszła – ruchy były czytane, brakowało miejsca przy beczce → Fix 1463.
 - Fix 1462: palenisko bez młota w rękach.
+- Fix 1492: NPC z łukiem/kuszą (Diego w najeździe) – przy strzale ciało proste, nogi w postawie łuku, ręce naciągają; w logu `the aim motions (_O_) over the upper body, the legs in the ranged stance` i przy ruchach ludzi `stance S…`.
 - Fix 1489–1491 (najazd): przypadkowy cios w niewolnika – linia `struck by the hero during the raid on Ardea: no AssessAgressor`, niewolnik dalej bije orków; orkowie: `nearest free foe within 10 m` / `joins the nearest`; rozmieszczenie: `raid: AttackPoints (gEUseType 108) of ardea: N` – jeśli N = 0, punktów ataku nie ma w plikach Ardei (wtedy poprosić o `python skan.py --only AttackPoint`).
 - Fix 1488: z łukiem/kuszą patrzeć na NPC – sama pojawia się nazwa i pasek życia, bez przycisku namierzania; strzała trafia w niego. Krótkie stuknięcie strzału łukiem – pełny naciąg i strzał (`ranged: the shot button tapped`, potem `the bow fully drawn after 1.95 s`).
 - Fix 1487: NPC z łukiem i bronią białą (myśliwi, strażnicy, orkowie zwiadowcy) – z daleka (>10 m) strzelają, z bliska (<7 m) zmieniają na broń białą; w logu `npc …: weapons … and …` i `_AI_SelectWeapon: … (bow)/(melee)`.

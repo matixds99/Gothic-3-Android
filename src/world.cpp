@@ -8929,6 +8929,18 @@ void World::updateNpcs(const Float3& hero, float dt, uint8_t frame) {
         c.skeleton.overlayMasked(c.bound[size_t(hold)],0.f,c.upperMask,c.paradeUpperW,c.mats);
         }
       }
+    {
+      // (Fix 1492) ZS_Attack_Shoot: the overlay (_O_) of the phase on the upper body over the legs of the stance
+      // (as the hero's PS_Ranged); faded in and out in 0.1 s (ours, as the hero's)
+      const bool on = n.fight==1 && n.rOver>=0 && n.fClip<0 && size_t(n.rOver)<c.bound.size();
+      c.rangedW = std::clamp(c.rangedW+(on ? j.dt : -j.dt)/0.1f,0.f,1.f);
+      if(on) { c.rangedLast = n.rOver; c.rangedT = n.rOverT; }
+      if(c.rangedW>0.f && c.rangedLast>=0 && size_t(c.rangedLast)<c.bound.size() && c.motions && size_t(c.rangedLast)<c.motions->size()) {
+        if(c.upperMask.size()!=c.skeleton.size()) c.upperMask = c.skeleton.upperBody();
+        const float d = (*c.motions)[size_t(c.rangedLast)]->duration;
+        c.skeleton.overlayMasked(c.bound[size_t(c.rangedLast)],std::clamp(c.rangedT,0.f,d),c.upperMask,c.rangedW,c.mats);
+        }
+    }
     if(c.speaking) {
       c.lipT = float(speechClock()-c.lipStart);
       const auto& k = c.lipKeys;

@@ -156,7 +156,9 @@ struct MoveSet {
   MoveData getUpAttack[3], getUpParade[2];
   MoveData drinkBegin, drinkEnd;   // ZS_Attack_DrinkPotion (_AI_UseItem): <Kind>_Stand_None_Potion_P0_Use_Begin / _End
   // ZS_Attack_Shoot (0x10018ed0) phases sAIPlayAimInstr plays: Raise, PowerRaise (<Kind>_Stand_Bow_Arrow_P0_Aim_*_O_Fwd), Recover (_None_), Cock (crossbow)
-  struct RangedMoves { MoveData raise, power, recover, cock; };
+  // (Fix 1492) the stance with it (<Kind>_Stand_Bow_Arrow_P0_Move_Stand / _Walk / _Run_N_Fwd, the hand empty: _None_):
+  // the legs under the overlays above, which are of the upper body only
+  struct RangedMoves { MoveData raise, power, recover, cock, stand, standNone, walk, run; };
   RangedMoves ranged[2];     // bow, crossbow
   // ZS_Attack_Cast (0x10019990) -> _AI_Cast: <Kind>_Stand_None_Cast_P0_<Cast|PowerCast>_<Raise|Hit|Recover>
   MoveData cast[2][3];       // Cast, PowerCast

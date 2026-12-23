@@ -310,6 +310,11 @@ combat::MoveSet World::fightMoves(const std::string& k, const std::vector<std::u
       m.power = data(first({k+wp[r][0]+"aim_powerraise_o_fwd_"}));
       m.recover = data(first({k+wp[r][1]+"aim_recover_o_fwd_"}));
       m.cock = data(first({k+wp[r][1]+"cock_begin_o_fwd_"}));
+      m.stand = data(first({k+wp[r][0]+"move_stand_n_fwd_",k+wp[r][0]+"ambient_loop_n_fwd_"}));
+      m.standNone = data(first({k+wp[r][1]+"move_stand_n_fwd_",k+wp[r][1]+"ambient_loop_n_fwd_"}));
+      m.walk = data(first({k+wp[r][0]+"move_walk_n_fwd_"}));
+      m.run = data(first({k+wp[r][0]+"move_run_n_fwd_"}));
+      have += std::string(" stance ") + (m.stand.valid ? "S" : "-") + (m.standNone.valid ? "s" : "-") + (m.walk.valid ? "W" : "-") + (m.run.valid ? "R" : "-");
       have += std::string(r==0 ? " bow " : " crossbow ") + (m.raise.valid ? "R" : "-") + (m.power.valid ? "P" : "-") + (m.recover.valid ? "V" : "-") + (m.cock.valid ? "C" : "-");
       }
     log += "; ZS_Attack_Shoot motions:" + have;
@@ -3797,6 +3802,7 @@ void World::fightUpdate(float dt, Float3& heroPos, float& heroYaw, HeroFight& hf
       // of the stance; 150 cm/s when the motion names none - GUESSED); Wait and the waits stand
       AM mv = br.active ? br.mv : AM::Loop;
       if(assignedRaider && mv==AM::Wait && (waiting || dist>ring)) mv = AM::Loop;
+      if(mv!=AM::Shoot) n.rOver = -1;          // (Fix 1492) the shot over: the overlay fades out
       float chaseSpeed = speedFull;
       if(mv==AM::Goto || mv==AM::Sprint || mv==AM::ChangePosition) {
         const int mode = mv==AM::Sprint ? 3 : br.walkMode;
@@ -3837,6 +3843,7 @@ void World::fightUpdate(float dt, Float3& heroPos, float& heroYaw, HeroFight& hf
             }
           }
         if(mv==AM::Shoot && br.moves && br.rangedKind>0) {
+          n.rOverT += dt*n.rOverRate;
           // the phases of the shot as motions: Cock (crossbow), Raise, PowerRaise, Recover
           const auto& r = br.moves->ranged[std::clamp(br.rangedKind,1,2)-1];
           const float dC = (br.rangedKind==2 && r.cock.valid ? r.cock.duration : 0.f)/(1.5f*br.diseaseMod), dR = (r.raise.valid ? r.raise.duration : 0.4f)/br.diseaseMod;
@@ -3846,7 +3853,14 @@ void World::fightUpdate(float dt, Float3& heroPos, float& heroYaw, HeroFight& hf
             br.shootPhase = phase;
             const auto& m = phase==0 ? r.cock : phase==1 ? r.raise : phase==2 ? r.power : r.recover;
             const float rate = phase==0 ? 1.5f*br.diseaseMod : br.diseaseMod;      // FUN_100042a0: Cock 0x2b 1.5, the rest 1.0, x disease / Arena
-            if(m.valid) s.anim->play(m.clip,rate,false);
+            // (Fix 1492) the _O_ motions hold the upper body only: laid over the legs of the ranged stance (as the
+            // hero's, World::ranged) - played as the whole body they left the hips and legs in the bind pose
+            if(m.valid) { n.rOver = m.clip; n.rOverT = 0; n.rOverRate = rate; n.fClip = -1; }
+            if(onLog && !n.rOverLogged) {
+              n.rOverLogged = true;
+              onLog("fight: " + n.e.name + " ZS_Attack_Shoot: the aim motions (_O_) over the upper body, the legs in the " +
+                    std::string(r.stand.valid ? "ranged stance" : "fight stance") + " (Fix 1492)");
+              }
             if(onLog && br.logged<80 && (rate!=1.f)) onLog("fight: " + n.e.name + " ranged phase " + std::to_string(phase) + " at the speed x" + std::to_string(rate).substr(0,4) + " (FUN_100042a0 action " + (phase==0 ? "0x2b" : "shoot") + ")");
             }
           }
@@ -4294,6 +4308,22 @@ void World::fightNpcMotion(Npc& n, NpcChar& c, float dt) {
     }
   const MotionSet* ms = c.person ? &personFight : setOf(c);
   int m = 0;
+  // (Fix 1492) a bow / a crossbow in the hands: the stance of it (<Kind>_Stand_Bow_Arrow_P0_Move_Stand, forward its
+  // _Move_Walk / _Move_Run), not the one of the melee weapon; with the shot's overlay of the upper body over it
+  if(ms && n.rangedKind>0 && n.weaponInHand()) {
+    const auto& rm = ms->moves.ranged[std::clamp(n.rangedKind,1,2)-1];
+    const float fx = std::sin(n.yaw), fz = std::cos(n.yaw);
+    const float along = n.moveVx*fx+n.moveVz*fz;
+    const combat::MoveData* pick = nullptr;
+    if(n.moveSpd<=20.f) pick = rm.stand.valid ? &rm.stand : rm.standNone.valid ? &rm.standNone : nullptr;
+    else if(along>0.f && n.moveSpd>=260.f && rm.run.valid) pick = &rm.run;
+    else if(along>0.f && rm.walk.valid) pick = &rm.walk;
+    if(pick && size_t(pick->clip)<motions.size()) {
+      if(c.cur!=pick->clip) { c.cur = pick->clip; c.t = 0; }
+      c.t = std::fmod(std::max(0.f,c.t),std::max(0.05f,motions[size_t(pick->clip)]->duration));
+      return;
+      }
+    }
   // going away from the foe or aside while facing it (GoBack, Strafe, Turn of ZS_Attack): the steps of the stance's
   // Move_Walk_N_<Back|Left|Right>, as the one walking holding the parade; forward at a walking pace the walk
   if(ms && n.moveSpd>20.f) {
