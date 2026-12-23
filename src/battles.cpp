@@ -183,3 +183,12 @@ bool World::ardeaFreed() {
     }
   return freed;
   }
+
+bool World::raidFriendOfHero(size_t i) {
+  if(i>=npcs.size() || !raidGoesOn()) return false;
+  const auto& n = npcs[i];
+  if(n.raider || !n.e.kind.empty() || n.undead || (n.hostile && !n.heroFoeOnly)) return false;
+  const std::string nm = g3::lowerName(n.e.name);
+  return n.town=="ardea" || n.sector.find("ardea")!=std::string::npos || n.militia || n.startMilitia || n.defender ||
+         nm.rfind("slave_",0)==0;
+  }

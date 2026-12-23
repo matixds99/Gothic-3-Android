@@ -349,6 +349,11 @@ void World::npcRevolutionAttack(size_t i, int attitude) {
 // The current destination point: the point of its routine of the hour (GetRoutineTime: work 6-20, rest 20-24, sleep
 // 0-6; the working point when it has none of that) - read from the entity's WorkingPoints/RelaxingPoints/SleepingPoints
 // as planDay does (the choice of the hour for a raider: as for every person, not seen in a PC log)
+static bool nullGuid(const std::string& g) {
+  for(char c:g) if(c!='0' && c!='-' && c!='{' && c!='}') return false;
+  return true;
+  }
+
 void World::revolutionAttackPoint(size_t i) {
   if(i>=npcs.size()) return;
   auto& n = npcs[i];
@@ -363,7 +368,7 @@ void World::revolutionAttackPoint(size_t i) {
       if(&o!=&n && (town.empty() ? !o.raider : g3::lowerName(o.town)!=town)) continue;
       const size_t r = size_t(std::max(o.routine,0));
       for(int k=0; k<3; ++k)
-        if(r<o.e.points[k].size() && !pointsKnown.count(o.e.points[k][r])) want.push_back(o.e.points[k][r]);
+        if(r<o.e.points[k].size() && !pointsKnown.count(o.e.points[k][r]) && !nullGuid(o.e.points[k][r])) want.push_back(o.e.points[k][r]);
       }
     std::sort(want.begin(),want.end());
     want.erase(std::unique(want.begin(),want.end()),want.end());
@@ -406,7 +411,7 @@ void World::revolutionAttackPoint(size_t i) {
   const int ph = rt==0 ? 2 : (rt==2 ? 1 : 0);          // 0 work, 1 rest, 2 sleep
   std::string uses;
   for(int k:{ph,0}) {
-    if(idx>=n.e.points[size_t(k)].size()) continue;
+    if(idx>=n.e.points[size_t(k)].size() || nullGuid(n.e.points[size_t(k)][idx])) continue;
     auto it = pointsKnown.find(n.e.points[size_t(k)][idx]);
     if(it==pointsKnown.end()) continue;
     const auto& e = it->second;
@@ -416,6 +421,43 @@ void World::revolutionAttackPoint(size_t i) {
     n.attackPtYaw = std::atan2(e.m[8],e.m[10]);
     n.attackPtState = 1;
     break;
+    }
+  // (Fix 1491) none of its own: the AttackPoints (gEUseType 108) of the town's files, the nearest one not taken by
+  // another raider - GUESSED: the log of 23.12 had every raider's routine point empty (a null GUID, which had matched
+  // CPT_Goblin_01 of another file), so where the game's navigation takes the destination from is not known
+  if(n.attackPtState==0) {
+    const std::string key = town.empty() ? std::string("ardea") : town;
+    auto& spots = attackSpots[key];
+    if(spots.empty()) {
+      size_t files = 0;
+      for(auto& f:vfs.find("_"+key+"_")) {
+        if((!f.ends_with("_shyb.node") && !f.ends_with(".lrentdat")) || f.find("navzone")!=std::string::npos) continue;
+        ++files;
+        for(auto& e:g3::findUsables(vfs.read(f),{108})) spots.push_back({Float3{e.m[12],e.m[13],e.m[14]},std::atan2(e.m[8],e.m[10]),e.name,-1});
+        }
+      for(auto& f:vfs.find("sysdyn_")) {
+        if(!f.ends_with(".lrentdat")) continue;
+        for(auto& e:g3::findUsables(vfs.read(f),{108})) {
+          const Float3 p{e.m[12],e.m[13],e.m[14]};
+          Float3 c;
+          if(townCentre(key,c,nullptr) && (p-c).length()>15000.f) continue;    // only those of this town (150 m)
+          spots.push_back({p,std::atan2(e.m[8],e.m[10]),e.name,-1});
+          }
+        }
+      if(onLog) onLog("raid: AttackPoints (gEUseType 108) of " + key + ": " + std::to_string(spots.size()) + " in " +
+                      std::to_string(files) + " town files and sysdyn (Fix 1491)");
+      }
+    int best = -1; float bd = 1e30f;
+    for(size_t k=0; k<spots.size(); ++k) {
+      if(spots[k].taken>=0 && spots[k].taken!=long(i)) continue;
+      const float d = (spots[k].pos-n.pos).length();
+      if(d<bd) { bd = d; best = int(k); }
+      }
+    if(best>=0) {
+      spots[size_t(best)].taken = long(i);
+      n.attackPt = spots[size_t(best)].pos; n.attackPtYaw = spots[size_t(best)].yaw; n.attackPtState = 1;
+      uses += " (the town's nearest free one " + spots[size_t(best)].name + ", Fix 1491 [zgad])";
+      }
     }
   if(onLog) {
     if(n.attackPtState==1)

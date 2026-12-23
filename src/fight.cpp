@@ -1521,7 +1521,12 @@ struct World::FightImpl : combat::ICombatWorldQuery, combat::ICombatEvents {
     if(e.attacker==hero)
       if(auto* s = slotOf(e.victim); s && !w.npcs[s->npc].defender) {
         auto& n = w.npcs[s->npc];
-        if(!n.hostile && !companion(n) && !protectedRaidDefender(n) && w.assessAgressor && w.assessAgressor(s->npc)) {
+        if(w.raidFriendOfHero(s->npc)) {
+          // (Fix 1489, ours) during the raid a person of Ardea struck by the hero by mistake keeps its foe (the game:
+          // AssessAgressor would turn it on him - the user's wish: not)
+          if(w.onLog) w.onLog("fight: " + n.e.name + " struck by the hero during the raid on Ardea: no AssessAgressor, it does not turn on him (Fix 1489, ours)");
+          }
+        else if(!n.hostile && !companion(n) && !protectedRaidDefender(n) && w.assessAgressor && w.assessAgressor(s->npc)) {
           // Fix 808: AssessAgressor - calm and friendly to him (or watching a fight): ZS_ReactToDamage, no fight yet
           if(w.onLog) w.onLog("fight: " + n.e.name + " struck by the hero: AssessAgressor gives ZS_ReactToDamage (no fight)");
           }
@@ -3248,9 +3253,14 @@ void World::fightUpdate(float dt, Float3& heroPos, float& heroYaw, HeroFight& hf
         const Float3 at = c.npc<0 ? heroPos : npcs[size_t(c.npc)].pos;
         const combat::FighterId cid = c.npc<0 ? F.hero : npcs[size_t(c.npc)].fid;
         if(mode==1) {
+          // (Fix 1490, the user's rule for the raid - ours, not the game's FUN_10001880 / FUN_10008b30) a foe busy
+          // fighting someone (struck at already, or fighting: its target set) is left while a free one stands within
+          // 10 m; else it joins the nearest foe. The hero is busy once as many go for him as FUN_10008b30 allows
           if(free==-2 || full==-2) {
-            const int may = c.npc<0 ? heroMay : 1;
-            if(cid==combat::kNone || attackers(cid)<may) { if(free==-2) free = c.npc; }
+            bool busy;
+            if(c.npc<0) busy = cid!=combat::kNone && attackers(cid)>=heroMay;
+            else busy = cid!=combat::kNone && (attackers(cid)>0 || (npcs[size_t(c.npc)].fight==1 && cs.target(cid)!=combat::kNone));
+            if(!busy && c.d<=1000.f) { if(free==-2) free = c.npc; }
             else if(full==-2) full = c.npc;
             }
           // a foe going for it: at once (melee: no look at the line of sight)
@@ -3265,8 +3275,8 @@ void World::fightUpdate(float dt, Float3& heroPos, float& heroYaw, HeroFight& hf
       const char* why = "none";
       if(onMe!=-2) { pick = onMe; why = mode==1 ? "goes for it" : "goes for it, free line of sight"; }
       else if(mode!=1) { pick = nearest; why = "nearest foe under 2000 cm with free line of sight (not melee)"; }
-      else if(free!=-2) { pick = free; why = "nearest foe with room for one more attacker (FUN_10001880 < FUN_10008b30)"; }
-      else if(full!=-2) { pick = full; why = "nearest foe, all its attackers there"; }
+      else if(free!=-2) { pick = free; why = "nearest free foe within 10 m (Fix 1490)"; }
+      else if(full!=-2) { pick = full; why = "no free foe within 10 m: joins the nearest (Fix 1490)"; }
       else if(heroUp && heroV.state!=combat::State::KnockDown && !heroV.unconscious && (heroPos-n.pos).length()<=2500.f) {
         const int a = attitude(self,-1);
         if(a>=4 || a<0) { pick = -1; attSeen[-1] = a; why = "the player in 2500 cm, GetAttitude >= 4"; }

@@ -11161,6 +11161,10 @@ void Viewer::scriptSelfTest() {
         return;
         }
       }
+    if(task=="ZS_Attack" && world->raidFriendOfHero(n)) {
+      log("scriptdll: " + world->npcEntity(n) + " ZS_Attack against the hero dropped: a person of Ardea during the raid (Fix 1489, ours)");
+      return;
+      }
     if(task=="ZS_Attack") {
       const auto reason = attackReasons.find(n);
       if(!gateFightPerceptionTown.empty() && reason!=attackReasons.end() && reason->second==8 &&
