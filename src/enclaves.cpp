@@ -428,7 +428,10 @@ void World::revolutionAttackPoint(size_t i) {
   if(n.attackPtState==0) {
     const std::string key = town.empty() ? std::string("ardea") : town;
     auto& spots = attackSpots[key];
-    if(spots.empty()) {
+    // (Fix 1493) looked for once per town, also when none was found: before, each raider of the town read the files
+    // again (10 orcs: 4.8 s of one frame at the start of the game, "slow part scriptSelfTest ... ContinueRoutine")
+    if(attackSpotsLooked.insert(key).second) {
+      const auto t0 = std::chrono::steady_clock::now();
       size_t files = 0;
       for(auto& f:vfs.find("_"+key+"_")) {
         if((!f.ends_with("_shyb.node") && !f.ends_with(".lrentdat")) || f.find("navzone")!=std::string::npos) continue;
@@ -445,7 +448,9 @@ void World::revolutionAttackPoint(size_t i) {
           }
         }
       if(onLog) onLog("raid: AttackPoints (gEUseType 108) of " + key + ": " + std::to_string(spots.size()) + " in " +
-                      std::to_string(files) + " town files and sysdyn (Fix 1491)");
+                      std::to_string(files) + " town files and sysdyn, " +
+                      std::to_string(std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now()-t0).count()) +
+                      " ms, once per town (Fix 1491/1493)");
       }
     int best = -1; float bd = 1e30f;
     for(size_t k=0; k<spots.size(); ++k) {

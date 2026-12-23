@@ -3313,6 +3313,7 @@ class World {
     // (Fix 1491) the AttackPoints (gEUseType 108) of a town's files and who took each
     struct AttackSpot { Float3 pos; float yaw = 0; std::string name; long taken = -1; };
     std::map<std::string,std::vector<AttackSpot>> attackSpots;
+    std::set<std::string>                   attackSpotsLooked;  // (Fix 1493)
     std::unordered_map<std::string,g3::GuidEntity> pointsKnown;   // places of routines found (by GUID; not read again)
     std::unordered_set<std::string> pointsNowhere;   // GUIDs of places of routines found in no world file (not searched again)
     std::map<std::string,std::pair<Float3,int>> cityCentres;   // the middle of the people of each city (ardea)

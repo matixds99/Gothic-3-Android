@@ -144,7 +144,7 @@ class Viewer final : public Tempest::Window {
     // draws, the submit and present (vsync waits there), the sleep of the frame limit
     struct { uint64_t wait = 0, logic = 0, draw = 0, present = 0, pace = 0, n = 0, npcs = 0, scripts = 0, fight = 0, pose = 0,
                       hero = 0, shadows = 0, world = 0, effects = 0, ui = 0, submit = 0, swap = 0,
-                      fightUpd = 0, fightAim = 0, fightRanged = 0; } profSplit;   // (Fix 1247) fightUpd..: parts of fight   // (Fix 1049) hero .. ui: parts of logic / draw
+                      fightUpd = 0, fightAim = 0, fightRanged = 0; } profSplit, profSnap;   // (Fix 1494) profSnap: the sums after the frame before   // (Fix 1247) fightUpd..: parts of fight   // (Fix 1049) hero .. ui: parts of logic / draw
     // (Fix 1240) the GPU time of each render pass (GPU timestamps of the Tempest of OpenGothic-Android at the begin and
     // the end of every pass), by its size and order in the frame: busy (begin to end) and the gap before it, in us; the
     // whole frame on the GPU

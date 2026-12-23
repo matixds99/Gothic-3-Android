@@ -1615,7 +1615,7 @@ void Viewer::render() {
         shadowDrawn = shadowKept = 0;
         world->animPosed = world->animSkipped = world->lodSkipped = world->waterPassesLeftOut = 0;
         }
-      profSplit = {};
+      profSplit = {}; profSnap = {};
       gpuPassSum.clear(); gpuFrameUs = 0; gpuFrames = 0;   // (Fix 1240)
       {
         const auto tR = std::chrono::steady_clock::now();
@@ -1630,9 +1630,16 @@ void Viewer::render() {
     if(lastTick!=0 && now-lastTick>150 && slowFrames<30 && world!=nullptr && world->onLog &&
        (screen==Screen::Main || screen==Screen::Game || screen==Screen::Pause)) {
       ++slowFrames;
+      // (Fix 1494) where the time of that frame went: the parts of the profile summed since the frame before
+      const auto& a = profSplit; const auto& b = profSnap;
+      auto d = [](uint64_t x, uint64_t y) { return std::to_string((x>=y ? x-y : x)/1000); };
       world->onLog("slow frame: " + std::to_string(now-lastTick) + " ms (" + (screen==Screen::Main ? "menu" : (screen==Screen::Game ? "game" : "pause")) +
-                   ", " + std::to_string(int(clock)) + " s)");
+                   ", " + std::to_string(int(clock)) + " s): logic " + d(a.logic,b.logic) + " [npcs " + d(a.npcs,b.npcs) + ", scripts " +
+                   d(a.scripts,b.scripts) + ", fight " + d(a.fight,b.fight) + ", hero " + d(a.hero,b.hero) + "], draw " + d(a.draw,b.draw) +
+                   " [shadows " + d(a.shadows,b.shadows) + ", world " + d(a.world,b.world) + ", effects " + d(a.effects,b.effects) + ", hud " +
+                   d(a.ui,b.ui) + "], gpu_wait " + d(a.wait,b.wait) + ", present " + d(a.present,b.present) + " ms (Fix 1494)");
       }
+    profSnap = profSplit;
     lastTick = now;
     if(screen==Screen::Game)
       tick(dt);
