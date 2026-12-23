@@ -793,6 +793,13 @@ void Viewer::tick(float dt) {
   camPos = camPos + move*(speed*dt);
   }
 
+// (Fix 1523) the focused chest opens without a lockpick (open, opened before, unlocked, its key carried) and the hero
+// is free to open it - the conditions of the held action button of Fix 983
+bool Viewer::chestQuickLootable() const {
+  return screen==Screen::Game && walk && world && !heroDownLock() && focus.valid && focus.chest && !world->heroBusy() &&
+         !world->heroInFight() && world->chestOpensFreely(focus,[this](const std::string& n){ return itemCount(n); });
+  }
+
 bool Viewer::bodyFocusValid(size_t npc) const {
   return screen==Screen::Game && walk && world && !heroDownLock() && !world->heroBusy() &&
          bodyPending.stage<0 && focus.valid && focus.corpse && focus.npc==npc && world->npcLootable(npc) &&
@@ -1897,8 +1904,22 @@ void Viewer::render() {
           if(quickLootBody) {
             quickLootBody = false;
             const int taken = transferAllLoot();
+            // (Fix 1524, ours - asked for) with the body the weapons lying within 50 cm of it are taken too (its own
+            // that fell from its hand - DropHandItems - or another's), each as one picked up (PS_Normal_Take: theft,
+            // perception, _AI_TakeItem)
+            int weapons = 0;
+            std::string wn;
+            const Float3 bodyAt = world->npcPos(lootNpcI);
+            for(int guard=0; guard<8; ++guard) {
+              const auto near = world->weaponsNear(bodyAt,50.f);
+              if(near.empty()) break;
+              wn += (wn.empty() ? "" : ", ") + near.front().title;
+              takeItem(near.front());
+              ++weapons;
+              }
             if(world->onLog) world->onLog("quickloot: " + std::to_string(std::max(0,taken)) + " stacks from " +
-                                          world->npcEntity(lootNpcI) + " (" + how + ")");
+                                          world->npcEntity(lootNpcI) + " (" + how + "), " + std::to_string(weapons) +
+                                          " weapons lying within 50 cm of it" + (wn.empty() ? std::string() : " (" + wn + ")") + " (Fix 1524)");
             lootList.clear();
             world->endHeroKneel();
             }
@@ -2391,7 +2412,7 @@ bool Viewer::buttonShown(int b) const {
   if(b==BtnChar)
     return editLayout || (walk && settings.charButton);
   if(b==BtnQuickLoot)
-    return editLayout || (settings.quickLoot && bodyFocusValid(focus.npc));
+    return editLayout || (settings.quickLoot && (bodyFocusValid(focus.npc) || chestQuickLootable()));
   if(!isButton(b))
     return false;                // (the places 20..23: the stick, the quick bar, the bars)
   if(b==BtnQuickSave || b==BtnQuickLoad)
@@ -2776,6 +2797,15 @@ void Viewer::pointer(const MouseEvent& e, bool down, bool up) {
       }
     if(t.button==BtnQuickLoot) {
       if(settings.quickLoot && bodyFocusValid(focus.npc)) beginBodyLoot(focus.npc,true);
+      else if(settings.quickLoot && chestQuickLootable()) {
+        // (Fix 1523, asked for) the purple button on a chest that needs no lockpick: the quickloot of Fix 983 (opened,
+        // all taken at once, no window) without holding the action button 1 s
+        quickLoot = true;
+        heroYaw = std::atan2(focus.pos.x-heroPos.x,focus.pos.z-heroPos.z);
+        if(world->onLog) world->onLog("quickloot: purple button on a chest that needs no lockpick (Fix 1523)");
+        openChestNow(focus);
+        if(!lootChest) quickLoot = false;
+        }
       } else if(t.button==BtnJump) {
       // In combat the button dodges; with a drawn weapon outside combat it jumps normally.
       if(walk && world!=nullptr && world->heroArmed() && world->heroInFight()) world->heroFightInput(combat::Action::Dodge);

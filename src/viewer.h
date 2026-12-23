@@ -668,6 +668,7 @@ class Viewer final : public Tempest::Window {
     void                     beginBodyLoot(size_t npc, bool quick);
     bool                     bodyFocusValid(size_t npc) const;
     int                      transferAllLoot();
+    bool                     chestQuickLootable() const;   // (Fix 1523)
     std::map<std::string,std::pair<std::string,int>> spellTeachers;   // (Fix 1098) spell -> who teaches it, the gold
     uint64_t                 observeChestAt = 0;   // (Fix 1314) the next look for those who watch the hero at a chest
     Float3                   byChestAt{};          // (Fix 1431) the chest he was last by: he stays by it while within 3 m

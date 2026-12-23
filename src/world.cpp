@@ -3746,13 +3746,24 @@ uint32_t World::startTinyLight(const std::string& effect, const Float3& at, int 
 void World::moveParticles(uint32_t id, const Float3& p) { particles.moveTo(id,fx::V3{p.x,p.y,p.z},true); }
 void World::stopParticles(uint32_t id) { particles.stop(id); }
 
-std::vector<World::Focus> World::itemsNear(const Float3& at, float radius) const {
+std::vector<World::Focus> World::weaponsNear(const Float3& at, float radius) const {
+  std::vector<Focus> out;
+  for(auto& f:itemsNear(at,radius,true)) {
+    auto ci = cells.find(f.cell);
+    if(ci==cells.end() || f.item>=ci->second.items.size() || !ci->second.items[f.item].tmpl) continue;
+    const int ut = ci->second.items[f.item].tmpl->useType;
+    if(ut==2 || ut==3 || ut==5 || ut==6 || ut==9 || ut==12 || ut==51 || ut==52) out.push_back(f);
+    }
+  return out;
+  }
+
+std::vector<World::Focus> World::itemsNear(const Float3& at, float radius, bool withDropped) const {
   std::vector<std::pair<float,Focus>> found;
   for(auto& [k,c]:cells) {
     if(!c.loaded) continue;
     for(size_t i=0; i<c.items.size(); ++i) {
       const auto& it = c.items[i];
-      if(it.dropped || it.tmpl==nullptr) continue;
+      if((it.dropped && !withDropped) || it.tmpl==nullptr) continue;
       const Float3 d = it.pos-at;
       if(std::fabs(d.y)>400.f) continue;
       const float dist = std::sqrt(d.x*d.x+d.z*d.z);

@@ -240,7 +240,10 @@ class World {
     // takes it out of the world; false when it is no more there
     bool  takeItem(const Focus& f, g3::ItemTemplate& out, bool* dropped = nullptr);
     // Fix 976 (the wisp, ours): the items lying within radius of a point (not those the player dropped), nearest first
-    std::vector<Focus> itemsNear(const Float3& at, float radius) const;
+    std::vector<Focus> itemsNear(const Float3& at, float radius, bool withDropped = false) const;
+    // (Fix 1524) weapons lying within radius (flat) of a place, the dropped ones too (gEUseType 2 1H, 3 2H, 5 bow,
+    // 6 crossbow, 9 shield, 12 staff, 51 halberd, 52 axe - as _AI_TakeItem 0x1004adb0 sorts them), nearest first
+    std::vector<Focus> weaponsNear(const Float3& at, float radius) const;
     // chests (Script_Game.dll 0x1006d000, the use of a gCLock_PS): open when it has no lock or is unlocked, or the
     // hero has its key (KeyAmount of it, at least 1); otherwise Difficulty above 3 cannot be picked, a lockpick
     // (It_Key_Lockpick) and the skill Perk_LockPick_1 are needed, for Difficulty 2 and 3 also Perk_LockPick_2 / _3.
