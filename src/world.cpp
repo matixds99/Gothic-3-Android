@@ -696,9 +696,21 @@ void World::loadHeroMotions() {
     for(auto& f:vfs.findPrefix(base+"ambient_ambient_n_fwd_"))
       if(f.starts_with(base) && f.ends_with(".xmot")) {
         const int i = add(f,0,true);
-        if(i>=0)
+        if(i>=0) {
           set.idles.push_back(i);
+          set.fidgets.push_back(i);
+          }
         }
+    // (Fix 1475) standing still (Game.dll 0x100d9940): the Ambient_Loop variations of the set, each played to its end
+    for(auto& f:vfs.findPrefix(base+"ambient_loop_n_fwd_"))
+      if(f.starts_with(base) && f.ends_with(".xmot")) {
+        const int i = add(f,0,true);
+        if(i>=0)
+          set.loops.push_back(i);
+        }
+    if(!set.loops.empty())
+      heroLog += "hero standing (Fix 1475) " + base + "Ambient: " + std::to_string(set.loops.size()) + " Loop, " +
+                 std::to_string(set.fidgets.size()) + " Ambient\n";
     };
   const std::string base = "hero_stand_none_none_p0_";
   const std::string sword = "hero_stand_none_1h_p0_";      // a one-handed weapon in the right hand
@@ -1049,6 +1061,7 @@ void World::loadHeroMotions() {
       for(int d=0; d<4; ++d) { mark(s->walk[d]); mark(s->run[d]); }
       for(int d=0; d<2; ++d) mark(s->turn[d]);
       for(int i:s->idles) mark(i);
+      for(int i:s->loops) mark(i);
       }
     mark(a.torchTake[0]); mark(a.torchPut[0]);
     a.torchRightSlot = a.skeleton.find("Slot_RightHand_Weapon");
@@ -1486,6 +1499,7 @@ void World::useSet(HeroAnim& a, int k) {
   for(int d=0; d<4; ++d) { a.walk[d] = s.walk[d]; a.run[d] = s.run[d]; }
   a.turn[0] = s.turn[0]; a.turn[1] = s.turn[1];
   a.idles = s.idles;
+  a.loops = s.loops; a.fidgets = s.fidgets;
   }
 
 // (Fix 1472) _AI_Unlock (0x1004ca20): whether the key fits, the lockpick opens it or breaks, the one opening plays
@@ -1809,6 +1823,18 @@ void World::animateHero(float dt, const HeroState& st, uint8_t frame) {
   auto rnd  = [&]() { a.rng = a.rng*1664525u+1013904223u; return float(a.rng>>8)/float(1u<<24); };
   auto dur  = [&](int m) { return a.motions[size_t(m)]->duration; };
   auto done = [&]() { return a.cur>=0 && a.t>=dur(a.cur); };
+  // (Fix 1475) an Ambient motion of standing (0x100d9940) ends: turning (FUN_100d9d80, Turn90) or near its end - left
+  // <= the fade (the port's 0.2 s; the game's AnimationBlending.DefaultFadeTime is in its config file) and longer than
+  // 2 fades + 0.1 s (0x10308130)
+  auto ambientRepick = [&]() {
+    if(a.cur<0 || a.loops.empty()) return false;
+    const bool mine = std::find(a.loops.begin(),a.loops.end(),a.cur)!=a.loops.end() ||
+                      std::find(a.fidgets.begin(),a.fidgets.end(),a.cur)!=a.fidgets.end();
+    if(!mine) return false;
+    if(st.turn!=0) return true;
+    const float d = dur(a.cur);
+    return d-a.t<=0.2f && d>2.f*0.2f+0.1f;
+    };
   auto pick = [](int m, int fallback) { return m>=0 ? m : fallback; };
 
   // (Fix 1460) the weapon worn changed its kind (1H / 2H ...): its motions
@@ -1867,6 +1893,7 @@ void World::animateHero(float dt, const HeroState& st, uint8_t frame) {
         for(int d=0; d<2; ++d) f(a.turn[d],s.turn[d]);     // Hero_Sneak_None_None_P0_Move_Turn90_N_<side> (Fix 649)
         a.sprint = s.sprint>=0 ? s.sprint : a.run[0];
         a.idles  = s.idles;
+        a.loops  = s.loops; a.fidgets = s.fidgets;
         }
       if(onLog) onLog(std::string("hero movement mode: ") + (wm==6 ? std::string(a.torchMirror ? "torch in the right hand (Hero_Stand_Torch_None_P0_Move_* mirrored, Fix 1455)" : "torch in the left hand (Hero_Stand_Torch_None_P0_Move_*, Fix 1454)") : wm==5 ? std::string("ranged weapon without the ammunition in the hand (") + (a.rangedKind==1 ? "Hero_Stand_Bow_None" : "Hero_Stand_CrossBow_None") + "_P0_Move_*)" : wm==4 ? "rune in the hand (PS_Magic, Hero_Stand_None_Cast_P0_Move_*)" : wm==3 ? "sneak (gEAniState 3)" : wm==2 ? "swim (7)" : wm==1 ? "wade (10)" : "land") +
                       (wm==3 ? std::string(", set ") + (sneakKey==1 ? "Hero_Sneak_None_None" : sneakKey==2 ? "Hero_Sneak_Bow_None" :
@@ -2089,7 +2116,8 @@ void World::animateHero(float dt, const HeroState& st, uint8_t frame) {
       want    = a.land;
       restart = true;
       }
-    else if(a.cur>=0 && a.once[size_t(a.cur)] && a.cur!=a.jump && !done())
+    else if(a.cur>=0 && a.once[size_t(a.cur)] && a.cur!=a.jump && !done() &&
+            !ambientRepick())
       want = a.cur;           // the landing or an idle motion plays to its end
     else if(a.speaking && a.talkGesture && a.stance==0 && a.taking==0 && a.drawing==0 && !a.inHand && !a.sayGestures.empty() &&
             st.turn==0 && (a.sayWait-=dt)<=0.f) {
@@ -2110,6 +2138,20 @@ void World::animateHero(float dt, const HeroState& st, uint8_t frame) {
       }
     else if(st.turn!=0 && a.turn[st.turn>0 ? 1 : 0]>=0)
       want = a.turn[st.turn>0 ? 1 : 0];
+    else if(!a.loops.empty()) {
+      // (Fix 1475) gCCharacterMovement_PS::ProcessMovementAnimation (Game.dll 0x100e1a50): not moving and not turning ->
+      // 0x100d9940: GetAni of gEAction 122 in his AniState, uses and pose, the AmbientAction of gCScriptRoutine_PS (0
+      // Ambient), the phase Loop (5) - or, 1 time in 7 (rand() % 7 == 6, the byte +0x20 is never set), the phase Ambient
+      // (0x10); the variation at random (-1). No such motion: nothing new is played (the Loop goes on). Picked again when
+      // it nears its end (left <= the fade, the motion longer than 2 fades + 0.1 s, 0x10308130) or the AniState changes
+      const bool fidget = !a.fidgets.empty() && (int(rnd()*7.f)%7)==6;
+      const auto& from  = fidget ? a.fidgets : a.loops;
+      want    = from[size_t(rnd()*float(from.size()))%from.size()];
+      restart = true;
+      if(onLog && a.ambientPicks++<6)
+        onLog(std::string("hero stands still (0x100d9940): gEAction 122 Ambient_") + (fidget ? "Ambient" : "Loop") + " " +
+              a.motions[size_t(want)]->name + " (Fix 1475)");
+      }
     else {
       want = a.stand;
       if(a.cur==a.stand && !a.idles.empty()) {

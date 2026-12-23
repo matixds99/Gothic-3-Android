@@ -5658,3 +5658,19 @@ walka `Hero_Stand_Torch_1H_*` (trzecie słowo nazwy = lewa ręka, jak przy dwóc
 
 Fix 1455 – port (życzenie użytkownika): bez broni pochodnia w prawej ręce, ruchy `Torch_None` w lustrze (macierze kości
 odbite względem płaszczyzny x = 0 ciała, kości Left ↔ Right; chód w bok i obroty zamienione); przy wyciąganiu broni do lewej.
+
+## Stanie w miejscu – `Ambient_Loop` (Fix 1475, `Game.dll`)
+
+- `gCCharacterMovement_PS::ProcessMovementAnimation` (0x100e1a50): prędkość ≥ 0,01 (0x10308118) w trybie ruchu 2/3/4/5/7/10
+  → ruch chodu (0x100da480); obrót (|+0x15c| albo |+0x10c|/klatka ≥ 10, 0x10308188) → 0x100d9d80 (`Move_Turn90`, faza 15);
+  inaczej 0x100d9940 – stanie.
+- 0x100d9940: gdy slot 0 nie ma ruchu (właściciel ruchu 2/3/10/11) albo ruch stania dobiega końca (zostało ≤ czasu przejścia
+  i ruch dłuższy niż 2 przejścia + 0,1 s, 0x10308130), albo zmieniła się postawa: `GetAni` (0x100dac70) z akcją 122, fazą
+  `Loop` (5) albo – gdy bajt +0x20 = 0 (nigdzie nie ustawiany na 1) i `rand() % 7 == 6` – `Ambient` (16), wariant losowy (−1),
+  `AmbientAction` z `gCScriptRoutine_PS` (+0x50: 0 Ambient, 1 Listen; 2 = nazwa akcji). Brak pliku: nic nowego.
+- Nazwa (0x100d94b0): `<aktor>_<AniState>_<użycie slotu 2>_<użycie slotu 1>_<pozycja>_<AmbientAction albo akcja>_<faza>_N_<kierunek>_<wariant 2 cyfry>_`
+  – użycia z `gCInventory_PS::GetStackFromSlot` (rodzaj użycia < 0x39), pozycja 0x19 = `GetPrimaryPoseExt`.
+- Tablica faz (`Game.dll` 0x10217b..): 0 Raise, 1 Hit, 2 Aim, 3 Recover, 4 Begin, 5 Loop, 6 End, 7 Full, 8 Walk, 9 Run,
+  10 Sprint, 11 Far, 12 Stand, 13 StrafeL, 14 StrafeR, 15 Turn90, 16 Ambient, potem gesty rozmów (Proud, Approve…).
+- Czas przejścia `GetStandardAniFadeTime` = `AnimationBlending.DefaultFadeTime` z pliku konfiguracji gry (`Engine.dll`) –
+  w porcie jego własne 0,2 s.

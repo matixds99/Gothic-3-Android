@@ -13,6 +13,7 @@ Zasady:
 
 - Fix 1461: beczka z wodą – ruch picia, +10 życia; palenisko – podpis, młot i miecz w rękach, ruch pracy do przycisku akcji. Log: linie `PS_Interact_DrinkWaterBarrel`, `PS_Interact_Forge` (czy ruchy znalezione: `begin … loop …`). – beczka: „bohater nie wie, co zrobić” (użytkownik 22.12); lista przyszła – ruchy były czytane, brakowało miejsca przy beczce → Fix 1463.
 - Fix 1462: palenisko bez młota w rękach.
+- Fix 1475: stanie w miejscu – bez broni, z bronią, w skradaniu, w wodzie: czy ruchy stania płynnie przechodzą jeden w drugi (bez szarpnięć co kilka sekund) i czy co jakiś czas jest „przeciąganie się” (`Ambient_Ambient`). Porównać z PC. Log: `hero standing …`, `hero stands still (0x100d9940) …`.
 - Fix 1474: pustynia w południe / Nordmar nocą bez perku odporności – wolniejsza wytrzymałość. Log: `stamina: OnTick (0x100b0520) 2 a second (heat … / cold …)`; jeśli nigdy się nie pojawia – podać temperaturę z logu pogody.
 - Fix 1473: runa w ręce i skradanie – inne ruchy niż bez broni (ręka z runą). Log: `hero sneak with a rune …`, `set Hero_Sneak_None_Cast`.
 - Fix 1472: zamknięta skrzynia (klucz albo wytrych) – bohater klęka, gra ruch wytrycha, potem otwiera; drzwi – ruch wytrycha stojąc. Czy ruchy pasują do siebie (przeskok przy klękaniu?). Log: `hero lockpick motions …`, `_AI_Unlock: Lockpick …`.

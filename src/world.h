@@ -1430,6 +1430,9 @@ class World {
         int stand = -1, sprint = -1, jump = -1, fall = -1, land = -1;
         int walk[4] = {-1,-1,-1,-1}, run[4] = {-1,-1,-1,-1}, turn[2] = {-1,-1};
         std::vector<int> idles;
+        // (Fix 1475) gCCharacterMovement_PS::ProcessMovementAnimation standing still: the set's own
+        // <AniState>_<use>_<use>_<pose>_Ambient_Loop variations and Ambient_Ambient ones (never another set's)
+        std::vector<int> loops, fidgets;
         };
       Set                                   sets[2];
       // the bow and the crossbow (Hero_Stand_Bow_* / Hero_Stand_CrossBow_*): moving with the ammunition in the hand
@@ -1579,6 +1582,8 @@ class World {
       uint32_t                              grabs = 0;
       uint32_t                              uses = 0;
       std::vector<int>                      idles;
+      std::vector<int>                      loops, fidgets;       // (Fix 1475) of the set in use
+      int                                   ambientPicks = 0;     // (Fix 1475) for the log
       // (Fix 1029) the gestures of talks of the hero (hero_stand_none_none_p0_say_*: Say_Ambient, _Approve, _Proud...)
       // played while his line is heard, standing unarmed - as the people's
       std::vector<int>                      sayGestures;
