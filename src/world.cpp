@@ -1,6 +1,7 @@
 #include <cstdlib>
 #include "world.h"
 #include "world_local.h"
+#include "combat/hit_detection.h"
 #include "debuglog.h"
 
 #include <Tempest/Log>
@@ -2404,6 +2405,18 @@ void World::animateHero(float dt, const HeroState& st, uint8_t frame) {
     }
   // (Fix 1246) on the graphics card: only the matrices of the pose go up (3 rows a bone, as the people: Fix 1063);
   // before, his ~10 thousand triangles skinned here and the whole vertex buffer copied up every frame
+  // (Fix 1499) his blade held at the surface of the body it strikes
+  if(heroWeapon && a.inHand && a.rangedKind==0 && a.drawing==0 && a.handSlot>=0 && combat::length(heroBladeTo-heroBladeFrom)>1.f &&
+     (heroStopVictim>=0 || a.stop.angle>0.f)) {
+    const float tcs = tc, ds = dur(a.cur);
+    bladeStop(a.stop,a.skeleton,a.mats,a.handSlot,heroModel,[&]() {
+        const g3::Affine g = a.skeleton.global(a.mats,a.handSlot);
+        Mat4 m;
+        for(int r=0; r<3; ++r) for(int k=0; k<3; ++k) m.m[r*4+k] = g.r[k][r];
+        m.m[12] = g.t[0]; m.m[13] = g.t[1]; m.m[14] = g.t[2];
+        return diagonalSlashPose(m,&heroMoves,a.cur,tcs/std::max(ds,0.05f));
+        },heroBladeFrom,heroBladeTo,heroStopVictim,dt,"the hero");
+    }
   const bool heroGpu = a.gpuReady && gpuSkin && skinPso!=nullptr && shadowSkinPso!=nullptr;
   if(!heroGpu)
     g3::skin(a.bind,a.influences,a.mats,a.out);
@@ -9014,6 +9027,18 @@ void World::updateNpcs(const Float3& hero, float dt, uint8_t frame) {
     dbg::who(n.e.name.c_str());
     if(c.flinch.active()) applyFlinch(n,c,j.fightHeld ? 0.f : j.dt);
     if(n.fight==1) poseHitCapsules(n,c); else n.hitCaps.clear();
+    // (Fix 1499) its blade held at the surface of the body it strikes
+    if(n.fight==1 && n.weapon && n.weaponBlade && n.weaponInHand() && n.rangedKind==0 && c.handSlot>=0 && (n.stopVictim!=-1 || c.stop.angle>0.f)) {
+      const MotionSet* fsj = j.fs;
+      const float durj = j.dur;
+      bladeStop(c.stop,c.skeleton,c.mats,c.handSlot,n.model,[&]() {
+          const g3::Affine g = c.skeleton.global(c.mats,c.handSlot);
+          Mat4 m;
+          for(int r=0; r<3; ++r) for(int k=0; k<3; ++k) m.m[r*4+k] = g.r[k][r];
+          m.m[12] = g.t[0]; m.m[13] = g.t[1]; m.m[14] = g.t[2];
+          return diagonalSlashPose(m,c.person ? &personFight.moves : (fsj ? &fsj->moves : nullptr),c.cur,c.tShown/std::max(durj,0.05f));
+          },n.weaponBladeFrom,n.weaponBladeTo,n.stopVictim,j.dt,n.e.name);
+      }
     if(n.deathRagdoll && (n.fight==5 || n.fight==6) && (c.rag.on || (n.deathHitKnown && !c.rag.tried && (n.ragReady || n.fight==6))))
       ragdoll(n,j.dt);
     poseLater.push_back(i);
@@ -13526,4 +13551,103 @@ bool World::npcUseRanged(size_t i, bool ranged, const char* why) {
   if(onLog) onLog("fight: " + n.e.name + " _AI_SelectWeapon: " + a.name + (ranged ? (n.rangedKind==1 ? " (bow)" : " (crossbow)") : " (melee)") +
                   " - " + why + " (Fix 1487)");
   return true;
+  }
+
+// (Fix 1499, ours - asked for) the blade stopped at the surface of the body: the deepest point of the blade (9 along
+// it) inside the bone capsules of its foe (the hero: one capsule of his body) and the point of their surface nearest
+// to it; the arm turned at the shoulder (the upper arm and all under it: the forearm, the hand, its slot and the
+// weapon) by the turn that takes the one to the other, at most 0.8 rad. Out of the body again: the turn fades (80 ms)
+void World::bladeStop(BladeStop& st, const g3::Skeleton& sk, std::vector<g3::Affine>& mats, int handSlot, const Mat4& model,
+                      const std::function<Mat4()>& weaponLocal, const combat::Vec3& from, const combat::Vec3& to, int victim,
+                      float dt, const std::string& who) {
+  const size_t count = std::min(sk.size(),mats.size());
+  if(handSlot<0 || size_t(handSlot)>=count) return;
+  if(st.shoulder==-2) {
+    st.shoulder = -1;
+    for(int b=sk.parentOf(handSlot); b>=0; b=sk.parentOf(b))
+      if(sk.nodeName(b).find("_Arm_Arm_1")!=std::string::npos) { st.shoulder = b; break; }
+    if(st.shoulder<0) { int b = handSlot; for(int k=0; k<3 && sk.parentOf(b)>=0; ++k) b = sk.parentOf(b); st.shoulder = b!=handSlot ? b : -1; }
+    if(onLog) onLog("blade stop: " + who + " turns its arm at " + (st.shoulder>=0 ? sk.nodeName(st.shoulder) : std::string("(none)")) + " (Fix 1499)");
+    }
+  if(st.shoulder<0) return;
+  // the capsules of the foe (world)
+  std::vector<combat::BoneHitCapsule> caps;
+  std::string foe;
+  if(victim>=0 && size_t(victim)<npcs.size() && npcs[size_t(victim)].ch && !npcs[size_t(victim)].down()) {
+    const auto& v = npcs[size_t(victim)];
+    caps = v.hitCaps;
+    if(caps.empty()) {
+      combat::BoneHitCapsule c; c.a = {v.pos.x,v.pos.y+40.f*v.scale,v.pos.z}; c.b = {v.pos.x,v.pos.y+150.f*v.scale,v.pos.z}; c.radius = 25.f*v.scale;
+      caps.push_back(c);
+      }
+    foe = v.e.name;
+    }
+  else if(victim==-2) {
+    combat::BoneHitCapsule c; const Float3 f{heroModel.m[12],heroModel.m[13],heroModel.m[14]};
+    c.a = {f.x,f.y+40.f,f.z}; c.b = {f.x,f.y+150.f,f.z}; c.radius = 25.f;
+    caps.push_back(c);
+    foe = "the hero";
+    }
+  // model <-> world (as the ragdoll)
+  g3::Affine mdl;
+  for(int i=0; i<3; ++i) { for(int j=0; j<3; ++j) mdl.r[i][j] = model.m[j*4+i]; mdl.t[i] = model.m[12+i]; }
+  const g3::Affine inv = g3::affineInverse(mdl);
+  auto toModel = [&](const Float3& p) {
+    return Float3{inv.r[0][0]*p.x+inv.r[0][1]*p.y+inv.r[0][2]*p.z+inv.t[0],inv.r[1][0]*p.x+inv.r[1][1]*p.y+inv.r[1][2]*p.z+inv.t[1],
+                  inv.r[2][0]*p.x+inv.r[2][1]*p.y+inv.r[2][2]*p.z+inv.t[2]};
+    };
+  const g3::Vec3 pv = sk.position(mats,st.shoulder);
+  const Float3 pivot{pv.x,pv.y,pv.z};
+  bool in = false;
+  if(!caps.empty()) {
+    const Mat4 wm = weaponLocal()*model;
+    const Float3 A = wm.transformPoint(Float3{from.x,from.y,from.z}), B = wm.transformPoint(Float3{to.x,to.y,to.z});
+    float best = 1.f;                 // deeper than 1 cm
+    Float3 P{}, S{};
+    for(int k=0; k<=8; ++k) {
+      const Float3 p = A+(B-A)*(float(k)/8.f);
+      const combat::Vec3 pc{p.x,p.y,p.z};
+      for(const auto& c:caps) {
+        combat::Vec3 onP, onC;
+        const float d = combat::segmentDistance(pc,pc,c.a,c.b,&onP,&onC);
+        const float pen = c.radius-d;
+        if(pen<=best || d<1e-3f) continue;
+        best = pen;
+        const Float3 q{onC.x,onC.y,onC.z};
+        P = p; S = q+normalize(p-q)*c.radius;
+        }
+      }
+    if(best>1.f) {
+      const Float3 u = toModel(P)-pivot, v = toModel(S)-pivot;
+      const Float3 ax = cross(u,v);
+      if(u.length()>1.f && v.length()>1.f && ax.length()>1e-4f*u.length()*v.length()) {
+        const float ang = std::acos(std::clamp(dot(normalize(u),normalize(v)),-1.f,1.f));
+        st.axis = normalize(ax);
+        st.angle = std::min(ang,0.8f);
+        in = true;
+        if(onLog && st.logged<6) {
+          ++st.logged;
+          onLog("blade stop: " + who + "'s blade " + std::to_string(int(best)) + " cm into " + foe + ", the arm turned " +
+                std::to_string(int(st.angle*57.3f)) + " deg at " + sk.nodeName(st.shoulder) + " to its surface (Fix 1499, ours)");
+          }
+        }
+      }
+    }
+  if(!in) { st.angle *= std::exp(-std::max(dt,0.f)/0.08f); if(st.angle<1e-3f) st.angle = 0.f; }
+  if(st.angle<=0.f) return;
+  // the turn about the shoulder (as applyFlinch)
+  const float sn = std::sin(st.angle), co = std::cos(st.angle), t = 1.f-co;
+  const float x = st.axis.x, y = st.axis.y, z = st.axis.z;
+  const float R[3][3] = {{t*x*x+co,  t*x*y-sn*z, t*x*z+sn*y},
+                         {t*x*y+sn*z, t*y*y+co,  t*y*z-sn*x},
+                         {t*x*z-sn*y, t*y*z+sn*x, t*z*z+co }};
+  g3::Affine d;
+  const float pp[3] = {pivot.x,pivot.y,pivot.z};
+  for(int i=0; i<3; ++i) {
+    for(int j=0; j<3; ++j) d.r[i][j] = R[i][j];
+    d.t[i] = pp[i]-(R[i][0]*pp[0]+R[i][1]*pp[1]+R[i][2]*pp[2]);
+    }
+  auto under = [&](int i) { while(i>=0) { if(i==st.shoulder) return true; i = sk.parentOf(i); } return false; };
+  for(size_t i=0; i<count; ++i)
+    if(under(int(i))) mats[i] = g3::affineMul(d,mats[i]);
   }

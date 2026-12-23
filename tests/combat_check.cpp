@@ -129,7 +129,12 @@ struct Duel {
   Events ev;
   CombatSystem cs;
   static Tuning tune(bool impulse, bool cleave) {
-    Tuning t; t.hitImpulse = impulse; t.livingHitImpulse = impulse; t.cleave = cleave; return t;
+    Tuning t; t.hitImpulse = impulse; t.livingHitImpulse = impulse; t.cleave = cleave;
+    // Fix 1498: the duels of these tests keep the game's own rules of OnHit (a man or an orc sat down at strength 4+,
+    // the orc down at no life left) - they test the mechanics of ZS_SitKnockDown and of the last life; the port's
+    // defaults (NPCs only reel, the hero sat down by strong moves, the orc down at a tenth) are tested on their own
+    t.npcSitByBlow = true; t.heroSitOnlyStrong = false; t.orcFallAt = 0.f;
+    return t;
     }
   Body   hb, ob;
   Anim   ha, oa;
@@ -1135,7 +1140,47 @@ int main() {
     d.cs.input(d.hero,Action::Attack);
     d.run(0.7f);
     expect(std::find(d.oa.clips.begin(),d.oa.clips.end(),10)!=d.oa.clips.end(),
-           "a raid orc is knocked to sitting by a strong blow (Fix 1495)");
+           "with the game's OnHit rule a raid orc is knocked to sitting by a strong blow (Fix 1495)");
+    // Fix 1498 (the port's defaults, the player's wish): an NPC only reels
+    Duel e(1000,80.f,false,moves);
+    e.cs.setTuning(Tuning{});
+    e.cs.setData(e.hero,hero);
+    e.cs.setData(e.orc,orc);
+    e.cs.input(e.hero,Action::Attack);
+    e.run(0.7f);
+    expect(std::find(e.oa.clips.begin(),e.oa.clips.end(),10)==e.oa.clips.end() && !e.ev.outcomes.empty(),
+           "an orc struck hard only reels, it is not sat down (Fix 1498)");
+  }
+  {
+    // Fix 1498: an orc goes down at a tenth of its life - unconscious when the blow is not deadly
+    Duel d(100,80.f,false);
+    d.cs.setTuning(Tuning{});
+    d.cs.setResources(d.orc,35.f,100.f,100.f,100.f);     // a blow of 30 leaves 5: under a tenth, above none
+    d.cs.input(d.hero,Action::Attack);
+    d.run(1.f);
+    const auto& o = d.ev.outcomes;
+    const bool fell = d.saw(Outcome::Killed) || d.ev.last.knockedOut;
+    std::printf("  (orc at a tenth: hp now %.0f, outcomes %zu, killed %d, knocked out %d)\n",d.cs.resources(d.orc) ? d.cs.resources(d.orc)->hp() : -1.f,
+                o.size(),int(d.saw(Outcome::Killed)),int(d.ev.last.knockedOut));
+    expect(!o.empty() && fell,"an orc brought under a tenth of its life falls - dead or unconscious by IsDeadlyDamage (Fix 1498)");
+  }
+  {
+    // Fix 1498: the hero sits down only by a strong move - an ordinary blow makes him reel
+    MoveSet moves;
+    moves.sitDown.valid = moves.sitHold.valid = moves.sitUp.valid = true;
+    moves.sitDown.clip = 30; moves.sitDown.duration = 0.6f;
+    moves.sitHold.clip = 31; moves.sitHold.duration = 1.0f;
+    moves.sitUp.clip = 32; moves.sitUp.duration = 0.5f;
+    Duel d(1000,80.f,false,{},false,moves);
+    d.cs.setTuning(Tuning{});
+    FighterData orc; orc.name = "Orc"; orc.kind = "orc"; orc.species = 5; orc.level = 10; orc.strength = 200;
+    orc.hpMax = 1000; orc.spMax = 100; orc.team = 1; orc.fightLevel = 2; orc.attitudeToHero = 4;
+    d.cs.setData(d.orc,orc);
+    d.cs.setResources(d.hero,2000.f,2000.f,100.f,100.f);
+    d.cs.input(d.orc,Action::Attack);
+    d.run(1.5f);
+    expect(std::find(d.ha.clips.begin(),d.ha.clips.end(),30)==d.ha.clips.end() && !d.ev.outcomes.empty(),
+           "an ordinary blow only makes the hero reel (Fix 1498)");
   }
   std::printf("-- the player knocked to sitting gets up on his attack (ZS_SitKnockDown_Loop 0x10023950)\n");
   {

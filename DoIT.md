@@ -1301,3 +1301,5 @@ podniesione przedmioty, sektory historii). Zgadywane: `QuickSlot` 1..9 → miejs
 - **[zgad]** Fix 1492: NPC strzela tylko nakładką „fwd” (bez odmian up/down wg kąta do celu, które ma bohater); wygaszanie 0,1 s nasze.
 - **[nasze]** Fix 1496: przy śmierci najpierw ruch upadku, potem fizyka ciała z 1/3 pchnięcia – zastępstwo fizyki PhysX gry (`ZS_RagDollDead`, tryb ruchu 0xe), której solver portu nie odtwarza.
 - **[nasze]** Fix 1497: wygięcie najbliższej kości przy trafieniu w `WeaponTrigger` (do 60 cm) i sprężyna „mięśni” (omega/zeta według części ciała, kość nadrzędna 30 ms później) – w grze tego nie ma, wszystkie liczby zgadywane.
+- **[nasze]** Fix 1498: NPC bez siadania po ciosie, bohater siada tylko po PowerAttack/HackAttack/WhirlAttack, ork pada przy 10% życia – wbrew `OnHit` (siła ≥4 sadza człowieka i orka), na życzenie gracza.
+- **[nasze]** Fix 1499: zatrzymanie ostrza na kapsułach kości obrotem barku (próg 1 cm, do 0,8 rad, wygaszanie 80 ms; bohater jako cel – jedna kapsuła 25 cm).

@@ -1441,6 +1441,15 @@ class World {
     // body: the .xact of the body (an armour puts on another one), materialSwitch: its texture variant. With the hero
     // already built, only his mesh and skin are made anew (on his skeleton: the motions stay bound)
     std::unique_ptr<GpuMesh>  makeHero(const std::string& body = "g3_hero_body_player.xact", int materialSwitch = 0);
+    // (Fix 1499, ours) the blade held at the surface of the body it struck: a turn of the arm at the shoulder that
+    // brings the deepest point of the blade in the bone capsules of its foe back to their surface (fading in 80 ms
+    // when the blade is out again). The game lets its motions pass through the body
+    struct BladeStop {
+      int    shoulder = -2;      // the node turned (the upper arm: *_Arm_Arm_1), -2 not looked for, -1 none
+      Float3 axis{};             // model space
+      float  angle = 0;          // radians now
+      int    logged = 0;
+      };
     struct HeroAnim {
       g3::Skeleton                          skeleton;
       std::vector<g3::Vertex>               bind;
@@ -1491,6 +1500,7 @@ class World {
       float                                 swapDraw = 0, swapHolster = 0;  // when the hand holds the hilt
       bool                                  inHand = false;   // the weapon in the right hand (else on the back)
       int                                   handSlot = -1, backSlot = -1;   // skeleton nodes of the slots
+      BladeStop                             stop;                           // (Fix 1499)
       Mat4                                  weaponLocal;      // the weapon in the model space of the hero
       Mat4                                  ammoLocal;        // the slot of the right hand (the arrow, the bolt)
       Mat4                                  heldLLocal;       // Slot_LeftHand_Weapon (Fix 1158: HoldStacks left)
@@ -1691,6 +1701,7 @@ class World {
       float                                 talkLeft = 0;   // seconds of its line left
       float                                 gestureLeft = 0;   // (Fix 1045) seconds of a talk's line left: gestures meanwhile
       int                                   handSlot = -1;  // Slot_RightHand_Weapon
+      BladeStop                             stop;           // (Fix 1499)
       int                                   leftSlot = -1;  // Slot_LeftHand_Weapon (the tools held in the left hand)
       int                                   backSlot = -1;  // the weapon put away: the slot on the back of the hero
       // its motions: those of the people (npcMotions) or of its kind of creature
@@ -1785,6 +1796,7 @@ class World {
       // in the fight of src/combat (fight 1): its fighter, the motion the fight plays on it
       combat::FighterId                     fid = combat::kNone;
       int                                   fClip = -1;
+      int                                   stopVictim = -1;   // (Fix 1499) its blade strikes: the npc (-2 the hero, -1 none)
       // (Fix 1492) ZS_Attack_Shoot: the overlay (_O_) of the phase on the upper body, over the legs of the ranged stance
       int                                   rOver = -1;
       float                                 rOverT = 0, rOverRate = 1.f;
@@ -3435,6 +3447,12 @@ class World {
     int                               pathsThisFrame = 0;
     float                             overlapLog = 0;
     Float3                            heroAt;
+    // (Fix 1499) the hero's blade striking (the npc, -1 none) and its blade (the weapon's model space)
+    int                               heroStopVictim = -1;
+    combat::Vec3                      heroBladeFrom, heroBladeTo;
+    void                              bladeStop(BladeStop& st, const g3::Skeleton& sk, std::vector<g3::Affine>& mats, int handSlot,
+                                                const Mat4& model, const std::function<Mat4()>& weaponLocal, const combat::Vec3& from,
+                                                const combat::Vec3& to, int victim, float dt, const std::string& who);
     uint32_t                          partyJoinCount = 0;
     int                               battleGoingOn(const Float3& p) const;   // the battle near p (-1 none)
     bool                              raidersLooked = false;

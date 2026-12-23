@@ -307,6 +307,12 @@ struct Tuning {
   float hitstopKill   = 0.12f;
   float separationMargin = 6.f;       // bodies kept this much apart beyond their radii (cm)
   float knockDownHold = 5.f;          // requested time lying on the ground before getting up
+  // (Fix 1498, ours - the player's wish, against OnHit 0x1002ce6e which sits a man or an orc down at strength 4+):
+  // an NPC only reels (no ZS_SitKnockDown by a blow); the hero sits down only by a strong move (PowerAttack, HackAttack,
+  // WhirlAttack); an orc falls (unconscious, or dead when IsDeadlyDamage says so) once its life comes to a tenth
+  bool  npcSitByBlow      = false;
+  bool  heroSitOnlyStrong = true;
+  float orcFallAt         = 0.10f;    // of its most life; 0: at none left, as the game
   // ZS_Unconscious_Loop (Script_Game.dll 0x10026f70): each whole second lying +10 life and +10 stamina
   float unconsciousHpPerSec = 10.f;
   float unconsciousSpPerSec = 10.f;

@@ -901,8 +901,9 @@ Towarzysze, także czekający członkowie drużyny, nie są wybierani jako cel w
 bohatera; przeciwnicy nadal mogą ich zranić. Z wyciągniętą bronią pomijani są również przy wyborze focusu
 interakcji, bez zasłaniania pozostałych kandydatów; z bronią schowaną można z nimi rozmawiać. Focus walki
 zmienia się z kierunkiem celowania. To ochrona na życzenie gracza, nie potwierdzona zasada oryginału.
-Na orków najazdu Ardei reguła Knocked nie działa, dopóki najazd trwa; mocny cios nadal ich przewraca (`OnHit`:
-człowiek lub ork, siła ≥4 wręcz – `ZS_SitKnockDown`, Fix 1495).
+Na orków najazdu Ardei reguła Knocked nie działa, dopóki najazd trwa. Gra (`OnHit`) sadza człowieka i orka przy sile
+ciosu ≥4 wręcz (`ZS_SitKnockDown`); port na życzenie gracza (Fix 1498, nasze): NPC tylko się chwieją, bohater siada
+tylko po PowerAttack/HackAttack/WhirlAttack, ork pada przy 10% życia (śmierć albo nieprzytomność wg `IsDeadlyDamage`).
 Początkowi towarzysze zachowują tę ochronę po wyzwoleniu Ardei, dopóki pozostają w jej okolicy; później decyduje
 rzeczywiste członkostwo w drużynie. Obrońcy nie wybierają własnej strony jako celu w odwecie.
 Podczas najazdu obrońcy Ardei (w tym Hamlar) również są wykluczeni z celowania i trafień bohatera;

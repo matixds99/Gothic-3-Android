@@ -2929,6 +2929,8 @@ void World::fightUpdate(float dt, Float3& heroPos, float& heroYaw, HeroFight& hf
   hw.bladeKnown = hf.bladeKnown && std::isfinite(combat::length(hw.bladeTo-hw.bladeFrom)) &&
                   combat::length(hw.bladeTo-hw.bladeFrom)>1.f;
   F.prepareWeapon(hf.weaponMesh,hw);
+  // (Fix 1499) the blade of the hero for its stop at the surface of the body struck
+  heroBladeFrom = hw.bladeFrom; heroBladeTo = hw.bladeKnown && !hw.fist ? hw.bladeTo : hw.bladeFrom;
   if(F.hero==combat::kNone) {
     F.hero = cs.add(hd,hw,heroMoves,&F.heroBody,&F.heroDrv,nullptr);
     cs.setPlayer(F.hero);
@@ -4250,6 +4252,18 @@ void World::fightUpdate(float dt, Float3& heroPos, float& heroYaw, HeroFight& hf
     cs.setResources(F.puppet,hf.hp,hf.hpMax,hf.sp,hf.spMax);
     }
 
+  // (Fix 1499) whom each blade strikes now (the state Strike: the harmful part of the blow) - its stop at the surface
+  for(auto& s:F.slots) {
+    auto& n = npcs[s.npc];
+    n.stopVictim = -1;
+    if(!cs.has(s.id) || cs.view(s.id).state!=combat::State::Strike) continue;
+    const auto t = cs.target(s.id);
+    if(t==F.hero && t!=combat::kNone) n.stopVictim = -2;
+    else if(auto* ts = F.slotOf(t)) n.stopVictim = int(ts->npc);
+    }
+  heroStopVictim = -1;
+  if(F.hero!=combat::kNone && cs.has(F.hero) && cs.view(F.hero).state==combat::State::Strike)
+    if(auto* ts = F.slotOf(cs.target(F.hero))) heroStopVictim = int(ts->npc);
   F.logT -= dt;
   if(onLog && F.logT<=0.f && !F.slots.empty() && cs.fightingPlayer()) {
     F.logT = 3.f;

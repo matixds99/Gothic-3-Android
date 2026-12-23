@@ -1448,6 +1448,9 @@ Outcome CombatSystem::resolve(Fighter& att, Fighter& vic, const Vec3& point, boo
   // CanBeKilled false (0x1002cb89): at most 30 a blow, and a blow greater than the life left does nothing.
   std::string deadlyWhy;
   bool deadly = deadlyDamage(att,vic,deadlyWhy);
+  // (Fix 1498, ours) an orc goes down at a tenth of its life: the blow that brings it there is its last
+  const bool orcVictim = !vic.data.hero && (vic.data.species==5 || vic.data.kind=="orc");
+  const float fallFloor = orcVictim ? std::max(0.f,tuning_.orcFallAt)*vic.res.hpMax() : 0.f;
   // IsDeadlyDamage (0x1002db80) with a projectile as the damager (an item, not a spell: 0x1002af70): deadly, except
   // a projectile of Impact (a blunt arrow) on a humanoid; CanBeKilled false never
   if(missile_ && !missile_->spell) {
@@ -1462,7 +1465,7 @@ Outcome CombatSystem::resolve(Fighter& att, Fighter& vic, const Vec3& point, boo
   // the answer of the game's script (Script_Game.dll in the interpreter) when it gives one: used, ours kept in the
   // log next to it (not for projectiles: the interpreter is asked with the weapon in the hand)
   if(deadlyScript && !missile_) {
-    const int r = deadlyScript(att.data,att.weapon,vic.data,vic.res.hp()<=float(dmg),deadly,deadlyWhy);
+    const int r = deadlyScript(att.data,att.weapon,vic.data,vic.res.hp()-float(dmg)<=fallFloor,deadly,deadlyWhy);
     if(r>=0) {
       deadlyWhy = std::string("Script_Game.dll IsDeadlyDamage ") + (r ? "true" : "false") + (((r==1)!=deadly) ? ", ours " : ", ours the same ") +
                   (deadly ? "true" : "false") + " (" + deadlyWhy + ")";
@@ -1535,9 +1538,15 @@ Outcome CombatSystem::resolve(Fighter& att, Fighter& vic, const Vec3& point, boo
       }
     // the last life (life <= the blow) not taken by a deadly blow: unconscious. The port keeps 1 life while it lies
     // (its fighters with none count as dead; the game leaves it at the rest of the blow)
-    if(amount>0.f && vic.res.hp()<=amount && !deadly) {
-      amount = std::max(0.f,vic.res.hp()-1.f);
-      unconsciousHit = true;
+    if(amount>0.f && vic.res.hp()-amount<=fallFloor) {
+      if(!deadly) {
+        amount = std::max(0.f,vic.res.hp()-1.f);
+        unconsciousHit = true;
+        }
+      else if(fallFloor>0.f) amount = vic.res.hp();      // (Fix 1498) deadly: it falls dead
+      if(fallFloor>0.f)
+        log("fight: " + vic.data.name + " at a tenth of its life (" + std::to_string(int(vic.res.hp())) + "/" +
+            std::to_string(int(vic.res.hpMax())) + "): it falls - " + (deadly ? "IsDeadlyDamage true, dead" : "IsDeadlyDamage false, unconscious") + " (Fix 1498, ours)");
       }
     return vic.res.damage(amount);
     };
@@ -1626,6 +1635,14 @@ Outcome CombatSystem::resolve(Fighter& att, Fighter& vic, const Vec3& point, boo
     return e.outcome;
     }
   Reel r = reelOfBlow(di);
+  // (Fix 1498, ours - the player's wish) an NPC only reels; the hero sits down only by a strong move
+  if(r==Reel::SitDown) {
+    const bool strong = att.action==Action::PowerAttack || att.action==Action::HackAttack || att.action==Action::WhirlAttack;
+    if((!vic.data.hero && !tuning_.npcSitByBlow) || (vic.data.hero && tuning_.heroSitOnlyStrong && !strong)) {
+      r = Reel::Stumble;
+      log("fight: " + vic.data.name + " only reels (" + (vic.data.hero ? "the hero: not a strong move" : "an NPC: not sat down by a blow") + ", Fix 1498, ours)");
+      }
+    }
   // (Fix 1495) the raid orcs reel as OnHit gives (0x1002ce6e..: a man or an orc, strength 4 and more in close combat:
   // ZS_SitKnockDown) - before, ours turned their sitting down into a stumble, so they never fell; noKnockdown keeps
   // only the Knocked rule (knockDown) off them
