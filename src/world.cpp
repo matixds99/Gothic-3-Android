@@ -8223,14 +8223,31 @@ void World::ragdoll(Npc& n, float dt) {
     const float lift = n.musclesOn ? 0.2f : 0.f;
     const float baseSpeed = n.deathHitKnown ? (n.musclesOn ? std::clamp(n.deathHitVelocity.length()*2.5f,250.f,550.f)
                                                            : std::clamp(n.deathHitVelocity.length()*1.5f,80.f,160.f)) : 80.f;
+    // (Fix 1509, ours - asked for) away from the place the blade struck: from it through the axis of the body (a blow
+    // on the left shoulder throws it to the right, on the chest back), half and half with the way of the blow; the
+    // upper body pushed harder than the legs (by the height of the node over the hips: 0..1 over a metre) so it tips
+    // in the air and comes down on its side or its shoulder
+    Float3 away = dir;
+    std::string awayWhy = "the way of the blow";
+    if(n.musclesOn) {
+      Float3 side{n.pos.x-at.x,0.f,n.pos.z-at.z};
+      if(side.length()>8.f*n.scale) {
+        away = normalize(normalize(side)+dir);
+        if(away.length()<0.5f) away = normalize(side);
+        awayWhy = "away from the struck place (" + std::to_string(int(side.length())) + " cm off its axis)";
+        }
+      n.fallDir = away;      // the bend of its muscles (Fix 1501) the same way
+      }
+    const float hipY = n.pos.y+90.f*n.scale;
     float maxSpeed = 0;
     for(size_t i=0; i<count; ++i) {
       const Float3 worldPoint = point(model,r.p0[i]);
       const float nearHit = std::max(0.f,1.f-(worldPoint-at).length()/90.f);
+      const float upper = std::clamp((worldPoint.y-hipY)/(100.f*n.scale),0.f,1.f);
       // (Fix 1505, ours - asked for) tossed up into the air, hardly away: up 300..450 cm/s by the force of the blow
       // (60..100 cm high), along the blow a fifth of the push
       const Float3 velocity = n.musclesOn
-          ? dir*(0.2f*baseSpeed+40.f*nearHit)+Float3{0,std::clamp(n.deathHitVelocity.length()*1.5f,300.f,450.f)+60.f*nearHit,0}
+          ? away*(0.35f*baseSpeed+80.f*nearHit+120.f*upper)+Float3{0,std::clamp(n.deathHitVelocity.length()*1.5f,300.f,450.f)+60.f*nearHit,0}
           : (dir*(baseSpeed+80.f*nearHit)+Float3{0,60.f*nearHit+lift*baseSpeed,0})*pushScale;
       maxSpeed = std::max(maxSpeed,velocity.length());
       r.prev[i] = r.p0[i]-vector(inverse,velocity)*(1.f/60.f);
@@ -8238,7 +8255,7 @@ void World::ragdoll(Npc& n, float dt) {
     if(onLog)
       onLog("ragdoll: " + n.e.name + " (ZS_RagDollDead, " + std::to_string(count) +
             " nodes) pushed up to " + std::to_string(int(maxSpeed)) + " cm/s " +
-            (n.deathHitKnown ? "from the killing blow" : "from the chest"));
+            (n.deathHitKnown ? "from the killing blow" : "from the chest") + (n.musclesOn ? ", thrown " + awayWhy + ", its upper body harder: onto its side (Fix 1509)" : std::string()));
     n.deathHitKnown = false;
     }
 
