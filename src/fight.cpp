@@ -391,6 +391,19 @@ combat::MoveSet World::fightMoves(const std::string& k, const std::vector<std::u
       have += std::string(" ") + nm[q] + " " + (L.fall.valid ? "F" : "-") + (L.hold.valid ? "L" : "-") + (L.up.valid ? "U" : "-");
       }
     log += "; ways down (Fix 1397):" + have;
+    // (Fix 1465) ZS_PiercedDead: the fall of LiePiercedDead (gEAction 38) and lying in it
+    std::string fn;
+    ms.piercedDeadFall = data(first(stand("liepierceddead_begin_n_fwd_"),&fn));
+    if(!ms.piercedDeadFall.valid)
+      for(auto& f:vfs.findPrefix(k+"_stand_"))
+        if(f.find("_liepierceddead_")!=std::string::npos && f.find("_begin_")!=std::string::npos && f.ends_with(".xmot")) {
+          const int i = load(f); if(i>=0) { ms.piercedDeadFall = data(i); fn = f; break; }
+          }
+    std::string w = "none";
+    for(auto& x:ws) if(fn.find("_stand_none_"+x+"_p")!=std::string::npos) { w = x; break; }
+    ms.piercedDeadHold = data(first({k+"_liepierceddead_none_"+w+"_p0_ambient_loop_n_fwd_",k+"_liepierceddead_none_none_p0_ambient_loop_n_fwd_"}));
+    log += std::string("; ZS_PiercedDead (Fix 1465): LiePiercedDead fall ") + (ms.piercedDeadFall.valid ? "+" : "-") +
+           " lying " + (ms.piercedDeadHold.valid ? "+" : "-");
   }
   auto has = [](const combat::MoveData& m) { return m.valid ? "+" : "-"; };
   auto fileOf = [&](const combat::MoveData& m) {
@@ -1732,7 +1745,9 @@ struct World::FightImpl : combat::ICombatWorldQuery, combat::ICombatEvents {
     if(const int vi = whoOf(e.victim), ai = whoOf(e.attacker); vi!=-2 && ai>=0 && w.attackEnd) w.attackEnd(ai,vi,true);
     if(auto* s = slotOf(e.victim)) {
       auto& n = w.npcs[s->npc];
-      n.deathRagdoll = true;
+      // (Fix 1465) ZS_PiercedDead: the motions of the game, no ragdoll
+      n.deathPierced = e.piercedDead;
+      n.deathRagdoll = !e.piercedDead;
       n.deathHitKnown = true;
       n.deathHitPoint = fv(e.point);
       n.deathHitDir = fv(e.dir);

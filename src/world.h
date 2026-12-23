@@ -1988,6 +1988,7 @@ class World {
       float                                 knockX = 0, knockZ = 0;  // pushed by a blow that struck it (cm/s)
       float                                 knockT = 0;         // how long the push lasts yet (s)
       bool                                  deathRagdoll = false;
+      bool                                  deathPierced = false;   // (Fix 1465) ZS_PiercedDead: PierceStumble, LiePiercedDead
       Float3                                deathHitPoint, deathHitDir, deathHitVelocity;
       bool                                  deathHitKnown = false;
       combat::FighterId                     giveUpFoe = combat::kNone;   // the foe it ended the attack on (ZS_Attack_WaitForFlee / WaitOnShore)

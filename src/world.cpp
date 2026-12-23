@@ -8493,14 +8493,25 @@ void World::updateNpcs(const Float3& hero, float dt, uint8_t frame) {
     // standing, the dying on the ground (each where the kind has it), then lying dead. (The fight itself is out:
     // a new sword fight is being made.)
     if(n.hitReq==2 && !n.down()) {
-      n.hitReq = 0; n.knocked = n.knockedInCombat = false; n.knockPhase = 0; n.knockTimer = 0;
+      n.hitReq = 0; n.knocked = n.knockedInCombat = false; n.deathPierced = false; n.knockPhase = 0; n.knockTimer = 0;
       n.fight = 5; n.fightT = 0;
       }
     if(n.fight!=0 && n.fight!=1 && !n.down()) { n.fight = 0; c.cur = 0; c.t = 0; }
     if(fs && n.down() && dt>0) {
       n.fightT += dt;
       auto mdur = [&](int m) { return m>=0 ? motions[size_t(m)]->duration : 0.5f; };
-      if(n.fight==5) {
+      // (Fix 1465) ZS_PiercedDead (0x1001b2d0): _AI_PierceStumble, then LiePiercedDead (gEAction 38), then lying
+      const auto& pm = fs->moves;
+      const int pStum = n.deathPierced && pm.pierceStumble.valid ? pm.pierceStumble.clip : -1;
+      const int pFall = n.deathPierced && pm.piercedDeadFall.valid ? pm.piercedDeadFall.clip : -1;
+      if(n.fight==5 && n.deathPierced && (pStum>=0 || pFall>=0)) {
+        if(c.cur==pStum && pStum>=0 && c.t<mdur(pStum)) {}
+        else if(c.cur==pStum && pStum>=0) { if(pFall>=0) { c.cur = pFall; c.t = 0; } else n.fight = 6; }
+        else if(c.cur==pFall && pFall>=0) { if(c.t>=mdur(pFall)) n.fight = 6; }
+        else { c.cur = pStum>=0 ? pStum : pFall; c.t = 0;
+               if(onLog) onLog("ZS_PiercedDead " + n.e.name + ": " + (pStum>=0 ? "PierceStumble, " : "") + (pFall>=0 ? "LiePiercedDead" : "the fall of dying") + " (Fix 1465)"); }
+        }
+      else if(n.fight==5) {
         if(c.cur==fs->fall && fs->fall>=0) {
           if(c.t>=mdur(fs->fall)) { if(fs->die>=0) { c.cur = fs->die; c.t = 0; } else n.fight = 6; }
           }
@@ -8515,7 +8526,9 @@ void World::updateNpcs(const Float3& hero, float dt, uint8_t frame) {
     if(n.fight==6 && fs) {
       // Keep the end of death/fall. Creatures with only a lying clip keep its first pose.
       // Do this on the first frame after a load too, even if animation time is paused.
-      const int last = fs->die>=0 ? fs->die : fs->fall;
+      int last = fs->die>=0 ? fs->die : fs->fall;
+      // (Fix 1465) killed from behind: lying as LiePiercedDead ends (ZS_Dead_Loop)
+      if(n.deathPierced && fs->moves.piercedDeadFall.valid) last = fs->moves.piercedDeadFall.clip;
       if(last>=0) { c.cur = last; c.t = motions[size_t(last)]->duration; }
       else if(fs->dead>=0) { c.cur = fs->dead; c.t = 0.f; }
       }

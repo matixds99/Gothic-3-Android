@@ -2180,6 +2180,7 @@ int main() {
     a.cs.input(a.hero,Action::PierceAttack); a.run(1.f);
     expect(a.ev.kills==1 && a.ev.logged("kills Townsman from behind")==1,
            "Fix 1464: a PierceAttack with Perk_Assassin from behind kills one in its routine at once");
+    expect(a.ev.last.piercedDead,"Fix 1465: that death is ZS_PiercedDead (PierceStumble, LiePiercedDead, no ragdoll) for a humanoid");
     Duel b(5000,80.f,false); setup(b,false,0,true,false);
     b.cs.input(b.hero,Action::PierceAttack); b.run(1.f);
     expect(b.ev.kills==0 && b.saw(Outcome::Hit),"Fix 1464: seen (in its FOV) - an ordinary blow");

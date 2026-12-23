@@ -1485,10 +1485,12 @@ Outcome CombatSystem::resolve(Fighter& att, Fighter& vic, const Vec3& point, boo
         e.outcome = Outcome::Killed;
         ii.outcome = Outcome::Killed;
         e.impulse = hitImpulse(ii,tuning_);
+        e.piercedDead = vic.data.humanoid;      // (Fix 1465)
         events_.onHit(e);
         events_.onKill(e);
         log("fight: " + att.data.name + " kills " + vic.data.name + " from behind (AssessHit 0x1002b580: AIMode 0, not in its FOV, PierceAttack, "
-            "Perk_Assassin): life 0 -> " + (vic.data.humanoid ? "ZS_PiercedDead (its own motion not read: the fall of dying)" : "dead (0x1002cd38)") + " (Fix 1464)");
+            "Perk_Assassin): life 0 -> " + (vic.data.humanoid ? std::string("ZS_PiercedDead: PierceStumble ") + (vic.moves.pierceStumble.valid ? "+" : "-") +
+            ", LiePiercedDead " + (vic.moves.piercedDeadFall.valid ? "+" : "-") + " (Fix 1465)" : std::string("dead (0x1002cd38)")) + " (Fix 1464)");
         die(vic,att.id);
         if(att.data.hero || (att.data.partyMember && !vic.data.partyMember)) {
           const int xp = killReward(vic.data,tuning_.altBalance);

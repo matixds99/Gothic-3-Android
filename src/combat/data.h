@@ -167,6 +167,9 @@ struct MoveSet {
   // (<Kind>_Stand_None_<W>_P0_<Lie...>_Begin), lying (<Kind>_<Lie...>_None_<W>_P0_Ambient_Loop), getting up (_Stand_Begin)
   struct Lie { MoveData fall, hold, up; };
   std::array<Lie,3> lie;
+  // (Fix 1465) ZS_PiercedDead (0x1001b2d0): _AI_PierceStumble, then sAICombatMoveInstr of gEAction 38 LiePiercedDead
+  // (<Kind>_Stand_None_<W>_P0_LiePiercedDead_Begin) and ZS_Dead_Loop (<Kind>_LiePiercedDead_..._Ambient_Loop)
+  MoveData piercedDeadFall, piercedDeadHold;
   int      useType = 0;                        // gEUseType of the weapon of these motions (1h 2, 2h 3, fist 8)
   // the blow of an attack, its side and the pose it begins in (1 P0 .. 4 P3). As sAICombatMoveStart: the side
   // missing - Fwd; the pose missing - P0 (the game then fails the command; the port plays the P0 one)
