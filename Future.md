@@ -13,13 +13,13 @@ Zasady:
 - Powieszeni w Gocie (`Gotha_Hang`): szubienica i poza powieszonego (port kładzie ich na ziemi, Fix 1369).
 - ~~Oczy NPC jako szare owale bez tęczówki~~ (Fix 1368: głowy z wariantem; zrzuty 21.12 z tęczówkami).
 - ~~Twarz Miltena: obrazek `…_New_S1` z materiału nie pasuje do siatki głowy~~ (Fix 1373: obrazek siatki).
-- NPC atakują dalej po powaleniu bohatera – gra po ogłuszeniu odpuszcza (`Defeat` niżej).
+- ~~NPC atakują dalej po powaleniu bohatera – gra po ogłuszeniu odpuszcza (`Defeat` niżej).~~ (sprawdzone w logach 22–23.12: Fix 882/978 działa, Fix 1482)
 - Obrażenia od dotknięcia pochodni i ognia (`OnTouchDamage` przedmiotów) – lawa: Fix 1400; ogień broni NPC: Fix 1399. Zostało: pochodnia w ręku bohatera i NPC (płonąca ma jakość 8 i `gCTouchDamage_PS`, więc cios nią podpala; port nie ma pochodni w ręku).
 
 ## Walka
 
 - `Defeat` po ogłuszeniu: zostało `CleanUpPlunderInv` przy każdym pokonaniu i `FUN_100a7ca0` (Fix 1396: trucizna; reszta była wcześniej; „BattleWon” nie istnieje w DLL).
-- Korekta lidera drużyny i wyjątek Talchefa przy `Kill`.
+- ~~Korekta lidera drużyny i wyjątek Talchefa przy `Kill`.~~ (Fix 1482)
 - ~~Osobne animacje `ZS_Unconscious`, `ZS_LieKnockDown`, `ZS_PiercedKO`~~ (Fix 1397).
 - Ruchy `HeavyParadeStumble`, `ParadeStumbleR`, `SitKnockDown_GetUpAttack/_GetUpParade`; pozy P1–P3; uniki `ZS_Evade*`.
 - `FinishingAttack` (dobijanie, `Action` 15) i `LastFightAgainstPlayer`.

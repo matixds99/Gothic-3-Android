@@ -361,6 +361,7 @@ class World {
     int            nearestFriend(const Float3& p) const;      // an ally with a voice near p (-1: none)
     std::string    npcVoice(size_t i) const { return i<npcs.size() ? npcs[i].voice : std::string(); }
     int            npcByEntity(const std::string& name) const;
+    void           killParty(size_t i, const char* why);   // (Fix 1482) Kill 0x1001bc30: the party of the dead, Talchef
     // the console (test mode): names to suggest, and a person killed (it falls where it is built, else lies dead)
     std::vector<std::string> itemNames() const;
     std::vector<std::string> cityNames() const;

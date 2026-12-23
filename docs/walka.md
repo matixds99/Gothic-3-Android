@@ -5693,3 +5693,7 @@ odbite względem płaszczyzny x = 0 ciała, kości Left ↔ Right; chód w bok i
 - `Shoot` 0x10086450 i `ResetAll` 0x100247f0: `RevertPlayingAni(przedmiot, DAT_100fcf04 = 100.0)`; `Shoot` startuje `eff_ani_fight_bow_shoot_01`, `_AI_Shoot` 0x1004a710 – żadnego efektu (tylko `PSProjectile::Shoot`).
 - `eff_ani_fight_bow_raise_01`: `StartRuntimeEffect` na przedmiocie (łuk), zatrzymywany w `Shoot`/`ResetAll`.
 - Pliki: `<model>_Cock.xmot` i `<model>_Relax.xmot` każdego łuku i kuszy; `_Relax` w skryptach nieużywany. Dźwięki `foley/ani/fight/ranged/sfx_ani_fight_bow_draw_01..10`, `…_shoot_01..08`.
+
+## `Kill` – drużyna i Talchef (Fix 1482)
+
+`Kill` 0x1001bc30: `LastFightTimestamp`, `StopEffect`, `ResetAll` i trzy porządki, AIMode 9; lider zabitego None; członkowie jego drużyny (`GetMembers`): jeden – `SetPartyLeader(None)`, więcej – członkowie 2..n dostają pierwszego za lidera. Bohater zabity: `GO_GameOver`. `OnNPCKilled`. Zabity o nazwie `Talchef`: `Mine_Warrior_01..03`, `Mine_Elite_01..03`, `Mine_Scout_01..02` – `SetRoutine("Mine_Attack")`. Doświadczenie (`FUN_1004e160`), gdy zabójca to bohater albo jego lider drużyny to bohater, a `DefeatedByPlayer` jeszcze nie ustawione. Potem `NotifyEnclave` (`FUN_1005ef70`), `FUN_100a7ca0`, `CleanUpPlunderInv` (`FUN_1001c380`).

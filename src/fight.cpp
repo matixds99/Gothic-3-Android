@@ -1790,6 +1790,7 @@ struct World::FightImpl : combat::ICombatWorldQuery, combat::ICombatEvents {
       gone.push_back(victim);
       // its LastFightTimestamp: the time it died (Respawn 0x100ac3c0 counts from it - Fix 848)
       n.deathStamp = std::max(0.2f,w.playingHours);
+      w.killParty(s->npc,"killed in the fight");   // (Fix 1482)
       // Kill (0x1001bc30) -> NotifyEnclave(killer, it, 0): run by the viewer after this frame (Fix 700)
       int k = -2;
       if(killer==hero) k = -1;

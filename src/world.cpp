@@ -10260,21 +10260,40 @@ std::vector<std::string> World::cityNames() const {
   return v;
   }
 
+// Kill (Script_Game.dll 0x1001bc30), the part after the AIMode: its own leader None; of its party (the members led by it)
+// one alone gets None, more: all but the first get the first as their leader (the first keeps the dead one). (Fix 1482)
+// Then, the dead one named Talchef (the orc boss of the mine): Mine_Warrior_01..03, Mine_Elite_01..03, Mine_Scout_01..02
+// get SetRoutine "Mine_Attack" - before only the scripted kills (killNpc) did the party part, a death in the fight none
+void World::killParty(size_t i, const char* why) {
+  if(i>=npcs.size()) return;
+  auto& n = npcs[i];
+  n.leader = -1;
+  std::vector<size_t> members;
+  for(size_t j=0; j<npcs.size(); ++j) if(j!=i && npcs[j].leader==long(i)) members.push_back(j);
+  if(members.size()==1) npcs[members[0]].leader = -1;
+  else for(size_t k=1; k<members.size(); ++k) npcs[members[k]].leader = long(members[0]);
+  if(onLog && !members.empty())
+    onLog("party: " + n.e.name + " killed (" + why + ", Kill 0x1001bc30): " + std::to_string(members.size()) + " members" +
+          (members.size()==1 ? std::string(" - SetPartyLeader(None)") : " - led by " + npcs[members[0]].e.name + " now") + " (Fix 1482)");
+  if(n.e.name=="Talchef") {
+    static const char* mine[] = {"Mine_Warrior_01","Mine_Warrior_02","Mine_Warrior_03","Mine_Elite_01","Mine_Elite_02","Mine_Elite_03",
+                                 "Mine_Scout_01","Mine_Scout_02"};
+    std::string done;
+    for(const char* m:mine) {
+      const int k = npcByEntity(m);
+      std::string w;
+      if(k<0) { done += std::string(" ") + m + " (not in the world)"; continue; }
+      if(npcs[size_t(k)].down()) { done += std::string(" ") + m + " (dead)"; continue; }
+      done += std::string(" ") + m + (setRoutine(size_t(k),"Mine_Attack",w,true) ? "" : " (" + w + ")");
+      }
+    if(onLog) onLog("Kill 0x1001bc30: Talchef dead - SetRoutine Mine_Attack:" + done + " (Fix 1482)");
+    }
+  }
+
 void World::killNpc(size_t i) {
   if(i>=npcs.size() || npcs[i].down()) return;
   auto& n = npcs[i];
-  // Kill (Script_Game.dll 0x1001bc30): its own leader None; of its party (the members led by it) one alone gets None,
-  // more: all but the first get the first as their leader (the first keeps the dead one)
-  {
-    n.leader = -1;
-    std::vector<size_t> members;
-    for(size_t j=0; j<npcs.size(); ++j) if(j!=i && npcs[j].leader==long(i)) members.push_back(j);
-    if(members.size()==1) npcs[members[0]].leader = -1;
-    else for(size_t k=1; k<members.size(); ++k) npcs[members[k]].leader = long(members[0]);
-    if(onLog && !members.empty())
-      onLog("party: " + n.e.name + " killed (Kill 0x1001bc30): " + std::to_string(members.size()) + " members" +
-            (members.size()==1 ? std::string(" - SetPartyLeader(None)") : " - led by " + npcs[members[0]].e.name + " now"));
-  }
+  killParty(i,"Kill");
   n.knocked = n.knockedInCombat = false; n.knockPhase = 0; n.knockTimer = 0;
   n.walk = n.action = 0;
   n.hp = 0;

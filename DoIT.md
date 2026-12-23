@@ -35,7 +35,7 @@ Spis sekcji: Walka: śmierć, ogłuszenie, ciosy, wartości · Statusy i ochrony
   (Fix 862), liczniki `OnNPCDefeated` zadań Defeat i areny (`recordQuestOpponent`), `ZS_FetchWeapon` – powrót po broń
   (`npcFetchWeapon`), `EnableStatusEffects(4,false)` przy powodach 0/15/17/18 (Fix 1396). Okrzyku „BattleWon” w
   `Script_Game.dll` nie ma (sprawdzone 22.12) – wcześniejszy wpis był błędny; zwycięzca mówi `StartSayAttackEnd` (Fix 809).
-- **[brak]** Korekta lidera drużyny, wyjątek Talchefa przy `Kill`. (`DefeatedByPlayer` i `GiveXP` przy ogłuszeniu: Fix 1129.)
+- **[zrobione]** ~~Korekta lidera drużyny, wyjątek Talchefa przy `Kill`~~ (Fix 1482). (`DefeatedByPlayer` i `GiveXP` przy ogłuszeniu: Fix 1129.)
 - ~~Osobne animacje `ZS_Unconscious` (LieKnockOut), `ZS_LieKnockDown`, `ZS_PiercedKO`~~ – Fix 1397. **[zgad]** wybór
   ruchu upadku z bronią w ręku: `Defeat` wytrąca broń w tej samej chwili, port szuka najpierw ruchu z bronią, potem
   `None_None`; przesunięcie ciała ruchem upadku jak przy zachwianiu (`reelCarryScale`).
