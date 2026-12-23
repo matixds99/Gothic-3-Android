@@ -8215,8 +8215,10 @@ void World::ragdoll(Npc& n, float dt) {
     const Float3 at = n.deathHitKnown ? n.deathHitPoint : n.pos+Float3{0,110.f*n.scale,0};
     // Approximate speeds in cm/s; the PhysX impulse units have not been converted to this solver.
     // (Fix 1496) after the motion of falling the body lies already: a third of the push of the blow (ours)
-    const float pushScale = n.ragReady ? 0.33f : 1.f;
-    const float baseSpeed = n.deathHitKnown ? std::clamp(n.deathHitVelocity.length()*1.5f,80.f,160.f) : 80.f;
+    // (Fix 1503) thrown at once (its muscles hold it): the whole push, as the throw of Fix 1501 (120..320 cm/s)
+    const float pushScale = n.musclesOn ? 1.f : n.ragReady ? 0.33f : 1.f;
+    const float baseSpeed = n.deathHitKnown ? (n.musclesOn ? std::clamp(n.deathHitVelocity.length()*1.5f,120.f,320.f)
+                                                           : std::clamp(n.deathHitVelocity.length()*1.5f,80.f,160.f)) : 80.f;
     float maxSpeed = 0;
     for(size_t i=0; i<count; ++i) {
       const Float3 worldPoint = point(model,r.p0[i]);
@@ -8256,6 +8258,28 @@ void World::ragdoll(Npc& n, float dt) {
         }
       }
     }
+  // (Fix 1503, ours - asked for) the muscles: each node pulled to its place in the pose of the fall motion this frame
+  // (stage A posed it, the bend of fallTension included), that pose moved onto the mass centre of the body so the
+  // throw stays; 0.35 of the way a 60th of a second at first, weaker as the fall comes to the ground (1 - u^2), none
+  // after it: the body flies by the blow but keeps its shape, then goes limp
+  float muscle = 0.f;
+  std::vector<Float3> target;
+  if(n.musclesOn) {
+    muscle = n.fight==5 ? 0.35f*std::max(0.f,1.f-n.fallU*n.fallU) : 0.f;
+    if(muscle<=1e-3f) {
+      n.musclesOn = false;
+      if(onLog) onLog("ragdoll: " + n.e.name + " muscles let go after " + std::to_string(r.t).substr(0,4) + " s (Fix 1503)");
+      }
+    else {
+      target.resize(count);
+      for(size_t i=0; i<count; ++i) { const g3::Affine g = c.skeleton.global(c.mats,int(i)); target[i] = {g.t[0],g.t[1],g.t[2]}; }
+      if(!r.muscleLogged && onLog) {
+        r.muscleLogged = true;
+        onLog("ragdoll: " + n.e.name + " thrown with its muscles tense: held to the pose of its fall motion, " +
+              std::to_string(int(muscle*100.f)) + "% a step, let go to the ground (Fix 1503, ours)");
+        }
+      }
+    }
   const Float3 gravity = vector(inverse,Float3{0,-981.f,0});
   const int steps = std::max(1,int(std::ceil(dt*60.f-1e-3f)));
   const float h = dt/float(steps);
@@ -8284,6 +8308,21 @@ void World::ragdoll(Npc& n, float dt) {
         if(r.prev[i].y<r.p[i].y) r.prev[i].y = r.p[i].y;
         }
       r.previousStep = h;
+      }
+    if(!target.empty()) {
+      Float3 cp{}, ct{};
+      int nn = 0;
+      for(size_t i=0; i<count; ++i) if(simulated(int(i))) { cp = cp+r.p[i]; ct = ct+target[i]; ++nn; }
+      if(nn>0) {
+        const Float3 shift = (cp-ct)*(1.f/float(nn));
+        const float k = 1.f-std::pow(1.f-muscle,h*60.f);
+        for(size_t i=0; i<count; ++i) {
+          if(!simulated(int(i))) continue;
+          Float3 to = target[i]+shift;
+          if(to.y<r.floor[i]) to.y = r.floor[i];
+          r.p[i] = r.p[i]+(to-r.p[i])*k;
+          }
+        }
       }
     }
   float moved = 0;
@@ -8372,7 +8411,7 @@ void World::ragdoll(Npc& n, float dt) {
     }
   r.mats.assign(c.mats.begin(),c.mats.begin()+long(count));
   r.still = moved*n.scale<2.f*dt ? r.still+dt : 0.f;
-  if(r.still>=0.5f || r.t>=6.f) {
+  if((r.still>=0.5f && !n.musclesOn) || r.t>=8.f) {
     r.rest = true;
     if(onLog) {
       float far = 0;
@@ -8748,15 +8787,23 @@ void World::updateNpcs(const Float3& hero, float dt, uint8_t frame) {
           const float u = std::clamp(n.fallT/std::max(0.05f,real),0.f,1.f);
           n.fallU = u;
           // (Fix 1501) the throw: slid over the ground (walls and bodies stop it, as every step of the port)
-          if(n.fallPush.length()>5.f && dt>0.f) {
+          if(!n.musclesOn && n.fallPush.length()>5.f && dt>0.f) {
             const Float3 moved = slideNpc(n,n.fallPush.x*dt,n.fallPush.z*dt);
             if(moved.length()<0.3f*n.fallPush.length()*dt) n.fallPush = n.fallPush*0.3f;    // against a wall: stopped
             n.fallPush = n.fallPush*std::exp(-dt/0.35f);
+            // (Fix 1502) the drawn body follows: slideNpc moves only the position (Fix 1501 forgot the matrix of the
+            // model - the throw was in the logic alone, the body stood on its spot) - on the ground under it
+            float gy = 0;
+            if(groundHeight(n.pos.x,n.pos.z,n.pos.y+60.f,gy) && gy>n.pos.y-80.f) n.pos.y = gy;
+            placeNpc(n);
+            n.fallThrown += moved.length();
+            if(n.fallPush.length()<=5.f && onLog)
+              onLog("fall: " + n.e.name + " thrown " + std::to_string(int(n.fallThrown)) + " cm by the killing blow (Fix 1502)");
             }
           c.t = D*(0.5f*u+0.5f*u*u);
           if(u>=1.f) c.t = D;
           if(c.t>=mdur(fs->fall)) {
-            if(n.deathRagdoll && !n.ragReady && onLog)
+            if(n.deathRagdoll && (!n.ragReady || n.musclesOn) && onLog)
               onLog("ragdoll: " + n.e.name + " fell by its motion (" + motions[size_t(fs->fall)]->name + ", " +
                     std::to_string(int(mdur(fs->fall)*1000.f)) + " ms of the motion over " + std::to_string(int(n.fallT*1000.f)) +
                     " ms, slowed as a body toppling, 600 ms out of its last pose - Fix 1496/1500), the ragdoll from its end");
@@ -8778,7 +8825,9 @@ void World::updateNpcs(const Float3& hero, float dt, uint8_t frame) {
             if(d.length()>0.01f) {
               d = normalize(d);
               const float sp = std::clamp(n.deathHitVelocity.length()*1.5f,120.f,320.f);
-              n.fallDir = d; n.fallPush = d*sp;
+              n.fallDir = d; n.fallPush = d*sp; n.fallThrown = 0;
+              n.musclesOn = kRagdollMuscles;
+              if(n.musclesOn) n.ragReady = true;     // (Fix 1503) the ragdoll from the blow, the fall motion its muscles
               if(onLog) onLog("fall: " + n.e.name + " thrown by the killing blow at " + std::to_string(int(sp)) +
                               " cm/s, its muscles bent away from the struck side (Fix 1501, ours)");
               }

@@ -1767,6 +1767,7 @@ struct World::FightImpl : combat::ICombatWorldQuery, combat::ICombatEvents {
       n.deathPierced = e.piercedDead;
       n.deathRagdoll = !e.piercedDead;
       n.ragReady = false;            // (Fix 1496) after the fall
+      n.musclesOn = false;           // (Fix 1503) set at the start of its fall
       n.deathHitKnown = true;
       n.deathHitPoint = fv(e.point);
       n.deathHitDir = fv(e.dir);

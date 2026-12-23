@@ -1670,7 +1670,7 @@ class World {
       std::vector<g3::Affine>               mats;
       std::array<std::unique_ptr<GpuMesh>,2> frames;
       struct Rag {
-        bool on = false, tried = false, rest = false, floorLogged = false;
+        bool on = false, tried = false, rest = false, floorLogged = false, muscleLogged = false;
         float t = 0, still = 0, groundT = 0, previousStep = 1.f/60.f;
         std::vector<Float3> p, prev, p0;
         std::vector<float> floor;
@@ -2086,6 +2086,8 @@ class World {
       Float3                                fallPush{};       // (Fix 1501) the throw of its body by the killing blow (cm/s, world)
       Float3                                fallDir{};        // (Fix 1501) the way the blow went (world, flat)
       int                                   fallLogged = 0;
+      float                                 fallThrown = 0;   // (Fix 1502) cm so far
+      bool                                  musclesOn = false; // (Fix 1503) its ragdoll from the blow, held by its fall motion
       bool                                  deathPierced = false;   // (Fix 1465) ZS_PiercedDead: PierceStumble, LiePiercedDead
       Float3                                deathHitPoint, deathHitDir, deathHitVelocity;
       bool                                  deathHitKnown = false;

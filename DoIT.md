@@ -1305,3 +1305,4 @@ podniesione przedmioty, sektory historii). Zgadywane: `QuickSlot` 1..9 → miejs
 - **[nasze]** Fix 1499: zatrzymanie ostrza na kapsułach kości obrotem barku (próg 1 cm, do 0,8 rad, wygaszanie 80 ms; bohater jako cel – jedna kapsuła 25 cm).
 - **[nasze]** Fix 1500: upadek przy śmierci zwolniony 1,8× z krzywą 0,5u+0,5u² i przejściem z ostatniej pozy 0,6 s (zamiast 0,2 s) – w grze upadek to fizyka PhysX.
 - **[nasze]** Fix 1501: odrzut zabitego (1,5× pchnięcia, 120–320 cm/s, wygaszanie 0,35 s) i wygięcie tułowia/głowy/ramion w locie (0,45 rad, narastanie 0,12 s) – zastępstwo impulsu i stawów PhysX.
+- **[nasze]** Fix 1503: ragdoll z mięśniami – przyciąganie węzłów do pozy ruchu upadku (35% na 1/60 s, słabnie 1−u²), start od ciosu z pchnięciem 120–320 cm/s; zastępstwo stawów PhysX.

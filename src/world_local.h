@@ -11,3 +11,6 @@ namespace {
 
 // (Fix 1500, ours) the fall of the dying played this many times longer than its motion (a body toppling)
 constexpr float kFallSlow = 1.8f;
+// (Fix 1503, ours - asked for) the killed thrown as a ragdoll at once, its muscles pulling the body to the pose of its
+// fall motion (weaker and weaker to the ground); false: the fall motion first, the ragdoll after it (Fix 1496)
+constexpr bool kRagdollMuscles = true;
