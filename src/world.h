@@ -945,7 +945,7 @@ class World {
       if(i<npcs.size()) { npcs[i].pos = p; npcs[i].yaw = npcs[i].yawTarget = yaw; placeNpc(npcs[i]); }
       }
     float          npcYaw(size_t i) const { return i<npcs.size() ? npcs[i].yaw : 0.f; }
-    void           reviveAll() {
+    void           reviveAll(bool newGame = false) {
       magicReset();           // summoned creatures, hero forms, ghost, dusk to dawn (src/transform.cpp)
       fightReset();
       freed = false;
@@ -972,7 +972,9 @@ class World {
         if(n.raider) { n.pos = n.home = n.start; n.yaw = n.yawTarget = n.homeYaw = n.startYaw; n.walk = 0; n.phase = -1; n.path.clear(); placeNpc(n); }
         if(n.follow!=0 || n.stayed) { n.follow = 0; n.arrived = false; n.stayed = false; n.pos = n.home = n.start; n.phase = -1; n.walk = 0; placeNpc(n); }
         }
+      if(newGame) startPlaces();
       }
+    void           startPlaces();     // (Fix 1518) a new game: everyone where the world files put them, as they were made
     // lines said by the people (SVM of the game: smalltalk): the voice, what, where
     // who: the person (its index), -1 the hero, -2 nobody to move the mouth of (Fix 663: the .xlip of the SVM)
     struct Shout { std::string voice, key; Float3 pos; long who = -2; };

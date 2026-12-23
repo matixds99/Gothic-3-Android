@@ -6577,7 +6577,8 @@ void Viewer::resetGame() {
   arenas.clear();
   crimeSeen.clear();
   gathered = false;
-  if(world!=nullptr) { world->resetSectors(); world->resetBattles(); world->reviveAll(); world->setChestStates({}); world->spellUnlocked.clear();
+  // (Fix 1518) resetGame is the new game's alone: everyone back to the places of the world files
+  if(world!=nullptr) { world->resetSectors(); world->resetBattles(); world->reviveAll(true); world->setChestStates({}); world->spellUnlocked.clear();
                       world->doorsRefresh(); }
   heroUse = HeroUse{};
   lootFry = false; fryPick = {};

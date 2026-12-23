@@ -13994,3 +13994,32 @@ void World::bladeStop(BladeStop& st, const g3::Skeleton& sk, std::vector<g3::Aff
   for(size_t i=0; i<count; ++i)
     if(under(int(i))) mats[i] = g3::affineMul(d,mats[i]);
   }
+
+// (Fix 1518) "Nowa gra": every person and creature back where the world files put it, with its weapon in the hand and no
+// pose of a death before. reviveAll put back only the raiders of Ardea and those following the hero (Fix 1484): the
+// friends of the hero who fought in the raid (Diego, Gorn, Milten) stayed where their fight ended, the orcs killed
+// had their weapons gone with the things on the ground (log 24.12: "ZS_FetchWeapon: ... finds its weapon gone"), the
+// lying pose and the ragdoll of their death stayed with them
+void World::startPlaces() {
+  int moved = 0, armed = 0;
+  for(auto& n:npcs) {
+    const float dx = n.pos.x-n.start.x, dz = n.pos.z-n.start.z;
+    if(dx*dx+dz*dz>1.f) ++moved;
+    n.pos = n.home = n.start;
+    n.yaw = n.yawTarget = n.homeYaw = n.startYaw;
+    n.walk = 0; n.phase = -1; n.path.clear(); n.turning = false; n.ghostT = 0;
+    n.deathRagdoll = n.deathPierced = n.ragReady = n.deathHitKnown = n.musclesOn = false;
+    n.fallDir = {}; n.fallPush = {}; n.fallT = n.fallU = 0; n.fallLogged = 0;
+    n.stopVictim = -1;
+    if(n.weaponDropped && !n.weaponMesh.empty()) {
+      n.weapon = mesh(n.weaponMesh);
+      n.weaponDropped = false; n.droppedName.clear(); n.fetchId = 0; n.fetchT = 0;
+      ++armed;
+      }
+    if(n.ch) { n.ch->rag = {}; n.ch->cur = 0; n.ch->t = 0; n.ch->prev = -1; n.ch->fade = 1.f; n.ch->stop = {}; }
+    placeNpc(n);
+    }
+  if(onLog)
+    onLog("new game: all " + std::to_string(npcs.size()) + " people and creatures where the world files put them (" + std::to_string(moved) +
+          " moved back), " + std::to_string(armed) + " given back the weapon they dropped, no pose of a death before (Fix 1518)");
+  }
