@@ -5721,3 +5721,19 @@ Wróg, którego bieżący cel to ja, z `IsFreeLOS(ja → on)` – od razu; inacz
 (`DAT_10107480`) z `IsFreeLOS(on → ja)`. Gałąź łuczników (`FUN_10003240` == 1) dzieli wrogów według `FUN_10008b30` i na
 końcu bierze gracza w 2500 cm z nastawieniem ≥ 4 – nie przeniesiona. Powalony bohater (`AIMode` 8) wypada z listy, więc
 orkowie przechodzą na kolejnych wrogów (zgodne z nagraniem PC: bohater powalony, nie dobity, potem towarzysze i niewolnicy).
+
+## Wybór broni NPC (Fix 1487)
+
+`_AI_SelectWeapon` (kod pod 0x10049600, rejestracja 0x100d6350) woła `FUN_1004a030`: 1 broń biała, 2 dystansowa, 3 magia.
+Nie-mag (`gEClass` ≠ 1): brak celu → 1; `GetDistanceTo` < 700 (`DAT_101074c4`) → 1; < 1000 (`DAT_10107588`) → obecny tryb
+(`FUN_10003240`, 0 → 1); dalej: `gEClass` 2 (paladyn) → 3, gatunek celu 1/3/48/49 (szkielet, golem, ognisty, lodowy golem)
+→ 1, inaczej 2. Lodowy golem (gatunek 0x31) ma osobną gałąź (750 cm, `CanCast(600)`). Mag (klasa 1): człekokształtny cel
+bliżej niż 400 – gracz dalej niż 250 i `FUN_1004a370` → magia, inaczej `CanEvade`; < 470 i tryb 1 → 1.
+Tryb 2: `FindStackIndex` stosu dystansowego, brak → broń biała. Tryb 3: `FUN_10049890` (czary według imienia/gatunku).
+
+## FUN_1000a070 – gałąź wręcz (Fix 1486)
+
+`FUN_10001880(cel)`: NPC (bez gracza) z `CombatState` 1, `AIMode` 3 i celem = ten cel. `FUN_10008b30(cel)`: 1; dla gracza
+przy bajcie ustawień 0x1ea == 1 albo 0x1eb ≠ 0: trudność 1 → 2, 2 → 3. Wręcz (tryb 1): wróg atakujący mnie – od razu;
+inaczej pierwszy wróg z liczbą atakujących < dozwolonej, potem pierwszy pełny, na końcu gracz (≤ 2500, `GetAttitude` ≥ 4,
+nie `AIMode` 6/8/9). Strzelec/mag: najbliższy < 2000 z `IsFreeLOS`.

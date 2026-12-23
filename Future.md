@@ -76,7 +76,7 @@ Zasady:
 
 - Kamera celowania (tryb 2 `PS_Ranged`). ~~Animacja cięciwy, dźwięki strzału~~ (Fix 1481).
 - Skradanie i skok z łukiem/kuszą; przycisk przeładowania na ekranie.
-- Łuk NPC: nakładki górnej części ciała, strzała na cięciwie, cięciwa łuku NPC (`_Cock` na jego broni). ~~Dźwięki strzału NPC~~ (Fix 1481).
+- ~~NPC wybierają łuk/kuszę albo broń białą według odległości~~ (Fix 1487). Łuk NPC: nakładki górnej części ciała, strzała na cięciwie, cięciwa łuku NPC (`_Cock` na jego broni). ~~Dźwięki strzału NPC~~ (Fix 1481).
 
 ## Interfejs
 

@@ -6213,6 +6213,25 @@ void World::armNpc(Npc& n) {
         auto it = itemsByGuid.find(g);
         if(it==itemsByGuid.end() || it->second.mesh.empty() || it->second.damage<=0) continue;
         weaponTemplateFound = true;
+        // (Fix 1487) both kinds of weapon of its sets are kept: the first for the hand and the first bow / crossbow
+        // (the game's NPC carries what its treasure sets give it; _AI_SelectWeapon picks by FUN_1004a030)
+        {
+          const bool rng = it->second.useType==5 || it->second.useType==6;
+          if(rng ? !n.hasRanged : !n.hasMelee) {
+            Npc::Arm a;
+            a.mesh = mesh(it->second.mesh);
+            if(a.mesh) {
+              a.meshName = it->second.mesh; a.name = it->second.name; a.damage = it->second.damage; a.useType = it->second.useType;
+              a.damageType = it->second.damageType>0 ? it->second.damageType : 2; a.quality = uint32_t(it->second.quality);
+              a.blade = it->second.blade;
+              a.bladeFrom = {it->second.bladeFrom[0],it->second.bladeFrom[1],it->second.bladeFrom[2]};
+              a.bladeTo = {it->second.bladeTo[0],it->second.bladeTo[1],it->second.bladeTo[2]};
+              (rng ? n.armRanged : n.armMelee) = std::move(a);
+              (rng ? n.hasRanged : n.hasMelee) = true;
+              }
+            }
+          if(n.weapon) continue;          // one in the hand already: the other kind only kept
+        }
         if(it->second.useType==5 || it->second.useType==6) {
           // a bow (UseType 5) or a crossbow (6): FAI_Ranged / ZS_Attack_Shoot - the A.I. shoots with it
           n.rangedKind = it->second.useType-4; n.rangedDamage = it->second.damage; n.rangedName = it->second.name;
@@ -6230,10 +6249,15 @@ void World::armNpc(Npc& n) {
         n.weaponBladeTo = {it->second.bladeTo[0],it->second.bladeTo[1],it->second.bladeTo[2]};
         if(onLog) onLog(n.e.name + ": weapon " + it->second.name +
                         (n.weapon ? "" : ", no model"));
-        if(n.weapon) return;
         }
       }
     if(!setFile && onLog && !n.e.kind.empty()) onLog("npc " + n.e.name + ": weapon set " + ts + ": no file *" + want + " (Fix 1353)");
+    }
+  // (Fix 1487) a melee weapon and a bow both: it begins with the one for the hand (the bow when far: npcUseRanged)
+  if(n.hasMelee && n.hasRanged) {
+    if(n.rangedKind>0) npcUseRanged(size_t(&n-npcs.data()),false,"armed");
+    if(onLog) onLog("npc " + n.e.name + ": weapons " + n.armMelee.name + " and " + n.armRanged.name +
+                    " (UseType " + std::to_string(n.armRanged.useType) + "): _AI_SelectWeapon by the distance (FUN_1004a030, Fix 1487)");
     }
   // (Fix 1352: also with no weapon treasure set at all - the ogres have none, the check was inside the loop over the
   // weapon sets and never ran for them)
@@ -13462,4 +13486,24 @@ void World::addCauldronSoup(const std::string& key, const g3::Mesh& m, std::vect
   if(onLog && soupLogged++<4)
     onLog("cauldron " + key + ": the soup [ours] at " + std::to_string(int(y-bot)) + " of " + std::to_string(int(top-bot)) +
           " cm, radius " + std::to_string(int(r)) + " cm (the rim " + std::to_string(int(rimR)) + "), dark green with bubbles, drifting (Fix 1434)");
+  }
+
+// (Fix 1487) _AI_SelectWeapon (Script_Game.dll, registered with 0x10049600): FUN_1004a030 gives the kind (1 melee,
+// 2 ranged, 3 magic), then the stack of that kind into the hands (none of it: the melee weapon). The port changes the
+// weapon at once (the motions of putting one away and drawing the other are not played - GUESSED, ours)
+bool World::npcUseRanged(size_t i, bool ranged, const char* why) {
+  if(i>=npcs.size()) return false;
+  auto& n = npcs[i];
+  if(ranged ? !n.hasRanged : !n.hasMelee) return false;
+  if((n.rangedKind>0)==ranged && n.weapon) return false;
+  const auto& a = ranged ? n.armRanged : n.armMelee;
+  n.weapon = a.mesh; n.weaponMesh = a.meshName; n.weaponDamage = a.damage; n.weaponUseType = a.useType;
+  n.weaponQuality = a.quality; n.weaponName = a.name; n.weaponDamageType = a.damageType;
+  n.weaponBlade = a.blade; n.weaponBladeFrom = a.bladeFrom; n.weaponBladeTo = a.bladeTo;
+  n.rangedKind = ranged ? a.useType-4 : 0;
+  if(ranged) { n.rangedDamage = a.damage; n.rangedName = a.name; }
+  n.bowSlotLogged = false;
+  if(onLog) onLog("fight: " + n.e.name + " _AI_SelectWeapon: " + a.name + (ranged ? (n.rangedKind==1 ? " (bow)" : " (crossbow)") : " (melee)") +
+                  " - " + why + " (Fix 1487)");
+  return true;
   }

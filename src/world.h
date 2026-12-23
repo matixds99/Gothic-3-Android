@@ -756,6 +756,8 @@ class World {
     // (Fix 1484) ZS_RevolutionAttack (0x10060bb0): its destination point of the routine when it is an AttackPoint
     // (gEUseType 108): _AI_Goto_Ext there (mode 2: running at ForwardSpeedMax)
     void           revolutionAttackPoint(size_t i);
+    // (Fix 1487) _AI_SelectWeapon: the melee weapon (false) or the bow / crossbow (true) into its hands
+    bool           npcUseRanged(size_t i, bool ranged, const char* why);
     // the status of a town changed by the scripts (ChangeEnclaveStatus 0x100602d0): 0 Routine, 1 Attack, 2 Flee -
     // the fight of the port's battles follows it
     void           enclaveStatusChanged(const std::string& enclave, int status);
@@ -1813,6 +1815,13 @@ class World {
       int                                   rangedKind = 0;     // the weapon of its template: 1 a bow (UseType 5), 2 a crossbow (6); FAI_Ranged / ZS_Attack_Shoot
       int                                   rangedDamage = 0;   // DamageAmount of that bow
       std::string                           rangedName;
+      // (Fix 1487) both weapons of its treasure sets: the one for the hand (melee) and a bow / crossbow; _AI_SelectWeapon
+      // (FUN_1004a030) takes the one the distance asks for
+      struct Arm { const GpuMesh* mesh = nullptr; std::string meshName, name; int damage = 0, useType = 0, damageType = 2;
+                   uint32_t quality = 0; bool blade = false; combat::Vec3 bladeFrom, bladeTo; };
+      Arm                                   armMelee, armRanged;
+      bool                                  hasMelee = false, hasRanged = false;
+      float                                 selectT = 0;        // the next _AI_SelectWeapon
       int                                   healthPotions = 0;  // It_Potion_Health of its treasure sets (ZS_Attack_DrinkPotion): the minimal inventory of an NPC
       int                                   npcClass = -1;      // gCNPC_PS Class (gEClass; ZS_Attack_Loop: 1 and 2 do not drink); -1 unknown
       std::vector<std::string>              treasure;           // its treasure sets (TS_Plunder_..., TS_Trophy_...)

@@ -3170,13 +3170,15 @@ void World::fightUpdate(float dt, Float3& heroPos, float& heroYaw, HeroFight& hf
   // reason 19) for the raiders, not of the player's party, melee: Entity::GetNPCs sorted by distance to it
   // (SortEntityListByDistanceTo), the list ends at the first one 2500 cm (DAT_10107710, GetDistanceTo: 3D) or farther;
   // not itself, not AIMode 6 (talk), 8 (down), 9 (dead), not Waiting, not swimming or diving; a foe: GetAttitude(it, the
-  // other) 4..5. The first foe whose current target is it, with IsFreeLOS (it -> the foe): at once; else the nearest foe
-  // nearer than 2000 cm (DAT_10107480) with IsFreeLOS (the foe -> it); else None. FUN_1000a070 gives None to one that
+  // other) 4..5. (Fix 1486, read again: the branches by FUN_10003240 of the raider) Melee (1): a foe going for it - at
+  // once; else the nearest foe with room for one more attacker (FUN_10001880: the NPCs fighting it, against
+  // FUN_10008b30: 1, the player 1-3 by the difficulty), else the nearest foe, else the player in 2500 cm with GetAttitude
+  // >= 4. Ranged / magic: the foe going for it with IsFreeLOS (it -> the foe) at once, else the nearest foe nearer than
+  // 2000 cm (DAT_10107480) with IsFreeLOS (the foe -> it), else None. FUN_1000a070 gives None to one that
   // fights already (AIMode 3, CombatState 1, its target there): its foe is kept while it can be fought.
   // So the hero knocked down (AIMode 8) is left, and the raider goes for the next foe the scripts name - the friends,
   // the slaves (the user's PC: the orcs beat the hero down, then go for the companions or the slaves).
-  // Not carried over: the ranged branch (FUN_10003240 == 1), the party branch (raiders have none). GUESSED: the player
-  // is among GetNPCs; asked every 0.5 s (the routine's callbacks) - not timed from the DLL
+  // Not carried over: the party branch (raiders have none). The player is among GetNPCs (FUN_10001880 takes him out); asked every 0.5 s (the routine's callbacks) - not timed from the DLL
   std::unordered_map<size_t,combat::FighterId> raidPick;
   attitudeClock += dt;
   if(raid) {
@@ -3217,8 +3219,22 @@ void World::fightUpdate(float dt, Float3& heroPos, float& heroYaw, HeroFight& hf
         if(dd<2500.f) list.push_back({dd,long(i)});
         }
       std::sort(list.begin(),list.end(),[](const Cand& a, const Cand& b) { return a.d<b.d; });
-      long onMe = -2, nearest = -2;
-      int attOnMe = 0, attNearest = 0;
+      // FUN_10003240 of the raider: 1 melee, 2 ranged (a bow / crossbow in the hands), 3 magic
+      const int mode = n.rangedKind>0 ? 2 : (!n.weapon && !n.spellGuid.empty() ? 3 : 1);
+      // FUN_10001880 (the NPCs fighting it: CombatState 1, AIMode 3, their target it; not the player) against
+      // FUN_10008b30 (how many may: 1; the player 2 on Medium, 3 on Hard with the alternative balance or A.I.)
+      auto attackers = [&](combat::FighterId cid) {
+        int k = 0;
+        for(auto& o:F.slots) {
+          if(o.id==cid || npcs[o.npc].fight!=1 || npcs[o.npc].down()) continue;
+          if(cs.target(o.id)==cid) ++k;
+          }
+        return k;
+        };
+      const int heroMay = (altBalance || aiModeCP) ? (difficulty==1 ? 2 : difficulty==2 ? 3 : 1) : 1;
+      long onMe = -2, nearest = -2, free = -2, full = -2;
+      int attOf = 0;
+      std::unordered_map<long,int> attSeen;
       for(auto& c:list) {
         int a = attitude(self,c.npc);
         if(a<0) {
@@ -3227,12 +3243,34 @@ void World::fightUpdate(float dt, Float3& heroPos, float& heroYaw, HeroFight& hf
           a = (c.npc<0 || (sl && cs.view(sl->id).team==0)) ? 5 : 0;
           }
         if(a<4 || a>5) continue;
+        attSeen[c.npc] = a;
         const Float3 at = c.npc<0 ? heroPos : npcs[size_t(c.npc)].pos;
         const combat::FighterId cid = c.npc<0 ? F.hero : npcs[size_t(c.npc)].fid;
-        if(cid!=combat::kNone && cs.target(cid)==n.fid && losFree(n.pos,at)) { onMe = c.npc; attOnMe = a; break; }
-        if(nearest==-2 && c.d<2000.f && losFree(at,n.pos)) { nearest = c.npc; attNearest = a; }
+        if(mode==1) {
+          if(free==-2 || full==-2) {
+            const int may = c.npc<0 ? heroMay : 1;
+            if(cid==combat::kNone || attackers(cid)<may) { if(free==-2) free = c.npc; }
+            else if(full==-2) full = c.npc;
+            }
+          // a foe going for it: at once (melee: no look at the line of sight)
+          if(cid!=combat::kNone && cs.target(cid)==n.fid) { onMe = c.npc; break; }
+          }
+        else {
+          if(nearest==-2 && c.d<2000.f && losFree(at,n.pos)) nearest = c.npc;
+          if(cid!=combat::kNone && cs.target(cid)==n.fid && losFree(n.pos,at)) { onMe = c.npc; break; }
+          }
         }
-      const long pick = onMe!=-2 ? onMe : nearest;
+      long pick = -2;
+      const char* why = "none";
+      if(onMe!=-2) { pick = onMe; why = mode==1 ? "goes for it" : "goes for it, free line of sight"; }
+      else if(mode!=1) { pick = nearest; why = "nearest foe under 2000 cm with free line of sight (not melee)"; }
+      else if(free!=-2) { pick = free; why = "nearest foe with room for one more attacker (FUN_10001880 < FUN_10008b30)"; }
+      else if(full!=-2) { pick = full; why = "nearest foe, all its attackers there"; }
+      else if(heroUp && heroV.state!=combat::State::KnockDown && !heroV.unconscious && (heroPos-n.pos).length()<=2500.f) {
+        const int a = attitude(self,-1);
+        if(a>=4 || a<0) { pick = -1; attSeen[-1] = a; why = "the player in 2500 cm, GetAttitude >= 4"; }
+        }
+      if(pick!=-2) attOf = attSeen[pick];
       if(pick==-2) continue;
       if(pick>=0 && npcs[size_t(pick)].fid==combat::kNone) F.enlist(size_t(pick));
       if(pick>=0) npcs[size_t(pick)].shotKeep = std::max(npcs[size_t(pick)].shotKeep,4.f);   // kept in the fight while struck at
@@ -3241,8 +3279,7 @@ void World::fightUpdate(float dt, Float3& heroPos, float& heroYaw, HeroFight& hf
       raidPick[self] = pid;
       if(onLog && pid!=was)
         onLog("fight: " + n.e.name + " FUN_1000a070 (OnRevolutionAttack, raider): " + (pick<0 ? std::string("PC_Hero") : npcs[size_t(pick)].e.name) +
-              " - " + (onMe!=-2 ? "goes for it, free line of sight" : "nearest foe under 2000 cm with free line of sight") +
-              ", GetAttitude " + std::to_string(onMe!=-2 ? attOnMe : attNearest) + ", " + std::to_string(list.size()) +
+              " - " + why + ", GetAttitude " + std::to_string(attOf) + ", mode " + std::to_string(mode) + ", " + std::to_string(list.size()) +
               " people within 2500 cm (Fix 1485)");
       }
     }
@@ -3621,6 +3658,36 @@ void World::fightUpdate(float dt, Float3& heroPos, float& heroYaw, HeroFight& hf
       s.brain->mvT = 99.f; // Reconsider the approach for the new opponent.
       }
     s.brain->foeDangerousWeapon = F.hasDangerousWeapon(best);
+    // (Fix 1487) _AI_SelectWeapon of ZS_Attack (FUN_1004a030, not a mage): no foe or nearer than 700 cm (DAT_101074c4) the
+    // melee weapon; under 1000 cm (DAT_10107588) the one it holds; farther the bow / crossbow - not for a Paladin (gEClass
+    // 2: magic) nor against a skeleton, golem, fire or ice golem (gESpecies 1, 3, 48, 49: melee). Looked at every 0.5 s
+    // (GUESSED: the game asks at the start of ZS_Attack and in its callbacks)
+    if(n.hasMelee && n.hasRanged && n.npcClass!=1 && dt>0.f) {
+      n.selectT -= dt;
+      const auto selfV = cs.view(s.id);
+      if(n.selectT<=0.f && selfV.state==combat::State::Idle && s.brain->mv!=g3::rules::AttackMove::Shoot) {
+        n.selectT = 0.5f;
+        int want = 1;
+        float dist = 0.f;
+        if(best!=combat::kNone) {
+          const auto tv = cs.view(best);
+          dist = combat::length(tv.pos-cv(n.pos));
+          const auto* ts = F.slotOf(best);
+          const int sp = best==F.hero ? 0 : ts ? std::max(0,npcs[ts->npc].species) : 0;
+          if(dist<700.f) want = 1;
+          else if(dist<1000.f) want = n.rangedKind>0 ? 2 : 1;
+          else if(n.npcClass==2 || sp==1 || sp==3 || sp==48 || sp==49) want = 1;
+          else want = 2;
+          }
+        if((want==2)!=(n.rangedKind>0)) {
+          const std::string why = best==combat::kNone ? std::string("no foe") : std::to_string(int(dist)) + " cm to " + F.nameOf(best) + " (FUN_1004a030: <700 melee, >=1000 ranged)";
+          if(npcUseRanged(s.npc,want==2,why.c_str())) {
+            cs.setWeapon(s.id,F.weaponOf(n));
+            s.brain->rangedKind = n.rangedKind;
+            }
+          }
+        }
+      }
     // ZS_Attack (0x10014480) against the player: LastFightAgainstPlayer Running (4)
     if(best==F.hero && was!=F.hero) setNpcLastFight(s.npc,4);
     // ZS_Attack (0x10014480) says StartSayAttackReason as it starts: the reason ReactToDamage (9) when the target
