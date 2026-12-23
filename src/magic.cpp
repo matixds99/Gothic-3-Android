@@ -658,24 +658,7 @@ void World::magicSummon(const SpellInfo& s, int target, int manaUsed, bool perk,
                      "rain, radius " + std::to_string(int(a.radius)) + ", " + std::to_string(a.base) + " + random(" + std::to_string(a.rnd) +
                      "), chance " + std::to_string(a.chance) + "% + 5 a target, " + std::to_string(int(a.duration)) + " s" +
                      (perk ? " (the deity perk adds nothing: 0x100580c0)" : "")) + ", ManaUsed " + std::to_string(manaUsed) + ")";
-    if(a.state=="ZS_Hailstorm") {
-      // ZS_Hailstorm_FadeIn (0x1005a700): the entity Wth_Hailstorm (an eCWeatherZone_PS) is spawned at the player's pose and
-      // set as the user of the state; FadeIn_Loop (0x1005a860) keeps it at the player's pose while the state lasts
-      std::string tf;
-      for(auto& f:vfs.find("wth_hailstorm.tple")) { tf = f; break; }
-      DynZone dz;
-      if(!tf.empty() && g3::loadWeatherZoneTemplate(vfs.read(tf),dz.z)) {
-        dz.z.fade = 0.f; dz.live = true;
-        dz.m[12] = heroCastAt.x; dz.m[13] = heroCastAt.y; dz.m[14] = heroCastAt.z;
-        size_t slot = dynZones.size();
-        for(size_t k=0; k<dynZones.size(); ++k) if(!dynZones[k].live) { slot = k; break; }
-        if(slot==dynZones.size()) dynZones.push_back(dz); else dynZones[slot] = dz;
-        a.dynZone = int(slot);
-        res += "; Wth_Hailstorm (" + tf + "): eCWeatherZone_PS, circle " + std::to_string(int(dz.z.innerRadius)) + ".." + std::to_string(int(dz.z.outerRadius)) +
-               " cm, environment '" + dz.z.environment + "', follows the hero, fades in " + std::to_string(int(a.fadeIn)) + " s and out " + std::to_string(int(a.fadeOut)) + " s";
-        }
-      else res += "; Wth_Hailstorm: no weather zone template found";
-      }
+    if(a.state=="ZS_Hailstorm") res += hailstormWeather(a,heroCastAt);
     areaSpells.push_back(std::move(a));
     }
   else if(!s.spawnState.empty()) res += ": its state " + s.spawnState + " is not in the port";
@@ -957,6 +940,26 @@ int World::addSpawnedNpc(g3::NpcEntry e, const Float3& at, float yaw, int src, c
 
 // The parameters MagicAreaDamageTick (0x1005a0a0) gets in each state: {damage type, wave, base, random, chance %,
 // inner radius, radius, damage at the centre, at the edge} (.data of Script_Game.dll) and the timing of the state
+// ZS_Hailstorm_FadeIn (0x1005a700): the entity Wth_Hailstorm (an eCWeatherZone_PS) is spawned at the player's pose and
+// set as the user of the state; FadeIn_Loop (0x1005a860) keeps it at the player's pose while the state lasts. The pose is
+// the player's whoever cast the storm (Entity::GetPlayer): a storm of a person brings the weather over the hero too
+// (Fix 1471; before, only the hero's storm did). The text for the log
+std::string World::hailstormWeather(AreaSpell& a, const Float3& at) {
+  std::string tf;
+  for(auto& f:vfs.find("wth_hailstorm.tple")) { tf = f; break; }
+  DynZone dz;
+  if(tf.empty() || !g3::loadWeatherZoneTemplate(vfs.read(tf),dz.z))
+    return "; Wth_Hailstorm: no weather zone template found";
+  dz.z.fade = 0.f; dz.live = true;
+  dz.m[12] = at.x; dz.m[13] = at.y; dz.m[14] = at.z;
+  size_t slot = dynZones.size();
+  for(size_t k=0; k<dynZones.size(); ++k) if(!dynZones[k].live) { slot = k; break; }
+  if(slot==dynZones.size()) dynZones.push_back(dz); else dynZones[slot] = dz;
+  a.dynZone = int(slot);
+  return "; Wth_Hailstorm (" + tf + "): eCWeatherZone_PS, circle " + std::to_string(int(dz.z.innerRadius)) + ".." + std::to_string(int(dz.z.outerRadius)) +
+         " cm, environment '" + dz.z.environment + "', follows the hero, fades in " + std::to_string(int(a.fadeIn)) + " s and out " + std::to_string(int(a.fadeOut)) + " s";
+  }
+
 bool World::areaSpellFromState(const std::string& state, AreaSpell& a, bool perk) const {
   a = AreaSpell{};
   a.state = state;

@@ -263,6 +263,8 @@ class World {
     void  updateChest(float dt, uint8_t frame, bool open);
     // he is on his knees and the lid is up (or there are no such motions): the window of its things may show
     bool  chestOpened() const;
+    bool  lastUnlock = false;                                  // (Fix 1472) the last lockCheck ran _AI_Unlock on a shut lock
+    float heroUnlockMotion(bool kneeling, const std::string& why);   // (Fix 1472) its motion; seconds it lasts
     // saved games: chests opened (their id) and what is left in them
     const std::unordered_map<uint64_t,std::vector<std::pair<std::string,int>>>& chestStates() const { return chestLoot; }
     void  setChestStates(std::unordered_map<uint64_t,std::vector<std::pair<std::string,int>>> c) { chestLoot = std::move(c); uniqueTaken.clear(); }
@@ -1529,6 +1531,8 @@ class World {
       float                                 takingFor = 0.f; // (Fix 1412) how long the take runs (a guard: over 4 s it is let go)
       // opening a chest: Hero_Kneel_None_None_P0_OpenChest_Begin/Loop/End _N_ (the motions of the one using it)
       int                                   chestBegin = -1, chestLoop = -1, chestEnd = -1;
+      // (Fix 1472) gEAction 100 Lockpick of _AI_Unlock: Hero_Kneel_ / Hero_Stand_None_None_P0_Lockpick_Begin/Loop/End
+      int                                   lockpick[2][3] = {{-1,-1,-1},{-1,-1,-1}};   // [0] kneeling, [1] standing
       int                                   kneel = 0;       // 1 kneeling down, 2 at the open chest, 3 rising
       // the same three steps for the other uses (by the action in the name of the motion, gEUseType of Game.dll):
       // searching a body (kneeling as at a chest), reading at a bookstand (_BookStand_), praying (_Kneel_Begin)
@@ -2455,6 +2459,7 @@ class World {
       bool  mist = false;              // ZS_Mist: sets the status 0x40 of the people in its radius (MagicMistTick 0x1005c820)
       std::vector<uint32_t> fx;
       };
+    std::string hailstormWeather(AreaSpell& a, const Float3& at);   // (Fix 1471) ZS_Hailstorm_FadeIn
     std::vector<AreaSpell> areaSpells;
     bool areaSpellFromState(const std::string& state, AreaSpell& a, bool perk) const;
     void areaSpellStep(AreaSpell& a, float dt, const Float3& hero);

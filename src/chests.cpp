@@ -165,6 +165,7 @@ int World::lockCheck(const g3::PlacedObject& o, bool spell, const char* what,
   auto has = [&](const char* name) { return count(name)>0 || count(std::string("It_")+name)>0; };
   const bool bySpell = spell;     // MagicOpenLocks set its Status (Fix 707)
   bool canOpen = o.lockStatus!=0 || bySpell;
+  lastUnlock = false;             // (Fix 1472) _AI_Unlock ran on a lock still shut: its motion (heroUnlockMotion)
   std::string how = bySpell ? "unlocked by MagicOpenLocks" : canOpen ? "no lock" : "";
   bool asked = false;                  // SendPerceptionUseInteractObject done (the lockpick branch)
   // CanOpen (Script_Game.dll 0x1006cfe0) has the hero say why it stays shut (StartSaySVM, voice Player): NeedKey,
@@ -173,7 +174,7 @@ int World::lockCheck(const g3::PlacedObject& o, bool spell, const char* what,
   std::string say;
   if(!canOpen && !o.key.empty()) {
     auto k = itemsByGuid.find(o.key);
-    if(k!=itemsByGuid.end() && count(k->second.name)>=std::max(1,o.keyAmount)) { canOpen = true; how = "key " + k->second.name; }
+    if(k!=itemsByGuid.end() && count(k->second.name)>=std::max(1,o.keyAmount)) { canOpen = true; how = "key " + k->second.name; lastUnlock = true; }
     else if(o.lockDifficulty<=0 || o.lockDifficulty>3) {
       msg = missing(text("FO_It_Key","Klucz"));
       say = "needkey";
@@ -208,6 +209,7 @@ int World::lockCheck(const g3::PlacedObject& o, bool spell, const char* what,
       // has the hero say PickBroke and ends the interaction
       if(watched()) return -1;
       asked = true;
+      lastUnlock = true;
       if(lockpicked!=nullptr)
         *lockpicked = true;
       const bool risky = (o.lockDifficulty==1 && !has("Perk_LockPick_2")) || (o.lockDifficulty==2 && !has("Perk_LockPick_3"));

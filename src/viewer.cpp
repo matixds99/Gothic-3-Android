@@ -819,6 +819,9 @@ void Viewer::openChestNow(const World::Focus& focus) {
   uint64_t    id = 0;
   bool        lockpicked = false;
   const bool opened = world->openChest(focus,[this](const std::string& n){ return itemCount(n); },lootList,msg,id,&lockpicked);
+  // (Fix 1472) _AI_Unlock on a shut lock (a key, a lockpick - also one that broke): the Lockpick motion on his knees
+  const float unlockSecs = world->lastUnlock ? world->heroUnlockMotion(true,opened ? "the chest opens" : "the lockpick broke") : 0.f;
+  world->lastUnlock = false;
   if(lockpicked) {
     // _AI_Unlock: the lockpick is used up whether the lock opens or the pick breaks (GO_LockpickUsed, tone 2)
     giveItem("It_Key_Lockpick",-1);
@@ -842,7 +845,7 @@ void Viewer::openChestNow(const World::Focus& focus) {
     // IsBasket (0x100782e0): the engine plays the frame effects of OpenChest with Basket for Chest (the port has no
     // frame effects of the motions: the log only)
     if(world->onLog) world->onLog(std::string("IsBasket: ") + (world->isBasket(focus) ? "true (a ChestPod)" : "false"));
-    chestPending = Application::tickCount();   // the window after he knelt and the lid opened (updateChest)
+    chestPending = Application::tickCount() + uint64_t(unlockSecs*1000.f);   // the window after he knelt and the lid opened (updateChest); (Fix 1472) after the Lockpick motion
     }
   else if(!msg.empty() && !lockpicked) {
     toast = msg;
@@ -1865,7 +1868,7 @@ void Viewer::render() {
       restAt(2);
       interactUpdate(dt);
       restAt(3);
-      if(chestPending!=0 && (world->chestOpened() || Application::tickCount()-chestPending>4000)) {
+      if(chestPending!=0 && (world->chestOpened() || (Application::tickCount()>chestPending && Application::tickCount()-chestPending>4000))) {
         chestPending = 0;
         if(screen==Screen::Game) screen = Screen::Loot;
         if(quickLoot && screen==Screen::Loot && lootChest) {
@@ -9240,6 +9243,9 @@ void Viewer::useThing(const World::Focus& f) {
       std::string msg;
       bool lockpicked = false;
       const int r = world->doorTry(f,[this](const std::string& n){ return itemCount(n); },msg,&lockpicked);
+      // (Fix 1472) _AI_Unlock of PS_Interact_Door: the Lockpick motion standing
+      if(world->lastUnlock) world->heroUnlockMotion(false,r==1 ? "the door opens" : "the lockpick broke");
+      world->lastUnlock = false;
       if(lockpicked) {
         giveItem("It_Key_Lockpick",-1);
         printGameMessage(text("GO_LockpickUsed","Wytrych zużyty"),2);

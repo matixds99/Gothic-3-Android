@@ -13,6 +13,8 @@ Zasady:
 
 - Fix 1461: beczka z wodą – ruch picia, +10 życia; palenisko – podpis, młot i miecz w rękach, ruch pracy do przycisku akcji. Log: linie `PS_Interact_DrinkWaterBarrel`, `PS_Interact_Forge` (czy ruchy znalezione: `begin … loop …`). – beczka: „bohater nie wie, co zrobić” (użytkownik 22.12); lista przyszła – ruchy były czytane, brakowało miejsca przy beczce → Fix 1463.
 - Fix 1462: palenisko bez młota w rękach.
+- Fix 1472: zamknięta skrzynia (klucz albo wytrych) – bohater klęka, gra ruch wytrycha, potem otwiera; drzwi – ruch wytrycha stojąc. Czy ruchy pasują do siebie (przeskok przy klękaniu?). Log: `hero lockpick motions …`, `_AI_Unlock: Lockpick …`.
+- Fix 1471: mag-NPC rzucający burzę gradową – czy pogoda nad bohaterem się zmienia. Log: `(a storm of …, Fix 1471)`.
 - Fix 1470: nocą skradać się do śpiącego (z `Perk_MasterThief`, np. konsolą) – „Zwłoki”/imię w skupieniu, przeszukanie, okno łupu. Bez perku albo bez skradania – brak. Sprawdzić też, czy śpiący odmawia rozmowy (`SleepRefuse`) i czy po przebudzeniu ma broń. Log: `master thief: …`, `loot body: … asleep (AIMode 7)`.
 - Fix 1469: okno umiejętności – `Perk_OrcHunter` w „Zdolnościach łowieckich”: jaka ikona (log `skill icon Perk_OrcHunter`; gdy kafelek z nazwą – odesłać linię z listą obrazków perków), porównać z PC.
 - Fix 1467: strzał z łuku z `Perk_Hunter_1/2` w zwierzę / `Perk_OrcHunter` w orka – większe obrażenia. Log: `GetPlayerSkillDamageBonus (use 4 - the projectile …) = N`; z kuszy `use 7` (perki kuszy).

@@ -1073,6 +1073,16 @@ void World::loadHeroMotions() {
   a.chestEnd   = motion("hero_kneel_none_none_p0_openchest_end_n_fwd_",true);
   heroLog += "hero chest motions (OpenChest _N_): " + std::to_string(a.chestBegin) + "/" + std::to_string(a.chestLoop) +
              "/" + std::to_string(a.chestEnd) + "\n";
+  // (Fix 1472) _AI_Unlock (0x1004ca20): GetAni(gEAction 100 Lockpick) in his AniState - kneeling at a chest (after
+  // _AI_AniStateAction 0x4e of PS_Interact_Chest), standing at a door
+  {
+    static const char* st[2] = {"hero_kneel_none_none_p0_lockpick_","hero_stand_none_none_p0_lockpick_"};
+    static const char* ph[3] = {"begin_n_fwd_","loop_n_fwd_","end_n_fwd_"};
+    std::string l;
+    for(int k=0; k<2; ++k)
+      for(int p=0; p<3; ++p) { a.lockpick[k][p] = motion(std::string(st[k])+ph[p],true); l += (p ? "/" : k ? " stand " : " kneel ") + std::to_string(a.lockpick[k][p]); }
+    heroLog += "hero lockpick motions (gEAction 100, Fix 1472):" + l + "\n";
+  }
   // the motions of a use by its action (Hero_<state>_None_None_P0_<Action>_<Phase>_N_Fwd): kneeling first, then
   // standing, then any state; the files found go to the log
   {
@@ -1461,6 +1471,30 @@ void World::useSet(HeroAnim& a, int k) {
   for(int d=0; d<4; ++d) { a.walk[d] = s.walk[d]; a.run[d] = s.run[d]; }
   a.turn[0] = s.turn[0]; a.turn[1] = s.turn[1];
   a.idles = s.idles;
+  }
+
+// (Fix 1472) _AI_Unlock (0x1004ca20): whether the key fits, the lockpick opens it or breaks, the one opening plays
+// sAIPlayAniInstr of GetAni(gEAction 100 Lockpick) once (speed 1.0) in his AniState. The game names one motion of the
+// action; the files have Begin, Loop and End: played one after another [zgad: which the engine picks for the action]
+float World::heroUnlockMotion(bool kneeling, const std::string& why) {
+  if(!heroAnim) return 0.f;
+  auto& a = *heroAnim;
+  const int* m = a.lockpick[kneeling ? 0 : 1];
+  float secs = 0.f;
+  std::vector<int> seq;
+  // kneeling: first _AI_AniStateAction 0x4e of PS_Interact_Chest - down on his knees (Hero_Stand_None_None_P0_Kneel_Begin)
+  if(kneeling && a.prayBegin>=0 && m[0]>=0) {
+    seq.push_back(a.prayBegin);
+    if(size_t(a.prayBegin)<a.motions.size() && a.motions[size_t(a.prayBegin)]) secs += a.motions[size_t(a.prayBegin)]->duration;
+    }
+  for(int p=0; p<3; ++p)
+    if(m[p]>=0) { seq.push_back(m[p]); if(size_t(m[p])<a.motions.size() && a.motions[size_t(m[p])]) secs += a.motions[size_t(m[p])]->duration; }
+  if(onLog) onLog(std::string("_AI_Unlock: Lockpick (gEAction 100) ") + (kneeling ? "kneeling" : "standing") + ", " + why + ": " +
+                  (seq.empty() ? std::string("no motion in the game files") : std::to_string(seq.size()) + " motions, " + std::to_string(secs).substr(0,4) + " s") + " (Fix 1472)");
+  if(seq.empty()) return 0.f;
+  a.seq = std::move(seq);
+  a.seqAt = 0;
+  return secs;
   }
 
 bool World::startHeroKneel(int kind) {

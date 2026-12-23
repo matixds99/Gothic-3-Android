@@ -2323,6 +2323,8 @@ void World::npcCast(size_t i, bool power, const char* why) {
       a.manaUsed = manaUsed; a.mult = s->hitMult; a.owner = int(i);
       if(!s->projectileFx.empty()) startEffect(s->projectileFx,a.pos,"area spell " + a.name,true,&a.fx);
       res = "MagicSummon " + a.name + ": " + a.state + ", " + (a.mist ? std::string("mist, radius 1000, 20 s") : a.wave ? "wave" : "rain") + ", ManaUsed " + std::to_string(manaUsed);
+      // (Fix 1471) ZS_Hailstorm_FadeIn: Wth_Hailstorm at the player's pose for a person's storm too
+      if(a.state=="ZS_Hailstorm") res += hailstormWeather(a,heroAt) + " (a storm of " + n.e.name + ", Fix 1471)";
       areaSpells.push_back(std::move(a));
       }
     else res = "MagicSummon " + s->spawnName + ": its state '" + s->spawnState + "' is not in the port";

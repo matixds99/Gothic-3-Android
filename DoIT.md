@@ -216,8 +216,8 @@ Spis sekcji: Walka: śmierć, ogłuszenie, ciosy, wartości · Statusy i ochrony
   resztę ruchu rzucania (End/Recover) i nie przechodzi do `PS_Magic_Reload` → `PS_Magic_Loop` – w DLL widać tylko
   `HoldStacks(FindStackIndex(2), -1)` i `AniState` 2 przed `Entity::Teleport`; czy oryginał dogrywa ruch po teleporcie,
   nie sprawdzone na PC **[zgad]**.
-- **[brak]** Fix 1146: `ZS_Hailstorm_FadeIn` tworzy `Wth_Hailstorm` przy graczu także dla burzy rzuconej przez NPC –
-  port tworzy strefę pogody tylko dla czaru bohatera. Strefa w DLL zjeżdża w pionie (`MoveTo` pozy gracza przesuniętej o
+- **[brak]** Fix 1146: ~~`ZS_Hailstorm_FadeIn` tworzy `Wth_Hailstorm` przy graczu także dla burzy rzuconej przez NPC –
+  port tworzy strefę pogody tylko dla czaru bohatera~~ – Fix 1471. Strefa w DLL zjeżdża w pionie (`MoveTo` pozy gracza przesuniętej o
   wektor `DAT_1011977c` × pozostały czas); port przenika ją współczynnikiem mieszania (wektor nieodczytany).
 - **[brak] Efekty czarów (Fix 704–713, `docs/walka.md`):** skrypty `MagicPoison`, `MagicDisease`, `MagicFear`, `MagicCharm`,
   `MagicBloodlust`, `MagicWordOfControl`, `MagicTameAnimal`, `MagicHealOther`, `MagicOpenLocks`, `MagicRefresh`, `MagicDispel`,
@@ -1117,8 +1117,8 @@ Spis sekcji: Walka: śmierć, ogłuszenie, ciosy, wartości · Statusy i ochrony
 - **[zgad]** Zsuwanie (Fix 638): przyspieszenie na zboczu z `kGravity·sin(kąt)` (gra: PhysX), bez wygładzania skali
   (`GroundSlopeTransInertia`), efekt odnawiany co 0,4 s w miejscu bohatera. Ruch zsuwania wybierany po nazwie pliku
   (`slide`, `front`) – sprawdzić w logu `hero slide motions`. Gdy szablon bohatera nie ma kątów – brak zsuwania.
-- **[zgad]** Wytrych (Fix 520): animacja otwierania zamka (`gEAction_Lockpick` = 100) nieodtwarzana – bohater klęka
-  jak przy zwykłej skrzyni; `FUN_10032a90` (czy ktoś widzi włamanie) pominięte.
+- **[zgad]** Wytrych (Fix 520): ~~animacja otwierania zamka (`gEAction_Lockpick` = 100) nieodtwarzana – bohater klęka
+  jak przy zwykłej skrzyni~~ – Fix 1472 (Begin+Loop+End po kolei i klękanie `Kneel_Begin` przed nim – zgadywane); `FUN_10032a90` (czy ktoś widzi włamanie) pominięte.
 - **[zgad]** Głębokość pływania i brodzenia z szablonu bohatera (Fix 639: `SwimDepth`, `StepHeight`); gdy go brak –
   200 / 65 cm z większości szablonów. Powierzchnia wody = części modeli z materiałem wody (po nazwie materiału: `water`, `ocean`, `river`) – nasze.
 - **[nasze]** Muzyka menu: osobny utwór `myrtana_title_day_01.ogg`, nie przez sekwencer (gra: lokacja `myrtana`,
