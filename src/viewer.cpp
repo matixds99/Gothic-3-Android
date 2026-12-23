@@ -6604,6 +6604,24 @@ void Viewer::resetStory(const char* why) {
                  "; " + std::to_string(towns) + " town states of the scripts (Switched, PoliticalAlignment) cleared, the friends' places at Ardea's fire forgotten");
   }
 
+// (Fix 1526) gCHUDFileManager::NewGame (Game.dll): gCSession::Stop, gCWorld::RestartWorld (0x1019a300: every dynamic
+// layer deactivated and loaded again from the files - the people with their PSNpc / PSDialog / PSRoutine, the infos
+// and quests, the enclaves, the player's memory), GotoStartPosition, gCSession::Start (OnGameStartUp). So nothing the
+// game before left on an entity survives. The port keeps such things apart from talkState (saved, reset by resetGame):
+// what Script_Game.dll wrote on the entities, the answers about infos worked out in the perception round, the
+// pestering of a person, the attack reasons the scripts set, the guards' talks - cleared here (a new game and a load)
+void Viewer::resetMemories(const char* why) {
+  const size_t script = scriptDll ? scriptDll->resetEntityState() : 0;
+  const size_t own = infoAsked.size()+pester.size()+attackSaidAt.size()+attackReasons.size()+wakeCalmed.size()+
+                     guardTalkAt.size()+intruderReactAt.size()+crimeLogged.size();
+  infoAsked.clear(); pester.clear(); attackSaidAt.clear(); attackReasons.clear(); wakeCalmed.clear();
+  guardTalkAt.clear(); intruderReactAt.clear(); crimeLogged.clear(); bringLogAt.clear(); refuseLogAt.clear();
+  if(world!=nullptr && world->onLog)
+    world->onLog(std::string("memories reset (") + why + ", Fix 1526): " + std::to_string(script) +
+                 " values the scripts wrote on entities (PSNpc / PSRoutine / PSPlayerMemory), " + std::to_string(own) +
+                 " of the port's (infos asked, pestering, attack reasons, guard talks) - gCWorld::RestartWorld reloads every entity");
+  }
+
 void Viewer::resetGame() {
   stopBookSpeech(true);
   gold = 0;
@@ -6615,6 +6633,7 @@ void Viewer::resetGame() {
   arenas.clear();
   crimeSeen.clear();
   gathered = false;
+  resetMemories("a new game");
   // (Fix 1518) resetGame is the new game's alone: everyone back to the places of the world files
   if(world!=nullptr) { world->resetSectors(); world->resetBattles(); world->reviveAll(true); world->setChestStates({}); world->spellUnlocked.clear();
                       world->doorsRefresh(); }
@@ -7207,6 +7226,7 @@ bool Viewer::loadGame(int i, const std::string& path) {
   gateFightReinforcements.clear();
   intruderTowns.clear(); intruderSince.clear(); intruderGate.clear(); intruderGateD.clear(); intruderWasIn.clear();   // Fix 1010: a loaded game starts with no intruder
   attr = at; talkState = std::move(ts);
+  resetMemories("a game loaded");     // (Fix 1526)
   arenas.clear();
   heroUse = HeroUse{};
   lootFry = false; fryPick = {};
@@ -12465,6 +12485,14 @@ void Viewer::talkBegin(size_t npc, const std::string& title, const std::string& 
                    (scriptSaid.empty() ? std::string() : ", said " + scriptSaid) +
                    (scriptDll->missingInCall.empty() ? std::string() : "; engine functions missing: " + scriptDll->missingInCall));
     if(ok && r==0 && !scriptSaid.empty()) {
+      // (Fix 1528) why it would not talk, once a minute a person: its crime memory (HasCrimeRefuse) and its infos
+      if(world->onLog && (!refuseLogAt.count(npc) || Application::tickCount()-refuseLogAt[npc]>60000)) {
+        refuseLogAt[npc] = Application::tickCount();
+        auto lc = talkState.nums.find("lastcrime."+g3::lowerName(talk.owner));
+        const bool open = D.important(talk.owner,talkState,items)!=nullptr || !D.choices(talk.owner,talkState,items,false).empty();
+        world->onLog("talk with " + talk.owner + " refused by AssessTalk: LastPlayerCrime " + std::to_string(lc==talkState.nums.end() ? 0 : lc->second) +
+                     " (HasCrimeRefuse), infos open " + (open ? "yes" : "no") + "; closed:" + D.closedReport(talk.owner,talkState,items) + " (Fix 1528)");
+        }
       world->npcFace(npc,heroPos);
       world->npcGesture(npc,2.5f);
       return;

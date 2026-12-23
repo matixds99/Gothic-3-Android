@@ -334,6 +334,18 @@ class ScriptDll {
     // values we do not give, so the caller keeps its own
     std::string missingInCall;
     std::map<uint32_t,bool> consumingSet;   // PSPlayerMemory IsConsumingItem as the scripts wrote it (Fix 948)
+    // (Fix 1526) a new game or a loaded one: what the scripts wrote on the entities goes - gCHUDFileManager::NewGame
+    // (Game.dll) runs gCWorld::RestartWorld (0x1019a300), which reloads every entity of the world with its property
+    // sets from the files; the DLL itself stays loaded (its own globals are kept, as on the PC). Returns how many
+    // values were dropped
+    size_t   resetEntityState() {
+      const size_t n = targetsSet.size()+altTargetsSet.size()+aiModeSet.size()+aiModeHint.size()+attackers.size()+
+                       transformedStamp.size()+consumingSet.size()+lastZone.size()+lastFight.size()+storedProps.size();
+      targetsSet.clear(); altTargetsSet.clear(); aiModeSet.clear(); aiModeHint.clear(); attackers.clear();
+      transformedStamp.clear(); consumingSet.clear(); lastZone.clear(); lastFight.clear(); storedProps.clear();
+      heroTarget = 0;
+      return n;
+      }
 
     // dry: the engine functions that change the world only write what they would do (into the log of the call)
     bool     dry = false;

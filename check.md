@@ -13,6 +13,7 @@ Zasady:
 
 - Fix 1461: beczka z wodą – ruch picia, +10 życia; palenisko – podpis, młot i miecz w rękach, ruch pracy do przycisku akcji. Log: linie `PS_Interact_DrinkWaterBarrel`, `PS_Interact_Forge` (czy ruchy znalezione: `begin … loop …`). – beczka: „bohater nie wie, co zrobić” (użytkownik 22.12); lista przyszła – ruchy były czytane, brakowało miejsca przy beczce → Fix 1463.
 - Fix 1462: palenisko bez młota w rękach.
+- Fix 1526–1528: po „Nowej grze” Hamlar i Lester rozmawiają (`memories reset (a new game …)`). Jeśli dalej odmawiają, przyczyna jest w logu: `talk with … refused by AssessTalk: LastPlayerCrime …, infos open …; closed: …`. Uwaga: zapis 9 ma u Hamlara zapamiętane przestępstwo (`GetPlayerCrime Hamlar = 2`, czyli atak), więc w tym zapisie Hamlar odmawia zgodnie z regułą gry.
 - Fix 1525: szybki łup skrzyni bez klęczenia i bez otwierania wieka (`no kneeling and no lid`); broń do 100 cm od ciała.
 - Fix 1523–1524: fioletowy przycisk pojawia się przy skrzyni bez zamka (lub z kluczem) i zabiera wszystko. Przy ciele zabiera też broń leżącą obok (`K weapons lying within 50 cm`). Sprawdzić, że przy skrzyni z zamkiem przycisku nie ma.
 - Fix 1522: zabity NPC upada jak bohater, za każdym razem tak samo (`falls as the hero … no ragdoll (Fix 1522)`), bez rzutu, bez szmacianej lalki, bez zastygania w powietrzu.

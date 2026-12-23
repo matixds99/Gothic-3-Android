@@ -14046,6 +14046,9 @@ void World::startPlaces() {
     n.deathRagdoll = n.deathPierced = n.ragReady = n.deathHitKnown = n.musclesOn = false;
     n.fallDir = {}; n.fallPush = {}; n.fallT = n.fallU = 0; n.fallLogged = 0;
     n.stopVictim = -1;
+    n.nonlethal = false; n.heroFoeOnly = false;       // (Fix 1527) what the hero's blows of the game before left
+    n.spellKind = 0; n.spellLeft = 0; n.misted = false; n.freezeLeft = 0; n.poisonLeft = 0; n.burnLeft = 0;
+    n.frozenStatus = n.diseasedStatus = false;
     if(n.weaponDropped && !n.weaponMesh.empty()) {
       n.weapon = mesh(n.weaponMesh);
       n.weaponDropped = false; n.droppedName.clear(); n.fetchId = 0; n.fetchT = 0;
