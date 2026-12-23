@@ -753,6 +753,9 @@ class World {
     // Status 1 and its GetPoliticalAttitude to the town 1 / 4): 1 its town's side (against the player's), 4 the
     // other side (with the player)
     void           npcRevolutionAttack(size_t i, int attitude);
+    // (Fix 1484) ZS_RevolutionAttack (0x10060bb0): its destination point of the routine when it is an AttackPoint
+    // (gEUseType 108): _AI_Goto_Ext there (mode 2: running at ForwardSpeedMax)
+    void           revolutionAttackPoint(size_t i);
     // the status of a town changed by the scripts (ChangeEnclaveStatus 0x100602d0): 0 Routine, 1 Attack, 2 Flee -
     // the fight of the port's battles follows it
     void           enclaveStatusChanged(const std::string& enclave, int status);
@@ -955,6 +958,10 @@ class World {
         // what the scripts of the towns changed (NotifyEnclave, ChangeEnclaveStatus): as the world files have it
         n.gone = false; n.typeSet = -1;
         n.alignment = n.e.alignment.value_or(-1); n.species = n.e.species.value_or(-1);
+        n.attackPtState = 0;
+        // (Fix 1484) the raiders of Ardea where the world file has them (ZS_RevolutionAttack sends them to their
+        // AttackPoints again): before, a new game had them where the game before left them
+        if(n.raider) { n.pos = n.home = n.start; n.yaw = n.yawTarget = n.homeYaw = n.startYaw; n.walk = 0; n.phase = -1; n.path.clear(); placeNpc(n); }
         if(n.follow!=0 || n.stayed) { n.follow = 0; n.arrived = false; n.stayed = false; n.pos = n.home = n.start; n.phase = -1; n.walk = 0; placeNpc(n); }
         }
       }
@@ -1825,6 +1832,11 @@ class World {
       bool                                  hasGuardPt = false;
       Float3                                home;
       float                                 homeYaw = 0;
+      float                                 startYaw = 0;       // (Fix 1484) its yaw in the file (a new game puts it back)
+      // (Fix 1484) ZS_RevolutionAttack: its AttackPoint (gEUseType 108), 0 none, 1 running there, 2 there
+      Float3                                attackPt;
+      float                                 attackPtYaw = 0;
+      int                                   attackPtState = 0;
       int                                   phase = -1;
       float                                 arrivedHour = -1;   // the hour it came to its destination (OnProcessRoutine waits)
       // its state (ZS_*): SelectRoutineTask for the point of its routine, CurrentTask of the world file for those
@@ -3268,6 +3280,7 @@ class World {
     void                              placeNpc(Npc& n);
     void                              ragdoll(Npc& n, float dt);
     const MotionSet*                  motionsOf(const std::string& kind);
+    std::set<std::string>                   attackPtTowns;      // (Fix 1484) towns whose routine points were looked for
     std::unordered_map<std::string,g3::GuidEntity> pointsKnown;   // places of routines found (by GUID; not read again)
     std::unordered_set<std::string> pointsNowhere;   // GUIDs of places of routines found in no world file (not searched again)
     std::map<std::string,std::pair<Float3,int>> cityCentres;   // the middle of the people of each city (ardea)

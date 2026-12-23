@@ -3551,7 +3551,12 @@ void World::fightUpdate(float dt, Float3& heroPos, float& heroYaw, HeroFight& hf
             std::to_string(int(bestD)) + " cm");
     const auto sv = cs.view(s.id);
     s.brain->active = best!=combat::kNone;
+    // (Fix 1484) a raider with no foe going (back) to its AttackPoint: ContinueRoutine gives ZS_RevolutionAttack again (Fix 1197)
+    const float attackPtD = n.attackPtState!=0 ? std::hypot(n.attackPt.x-n.pos.x,n.attackPt.z-n.pos.z) : 0.f;
+    const bool toAttackPt = best==combat::kNone && raid && dt>0.f && !n.knocked && sv.state==combat::State::Idle &&
+                            (n.attackPtState==1 || (n.attackPtState==2 && attackPtD>200.f));
     if(best!=combat::kNone) n.fight = 1;
+    else if(toAttackPt) {}
     else if(n.fight==1 && sv.state==combat::State::Idle) {
       n.fight = 0; n.fClip = -1; if(n.ch) { n.ch->cur = 0; n.ch->t = 0; }
       // Fix 909: its foe is down, dead or gone: ZS_Attack_End, ContinueRoutine (back to its place; not the ones that
@@ -3560,6 +3565,35 @@ void World::fightUpdate(float dt, Float3& heroPos, float& heroYaw, HeroFight& hf
         routineAfterFight(s.npc,"ZS_Attack_End (no opponent to fight)");
       }
 
+    // (Fix 1484) ZS_RevolutionAttack: with no foe yet (OnRevolutionAttack found none) it runs to its AttackPoint
+    // (_AI_Goto_Ext mode 2: ForwardSpeedMax; 450 cm/s when the template names none - the fight's GUESSED value)
+    // and waits there (ZS_RevolutionAttack_Loop); a foe found on the way stops the run (the callback runs during it)
+    if(toAttackPt) {
+      const float ad = attackPtD;
+      if(n.attackPtState==2) {
+        n.attackPtState = 1;
+        if(onLog) onLog("raid: " + n.e.name + " no foe: ContinueRoutine, ZS_RevolutionAttack - back to its AttackPoint " +
+                        std::to_string(int(ad)) + " cm away (Fix 1484)");
+        }
+      if(ad<=50.f) {
+        n.attackPtState = 2;
+        n.fight = 0;
+        n.yaw = n.yawTarget = n.attackPtYaw; n.turning = false;
+        placeNpc(n);
+        if(onLog) onLog("raid: " + n.e.name + " at its AttackPoint " + std::to_string(int(n.attackPt.x)) + "," +
+                        std::to_string(int(n.attackPt.z)) + ": ZS_RevolutionAttack_Loop, waits for a foe (Fix 1484)");
+        }
+      else {
+        n.fight = 1;      // its motion of the fight: running (fightNpcMotion by its speed)
+        const float speed = n.fwdSpeedMax>50.f ? n.fwdSpeedMax : 450.f;
+        moveTo(n,n.attackPt,std::min(speed*dt,ad));
+        float ground = 0.f;
+        if(groundHeight(n.pos.x,n.pos.z,n.pos.y+120.f,ground) && ground>n.pos.y-160.f) n.pos.y = ground;
+        n.turning = false;
+        placeNpc(n);
+        }
+      continue;
+      }
     // to the foe: running while far, then turned to it (only free: not in a blow, a parade or reeling)
     const float rA = d.radius;
     const float range = float(g3::rules::combatBodyRange(n.e.kind,F.weaponOf(n).fist));

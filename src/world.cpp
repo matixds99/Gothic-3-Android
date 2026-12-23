@@ -4854,6 +4854,7 @@ void World::loadNpcs() {
           }
       }
       n.homeYaw = n.yaw;
+      n.startYaw = n.yaw;
       n.off   = !on;
       // a creature that keeps its files in its template (Deer: NPC/_Monster/Deer.lrtpl), not in the entity: read
       // as a person it got strings that matched by chance (a woman with the head of Lee). Its kind from its name,

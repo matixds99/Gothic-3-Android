@@ -338,6 +338,95 @@ void World::npcRevolutionAttack(size_t i, int attitude) {
     }
   if(onLog) onLog("enclave: " + n.e.name + " ZS_RevolutionAttack (ContinueRoutine 0x100a5ea0, attitude to its town " +
                   std::to_string(attitude) + "): " + (attitude==1 ? "fights for its town" : "fights with the player"));
+  revolutionAttackPoint(i);
+  }
+
+// (Fix 1484) ZS_RevolutionAttack (Script_Game.dll 0x10060bb0): AIMode 1, _AI_StandUp, _AI_SelectWeapon, the callback
+// OnRevolutionAttack (0x10061090: the target of FUN_1000a070, AssessTarget reason 19 - the fight of the port), then
+// PSNavigation::GetCurrentDestinationPoint: when its gCInteraction_PS UseType is 108 (gEUseType_AttackPoint, the 109th
+// name of gEUseType in Game.dll) _AI_Goto_Ext to it (mode 2, type 1: running at ForwardSpeedMax, SetSpeedByMode); else it
+// stays where it is. ZS_RevolutionAttack_Loop (0x10061140) does nothing more: it waits there for the callback's foe.
+// The current destination point: the point of its routine of the hour (GetRoutineTime: work 6-20, rest 20-24, sleep
+// 0-6; the working point when it has none of that) - read from the entity's WorkingPoints/RelaxingPoints/SleepingPoints
+// as planDay does (the choice of the hour for a raider: as for every person, not seen in a PC log)
+void World::revolutionAttackPoint(size_t i) {
+  if(i>=npcs.size()) return;
+  auto& n = npcs[i];
+  n.attackPtState = 0;
+  const size_t idx = size_t(std::max(n.routine,0));
+  // the points of its town's people looked for once (the town's files, the story's sysdyn, then every entity file)
+  // (the raiders of Ardea come from the story's files with no town of a sector: those of the raid together)
+  const std::string town = g3::lowerName(n.town);
+  if(attackPtTowns.insert(town.empty() ? std::string("(raid)") : town).second) {
+    std::vector<std::string> want;
+    for(auto& o:npcs) {
+      if(&o!=&n && (town.empty() ? !o.raider : g3::lowerName(o.town)!=town)) continue;
+      const size_t r = size_t(std::max(o.routine,0));
+      for(int k=0; k<3; ++k)
+        if(r<o.e.points[k].size() && !pointsKnown.count(o.e.points[k][r])) want.push_back(o.e.points[k][r]);
+      }
+    std::sort(want.begin(),want.end());
+    want.erase(std::unique(want.begin(),want.end()),want.end());
+    size_t got = 0, files = 0;
+    auto look = [&](const std::string& f) {
+      std::vector<std::string> left;
+      for(auto& g:want) if(!pointsKnown.count(g)) left.push_back(g);
+      if(left.empty()) return false;
+      ++files;
+      for(auto& [g,e]:g3::findEntities(vfs.read(f),left))
+        if(pointsKnown.emplace(g,e).second) ++got;
+      return true;
+      };
+    bool more = !want.empty();
+    if(more && !town.empty())
+      for(auto& f:vfs.find("_"+town+"_")) {
+        if((!f.ends_with("_shyb.node") && !f.ends_with(".lrentdat")) || f.find("navzone")!=std::string::npos) continue;
+        if(!(more = look(f))) break;
+        }
+    if(more)
+      for(auto& f:vfs.find("sysdyn_")) {
+        if(!f.ends_with(".lrentdat")) continue;
+        if(!(more = look(f))) break;
+        }
+    if(more)
+      for(const char* ext:{".lrentdat","_shyb.node"}) {
+        for(auto& f:vfs.find(ext)) {
+          bool skip = f.find("navzone")!=std::string::npos || f.find("_nav")!=std::string::npos;
+          for(const char* w:{"_lights_","_vfx","levelmesh"}) if(f.find(w)!=std::string::npos) skip = true;
+          if(skip) continue;
+          if(!(more = look(f))) break;
+          }
+        if(!more) break;
+        }
+    if(onLog) onLog("raid: the routine points of the people of " + (town.empty() ? std::string("(no town)") : town) + ": " +
+                    std::to_string(got) + " of " + std::to_string(want.size()) + " found in " + std::to_string(files) +
+                    " files (ZS_RevolutionAttack: GetCurrentDestinationPoint, Fix 1484)");
+    }
+  const int rt = routineTime(n.species<0 ? (n.e.kind=="orc" ? 5 : 0) : n.species,hourNow);
+  const int ph = rt==0 ? 2 : (rt==2 ? 1 : 0);          // 0 work, 1 rest, 2 sleep
+  std::string uses;
+  for(int k:{ph,0}) {
+    if(idx>=n.e.points[size_t(k)].size()) continue;
+    auto it = pointsKnown.find(n.e.points[size_t(k)][idx]);
+    if(it==pointsKnown.end()) continue;
+    const auto& e = it->second;
+    uses += " " + e.name + "(" + std::to_string(e.use) + ")";
+    if(e.use!=108) break;              // the destination point is another: no _AI_Goto_Ext
+    n.attackPt = Float3{e.m[12],e.m[13],e.m[14]};
+    n.attackPtYaw = std::atan2(e.m[8],e.m[10]);
+    n.attackPtState = 1;
+    break;
+    }
+  if(onLog) {
+    if(n.attackPtState==1)
+      onLog("raid: " + n.e.name + " ZS_RevolutionAttack: _AI_Goto_Ext to its AttackPoint" + uses + " at " + std::to_string(int(n.attackPt.x)) + "," +
+            std::to_string(int(n.attackPt.y)) + "," + std::to_string(int(n.attackPt.z)) + ", " +
+            std::to_string(int((n.attackPt-n.pos).length())) + " cm away (Fix 1484)");
+    else
+      onLog("raid: " + n.e.name + " ZS_RevolutionAttack: no AttackPoint (gEUseType 108) as its destination" +
+            (uses.empty() ? std::string(" (none of its " + std::to_string(int(n.e.points[0].size()+n.e.points[1].size()+n.e.points[2].size())) + " routine points found)") : ":" + uses) +
+            ", stays where it is (Fix 1484)");
+    }
   }
 
 void World::enclaveStatusChanged(const std::string& enclave, int status) {

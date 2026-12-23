@@ -5697,3 +5697,16 @@ odbite względem płaszczyzny x = 0 ciała, kości Left ↔ Right; chód w bok i
 ## `Kill` – drużyna i Talchef (Fix 1482)
 
 `Kill` 0x1001bc30: `LastFightTimestamp`, `StopEffect`, `ResetAll` i trzy porządki, AIMode 9; lider zabitego None; członkowie jego drużyny (`GetMembers`): jeden – `SetPartyLeader(None)`, więcej – członkowie 2..n dostają pierwszego za lidera. Bohater zabity: `GO_GameOver`. `OnNPCKilled`. Zabity o nazwie `Talchef`: `Mine_Warrior_01..03`, `Mine_Elite_01..03`, `Mine_Scout_01..02` – `SetRoutine("Mine_Attack")`. Doświadczenie (`FUN_1004e160`), gdy zabójca to bohater albo jego lider drużyny to bohater, a `DefeatedByPlayer` jeszcze nie ustawione. Potem `NotifyEnclave` (`FUN_1005ef70`), `FUN_100a7ca0`, `CleanUpPlunderInv` (`FUN_1001c380`).
+
+## Najazd na Ardeę: punkty ataku orków (Fix 1484)
+
+- `ContinueRoutine` (0x100a5ea0): miasto postaci ze statusem 1 i nastawieniem 1 lub 4 → `ZS_RevolutionAttack`; status 2 i nastawienie 1 → `ZS_Flee`.
+- `ZS_RevolutionAttack` (0x10060bb0): `AIMode` 1, `_AI_StandUp`, `_AI_SelectWeapon`, `SetTaskCallback("OnRevolutionAttack")`, potem
+  `PSNavigation::GetCurrentDestinationPoint` i `PSInteraction::GetUseType` punktu: 0x6c = 108 = `gEUseType_AttackPoint`
+  (109. nazwa `gEUseType_*` w `Game.dll`) → `_AI_Goto_Ext` do punktu z argumentami 2 i 1 (tryb 2: bieg, `ForwardSpeedMax` × 1;
+  typ 1), na końcu `SetState("ZS_RevolutionAttack_Loop")`. Inny typ punktu – bez ruchu.
+- `ZS_RevolutionAttack_Loop` (0x10061140): nic poza licznikiem kroku – postać czeka.
+- `OnRevolutionAttack` (0x10061090): cel z `FUN_1000a070`, `AssessTarget(cel, 0x13)` – walka portu (Fix 1150).
+- Port: punkty rutyny (`WorkingPoints`/`RelaxingPoints`/`SleepingPoints`) orków najazdu szukane raz (pliki miasta, `sysdyn_`,
+  reszta `.lrentdat`/`_shyb.node`); punkt pory dnia (zgadywane jak `planDay`), gdy `UseType` 108 – bieg tam bez przeciwnika,
+  powrót po walce (Fix 1197: `ZS_Attack_End` → `ContinueRoutine` → `ZS_RevolutionAttack`).
