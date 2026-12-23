@@ -194,6 +194,11 @@ bool g3::loadItemTemplate(const std::vector<uint8_t>& d, const std::string& file
   out.blade = bladeLeft && bladeRight;
   for(auto& [tag,v]:reqTags)
     if(!tag.empty() && v>0) out.reqAttribs.emplace_back(tag,v);
+  // (Fix 1530) an item of gEItemCategory_Armor (2, the order the enumeration registers in Game.dll) with a body is
+  // worn though it gives no protection the port reads (Body_DiegoArmor, given by Diego: no "Załóż" before, the body
+  // was dropped as that of a person)
+  if(!out.armor && item && out.category==2 && !out.body.empty())
+    out.armor = true;
   if(!out.armor)
     out.body.clear();       // a body without protection: a person's body part, not an armour
   // (Fix 1095) the stack of a learned spell (_spells_<deity>_story_it_spell_<name>.tple): gCItem_PS without a model, a

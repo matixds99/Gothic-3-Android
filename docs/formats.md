@@ -1346,3 +1346,7 @@ Sprawdzanie wersji bez gry: `x86check <Script_Game.dll> --version` (cel `x86chec
 nie w `ctest`). Wypisuje linię na każdą stałą (gdzie znaleziona albo „not found”), tablicę SVM, skrypty z indeksu,
 których ta wersja nie ma, oraz skrypty wołane przez port po nazwie. Wynik dla 1.75: 874/874 skryptów pod adresami
 z indeksu, 3/3 funkcji pomocniczych, 46/46 stałych pod adresami z 1.75.
+
+### Warunek `ConditionOwnerNearEntity` (Fix 1529)
+
+`gCInfo_PS::AreConditionsFulfilled` (`Game.dll` 0x101c3370): gdy `ConditionOwnerNearEntity` nie jest pusty, a `GetDistOwnerToEntity` (0x101c2f10) > 500.0 (double 0x10308328), rozmowa jest zamknięta. `GetDistOwnerToEntity`: właściciel i encja przez `eCSceneAdmin::GetEntityByName`; odległość `eCEntity::GetDistanceToEntity` × 0,25 (float 0x10308284), gdy encja ma `gCNPC_PS` (typ zestawu 0x1e), inaczej × 1,0; brak którejś encji: 99999.0 (0x10308280).

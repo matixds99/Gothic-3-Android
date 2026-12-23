@@ -14,6 +14,10 @@
 // docs/formats.md "Dialogi"); objectives of quests the engine cannot check yet keep the infos that finish them shut.
 class Dialogs {
   public:
+    // (Fix 1529) gCInfo_PS::GetDistOwnerToEntity (Game.dll 0x101c2f10): the distance of the info's owner to the entity
+    // named (eCSceneAdmin::GetEntityByName both), x 0.25 when that entity is a person (HasPropertySet 0x1e, gCNPC_PS);
+    // 99999 when either is not found. Filled by the viewer (the world); empty: the story walk (no world)
+    std::function<float(const std::string& owner, const std::string& entity)> ownerToEntity;
     enum Quest : int { NotStarted = 0, Running = 1, Success = 2, Closed = 3 };
 
     // what the player knows and has done: saved with the game

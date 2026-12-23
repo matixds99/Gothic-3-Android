@@ -305,7 +305,13 @@ bool Dialogs::open(const g3::Info& in, const State& st, const ItemCount& items) 
   // (not for an info of a quest that runs: its end is told where the quest leads - Gorn's at FP_Reddock, his info
   // in the folder of Ardea. The folder is no condition of the game, only our guess of the place)
   const bool questRuns = !in.quest.empty() && st.quest(in.quest)==Running;
-  if(!questRuns && !in.folder.empty() && in.folder.rfind("PC_Hero",0)!=0) {
+  // (Fix 1529) gCInfo_PS::AreConditionsFulfilled (0x101c3370): ConditionOwnerNearEntity not empty and
+  // GetDistOwnerToEntity > 500 (double at 0x10308328) -> not fulfilled. The game's own rule, in place of the guess by
+  // the Folder below (Lester's first talk: its folder Ardea_City, Lester by his hut far from the town - never open)
+  const bool nearChecked = !in.nearEntity.empty() && ownerToEntity && !st.storySimulation;
+  if(nearChecked && ownerToEntity(in.owner,in.nearEntity)>500.f)
+    return false;
+  if(!nearChecked && !questRuns && !in.folder.empty() && in.folder.rfind("PC_Hero",0)!=0) {
     const std::string f = lower(in.folder);
     const std::string bound = townOf(in);
     if(!bound.empty() && bound!=st.place && (!st.place.empty() || !in.nearEntity.empty()))
@@ -824,6 +830,10 @@ std::string Dialogs::whyClosed(const g3::Info& in, const State& st, const ItemCo
           }
       }
     return r;
+    }
+  if(!in.nearEntity.empty() && ownerToEntity && !st.storySimulation) {
+    const float d = ownerToEntity(in.owner,in.nearEntity);
+    if(d>500.f) return "ConditionOwnerNearEntity " + in.nearEntity + ": " + (d>=99999.f ? std::string("not found") : std::to_string(int(d)) + " > 500") + " (Fix 1529)";
     }
   return "place/items (" + (in.folder.empty() ? std::string("-") : in.folder) + ", here " +
          (st.place.empty() ? std::string("-") : st.place) + ")";

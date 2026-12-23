@@ -4290,7 +4290,13 @@ const g3::ItemTemplate* World::findItemTemplate(const std::string& name) {
     if(t.guids.empty()) t.guids.push_back("name:"+n);
     const std::string key = t.guids.front();
     for(auto& g:t.guids) itemsByGuid.emplace(g,t);
-    if(onLog) onLog("item template " + name + " from " + f);
+    if(onLog) {
+      std::string mods;
+      for(auto& m:t.mods) mods += " " + m.tag + " op " + std::to_string(m.op) + " " + std::to_string(m.value);
+      onLog("item template " + name + " from " + f + " (category " + std::to_string(t.category) + ", UseType " + std::to_string(t.useType) +
+            (t.armor ? ", worn: body " + t.body + ", protection " + std::to_string(t.prot[0]) + "/" + std::to_string(t.prot[1]) + "/" + std::to_string(t.prot[2]) : std::string()) +
+            (mods.empty() ? std::string() : ", mods" + mods) + ", Fix 1530)");
+      }
     return &itemsByGuid.find(key)->second;
     }
   return nullptr;
@@ -5257,6 +5263,19 @@ void World::loadNpcs() {
     std::set<std::string> towns;
     for(auto& [c,v]:cityCentres) if(v.second>0) towns.insert(c);
     talks.setTowns(std::move(towns));
+    // (Fix 1529) GetDistOwnerToEntity (0x101c2f10): owner and entity by name - a person where it stands now (and the
+    // distance x 0.25: a person needs to be within 20 m, a place within 5 m), else the place in the world files
+    talks.ownerToEntity = [this](const std::string& owner, const std::string& entity) -> float {
+      const long o = npcByEntity(owner);
+      if(o<0) return 99999.f;
+      const Float3 op = npcPos(size_t(o));
+      const long e = npcByEntity(entity);
+      Float3 ep;
+      float k = 1.f;
+      if(e>=0) { ep = npcPos(size_t(e)); k = 0.25f; }
+      else if(!entityPos(entity,cityAt(op),ep)) return 99999.f;
+      return (op-ep).length()*k;
+      };
   }
   if(onLog)
     onLog("people: " + std::to_string(npcs.size()) + " (" + std::to_string(fromSys) + " of the story, " +
