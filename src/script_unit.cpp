@@ -249,6 +249,11 @@ bool ScriptDll::unitInstrStart(int kind, uint32_t args, uint32_t unitPtr, bool a
   ++u.instrs;
   in = UnitInstr();
   in.kind = kind;
+  in.serial = ++u.serials;
+  size_t own;
+  // (Fix 1551) a walk or a move of the fight its person makes in the port's fight: the port carries it out
+  const bool driven = unitsFight && isNpc(u.entity,own) && host.fightDriven && host.fightDriven(own);
+  posOf(u.entity,in.start);
   switch(kind) {
     case 1: {   // sAIWaitInstr (0x10169280): {+0 eCEntity*, +4 ms (unsigned)}; waits while +0x98 < +0x9c
       in.entity = m.mem.r32(args);
@@ -270,9 +275,11 @@ bool ScriptDll::unitInstrStart(int kind, uint32_t args, uint32_t unitPtr, bool a
         in.pos = {m.mem.rf(args+0xc),m.mem.rf(args+0x10),m.mem.rf(args+0x14)};
         in.hasPos = in.pos.x!=0.f || in.pos.y!=0.f || in.pos.z!=0.f;
         }
+      in.ext = driven;
       unitLog(u,"goes to " + (in.target!=kNone ? who(in.target) : in.hasPos ? intU(in.pos.x) + "," + intU(in.pos.z) : std::string("?")) +
-                " (walk mode " + std::to_string(in.walkMode) + ", goal kind " + std::to_string(in.gotoMode) + ") in " + u.state + " (sAIGotoInstr, Fix 1538)",
-              "goto " + u.state + " " + std::to_string(in.target));
+                " (walk mode " + std::to_string(in.walkMode) + ", goal kind " + std::to_string(in.gotoMode) + ") in " + u.state +
+                (in.ext ? "; the port's fight walks it (Fix 1551)" : std::string()) + " (sAIGotoInstr, Fix 1538)",
+              "goto " + u.state + " " + std::to_string(in.target) + " " + std::to_string(in.gotoMode));
       return false;
       }
     case 3: {   // sAIOutputInstr (0x101693e0): {+0 the speaker, +4 bCString key}; at least (length + 10) x 100 ms
@@ -316,8 +323,43 @@ bool ScriptDll::unitInstrStart(int kind, uint32_t args, uint32_t unitPtr, bool a
               "ani " + in.ani);
       return false;
       }
+    case 5: {
+      // (Fix 1551) sAICombatMoveInstr (0x101696e0) -> sAICombatMoveStart (0x1016abb0): {+0 the one moving (0: done), +4
+      // its target, +8 gEAction, +0xc bCString phase (g_pstrPhaseString, _AI_Attack gives "Hit"), +0x10 the speed
+      // (FUN_100042a0)}. The game plays GetAniName(action, phase, Fwd / Left / Right / Back) on the motion of the fight
+      // and the instruction ends with it (sAICombatMoveItlLoop; a _Hit_ phase goes on into its Recover). In the port's
+      // fight (ext) the fighter of the port carries the move out and says when it is over
+      const uint32_t mover = m.mem.r32(args);
+      if(mover==0) { in = UnitInstr(); return true; }
+      in.entity = mover;
+      in.target = m.mem.r32(args+4);
+      in.action = int(m.mem.r32(args+8));
+      in.phase  = str(args+0xc);
+      in.ext    = driven;
+      int ph = 1;
+      for(int k=0; k<28; ++k) if(lowerU(kPhase[k])==lowerU(in.phase)) { ph = k; break; }
+      in.ani = aniName(u.entity,in.action,ph,-1,-1,false,"Fwd");
+      const char* actName = in.action>=0 && in.action<141 ? kAction[in.action] : "?";
+      if(in.ext) {
+        unitLog(u,"fights: " + std::string(actName) + " (action " + std::to_string(in.action) + ", phase " + in.phase + ") in " + u.state +
+                  "; the port's fighter carries it out (sAICombatMoveInstr, Fix 1551)","cm " + std::to_string(in.action) + " " + u.state);
+        return false;
+        }
+      // the shadow: as long as the motion of the move (its Hit and its Recover not told apart: the motion of the name)
+      float len = -1.f;
+      if(host.motionFile) len = host.motionFile(in.ani,in.file);
+      if(len<0.f) {
+        unitLog(u,"fights: " + std::string(actName) + ": no motion " + in.ani + " - done at once (sAICombatMoveInstr, Fix 1551)","cmnofile " + in.ani);
+        in = UnitInstr();
+        return true;
+        }
+      in.limit = std::max(len,0.05f)*1000.f;
+      unitLog(u,"fights: " + std::string(actName) + " -> " + in.file + " (" + intU(in.limit) + " ms) in " + u.state + " (sAICombatMoveInstr, Fix 1551)",
+              "cm " + std::to_string(in.action) + " " + u.state);
+      return false;
+      }
     default:
-      // sAICombatMoveInstr, sAIPrepareAimInstr, sAIPlayAimInstr, sAIHUDWaitInstr: not ours yet - done at once
+      // sAIPrepareAimInstr, sAIPlayAimInstr, sAIHUDWaitInstr: not ours yet - done at once
       unitLog(u,std::string("sAI") + kInstr[kind] + "Instr in " + u.state + ": not ours yet, done at once (Fix 1538)","instr " + std::to_string(kind) + " " + u.state);
       in = UnitInstr();
       return true;
@@ -333,7 +375,23 @@ bool ScriptDll::unitPoll(Unit& u, bool abort) {
   float far = -1.f;
   if(!done) switch(in.kind) {
     case 1: case 3: done = in.elapsed>=in.limit; break;
+    case 5:
+      // (Fix 1551) the port's fighter says when its move is over; at most 5 s [guess: the longest motion of a blow]
+      done = in.ext ? (in.extDone || in.elapsed>=5000.f) : in.elapsed>=in.limit;
+      break;
     case 2: {
+      // (Fix 1551) a walk of the fight (ext): to its foe (goal kind 1) the port says when it stands at the ring of its
+      // reach (GetGoalReached); away or aside (kinds 2..8, sAIGotoStart 0x10169b30: a point 100 cm (0x102baea0) that
+      // way) when it has gone 90 cm [guess: the tolerance of GetGoalReached not read], at most 3 s [guess]
+      if(in.ext) {
+        V3 p;
+        float went = 0.f;
+        if(posOf(u.entity,p)) went = std::sqrt((p.x-in.start.x)*(p.x-in.start.x)+(p.z-in.start.z)*(p.z-in.start.z));
+        if(in.gotoMode>=2 && in.gotoMode<=8) done = in.extDone || went>=90.f || in.elapsed>=3000.f;
+        else done = in.extDone || in.elapsed>=60000.f;
+        far = done && !abort ? 0.f : -1.f;
+        break;
+        }
       // [ours] the port walks the person: the goal is reached when the person stands within 150 cm of it (on the
       // ground plane), at most 60 s (GetGoalReached of the navigation is not the port's)
       V3 p;
@@ -386,9 +444,20 @@ bool ScriptDll::unitPoll(Unit& u, bool abort) {
       if(!abort && far>=0.f && far<=150.f) u.props["IsOnDestination@PSNavigation"] = 1;
       }
     if(in.kind==4) u.ani.clear();
+    if(in.kind==5 && in.ext && !in.extDone && !abort)
+      unitLog(u,"fights: the move " + std::to_string(in.action) + " not over in the port after 5 s - done (ours) (Fix 1551)","cmlong " + std::to_string(in.action));
     in = UnitInstr();
     }
   return done;
+  }
+
+// (Fix 1551) the port carried out the instruction the unit waits on (its fighter's move is over, it stands at its foe)
+bool ScriptDll::unitFinish(uint32_t entity, const std::string& why) {
+  auto it = units.find(entity);
+  if(it==units.end() || it->second.instr.kind==0) return false;
+  it->second.instr.extDone = true;
+  unitLog(it->second,"the port: " + why + " (Fix 1551)","fin " + why);
+  return true;
   }
 
 // DetectDailyRoutineTask (0x1016f6e0, false): the routine script of the people is empty (registered are only Rtn_Monster,
@@ -720,6 +789,12 @@ void ScriptDll::unitHands(Unit& u, const std::string& why) {
 // the bindings: after bindEngine (a bind replaces the host function of an import), for the scripts that run in a unit
 
 void ScriptDll::bindUnit() {
+  // (Fix 1551) g_pstrPhaseString (Game.dll 0x103f7808, gEPhase): a data import of the scripts, zeroed memory in the machine
+  // - _AI_Attack and the other blows hand g_pstrPhaseString[1] ("Hit") to sAICombatMoveInstr; the array filled with the
+  // names read off Game.dll's initialiser (kPhase), each a bCString (a pointer to its text)
+  for(auto& im:m.importList())
+    if(im.data && im.name=="?g_pstrPhaseString@@3QBVbCString@@B")
+      for(uint32_t k=0; k<28; ++k) m.mem.w32(im.thunk+4*k,newText(kPhase[k]));
   using x86::Machine;
   auto& M = m;
   auto self = [this](Machine& c) { return entityOf(c.self()); };
@@ -920,6 +995,8 @@ void ScriptDll::bindUnit() {
       const size_t at = nm.find('@',11), cls = at==std::string::npos ? at : nm.find('@',at+1);
       if(at==std::string::npos || cls==std::string::npos) continue;
       const std::string key = nm.substr(11,cls-11);
+      // (Fix 1551) the stamina is the port's fighter's (it gets it back as the port's fight does), never the unit's own
+      if(key.rfind("StaminaPoints",0)==0) continue;
       if(nm.rfind("??4Property",0)==0) {
         const size_t ab = nm.find("AB",cls);
         if(ab==std::string::npos) continue;
@@ -1159,6 +1236,62 @@ void ScriptDll::bindUnit() {
     st.amount = n; st.slot = st.home = 0;
     u->inv.push_back(st);
     c.ret(uint32_t(u->inv.size()-1)); return true; });
+  // (Fix 1551) what the fight of a unit's person asks of the engine: its pose (gCNPC_PS::GetPrimaryPose / Ext: the
+  // pose of the motion playing in the port's fight; Ext, the pose after an action, the same [guess]), SetLastHit (the
+  // clock of CanHit), and what the port's fight does itself (SetMovementMode, ClearTriggeredList of the weapon,
+  // ResetInteractAnimation, StopPlayOverlayAni: nothing to do in the unit); GetVelocity: none [guess: the port keeps no
+  // velocity of a person]
+  {
+    auto poseOf = [this](Machine& c) {
+      size_t n;
+      const uint32_t h = entityOf(c.self());
+      int p = -1;
+      if(isNpc(h,n) && host.npcPose) p = host.npcPose(n);
+      return uint32_t(p>=1 && p<=4 ? p : 1);
+      };
+    M.bind("?GetPrimaryPose@PSNpc@@QBE?AW4gEPose@@XZ", [poseOf](Machine& c) { c.ret(poseOf(c)); });
+    M.bind("?GetPrimaryPoseExt@PSNpc@@QBE?AW4gEPose@@W4gEAction@@W4gEPhase@@@Z", [poseOf](Machine& c) { c.ret(poseOf(c)); });
+    x86::HostFn prevLast = oldFn("?SetLastHit@PSNpc@@QAEXXZ");
+    M.bind("?SetLastHit@PSNpc@@QAEXXZ", [this,prevLast](Machine& c) {
+      size_t n;
+      const uint32_t h = entityOf(c.self());
+      change("SetLastHit " + who(h));
+      if(unitMine(h) && unitsFight && isNpc(h,n) && host.setLastHit) host.setLastHit(n);
+      else if(prevLast) prevLast(c);
+      });
+    for(const char* nm:{"?SetMovementMode@Entity@@QAEXW4gECharMovementMode@@@Z","?ClearTriggeredList@PSTouchDamage@@QAEXXZ",
+                        "?ResetInteractAnimation@Entity@@QAEXXZ","?StopPlayOverlayAni@Entity@@QAEXXZ"}) {
+      x86::HostFn prev = oldFn(nm);
+      const std::string name = nm;
+      M.bind(nm,[this,prev,name](Machine& c) {
+        if(unitNow!=nullptr) { change(name.substr(1,name.find('@')-1)); return; }
+        if(prev) { prev(c); return; }
+        m.noteMissing(name);
+        });
+      }
+    x86::HostFn prevVel = oldFn("?GetVelocity@Entity@@QBE?AVbCVector@@XZ");
+    M.bind("?GetVelocity@Entity@@QBE?AVbCVector@@XZ", [this,prevVel](Machine& c) {
+      if(unitMine(entityOf(c.self())) || !prevVel) {
+        const uint32_t out = c.arg(0);
+        m.mem.wf(out,0.f); m.mem.wf(out+4,0.f); m.mem.wf(out+8,0.f);
+        if(!unitMine(entityOf(c.self()))) m.noteMissing("?GetVelocity@Entity@@QBE?AVbCVector@@XZ");
+        c.ret(out);
+        return;
+        }
+      prevVel(c);
+      });
+  }
+  // (Fix 1551) PSNpc::CanHit(ms) (Script.dll): the time since its last blow (PSNpc LastHitTimestamp) at least ms, always in
+  // the arena and with the classic A.I. - ZS_Attack_Wait (0x100154e0) waits on it before each blow; the port's fighter
+  // keeps the stamp (g3::rules::canHit). No answer of the port (not its fight): true [guess]
+  M.bind("?CanHit@PSNpc@@QAE_NK@Z", [this](Machine& c) {
+    size_t n;
+    const uint32_t h = entityOf(c.self());
+    int r = -1;
+    if(isNpc(h,n) && host.canHit) r = host.canHit(n,c.arg(0));
+    if(r<0) { if(unitMine(h)) unitLog(*unitNow,"CanHit: no fight of the port - true (ours) (Fix 1551)","canhit?"); r = 1; }
+    c.ret(uint32_t(r));
+    });
   // eCEntity::IsRenderingEnabled: _AI_HoldItems waits while its person is not drawn; the people of the units (the 6
   // nearest within 25 m) are [guess: drawn - the port does not keep it]
   over("?IsRenderingEnabled@eCEntity@@QBE_NXZ", [this](Machine& c) {

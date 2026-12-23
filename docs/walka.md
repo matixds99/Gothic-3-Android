@@ -6027,9 +6027,53 @@ gra `Hero_Stand_None_Bread_P0_Use_Begin` / `_End` i odkłada; kowal przy kowadle
 Port, live: przedmioty ze slotów 2 i 1 jednostki widać w rękach postaci (`World::setScriptItems`, w `npcTools` przed
 narzędziami planu dnia; log `tools: … (its scripts, Fix 1549)`).
 
-**Ustawienie** (Fix 1550): „Testy i logi” → „Interpreter DLL (postacie)”: `wyłączony` / `cień (tylko log)` / `animacje
-i przedmioty` (domyślnie, klucz `dllunits` w `settings.ini`). Konsola `shadow on|off` i `shadow live [on|off]` (bez
-argumentu przełącza) zmieniają to samo ustawienie. Log `dll units: … (…, Fix 1550)`.
+**Ustawienie** (Fix 1550, od Fix 1552 tylko wł./wył.): „Testy i logi” → „Interpreter DLL (postacie)”: `wyłączony` /
+`włączony` (domyślnie, klucz `dllunits` w `settings.ini`, dawne 1 i 2 = włączony). Włączony: jednostki, ich ruchy i
+przedmioty na postaciach oraz walka ze skryptów (etap 4). Konsola `shadow on|off` zmienia ustawienie; `shadow live
+[on|off]` tylko na tę sesję. Log `dll units: … (…, Fix 1552)`.
+
+### Etap 4: walka ze skryptów (Fix 1551)
+
+Instrukcje walki w `Game.dll`:
+- **`sAICombatMoveInstr`** (0x101696e0), argumenty: `+0` postać (0: koniec od razu), `+4` cel, `+8` `gEAction`, `+0xc`
+  `bCString` faza (`g_pstrPhaseString`, `_AI_Attack` daje `Hit`), `+0x10` float szybkość (`FUN_100042a0`: choroba /
+  arena). `sAICombatMoveStart` (0x1016abb0): akcja do jednostki +0x154, kierunek `Fwd` albo `Left`/`Right`/`Back` z
+  iloczynu skalarnego z wrogiem, ruch `GetAniName(akcja, faza, kierunek)`; nazwa z `_Hit_` idzie dalej w
+  `sAICombatMoveStartRecover` (0x1016e360); pętla `sAICombatMoveItlLoop` (0x1016dd00).
+- Wołają ją: `_AI_Attack` (0x100381a0: akcja 1, faza Hit, `PropertyAction` 1, `AniState` 2, `AddStaminaPoints` −10 / −12,
+  callback `OnAI_Attack`), `_AI_PowerAttack`, `_AI_QuickAttack`, `_AI_Parade`, `_AI_JumpBack`, `_AI_PierceAttack`,
+  `_AI_HackAttack`, `_AI_SimpleWhirl`, `_AI_WhirlAttack`, `_AI_FinishingAttack`, `_AI_GetUpAttack/Parade`, a także reakcje
+  (`_AI_Stumble`…, `_AI_Die`, AssessHit, `ZS_SitKnockDown`, `ZS_Unconscious`, `ZS_Stunned`…).
+- **`sAIGotoInstr`** (0x10169310) / **`sAIGotoStart`** (0x10169b30), argumenty: `+0` jest wektor, `+4` kto idzie, `+8`
+  encja celu, `+0xc` wektor, `+0x18` `gEWalkMode`, `+0x1c` rodzaj celu. Tryb chodu → tryb ruchu: 0→2, 1→3, 3→5, inne→4
+  (`SetSpeedByMode` 0x100e9390: 2 → szablon +0x4c, 3 i 10 → +0x44, 5 → +0x48, 6 → +0x84, 0xd → +0x88, 0xe → 0, 4 → 1,0).
+  Rodzaj 1: za encją; 2–8: punkt 100 cm (0x102baea0) od idącego w kierunku względem d (kierunek do celu): 2 od celu,
+  3 d×(0,1,0) = (−dz,0,dx), 4 d×(0,−1,0), 5/6 bok z przesunięciem, 7/8 bok z odwrotnym przesunięciem. Koniec przy
+  `GetGoalReached`.
+- Stany `ZS_Attack_*` (tryb chodu, rodzaj): `Goto` 0x10015640 (`GetCombatWalkMode`, 1), `Sprint` 0x10015d90 (3, 1),
+  `ChangePosition` 0x10015fa0 (2, 1), `GoBack` 0x100163d0 (2, 2), `StrafeLeft` 0x10016690 (2, 7), `StrafeRight`
+  0x10016850 (2, 8), `TurnLeft` 0x10016ab0 (2, 3), `TurnRight` 0x10016c80 (2, 4).
+
+Port (`src/script_unit.cpp`, `src/fight.cpp` `Brain::dllThink`, `Viewer::dllFightBridge`, `World::DllFight`):
+- przełącznik włączony: do 6 postaci najbliżej bohatera do 25 m; walczący wręcz (wojownik walki portu z wrogiem, AIMode 3)
+  przed ludźmi w rutynie; ich jednostka dostaje zadanie `ZS_Attack` (nowa jednostka przy wejściu w walkę);
+- cios / zasłona / unik z `sAICombatMoveInstr` idzie do wojownika jako akcja portu (1 Attack, 2 PowerAttack, 3–5
+  QuickAttack, 9 SprintAttack → PowerAttack, 6 SimpleWhirl, 10 WhirlAttack, 11 PierceAttack, 14 HackAttack, 15
+  FinishingAttack, 16–18 Parade, 51 JumpBack), gdy wojownik jest wolny (Idle albo zasłona); koniec instrukcji, gdy wróci do
+  Idle (zasłona: gdy podniesiona); inne akcje (potknięcia, śmierć) – koniec od razu, reakcje robi port;
+- dojście z `sAIGotoInstr` w walce → `AttackMove`: 1 Goto (tryb chodu 3: Sprint), 2 GoBack, 3/5 TurnLeft, 4/6 TurnRight,
+  7 StrafeLeft, 8 StrafeRight; ruch wykonuje blok ruchu walki portu; koniec przy pierścieniu zasięgu (Goto) albo po 90 cm /
+  3 s / zablokowaniu (pozostałe);
+- zasłona trzymana, dopóki skrypty są w `ZS_Attack_Parade`; `ZS_Attack_End` po co najmniej 2 s walki kończy walkę portu;
+- `PSNpc::CanHit(ms)`: `g3::rules::canHit` ze znacznikiem ostatniego ciosu wojownika (`SetLastHit` skryptów też go
+  ustawia); `StaminaPoints`/`Max` postaci: wytrzymałość wojownika; `GetPrimaryPose`/`Ext`: poza ruchu wojownika;
+- prowadzony przez skrypty nie czeka na żeton ataku (`CombatSystem::setTokenFree`);
+- `g_pstrPhaseString` (import danych `Game.dll` 0x103f7808, w interpreterze wyzerowana pamięć) wypełniony nazwami
+  `gEPhase` z inicjalizatora `Game.dll` (`kPhase`): `_AI_Attack` daje `Hit`, `_AI_PowerAttack` `Raise`;
+- obrażenia, trafienia, ruchy i reakcje (AssessHit) – port (wzory z DLL jak dotąd); łuk i magia – mózg portu.
+
+Próba (`unit7`, `FIGHT=150`): `ZS_Attack` → `ZS_Attack_Loop` → miecz (`HoldRight It_Sword`) → kolejno `Attack`, `PowerAttack`,
+`QuickAttackL`, `Parade`, z `CanHit` i `Wait` 100 ms między ciosami (wcześniej pętla na niedowiązanym `CanHit`).
 
 **Port: live** (Fix 1544; domyślnie włączony od Fix 1550):
 - ruch, który jednostka gra (`sAIPlayAniInstr` / `StartPlayAni`), pokazany na postaci stojącej na swoim miejscu (`walk`
@@ -6038,7 +6082,7 @@ argumentu przełącza) zmieniają to samo ustawienie. Log `dll units: … (…, 
   (`World::bindNewMotions`, także w pamięci układów `boundCache`).
 
 **Brak / zgadywane w jednostce:**
-- **[brak]** instrukcje walki i celowania; druga encja `PlayAni`; skala czasu +0x168 (= 1); `other` (brak); ruch
+- **[brak]** instrukcje celowania (`sAIPrepareAimInstr`, `sAIPlayAimInstr`); walka tylko wręcz (Fix 1551); druga encja `PlayAni`; skala czasu +0x168 (= 1); `other` (brak); ruch
   postaci (Goto tylko czeka na port); `GetLeft/RightEquipSlot` (Fix 1549: slot z pliku świata);
 - **[zgad]** argumenty `StartPlayAni` (`VbCString`, int, bool, float, …: kolejność z nazwy importu); kierunek `Fwd`; poza
   `P0`.

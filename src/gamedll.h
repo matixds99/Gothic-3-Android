@@ -331,6 +331,15 @@ class ScriptDll {
       std::function<std::vector<NpcItem>(size_t)> npcItems;
       // (Fix 1549) an item template by its name (It_Cup ...): its gEUseType and gEItemCategory; false: no such template
       std::function<bool(const std::string&, int&, int&)> itemInfo;
+      // (Fix 1551) the port carries out the fight of this person as its unit's scripts say (Interpreter DLL on, in a fight)
+      std::function<bool(size_t)> fightDriven;
+      // (Fix 1551) PSNpc::CanHit(ms) of its fighter in the port's fight: 1 / 0, -1 not in it
+      std::function<int(size_t, uint32_t)> canHit;
+      // (Fix 1551) of its fighter in the port's fight: the stamina (2 StaminaPoints, 3 StaminaPointsMax; -1 none), gEPose
+      // of the motion playing (1 P0 .. 4 P3, -1 none), PSNpc::SetLastHit (the clock of CanHit)
+      std::function<int(size_t, int)>  npcStamina;
+      std::function<int(size_t)>       npcPose;
+      std::function<void(size_t)>      setLastHit;
       };
 
     // Script_Game.dll: false when it cannot be loaded (the log says why)
@@ -434,6 +443,13 @@ class ScriptDll {
       float    aniLen = 0;               // s: the length of the motion found
       bool     loop = false, overlay = false, begin = false, beginDone = false;
       int      seconds = 0;
+      // (Fix 1551) CombatMove {+0 self, +4 target, +8 gEAction, +0xc bCString phase, +0x10 float speed}; the instruction
+      // carried out by the port's fight (ext): done when the port says so (extDone); start: where the person stood
+      int      action = 0;
+      std::string phase;
+      bool     ext = false, extDone = false;
+      V3       start;
+      uint32_t serial = 0;               // the instructions of the unit counted (a new one: a new number)
       };
     struct Unit {
       uint32_t entity = 0;               // the person (its handle)
@@ -457,6 +473,7 @@ class ScriptDll {
       struct Stack { std::string name; uint32_t quality = 0; int amount = 1, slot = 0, home = 0, useType = 0, category = 0; };
       std::vector<Stack> inv;
       std::string hands;                 // "left|right" last logged
+      uint32_t serials = 0;              // (Fix 1551) the instructions begun
       };
     // one frame of a person's unit (made on the first, with the port's task portTask: the state ZS_* without its part);
     // false: no unit (no such state in the DLL, the unit stopped on a fault)
@@ -467,6 +484,9 @@ class ScriptDll {
     const Unit* unitOf(uint32_t entity) const { auto it = units.find(entity); return it==units.end() ? nullptr : &it->second; }
     std::string unitDescribe(uint32_t entity) const;    // its task, state, stack, instruction, motion (console)
     bool     unitsLive = false;          // (Fix 1544) the motions of its scripts shown on the person
+    bool     unitsFight = false;         // (Fix 1551) the fight of the units' people carried out by the port as their scripts say
+    // (Fix 1551) the instruction a unit waits on, carried out by the port (a blow, a walk of the fight), is over
+    bool     unitFinish(uint32_t entity, const std::string& why);
     int      unitLogCap = 60;            // lines a unit writes (then only the summary)
     std::string unitWatch;               // (Fix 1540) a person whose unit logs without the cap ("" none)
 

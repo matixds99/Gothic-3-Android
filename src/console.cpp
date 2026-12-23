@@ -521,9 +521,9 @@ void Viewer::conExec(const std::string& line) {
     // motions of their scripts shown on the people); a person: its unit now, and all of its lines in the log from now
     if(!scriptDll || !scriptDll->loaded()) { conPrint("shadow: Script_Game.dll nie wczytany",3); return; }
     const std::string a = lower(arg(1)), b = lower(arg(2));
-    // (Fix 1550) the console changes the option "Interpreter DLL" of Testy i logi (0 off, 1 the shadow, 2 the motions)
+    // (Fix 1552) the console changes the option "Interpreter DLL" of Testy i logi (on / off)
     if(a=="on" || a=="off") {
-      settings.dllUnits = a=="on" ? std::max(settings.dllUnits,1) : 0;
+      settings.dllUnits = a=="on" ? 1 : 0;
       applyDllUnits("console");
       saveSettings();
       conPrint(std::string("shadow: jednostki skryptów ") + (shadowOn ? "włączone (na sucho" + std::string(scriptDll->unitsLive ? ", animacje na postaciach)" : ")") : "wyłączone"),2);
@@ -531,11 +531,10 @@ void Viewer::conExec(const std::string& line) {
       return;
       }
     if(a=="live") {
-      // "shadow live" alone switches it
+      // "shadow live" alone switches it. (Fix 1552) for this session only, a diagnosis: the option stays on / off
       const bool want = b=="on" ? true : b=="off" ? false : !scriptDll->unitsLive;
-      settings.dllUnits = want ? 2 : (settings.dllUnits>0 ? 1 : 0);
-      applyDllUnits("console");
-      saveSettings();
+      scriptDll->unitsLive = want && shadowOn;
+      if(!scriptDll->unitsLive) { world->clearScriptMotions(); shadowShown.clear(); }
       conPrint(std::string("shadow live: ") + (scriptDll->unitsLive ? "animacje jednostek skryptów na postaciach przy ich miejscach" : "wyłączone (postacie jak w porcie)") +
                (shadowOn ? "" : "; cień wyłączony: shadow on"),2);
       if(world->onLog) world->onLog(std::string("shadow: live ") + (scriptDll->unitsLive ? "on" : "off") + " (console, Fix 1544)");

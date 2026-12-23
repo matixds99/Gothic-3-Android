@@ -67,6 +67,8 @@ class CombatSystem {
     // the caller sets it with setTarget
     void      setAutoTarget(bool on) { autoTarget_ = on; }
     bool      hasToken(FighterId id) const;
+    // (Fix 1551) a fighter whose scripts drive it (Interpreter DLL): it strikes without waiting for a token
+    void      setTokenFree(FighterId id, bool on);
     void      setTarget(FighterId id, FighterId target);
     void      setData(FighterId id, const FighterData& d);      // its values changed (level, team...): resources kept
     void      setResources(FighterId id, float hp, float hpMax, float sp, float spMax);
@@ -138,6 +140,7 @@ class CombatSystem {
       float            t = 0;              // in the state (s)
       float            dur = 0;            // of the motion of the state (s; 0: open, the parade)
       Action           action = Action::None;
+      bool             tokenFree = false;  // (Fix 1551) no token needed (its scripts decide when it strikes)
       int              combo = 0;           // the side of the blow playing: 0 Fwd, 1 Left, 2 Right (QuickAttack 0 R, 1 L)
       int              hitDir = 0;          // gEHitDirection of its routine (QuickAttack takes turns by it)
       float            blowT = 0;           // since its blow began (the state time of OnAI_*), s

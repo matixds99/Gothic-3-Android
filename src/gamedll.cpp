@@ -2423,6 +2423,9 @@ void ScriptDll::bindEngine() {
                            {"??BPropertyStaminaPointsMax@PSDamageReceiver@@QBEJXZ",3}})
     M.bind(name,[this,name,which](Machine& c) {
       const uint32_t h = entityOf(c.self());
+      // (Fix 1551) a person in the port's fight: the stamina of its fighter
+      size_t n;
+      if(isNpc(h,n) && host.npcStamina) { const int v = host.npcStamina(n,which); if(v>=0) { c.ret(uint32_t(v)); return; } }
       if(h!=kHero || !host.stat) { m.noteMissing(std::string(name)); c.ret(0); return; }
       c.ret(uint32_t(std::max(host.stat(h,which),0)));
       });

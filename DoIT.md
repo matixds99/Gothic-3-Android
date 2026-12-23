@@ -1015,12 +1015,21 @@ Spis sekcji: Walka: śmierć, ogłuszenie, ciosy, wartości · Statusy i ochrony
     istnieją tylko w jednostce); stos z ręki wraca do slotu z pliku świata (w grze `GetLeft/RightEquipSlot`,
     nieodczytane); `AssureItemsEx` bez dwóch ostatnich argumentów; `MergeStacks` / `SortStacks` / `ArrangeStacks` nic
     nie robią; `IsRenderingEnabled` postaci jednostek = prawda;
-  - **[nasze]** live domyślnie włączony (Fix 1550, prośba użytkownika), przedmioty skryptów mają pierwszeństwo przed
+  - **[nasze]** live domyślnie włączony (Fix 1550, prośba użytkownika; od Fix 1552 przełącznik tylko wł./wył.), przedmioty skryptów mają pierwszeństwo przed
     narzędziami planu dnia, gdy postać stoi na miejscu z ruchem skryptu;
   - **[zgad]** `StartPlayAni`: kolejność argumentów z nazwy importu, pętla = nie;
   - **[zgad]** `PSParty::GetMembers(true)` w jednostce: najpierw sama postać (`Script.dll` nieodczytany);
   - **[zgad]** punkt rutyny ma tylko zestaw `Interaction` (inne zestawy właściwości punktów nieodczytane);
-  - **[brak]** `sAICombatMoveInstr`, `sAIPrepareAimInstr`, `sAIPlayAimInstr`, `sAIHUDWaitInstr` kończą się od razu; druga
+  - ~~**[brak]** `sAICombatMoveInstr` kończy się od razu~~ (Fix 1551: w walce wykonuje go wojownik portu, w cieniu czeka
+    długość ruchu);
+  - **[zgad]** walka ze skryptów (Fix 1551): koniec ruchu, gdy wojownik wraca do Idle, odrzucony po 0,5 s, najwyżej 5 s;
+    dojście w bok / w tył zaliczone po 90 cm, 3 s albo zablokowaniu (tolerancja `GetGoalReached` nieodczytana); rodzaje
+    celu 5/6 jak 3/4 (bez przesunięcia); `ZS_Attack_End` kończy walkę portu dopiero po 2 s w `ZS_Attack`; `CanHit` bez
+    walki portu = prawda; `GetPrimaryPoseExt` = poza ruchu wojownika; `GetVelocity` = 0; SprintAttack (9) jako
+    PowerAttack;
+  - **[nasze]** walczący (Fix 1551) mają pierwszeństwo w 6 jednostkach; prowadzony przez skrypty nie czeka na żeton ataku
+    portu; łucznicy i magowie walczą mózgiem portu;
+  - **[brak]** `sAIPrepareAimInstr`, `sAIPlayAimInstr`, `sAIHUDWaitInstr` kończą się od razu; druga
     encja `PlayAni` pomijana; skala czasu +0x168 = 1; `other` jednostki = brak; `sAIOutputInstr` nic nie mówi.
 - **[nasze] Efekty ze skryptów (Fix 1533):** miejsce zerowe albo dalej niż 100 m od bohatera odrzucane (brakująca funkcja
   silnika daje śmieciową pozycję); w grze bez takiego progu. **[zgad]** pole `Effect` (+0x90) encji każdej postaci (skrypty

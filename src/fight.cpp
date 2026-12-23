@@ -703,6 +703,7 @@ struct World::FightImpl : combat::ICombatWorldQuery, combat::ICombatEvents {
     int      shootPhase = -1;
     bool     drinkDone = false;            // _AI_UseItem finished: the update heals it and takes the potion
     combat::FighterId hitBy = combat::kNone;   // the last who struck it (OnTouchDamage 0x100b47b0: the Inflictor)
+    std::function<World::DllFight*()> dllOf;   // (Fix 1551) the orders of its unit of the scripts (Interpreter DLL)
     int   roll100() { return std::min(99,int(rnd()*100.f)); }
     float rnd() { rng = rng*1664525u+1013904223u; return float(rng>>8)/float(1u<<24); }
     bool  has(int kind, int c = 0) const { return moves && moves->blows[size_t(kind)][size_t(c)].hit.valid; }
@@ -931,6 +932,15 @@ struct World::FightImpl : combat::ICombatWorldQuery, combat::ICombatEvents {
       const bool foeFaces = dist>1.f && combat::dot(combat::forwardOf(foe->yaw),d*(-1.f/dist))>0.5f;
       const bool foeStrikes = foe->state==State::Windup || (foe->state==State::Strike && foe->stateTime<0.15f);
       const bool coming   = near && foeFaces && foeStrikes;
+      // (Fix 1551) its unit of the scripts drives the fight (Interpreter DLL on): a melee fighter (ranged and magic stay
+      // the port's: sAIPrepareAimInstr / sAIPlayAimInstr are not carried out)
+      if(World::DllFight* D = dllOf ? dllOf() : nullptr) {
+        if(D->lastHit) { D->lastHit = false; stamp = now; }
+        D->accepted = D->on && rangedKind==0 && magicKind==0;
+        D->stamp = stamp; D->now = now; D->arena = attackReason==18; D->extended = extended;
+        D->state = int(self.state);
+        if(D->accepted) return dllThink(*D,self,dt);
+        }
       if(self.state==State::Block) {
         holdT += dt;
         if(extended) {
@@ -975,6 +985,72 @@ struct World::FightImpl : combat::ICombatWorldQuery, combat::ICombatEvents {
         if(roll<0.30f && has(2)) return Action::QuickAttack;
         return Action::Attack;
         }
+      return Action::None;
+      }
+
+    // (Fix 1551) the fight as its unit of the scripts orders it (Script_Game.dll ZS_Attack, src/script_unit.cpp): the
+    // move of sAICombatMoveInstr (its gEAction) started once its fighter is free, the walk of sAIGotoInstr as `mv` (the
+    // movement block below carries it out); the port's fight plays the motions and deals the hits and their damage, and
+    // tells (doneSerial, atGoal, blocked) when the move is over. The reactions (stumbles, knock-downs: the moves of
+    // AssessHit) stay the port's own.
+    combat::Action dllThink(World::DllFight& D, const combat::FighterView& self, float dt) {
+      using combat::Action; using combat::State;
+      auto isParade = [](int a) { return a==16 || a==17 || a==18; };
+      if(D.ended) {
+        D.ended = false; endAttack = true; mv = AM::Loop;
+        if(log) log(selfName + " ZS_Attack ended in its scripts: the port drops its foe (Fix 1551)");
+        return self.state==State::Block ? Action::BlockRelease : Action::None;
+        }
+      // the move begun: over when its fighter is back to Idle (the parade: once up); refused (it never left Idle): after
+      // 0.5 s [guess]
+      if(D.busy) {
+        D.busyT += dt;
+        if(isParade(D.action) && self.state==State::Block) { D.busy = false; D.doneSerial = D.taken; }
+        else if(self.state!=State::Idle) D.seen = true;
+        else if(D.seen || D.busyT>0.5f) { D.busy = false; D.doneSerial = D.taken; }
+        }
+      // a new move: started when its fighter is free (the parade let go first for any other move)
+      if(D.serial!=D.taken && !D.busy) {
+        if(self.state==State::Block && !isParade(D.action)) { holdT = 0; return Action::BlockRelease; }
+        if(self.state!=State::Idle && self.state!=State::Block) return Action::None;     // struck, reeling, striking: it waits
+        D.taken = D.serial; D.busy = true; D.seen = false; D.busyT = 0;
+        if(self.state==State::Block) { D.busy = false; D.doneSerial = D.taken; return Action::None; }   // the parade is up
+        Action a = Action::None;
+        switch(D.action) {
+          case 1: a = Action::Attack; break;
+          case 2: a = Action::PowerAttack; break;
+          case 3: case 4: case 5: a = Action::QuickAttack; break;              // QuickAttack, QuickAttackR / L
+          case 9: a = has(1) ? Action::PowerAttack : Action::Attack; break;    // SprintAttack: no motion of its own in the port's fight
+          case 6: a = Action::SimpleWhirl; break;
+          case 10: a = Action::WhirlAttack; break;
+          case 11: a = Action::PierceAttack; break;
+          case 14: a = Action::HackAttack; break;
+          case 15: a = Action::FinishingAttack; break;
+          case 16: case 17: case 18: a = Action::BlockPress; holdT = 0; holdMin = 0; break;
+          case 51: a = Action::Dodge; break;
+          default: break;
+          }
+        if(a!=Action::None) lastMove = D.action;
+        if(log && D.logged<60) {
+          ++D.logged;
+          log(selfName + " ZS_Attack of its scripts: action " + std::to_string(D.action) +
+              (a==Action::None ? " is no move of the port's fighter (its reactions are the port's) - over" : " started") + " (Fix 1551)");
+          }
+        if(a==Action::None) { D.busy = false; D.doneSerial = D.taken; }
+        return a;
+        }
+      // the parade held while its scripts stand in ZS_Attack_Parade
+      if(self.state==State::Block) {
+        holdT += dt;
+        if(!D.parade && !D.busy && holdT>combat::Tuning{}.paradeReady) { holdT = 0; return Action::BlockRelease; }
+        return Action::None;
+        }
+      // the walk its scripts ordered
+      const AM want = AM(std::clamp(D.move,0,int(AM::Cast)));
+      if(want!=mv) { mv = want; mvT = 0; if(mv==AM::Goto || mv==AM::Sprint) { taskT = 0; atGoal = false; } }
+      walkMode = D.walkMode;
+      D.atGoal = atGoal;
+      D.blocked = mvT>=99.f;
       return Action::None;
       }
 
@@ -1978,6 +2054,7 @@ struct World::FightImpl : combat::ICombatWorldQuery, combat::ICombatEvents {
     s.brain->selfName = d.name;
     s.brain->log = [this](const std::string& line) { if(w.onLog) w.onLog("fight: " + line); };
     s.brain->parades = d.canParade;
+    s.brain->dllOf = [this,i]() { return w.npcDll(i); };
     s.id = cs->add(d,weaponOf(n),moves ? *moves : none,s.body.get(),s.anim.get(),s.brain.get());
     cs->setResources(s.id,n.hp,n.hpMax,100.f,100.f);
     if(d.staffParade && w.onLog)
@@ -3329,6 +3406,11 @@ void World::fightUpdate(float dt, Float3& heroPos, float& heroYaw, HeroFight& hf
       auto& b = *s.brain;
       b.now = F.gameNow;
       b.ac = attackConst;
+      // (Fix 1551) what its unit of the scripts reads of its fighter, and no token of the port's for it (the game lets
+      // everyone strike; the tokens are ours) while the scripts drive it
+      n.dll.pose = cs.primaryPose(s.id);
+      if(const auto* r = cs.resources(s.id)) { n.dll.sp = r->sp(); n.dll.spMax = r->spMax(); }
+      cs.setTokenFree(s.id,n.dll.on && n.dll.accepted);
       const int ar = npcAttackReason ? npcAttackReason(s.npc) : 0;
       b.attackReason = ar>0 ? ar : 12;
       b.gatePursuit = n.hostile && gateFightLethal && gateFightLethal(s.npc);
@@ -4578,3 +4660,6 @@ void World::startHeroBurnSmoke(const Float3& middle, const std::string& why) {
     heroSmokeFx.push_back(id);
   if(onLog) onLog("burn smoke: the hero smokes (" + why + ", ours, Fix 1449)");
   }
+
+// (Fix 1551) in the port's fight: a fighter of the combat system
+bool World::npcFighter(size_t i) const { return i<npcs.size() && npcs[i].fid!=combat::kNone; }

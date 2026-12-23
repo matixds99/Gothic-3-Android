@@ -195,6 +195,13 @@ Zasady:
   - `tools: … (its scripts, Fix 1549)`: przedmiot widoczny w ręce postaci – czy w tej ręce, co trzeba, i czy znika po `HoldRight_End`;
   - czy ruch i przedmiot nie migają, gdy postać zaczyna iść (wtedy wraca ruch portu);
   - „cień (tylko log)” – postacie jak przed Fix 1544, log `shadow:` nadal; „wyłączony” – brak linii `shadow:` i koszt w podsumowaniu 0.
+- Fix 1551–1552 (walka ze skryptów, przełącznik wł./wył.): w „Testy i logi” „Interpreter DLL (postacie)” ma tylko „wyłączony” / „włączony”; po wczytaniu DLL `dll units: on: … and their fight (…, Fix 1552)`. Walka wręcz z człowiekiem (np. strażnik, bandyta), w logu:
+  - `dll fight: X driven by its scripts: ZS_Attack in its unit (Fix 1551)` przy wejściu w walkę;
+  - `shadow: X fights: Attack / PowerAttack / QuickAttackL / Parade … the port's fighter carries it out` i `fight: X ZS_Attack of its scripts: action N started` – czy ciosy idą, czy nie za często / za rzadko w porównaniu z PC (nagranie z Winlatora);
+  - `the port: its fighter's move N over` po każdym ciosie; `not over in the port after 5 s` – ruch nie wystartował (do poprawy);
+  - `goes to … goal kind 7/8/2/3/4 … the port's fight walks it` – kroki w bok i do tyłu; `at the ring of its foe` przy dojściu;
+  - `CanHit: no fight of the port`, `no longer driven by its scripts`, `its unit faulted` – rzeczy do poprawy;
+  - czy NPC nie stoi bezczynnie (zasada „nikt nie stoi”), czy zasłona nie wisi bez końca; z wyłączonym przełącznikiem walka jak przed Fix 1551.
 
 - Wiązania `GUI2::GetActivePage` / `IsAnyPageOpen` (Fix 947) – zrobione, nie sprawdzone z DLL.
 - Inna wersja `Script_Game.dll` niż oryginalna: adresy funkcji – log `scriptdll: …`.

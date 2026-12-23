@@ -3408,7 +3408,7 @@ void Viewer::setSettingsFile(const std::string& file) {
     if(k=="speed")   settings.speed   = std::clamp(v,0,3);
     if(k=="test")    settings.test    = std::clamp(v,0,1);
     if(k=="scriptreport") settings.scriptReport = std::clamp(v,0,1);
-    if(k=="dllunits") settings.dllUnits = std::clamp(v,0,2);
+    if(k=="dllunits") settings.dllUnits = v>0 ? 1 : 0;      // (Fix 1552) on / off: the old 1 and 2 are on
     if(k=="quickloot") settings.quickLoot = std::clamp(v,0,1);
     if(k=="quickbar") settings.quickBar = std::clamp(v,0,1);
     if(k=="potionbuttons") settings.potionButtons = std::clamp(v,0,1);
@@ -4396,8 +4396,8 @@ void Viewer::menuAction(int a) {
       storyTest("","the button of Testy i logi");
       break;
     case ActDllUnits:
-      // (Fix 1550) Interpreter DLL (Testy i logi): off -> the shadow (the log only) -> the motions on the people -> off
-      settings.dllUnits = (settings.dllUnits+1)%3;
+      // (Fix 1552) Interpreter DLL (Testy i logi): on / off
+      settings.dllUnits = settings.dllUnits ? 0 : 1;
       applyDllUnits("option Interpreter DLL");
       saveSettings();
       break;
@@ -10525,28 +10525,60 @@ void Viewer::scriptShadowTick(float dt) {
     for(size_t i:std::vector<size_t>(shadowShown.begin(),shadowShown.end())) unshow(i);
     return;
     }
+  // (Fix 1551) and the people in the port's fight (a fighter with a foe, AIMode 3): their unit runs ZS_Attack and the
+  // port's fighter carries out its moves and walks (World::DllFight); the fighters first among the 6
   std::vector<std::pair<float,size_t>> near;
+  std::set<size_t> fighters;
   for(size_t i=0; i<world->npcCount(); ++i) {
-    if(!world->npcPerson(i) || !world->npcAlive(i) || world->npcAiMode(i)!=0 || world->followMode(i)!=0 || int(i)==world->talkNpc) continue;
+    if(!world->npcPerson(i) || !world->npcAlive(i) || world->followMode(i)!=0 || int(i)==world->talkNpc) continue;
+    const int mode = world->npcAiMode(i);
+    const bool fights = mode==3 && world->npcFighter(i) && world->npcFightTarget(i)!=-2L;
+    if(mode!=0 && !fights) continue;
     const Float3 p = world->npcPos(i);
     const float d2 = (p.x-heroPos.x)*(p.x-heroPos.x)+(p.z-heroPos.z)*(p.z-heroPos.z);
-    if(d2<=2500.f*2500.f && !world->npcState(i).empty()) near.push_back({d2,i});
+    if(d2>2500.f*2500.f) continue;
+    if(fights) { fighters.insert(i); near.push_back({d2-1e9f,i}); }
+    else if(!world->npcState(i).empty()) near.push_back({d2,i});
     }
   std::sort(near.begin(),near.end());
   if(near.size()>6) near.resize(6);
   std::set<uint32_t> keep;
   for(auto& [d,i]:near) keep.insert(ScriptDll::npcHandle(i));
+  for(size_t i=0; i<world->npcCount(); ++i)
+    if(auto* D = world->npcDll(i); D->on && (!fighters.count(i) || !keep.count(ScriptDll::npcHandle(i)))) {
+      if(world->onLog) world->onLog("dll fight: " + world->npcEntity(i) + " no longer driven by its scripts (" +
+                                    (fighters.count(i) ? "not among the 6 nearest" : "out of the port's fight") + ", Fix 1551)");
+      *D = World::DllFight();
+      }
   for(uint32_t h:ents)
     if(!keep.count(h)) {
       size_t n;
-      scriptDll->unitDrop(h,"not among the 6 nearest in their routine within 25 m");
+      scriptDll->unitDrop(h,"not among the 6 nearest in their routine or fight within 25 m");
       if(ScriptDll::isNpc(h,n)) unshow(n);
       }
   const auto t0 = std::chrono::steady_clock::now();
   const uint64_t s0 = scriptDll->m.steps;
   for(auto& [d,i]:near) {
-    scriptDll->unitStep(i,dt,world->npcState(i));
+    const bool fights = fighters.count(i)>0;
+    World::DllFight& D = *world->npcDll(i);
+    if(fights && !D.on && scriptDll->unitsFight) {
+      // a unit made anew for the fight (its routine's left)
+      if(scriptDll->unitOf(ScriptDll::npcHandle(i))!=nullptr) scriptDll->unitDrop(ScriptDll::npcHandle(i),"its person fights: ZS_Attack anew");
+      D = World::DllFight();
+      D.on = true;
+      if(world->onLog) world->onLog("dll fight: " + world->npcEntity(i) + " driven by its scripts: ZS_Attack in its unit (Fix 1551)");
+      }
+    scriptDll->unitStep(i,dt,fights ? std::string("ZS_Attack") : world->npcState(i));
     const auto* u = scriptDll->unitOf(ScriptDll::npcHandle(i));
+    if(fights && D.on) {
+      if(u==nullptr || u->fault) {
+        if(world->onLog) world->onLog("dll fight: " + world->npcEntity(i) + ": its unit " + (u ? "faulted" : "is not made") + " - the port's own fight (Fix 1551)");
+        D = World::DllFight();
+        }
+      else dllFightBridge(i,*u,D);
+      unshow(i);    // the port's fighter shows its own motions (the moves carried out), not a routine's
+      continue;
+      }
     if(scriptDll->unitsLive && u!=nullptr && !u->ani.empty() && world->setScriptMotion(i,u->ani,u->aniLoop)) {
       shadowShown.insert(i);
       // (Fix 1549) and the items its scripts hold (the stacks in its slots 2 LeftHand and 1 RightHand)
@@ -10571,18 +10603,62 @@ void Viewer::scriptShadowTick(float dt) {
     }
   }
 
+// (Fix 1551) the orders of a fighter's unit of the scripts to its fighter, and what the fighter did back to the unit:
+// - sAICombatMoveInstr (kind 5): its gEAction ordered once (a new number); over when the fighter is done with it;
+// - sAIGotoInstr (kind 2): the walk as AttackMove - goal kind (sAIGotoStart 0x10169b30) 1 to its target: Goto (walk
+//   mode 3: Sprint), 2 away: GoBack, 3 / 4 aside (d x up / d x down): TurnLeft / TurnRight, 7 / 8: StrafeLeft / Right,
+//   5 / 6: TurnLeft / TurnRight [guess: their translation not carried out]; at the ring of its target (Goto) over;
+// - the state ZS_Attack_Parade: the parade held; anything else (Wait, PlayAni): it stands (Loop)
+void Viewer::dllFightBridge(size_t i, const ScriptDll::Unit& u, World::DllFight& D) {
+  const uint32_t h = ScriptDll::npcHandle(i);
+  const auto& in = u.instr;
+  const std::string st = g3::lowerName(u.state);
+  D.parade = st=="zs_attack_parade";
+  if(!D.accepted) return;     // ranged / magic: the port's own (the unit runs on in the log)
+  // its scripts ended the fight: ZS_Attack_End after 2 s or more in ZS_Attack (a fault or an empty target does not end the port's)
+  if(!D.ended && st=="zs_attack_end" && u.taskMs>=2000.f && !u.fault) {
+    D.ended = true;
+    if(world->onLog) world->onLog("dll fight: " + world->npcEntity(i) + " ZS_Attack_End in its scripts after " + std::to_string(int(u.taskMs/1000.f)) + " s (Fix 1551)");
+    }
+  int move = 0;   // AttackMove::Loop
+  using AM = g3::rules::AttackMove;
+  if(in.kind==5 && in.ext && in.serial!=0 && D.serial!=in.serial && D.taken!=in.serial) {
+    D.serial = in.serial;
+    D.action = in.action;
+    }
+  if(in.kind==2 && in.ext) {
+    switch(in.gotoMode) {
+      case 1: move = int(in.walkMode==3 ? AM::Sprint : AM::Goto); break;
+      case 2: move = int(AM::GoBack); break;
+      case 3: case 5: move = int(AM::TurnLeft); break;
+      case 4: case 6: move = int(AM::TurnRight); break;
+      case 7: move = int(AM::StrafeLeft); break;
+      case 8: move = int(AM::StrafeRight); break;
+      default: move = int(AM::Goto); break;
+      }
+    D.walkMode = in.walkMode;
+    if(in.gotoMode==1 && D.atGoal) scriptDll->unitFinish(h,"at the ring of its foe (GetGoalReached)");
+    else if(in.gotoMode!=1 && D.blocked) scriptDll->unitFinish(h,"the walk blocked by the world");
+    }
+  D.move = move;
+  if(in.kind==5 && in.ext && D.doneSerial==in.serial && in.serial!=0)
+    scriptDll->unitFinish(h,"its fighter's move " + std::to_string(in.action) + " over");
+  }
+
 void Viewer::applyDllUnits(const std::string& why) {
-  const bool on = settings.dllUnits>0, live = settings.dllUnits==2;
+  // (Fix 1552) on: the units of the scripts, their motions and items on the people and their fight (Fix 1551); off: none
+  const bool on = settings.dllUnits>0, live = on;
   const bool was = shadowOn, wasLive = scriptDll && scriptDll->unitsLive;
   shadowOn = on;
-  if(scriptDll) scriptDll->unitsLive = live;
+  if(scriptDll) { scriptDll->unitsLive = live; scriptDll->unitsFight = on; }
   if(!live && world) {
     world->clearScriptMotions();
     shadowShown.clear();
+    for(size_t i=0; i<world->npcCount(); ++i) if(auto* D = world->npcDll(i)) D->on = false;
     }
   if(world && world->onLog && (was!=on || wasLive!=live))
-    world->onLog(std::string("dll units: ") + (!on ? "off" : live ? "the shadow and the motions and items of the scripts on the people" :
-                 "the shadow (dry, the log only)") + " (" + why + ", Fix 1550)");
+    world->onLog(std::string("dll units: ") + (!on ? "off" : "on: the units of the scripts, their motions and items on the people and their fight") +
+                 " (" + why + ", Fix 1552)");
   }
 
 void Viewer::scriptSelfTest() {
@@ -10862,6 +10938,21 @@ void Viewer::scriptSelfTest() {
   host.npcActor      = [](size_t) { return std::string("Hero"); };
   host.npcPointUse   = [this](size_t n) { return world ? world->npcPlaceUse(n) : -1; };
   host.npcAtPlace    = [this](size_t n) { return world && world->npcAtPlace(n); };
+  // (Fix 1551) the fight of a unit's person in the port's fight (its fighter): driven by its scripts, CanHit by the stamp
+  // of its last blow, its stamina and pose, SetLastHit
+  host.fightDriven   = [this](size_t n) { auto* D = world ? world->npcDll(n) : nullptr; return D!=nullptr && D->on; };
+  host.canHit        = [this](size_t n, uint32_t ms) {
+    auto* D = world ? world->npcDll(n) : nullptr;
+    if(D==nullptr || !D->on || !world->npcFighter(n)) return -1;
+    return g3::rules::canHit(D->stamp,D->now,float(ms)/1000.f,D->arena,D->extended) ? 1 : 0;
+    };
+  host.npcStamina    = [this](size_t n, int which) {
+    auto* D = world ? world->npcDll(n) : nullptr;
+    if(D==nullptr || !D->on || !world->npcFighter(n)) return -1;
+    return int(which==2 ? D->sp : D->spMax);
+    };
+  host.npcPose       = [this](size_t n) { auto* D = world ? world->npcDll(n) : nullptr; return D!=nullptr && D->on ? D->pose : -1; };
+  host.setLastHit    = [this](size_t n) { if(auto* D = world ? world->npcDll(n) : nullptr) D->lastHit = true; };
   // (Fix 1549) what a person carries (the world file: its inventory and slots) and the item templates by name
   host.npcItems      = [this](size_t n) {
     std::vector<ScriptDll::Host::NpcItem> v;
@@ -11750,11 +11841,12 @@ void Viewer::scriptSelfTest() {
     scriptDll.reset();
     return;
     }
-  // (Fix 1550) the option Interpreter DLL: the units of the scripts and their motions (default: the motions)
+  // (Fix 1552) the option Interpreter DLL: on (default) the units of the scripts, their motions, items and fight; off none
   shadowOn = settings.dllUnits>0;
-  scriptDll->unitsLive = settings.dllUnits==2;
-  log(std::string("dll units: ") + (settings.dllUnits==0 ? "off" : settings.dllUnits==1 ? "the shadow (dry, the log only)" :
-      "the shadow and the motions and items of the scripts on the people") + " (option Interpreter DLL of Testy i logi, Fix 1550)");
+  scriptDll->unitsLive = shadowOn;
+  scriptDll->unitsFight = shadowOn;
+  log(std::string("dll units: ") + (shadowOn ? "on: the units of the scripts, their motions and items on the people and their fight" : "off") +
+      " (option Interpreter DLL of Testy i logi, Fix 1552)");
   // (Fix 1199) the addresses of the scripts, their constants and the patched places (gamescript_index.inc,
   // docs/walka.md) are read off one Script_Game.dll: 1 265 664 bytes (Gothic 3 1.75 - Community Patch / Enhanced
   // Edition). Another version (a tester's "original files": 2 457 600 bytes, its constants 0xCDCDCDCD, AssessActive-
@@ -15050,7 +15142,7 @@ void Viewer::paintOptions(Painter& p) {
       add("Tryb testowy",onoff,&st.test,ActTest);
       add("Raport skryptów",onoff,&st.scriptReport,ActScriptReport);
       // (Fix 1550) the units of the scripts of Script_Game.dll for the people near the hero (src/script_unit.cpp)
-      add("Interpreter DLL (postacie)",{"wyłączony","cień (tylko log)","animacje i przedmioty"},&st.dllUnits,ActDllUnits);
+      add("Interpreter DLL (postacie)",{"wyłączony","włączony"},&st.dllUnits,ActDllUnits);
       // (Fix 1203) a button, no setting: the scenario tests on a copy of the game (src/scenario.cpp)
       add("Testy scenariuszy",{"uruchom"},nullptr,ActScenarios,true);
       // (Fix 1205) a button: the walk through the story without playing (story.txt)

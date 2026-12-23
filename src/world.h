@@ -858,6 +858,32 @@ class World {
     int            scriptMotionsShown() const;
     // (Fix 1549) live: the items in the hands of its unit (template names, "" empty), shown while its motion is
     void           setScriptItems(size_t i, const std::string& left, const std::string& right);
+    // (Fix 1551) the fight of a person carried out as its unit of the scripts (Script_Game.dll ZS_Attack) says: the
+    // viewer writes the orders of its unit (the move of sAICombatMoveInstr, the walk of sAIGotoInstr), the brain of its
+    // fighter (fight.cpp) carries them out and writes back what its fighter does
+    struct DllFight {
+      bool     on = false;         // its unit drives the fight (Interpreter DLL on, ZS_Attack in its scripts)
+      bool     accepted = false;   // the brain takes the orders (a melee fighter: ranged and magic stay the port's)
+      int      move = 0;           // g3::rules::AttackMove of the walk (0 Loop: it stands)
+      int      walkMode = 2;       // gEWalkMode of its Goto
+      int      action = 0;         // gEAction of the move begun (sAICombatMoveInstr)
+      uint32_t serial = 0, taken = 0, doneSerial = 0;   // the moves ordered, started by the brain, over
+      bool     busy = false, seen = false;              // the brain: the move started, its fighter left Idle
+      float    busyT = 0;
+      bool     parade = false;     // its scripts are in ZS_Attack_Parade: the parade stays up
+      bool     ended = false;      // its scripts ended ZS_Attack: the port drops the foe
+      bool     atGoal = false;     // the brain: at the ring of its foe (Goto / Sprint)
+      bool     blocked = false;    // the brain: the walk aside / back blocked by the world
+      bool     lastHit = false;    // PSNpc::SetLastHit of its scripts (the clock of CanHit)
+      double   stamp = 0, now = 0; // the brain: its LastHitTimestamp and the clock of the game (s)
+      bool     arena = false, extended = true;
+      int      state = 0;          // combat::State of its fighter
+      int      pose = 1;           // gEPose of the motion playing
+      float    sp = 100, spMax = 100;
+      int      logged = 0;
+      };
+    DllFight*      npcDll(size_t i) { return i<npcs.size() ? &npcs[i].dll : nullptr; }
+    bool           npcFighter(size_t i) const;      // in the port's fight (a fighter of the combat system)
     // (Fix 1304) the point is off the screen of the last frame, or a wall stands between it and the camera
     bool           unseenByHero(const Float3& p) const;
     // (Fix 1307) the nearest routine seat of these gEInteractionUseTypes (83 stool, 84 bench, 88..90 ground by a fire: the
@@ -1958,6 +1984,7 @@ class World {
       int                                   scriptMotion = -1;  // (Fix 1544) live: the motion of its unit of the scripts (npcMotions)
       bool                                  scriptLoop = false;
       std::string                           scriptItemL, scriptItemR;   // (Fix 1549) live: the hands of its unit
+      DllFight                              dll;                // (Fix 1551) its fight as its unit of the scripts says
       std::vector<Float3>                   route;              // the points of the navigation on the way there
       size_t                                routeAt = 0;
       // the story: 1 goes with the hero (JoinPlayer), 2 comes to the hero to speak, 3 leads him to guideTo, 4 goes to

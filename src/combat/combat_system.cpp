@@ -532,7 +532,7 @@ void CombatSystem::think(Fighter& f, float dt) {
   if(hasFoe) foe = view(f.target);
   Action a = f.brain->think(self,hasFoe ? &foe : nullptr,dt);
   // no token of attacking: it waits its turn (parade, jump back yes; a blow no)
-  if(isAttack(a) && !self.token) a = Action::None;
+  if(isAttack(a) && !self.token && !f.tokenFree) a = Action::None;
   if(a!=Action::None) f.in.push(a,clock_);
   }
 
@@ -1024,6 +1024,10 @@ void CombatSystem::assignTokens() {
     req.push_back(r);
     }
   tokens_.assign(req,std::max(1,tuning_.attackTokens));
+  }
+
+void CombatSystem::setTokenFree(FighterId id, bool on) {
+  if(Fighter* f = find(id)) f->tokenFree = on;
   }
 
 bool CombatSystem::hasToken(FighterId id) const {
@@ -1990,7 +1994,7 @@ FighterView CombatSystem::view(FighterId id) const {
   v.hero = f->data.hero;
   v.unconscious = f->unconscious;
   v.target = f->target;
-  v.token = !f->brain || tokens_.has(f->id);
+  v.token = !f->brain || f->tokenFree || tokens_.has(f->id);
   v.push = f->kb.vel;
   return v;
   }
