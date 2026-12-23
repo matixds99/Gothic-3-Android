@@ -1333,8 +1333,29 @@ Outcome CombatSystem::missileHit(FighterId shooter, FighterId victim, const Weap
   return o;
   }
 
-Outcome CombatSystem::resolve(Fighter& att, Fighter& vic, const Vec3& point, bool bladeContact, const HitContactResult* contact) {
+Outcome CombatSystem::resolve(Fighter& att, Fighter& vic, const Vec3& point, bool bladeContact, const HitContactResult* contactIn) {
   if(sparesPlayerParty(att.data,vic.data)) return Outcome::Dodged;
+  // (Fix 1497, ours - asked for) a blade that struck the WeaponTrigger (OnTouchDamage) and no bone capsule bends the
+  // bone nearest to where it touched, with the velocity of the blade there: before, only the few blows meeting a
+  // capsule (21 of 555 in a log) moved the body at all
+  const HitContactResult* contact = contactIn;
+  HitContactResult nearest;
+  if(!contact && bladeContact && !missile_ && tuning_.boneHits && vic.anim && att.blade.hasPrev) {
+    std::vector<BoneHitCapsule> caps;
+    if(vic.anim->boneCapsules(caps) && !caps.empty()) {
+      float best = 1e30f;
+      for(const auto& c:caps) {
+        Vec3 onP, onC;
+        const float d = segmentDistance(point,point,c.a,c.b,&onP,&onC)-c.radius;
+        if(d<best) { best = d; nearest.hitBoneId = c.bone; nearest.parentBone = c.parent; nearest.part = c.part; }
+        }
+      if(nearest.hitBoneId>=0 && best<60.f) {
+        nearest.hit = true; nearest.hitPoint = point; nearest.hitEntity = vic.id;
+        nearest.swingDirection = att.blade.velocityAt(0.75f);
+        contact = &nearest;
+        }
+      }
+    }
   HitEvent e;
   e.attacker = att.id; e.victim = vic.id; e.action = att.action; e.point = point;
   e.bladeContact = bladeContact;

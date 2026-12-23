@@ -2,6 +2,7 @@
 #include "combat/hit_detection.h"
 
 #include <algorithm>
+#include <cmath>
 #include <cctype>
 
 namespace combat {
@@ -211,23 +212,47 @@ void SkeletonHitReaction::hit(int bone, int parent, BodyPart part, const Vec3& s
     case BodyPart::Pelvis: most = 0.15f; break;
     default: break;
     }
-  auto add = [&](int b, float angle) {
-    for(auto& k:kicks) if(k.bone==b) { k.axis = axis; k.angle = std::max(angleNow(k),angle); k.t = 0; return; }
-    kicks.push_back({b,axis,angle,0.f});
+  // (Fix 1497) the muscles by the part (GUESSED, ours): the arms and the head loose and lively, the chest firmer,
+  // the legs and the pelvis stiff and quickly still
+  float omega = 22.f, zeta = 0.45f;
+  switch(part) {
+    case BodyPart::Head:   omega = 20.f; zeta = 0.35f; break;
+    case BodyPart::Arm:    omega = 18.f; zeta = 0.30f; break;
+    case BodyPart::Chest:  omega = 22.f; zeta = 0.45f; break;
+    case BodyPart::Leg:    omega = 30.f; zeta = 0.60f; break;
+    case BodyPart::Pelvis: omega = 34.f; zeta = 0.70f; break;
+    default: break;
+    }
+  auto add = [&](int b, float angle, float delay, float w, float z) {
+    // the envelope exp(-zeta omega t) under 3 %: the kick is over
+    const float life = std::min(duration+0.4f,rise+delay+std::log(33.f)/std::max(1.f,z*w));
+    for(auto& k:kicks) if(k.bone==b) {
+      k.axis = axis; k.angle = std::max(std::fabs(angleNow(k)),angle); k.t = 0; k.omega = w; k.zeta = z; k.delay = delay; k.life = life;
+      return;
+      }
+    Kick k; k.bone = b; k.axis = axis; k.angle = angle; k.omega = w; k.zeta = z; k.delay = delay; k.life = life;
+    kicks.push_back(k);
     };
-  add(bone,most*(0.4f+0.6f*strength));
-  if(parent>=0) add(parent,most*0.5f*(0.4f+0.6f*strength));
+  add(bone,most*(0.4f+0.6f*strength),0.f,omega,zeta);
+  // the parent: half of it, 30 ms later, stiffer (the trunk holds the limb)
+  if(parent>=0) add(parent,most*0.5f*(0.4f+0.6f*strength),0.03f,omega*1.15f,std::min(0.9f,zeta+0.15f));
   }
 
 void SkeletonHitReaction::update(float dt) {
   for(auto& k:kicks) k.t += dt;
-  kicks.erase(std::remove_if(kicks.begin(),kicks.end(),[&](const Kick& k) { return k.t>=duration; }),kicks.end());
+  kicks.erase(std::remove_if(kicks.begin(),kicks.end(),[&](const Kick& k) { return k.t>=k.life; }),kicks.end());
   }
 
 float SkeletonHitReaction::angleNow(const Kick& k) const {
-  // a fast rise (ease out), then the dying out: the bone thrown and coming back to the motion
-  if(k.t<rise) { const float u = k.t/rise; return k.angle*(1.f-(1.f-u)*(1.f-u)); }
-  return k.angle*std::exp(-(k.t-rise)/std::max(0.01f,decay));
+  // a fast rise (ease out), then (Fix 1497) the damped spring of the muscles: the bone thrown, pulled back past the
+  // motion a little and settling - exp(-zeta omega t) cos(omega_d t)
+  const float t = k.t-k.delay;
+  if(t<=0.f) return 0.f;
+  if(t<rise) { const float u = t/rise; return k.angle*(1.f-(1.f-u)*(1.f-u)); }
+  const float tau = t-rise;
+  const float z = std::clamp(k.zeta,0.05f,0.95f);
+  const float wd = k.omega*std::sqrt(1.f-z*z);
+  return k.angle*std::exp(-z*k.omega*tau)*std::cos(wd*tau);
   }
 
 }

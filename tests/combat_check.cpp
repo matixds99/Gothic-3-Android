@@ -1625,6 +1625,21 @@ int main() {
     expect(peak>0.2f && !r.active(),"the bend of the bone rises fast and dies out within half a second");
   }
   {
+    // Fix 1497: the muscles as a damped spring - the bone swings back past the motion (a negative angle) before it settles
+    SkeletonHitReaction r;
+    r.hit(5,3,BodyPart::Arm,{0,0,600},1.f);
+    float low = 0;
+    bool parentLater = false;
+    for(int i=0; i<40; ++i) {
+      r.update(1.f/60.f);
+      for(auto& k:r.kicks) {
+        if(k.bone==5) low = std::min(low,r.angleNow(k));
+        if(i==0 && k.bone==3 && r.angleNow(k)==0.f) parentLater = true;
+        }
+      }
+    expect(low<-0.01f && parentLater,"the struck bone swings back past the motion, its parent bends a moment later (Fix 1497)");
+  }
+  {
     Duel d(200,80.f,true);
     WeaponData sword; sword.fist = false; sword.damage = 30; sword.bladeKnown = true;
     d.cs.setWeapon(d.hero,sword);
@@ -1636,6 +1651,19 @@ int main() {
     expect(hits==1 && d.ev.last.bone==3 && d.ev.last.part==BodyPart::Chest,"the blade meets the bone of the chest, once in the swing");
     expect(d.oa.bent.size()==1 && d.oa.bent[0]==3,"the bone struck bends (boneHit)");
     expect(length(d.ev.last.impulse)>0.f,"and the body is pushed (knockback)");
+  }
+  {
+    // Fix 1497: a blade meeting only the WeaponTrigger (no capsule on its way) bends the bone nearest to the touch
+    Duel d(200,80.f,true);
+    WeaponData sword; sword.fist = false; sword.damage = 30; sword.bladeKnown = true;
+    d.cs.setWeapon(d.hero,sword);
+    d.ha.blade = true; d.ha.bladeA = {-60,110,110}; d.ha.bladeB = {60,110,110};
+    d.oa.caps = {{3,1,BodyPart::Chest,{0,90,150},{0,140,150},20.f}};    // behind the blade, 50 cm from the touch
+    d.cs.input(d.hero,Action::Attack);
+    d.run(1.f);
+    int hits = 0; for(auto o:d.ev.outcomes) if(o==Outcome::Hit) ++hits;
+    std::printf("  (WeaponTrigger only: hits %d, bent %zu, blade %d, point %.0f %.0f %.0f)\n",hits,d.oa.bent.size(),int(d.ev.last.bladeContact),d.ev.last.point.x,d.ev.last.point.y,d.ev.last.point.z);
+    expect(hits==1 && d.oa.bent.size()==1 && d.oa.bent[0]==3,"a blow on the WeaponTrigger bends the nearest bone (Fix 1497)");
   }
   {
     // the parade met at the weapon of the one holding it: blocked there; the blow of the one striking goes on (the

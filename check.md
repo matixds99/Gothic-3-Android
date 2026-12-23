@@ -13,6 +13,7 @@ Zasady:
 
 - Fix 1461: beczka z wodą – ruch picia, +10 życia; palenisko – podpis, młot i miecz w rękach, ruch pracy do przycisku akcji. Log: linie `PS_Interact_DrinkWaterBarrel`, `PS_Interact_Forge` (czy ruchy znalezione: `begin … loop …`). – beczka: „bohater nie wie, co zrobić” (użytkownik 22.12); lista przyszła – ruchy były czytane, brakowało miejsca przy beczce → Fix 1463.
 - Fix 1462: palenisko bez młota w rękach.
+- Fix 1497: przy trafieniach mieczem ciało przeciwnika (ręka, głowa, tułów) ugina się w miejscu ciosu i sprężyście wraca; w logu `bends with the blow` przy większości trafień, nie tylko kilku.
 - Fix 1495–1496: najazd – mocny cios przewraca orka (`knocked to sitting` przy orku); zabity człowiek/ork najpierw upada ruchem, potem leży (`fell by its motion … the ragdoll from its end`), bez zapadania się w miejscu.
 - Fix 1493–1494: nowa gra – brak zamrożenia 4–5 s (`AttackPoints … ms, once per town` tylko raz); pierwsza `slow frame` z podziałem czasu – odesłać log, żeby znaleźć przyczynę zamrożenia 1–2 s.
 - Fix 1492: NPC z łukiem/kuszą (Diego w najeździe) – przy strzale ciało proste, nogi w postawie łuku, ręce naciągają; w logu `the aim motions (_O_) over the upper body, the legs in the ranged stance` i przy ruchach ludzi `stance S…`.

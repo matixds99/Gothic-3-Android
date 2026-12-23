@@ -103,18 +103,24 @@ struct SkeletonFitInput {
 std::vector<BoneCapsuleDef> fitBoneCapsules(const SkeletonFitInput& in, std::string* log = nullptr);
 
 // The bend of the struck bones (hit flinch): short rotations about the joints, laid over the pose of the motion. A
-// kick rises in `rise` s and dies out exp(-t/decay); the bone struck bends most, its parent in the chain less
+// kick rises in `rise` s, then (Fix 1497) swings back as a damped spring - the muscles pulling the bone back to the
+// motion: it overshoots a little and settles (stiffness and damping by the part of the body, GUESSED, ours). The
+// bone struck bends most, its parent in the chain less and a moment later (the blow running through the body)
 struct SkeletonHitReaction {
   struct Kick {
     int   bone  = -1;
     Vec3  axis;                    // world, unit: rotating about it bends the bone towards the swing
     float angle = 0;               // the most (radians)
     float t     = 0;
+    float omega = 22.f;            // (Fix 1497) the spring of the muscles: rad/s
+    float zeta  = 0.45f;           //   and its damping ratio (under 1: it swings past once or twice)
+    float delay = 0.f;             //   s before it begins (the parent: the blow reaching it)
+    float life  = 0.5f;            //   s, then dropped (the swing died out)
     };
   std::vector<Kick> kicks;
   float rise     = 0.05f;          // s to the most (GUESSED)
-  float decay    = 0.12f;          // s of the dying out (GUESSED)
-  float duration = 0.5f;           // s, then dropped
+  float decay    = 0.12f;          // s of the dying out (GUESSED; before Fix 1497 the whole return)
+  float duration = 0.5f;           // s, then dropped (the longest a kick lives)
 
   // a blow at a bone: swing (world, its velocity) bends it and its parent; strength 0..1 (by the speed of the blade)
   void hit(int bone, int parent, BodyPart part, const Vec3& swing, float strength);
