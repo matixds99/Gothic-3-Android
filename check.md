@@ -13,7 +13,8 @@ Zasady:
 
 - Fix 1461: beczka z wodą – ruch picia, +10 życia; palenisko – podpis, młot i miecz w rękach, ruch pracy do przycisku akcji. Log: linie `PS_Interact_DrinkWaterBarrel`, `PS_Interact_Forge` (czy ruchy znalezione: `begin … loop …`). – beczka: „bohater nie wie, co zrobić” (użytkownik 22.12); lista przyszła – ruchy były czytane, brakowało miejsca przy beczce → Fix 1463.
 - Fix 1462: palenisko bez młota w rękach.
-- Fix 1479: „Inne zdolności” – 6 ikon jak na PC (która brakowała: linia `skills view: not among …` w logu); Łowca orków – obrazek głowy orka zamiast „orchunt”.
+- Fix 1480: okno umiejętności – 6 ikon w „Inne zdolności” (Akrobatyka pierwsza), głowa orka przy Łowcy orków.
+- ~~Fix 1479: „Inne zdolności”~~ (log 23.12: Perk_Acrobatic bez szablonu, obrazek nadal napisem → Fix 1480) – 6 ikon jak na PC (która brakowała: linia `skills view: not among …` w logu); Łowca orków – obrazek głowy orka zamiast „orchunt”.
 - Fix 1478: okno umiejętności – ten sam układ ikon co na zrzucie z PC (bojowe: 1H×3, dwa ostrza×2, Pogromca orków; Inne: 6 ikon), bez „?”.
 - ~~Fix 1477: pochodnie w mieście nocą~~ (pochodnie: sprawdzone 23.12 – działa, ogień jak w ręce, bez poprawek wysokości; obrazek Łowcy orków dalej napisem → Fix 1479) – ogień jak w ręce bohatera? Okno umiejętności – obrazek przy Łowcy orków zamiast „orchunt”. Odesłać log: linie `fx: the torches of the world burn with …` i `skill icon Perk_OrcHunter: …` (lista obrazków – prawdziwy obrazek do podstawienia).
 - Fix 1476: kostur dobyty, wybrać runę – czy kostur jest w lewej dłoni (dobrze trzymany, nie obrócony), runa w prawej, ruchy stania/chodu/skradania i rzucania z kosturem; schować runę – kostur zostaje w lewej; dobyć broń – kostur wraca do prawej. Log: `hero staff …`, `Hero_Stand_Staff_Cast`, `Hero_Stand_Staff_None`.

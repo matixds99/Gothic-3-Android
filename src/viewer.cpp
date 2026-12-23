@@ -4858,6 +4858,21 @@ std::string Viewer::skillIconKey(const std::string& name) {
         }
     // (Fix 1477) still none: the picture of a perk sharing its longest word (OrcHunter -> it_perk_orcslayer) [zgad: what
     // the PC shows for it not read; the view had the text tile "orchunt"]
+    // (Fix 1480) the name comes lower case (perk_orchunter: no word split): the perk picture sharing the longest start
+    // of its name, 3 letters at least (orchunter -> it_perk_orcslayer, the orc's head of the PC view) [zgad]
+    if(key.empty()) {
+      const std::string part = flat(n.substr(5));
+      size_t bestLen = 2;
+      std::string bestKey;
+      for(auto& [m,e]:uiImgs) {
+        if(m.rfind("it_perk_",0)!=0 || m.ends_with("_grey")) continue;
+        const std::string stem = flat(m.substr(8));
+        size_t k = 0;
+        while(k<stem.size() && k<part.size() && stem[k]==part[k]) ++k;
+        if(k>bestLen) { bestLen = k; bestKey = m; }
+        }
+      if(!bestKey.empty()) { key = bestKey; why += ", taken " + bestKey + " (the same start, " + std::to_string(bestLen) + " letters, Fix 1480 - guessed)"; }
+      }
     // (Fix 1479) every word from the longest down (the PC shows an orc's head for OrcHunter: "orc" before "hunter")
     if(key.empty()) {
       std::vector<std::string> ws;
@@ -4870,7 +4885,7 @@ std::string Viewer::skillIconKey(const std::string& name) {
         }
       }
     if(!key.empty()) why += (why.empty() ? "" : ", ") + std::string("taken ") + key + " (Fix 1469)";
-    if(world!=nullptr && world->onLog && (key.empty() || why.find("Fix 1477")!=std::string::npos))
+    if(world!=nullptr && world->onLog && (key.empty() || why.find("Fix 1477")!=std::string::npos || why.find("Fix 1480")!=std::string::npos))
       world->onLog("skill icon " + name + ": the perk pictures of g3.igl:" + all + " (Fix 1469/1477)");
     }
   skillIcons[n] = key;
@@ -5477,6 +5492,17 @@ void Viewer::paintInventory(Painter& p) {
         // the book lists every spell stack of the hero's inventory, learned or not (InventoryAssureStartupItems gives them all
         // with learned false; the PC book shows all of them with their icons) - Fix 956; the rune is assigned/used only once learned
         all.push_back(&t);
+        }
+      // (Fix 1480) the log (23.12): Perk_Acrobatic has no gCSkill_PS template in any file, yet InventoryAssureStartupItems
+      // gives it and the PC view shows it first among Misc, with the picture it_perk_acrobatic of g3.igl: an entry of its
+      // own (category 6 Misc) [zgad: where the game takes its stack's skill from is not read]
+      if(!spells && seen.count("perk_acrobatic")==0) {
+        static g3::SkillTemplate acro;
+        if(acro.name.empty()) {
+          acro.name = "Perk_Acrobatic"; acro.category = 6;
+          if(world->onLog) world->onLog("skills view: Perk_Acrobatic has no template - its own entry in Inne zdolnosci, picture it_perk_acrobatic (Fix 1480)");
+          }
+        all.push_back(&acro);
         }
       }
     auto groupOf = [&](const g3::SkillTemplate& t) {

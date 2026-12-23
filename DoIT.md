@@ -1290,3 +1290,4 @@ podniesione przedmioty, sektory historii). Zgadywane: `QuickSlot` 1..9 → miejs
 
 - **[nasze]** Fix 1477: pochodnie świata z efektem pochodni z ręki (`It_Torch_Burning`) zamiast `eff_item_torch_01` – życzenie użytkownika.
 - **[zgad]** Fix 1477: obrazek `Perk_OrcHunter` – gdy `g3.igl` nie ma własnego, obrazek `OrcSlayer`; właściwy do ustalenia z logu.
+- **[zgad]** Fix 1480: wpis `Perk_Acrobatic` w oknie umiejętności bez szablonu gry (kategoria 6); obrazek Łowcy orków = `it_perk_orcslayer`.
