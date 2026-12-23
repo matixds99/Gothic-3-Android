@@ -8179,6 +8179,7 @@ void World::ragdoll(Npc& n, float dt) {
     r.tried = r.on = true;
     r.t = r.still = r.groundT = 0;
     r.floorRaised = 0;
+    r.landT = -1.f;
     r.skin0.assign(c.mats.begin(),c.mats.begin()+long(count));
     r.mats = r.skin0;
     r.g0.resize(count); r.p0.resize(count); r.kids.assign(count,{});
@@ -8226,7 +8227,11 @@ void World::ragdoll(Npc& n, float dt) {
     for(size_t i=0; i<count; ++i) {
       const Float3 worldPoint = point(model,r.p0[i]);
       const float nearHit = std::max(0.f,1.f-(worldPoint-at).length()/90.f);
-      const Float3 velocity = (dir*(baseSpeed+80.f*nearHit)+Float3{0,60.f*nearHit+lift*baseSpeed,0})*pushScale;
+      // (Fix 1505, ours - asked for) tossed up into the air, hardly away: up 300..450 cm/s by the force of the blow
+      // (60..100 cm high), along the blow a fifth of the push
+      const Float3 velocity = n.musclesOn
+          ? dir*(0.2f*baseSpeed+40.f*nearHit)+Float3{0,std::clamp(n.deathHitVelocity.length()*1.5f,300.f,450.f)+60.f*nearHit,0}
+          : (dir*(baseSpeed+80.f*nearHit)+Float3{0,60.f*nearHit+lift*baseSpeed,0})*pushScale;
       maxSpeed = std::max(maxSpeed,velocity.length());
       r.prev[i] = r.p0[i]-vector(inverse,velocity)*(1.f/60.f);
       }
@@ -8276,7 +8281,17 @@ void World::ragdoll(Npc& n, float dt) {
   float muscle = 0.f;
   std::vector<Float3> target;
   if(n.musclesOn) {
-    muscle = n.fight==5 ? 0.35f*std::max(0.f,1.f-n.fallU*n.fallU) : 0.f;
+    // (Fix 1505) tense the whole flight; let go only once it lies on the ground (a quarter of its nodes on their
+    // floor, after the first 0.15 s), over 0.3 s - before, by the time of the fall motion (in the air still)
+    if(r.landT<0.f && r.t>0.15f) {
+      int on = 0, all = 0;
+      for(size_t i=0; i<count; ++i) if(simulated(int(i))) { ++all; if(r.p[i].y<=r.floor[i]+2.f/std::max(0.01f,n.scale)) ++on; }
+      if(all>0 && on*4>=all) {
+        r.landT = r.t;
+        if(onLog) onLog("ragdoll: " + n.e.name + " lands after " + std::to_string(r.t).substr(0,4) + " s in the air, its muscles let go (Fix 1505)");
+        }
+      }
+    muscle = r.landT<0.f ? 0.35f : 0.35f*std::exp(-(r.t-r.landT)/0.3f);
     if(muscle<=1e-3f) {
       n.musclesOn = false;
       if(onLog) onLog("ragdoll: " + n.e.name + " muscles let go after " + std::to_string(r.t).substr(0,4) + " s (Fix 1503)");
@@ -8873,7 +8888,7 @@ void World::updateNpcs(const Float3& hero, float dt, uint8_t frame) {
               n.musclesOn = kRagdollMuscles;
               if(n.musclesOn) n.ragReady = true;     // (Fix 1503) the ragdoll from the blow, the fall motion its muscles
               if(onLog) onLog("fall: " + n.e.name + " thrown by the killing blow at " + std::to_string(int(sp)) +
-                              " cm/s, its muscles bent away from the struck side (Fix 1501, ours)");
+                              " cm/s, its muscles bent away from the struck side (Fix 1501, ours)" + (n.musclesOn ? std::string(" - as a ragdoll tossed up (Fix 1505)") : std::string()));
               }
             }
           c.fadeTime = 0.6f;     // (Fix 1500, ours) the muscles let go of the last pose over 0.6 s, not 0.2

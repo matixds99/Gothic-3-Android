@@ -1672,6 +1672,7 @@ class World {
       struct Rag {
         bool on = false, tried = false, rest = false, floorLogged = false, muscleLogged = false;
         int  floorRaised = 0;     // (Fix 1504)
+        float landT = -1.f;       // (Fix 1505) s of the ragdoll it lay on the ground, -1 in the air
         float t = 0, still = 0, groundT = 0, previousStep = 1.f/60.f;
         std::vector<Float3> p, prev, p0;
         std::vector<float> floor;
