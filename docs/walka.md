@@ -5670,7 +5670,7 @@ odbite względem płaszczyzny x = 0 ciała, kości Left ↔ Right; chód w bok i
   `AmbientAction` z `gCScriptRoutine_PS` (+0x50: 0 Ambient, 1 Listen; 2 = nazwa akcji). Brak pliku: nic nowego.
 - Nazwa (0x100d94b0): `<aktor>_<AniState>_<użycie slotu 2>_<użycie slotu 1>_<pozycja>_<AmbientAction albo akcja>_<faza>_N_<kierunek>_<wariant 2 cyfry>_`
   – użycia z `gCInventory_PS::GetStackFromSlot` (rodzaj użycia < 0x39), pozycja 0x19 = `GetPrimaryPoseExt`.
-- Tablica faz (`Game.dll` 0x10217b..): 0 Raise, 1 Hit, 2 Aim, 3 Recover, 4 Begin, 5 Loop, 6 End, 7 Full, 8 Walk, 9 Run,
+- Tablica faz `g_pstrPhaseString` (wypełniana w `Game.dll` około 0x10217c10): 0 Raise, 1 Hit, 2 Aim, 3 Recover, 4 Begin, 5 Loop, 6 End, 7 Full, 8 Walk, 9 Run,
   10 Sprint, 11 Far, 12 Stand, 13 StrafeL, 14 StrafeR, 15 Turn90, 16 Ambient, potem gesty rozmów (Proud, Approve…).
 - Czas przejścia `GetStandardAniFadeTime` = `AnimationBlending.DefaultFadeTime` z pliku konfiguracji gry (`Engine.dll`) –
   w porcie jego własne 0,2 s.
