@@ -1768,6 +1768,13 @@ struct World::FightImpl : combat::ICombatWorldQuery, combat::ICombatEvents {
       n.deathRagdoll = !e.piercedDead;
       n.ragReady = false;            // (Fix 1496) after the fall
       n.musclesOn = false;           // (Fix 1503) set at the start of its fall
+      // (Fix 1510) a ragdoll anew for this death: the one of a death before (killed, the game loaded, killed again)
+      // stayed tried and at rest - after loading no ragdoll started (log 24.12: "thrown", no "pushed up")
+      if(n.ch) {
+        if(n.ch->rag.tried && w.onLog) w.onLog("ragdoll: " + n.e.name + " killed again: its ragdoll of the death before reset (Fix 1510)");
+        n.ch->rag = {};
+        }
+      n.fallLogged = 0;
       n.deathHitKnown = true;
       n.deathHitPoint = fv(e.point);
       n.deathHitDir = fv(e.dir);

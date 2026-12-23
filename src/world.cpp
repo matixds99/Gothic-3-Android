@@ -8247,7 +8247,8 @@ void World::ragdoll(Npc& n, float dt) {
       // (Fix 1505, ours - asked for) tossed up into the air, hardly away: up 300..450 cm/s by the force of the blow
       // (60..100 cm high), along the blow a fifth of the push
       const Float3 velocity = n.musclesOn
-          ? away*(0.35f*baseSpeed+80.f*nearHit+120.f*upper)+Float3{0,std::clamp(n.deathHitVelocity.length()*1.5f,300.f,450.f)+60.f*nearHit,0}
+          // (Fix 1511, asked for) half as strong: half the speed along, half the height (the speed up / sqrt 2)
+          ? away*(0.5f*(0.35f*baseSpeed+80.f*nearHit+120.f*upper))+Float3{0,0.7071f*(std::clamp(n.deathHitVelocity.length()*1.5f,300.f,450.f)+60.f*nearHit),0}
           : (dir*(baseSpeed+80.f*nearHit)+Float3{0,60.f*nearHit+lift*baseSpeed,0})*pushScale;
       maxSpeed = std::max(maxSpeed,velocity.length());
       r.prev[i] = r.p0[i]-vector(inverse,velocity)*(1.f/60.f);
@@ -8889,7 +8890,7 @@ void World::updateNpcs(const Float3& hero, float dt, uint8_t frame) {
       n.hitReq = 0; n.knocked = n.knockedInCombat = false; n.deathPierced = false; n.knockPhase = 0; n.knockTimer = 0;
       n.fight = 5; n.fightT = 0;
       }
-    if(n.fight!=0 && n.fight!=1 && !n.down()) { n.fight = 0; c.cur = 0; c.t = 0; }
+    if(n.fight!=0 && n.fight!=1 && !n.down()) { n.fight = 0; c.cur = 0; c.t = 0; c.rag = {}; n.musclesOn = false; }   // (Fix 1510) alive again
     if(fs && n.down() && dt>0) {
       n.fightT += dt;
       auto mdur = [&](int m) { return m>=0 ? motions[size_t(m)]->duration : 0.5f; };
