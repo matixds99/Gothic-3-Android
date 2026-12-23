@@ -4091,7 +4091,8 @@ void Viewer::menuAction(int a) {
           }
         else if(!world->heroCasting()) {
           magicSel = e.tmpl.name;
-          if(world->heroArmed()) world->heroToggleWeapon();
+          // (Fix 1476) FUN_10002550: the staff in the right hand goes to the left one, the rune comes into the right
+          if(!world->heroStaffToLeft("a rune from the inventory") && world->heroArmed()) world->heroToggleWeapon();
           world->heroRuneDraw(e.tmpl.name);
           screen = Screen::Game;      // back to the game: the magic button
           }
@@ -8091,7 +8092,8 @@ void Viewer::useQuick(int i) {
         }
       else {
         world->heroCastDrop("another rune from the quick slot");
-        if(world->heroArmed()) { world->heroHolsterNow(); log("- the weapon away first (Fix 1324)"); }
+        if(world->heroStaffToLeft("a rune from the quick slot")) log("- the staff into the left hand, the rune into the right (FUN_10002550, Fix 1476)");
+        else if(world->heroArmed()) { world->heroHolsterNow(); log("- the weapon away first (Fix 1324)"); }
         if(world->heroRuneInHand() && magicSel!=name) world->heroMagicLeave("another rune from the quick slot",false);
         runePutAwayPending = false;
         magicSel = name;

@@ -850,6 +850,17 @@ void World::loadHeroMotions() {
     heroLog += "hero sneak with a rune (Hero_Sneak_None_Cast, Fix 1473): stand " + std::to_string(sc.stand) + " walk " + std::to_string(sc.walk[0]) +
                ", own " + std::to_string(own) + "\n";
   }
+  // (Fix 1476) the staff in the left hand: with the rune Hero_Stand_Staff_Cast / Hero_Sneak_Staff_Cast, without it
+  // Hero_Stand_Staff_None; what a set lacks: the set without the staff (filled after the Cast set is loaded, below)
+  loadSet("hero_stand_staff_cast_p0_",a.staffCast);
+  loadSet("hero_sneak_staff_cast_p0_",a.sneakStaffCast);
+  loadSet("hero_stand_staff_none_p0_",a.staffNone);
+  {
+    auto own = [](const HeroAnim::Set& s) { int n = s.stand>=0; for(int d=0; d<4; ++d) n += (s.walk[d]>=0) + (s.run[d]>=0); return n; };
+    a.staffCastOwn = own(a.staffCast); a.sneakStaffCastOwn = own(a.sneakStaffCast); a.staffNoneOwn = own(a.staffNone);
+    heroLog += "hero staff in the left hand (Fix 1476): Hero_Stand_Staff_Cast " + std::to_string(a.staffCastOwn) + ", Hero_Sneak_Staff_Cast " +
+               std::to_string(a.sneakStaffCastOwn) + ", Hero_Stand_Staff_None " + std::to_string(a.staffNoneOwn) + " moving motions of their own\n";
+  }
   // (Fix 1077) moving with a rune in the right hand (PS_Magic_Loop): the set of the Cast use type, Hero_Stand_None_Cast_P0_
   // (Move_Stand, Move_Walk / Run_N_<way>, Move_Turn90) by the names of the other sets; what it lacks: the unarmed ones
   {
@@ -880,6 +891,17 @@ void World::loadHeroMotions() {
     for(int d=0; d<4; ++d) { fill(cs.walk[d],s0.walk[d]); fill(cs.run[d],s0.run[d]); }
     for(int d=0; d<2; ++d) fill(cs.turn[d],s0.turn[d]);
     if(cs.idles.empty()) cs.idles = s0.idles;
+    // (Fix 1476) the staff sets: what they lack from the rune's / the unarmed / the sneaking ones
+    auto fillSet = [&](HeroAnim::Set& d, const HeroAnim::Set& s) {
+      fill(d.stand,s.stand); fill(d.sprint,s.sprint); fill(d.jump,s.jump); fill(d.fall,s.fall); fill(d.land,s.land);
+      for(int k=0; k<4; ++k) { fill(d.walk[k],s.walk[k]); fill(d.run[k],s.run[k]); }
+      for(int k=0; k<2; ++k) fill(d.turn[k],s.turn[k]);
+      if(d.idles.empty()) d.idles = s.idles;
+      };
+    fillSet(a.staffCast,cs);
+    fillSet(a.staffNone,s0);
+    fillSet(a.sneakStaffCast,a.sneakCast);
+    for(int k=0; k<4; ++k) if(a.sneakStaffCast.run[k]<0) a.sneakStaffCast.run[k] = a.sneakStaffCast.walk[k];
     heroLog += "hero moving with a rune (Hero_Stand_None_Cast_P0_Move_*): " + std::to_string(a.castOwn) +
                " moving motions of its own" + (a.castOwn==0 ? " - the unarmed walk with the arm of HoldRight over it" : "") + "\n";
   }
@@ -1590,6 +1612,7 @@ bool World::startHeroBoulder(int upTo) {
   }
 
 bool World::heroHolsterNow() {
+  if(heroStaffLeft) { heroSetStaffLeft(false,"HoldStacks(-1, -1): the staff back"); if(heroAnim && !heroAnim->inHand) return true; }
   if(!heroAnim || (heroAnim->stance!=1 && heroAnim->drawing==0 && !heroAnim->inHand))
     return false;
   useSet(*heroAnim,0);
@@ -1855,6 +1878,9 @@ void World::animateHero(float dt, const HeroState& st, uint8_t frame) {
     if(wm==0 && w==0 && st.sneak && a.drawing==0) {
       // (Fix 1454) the torch in the left hand, no weapon: Hero_Sneak_Torch_None
       if(a.stance==0 && !a.inHand && heroTorch!=nullptr && !heroTorchLeaving && heroTorchGame() && (a.sneakTorch.stand>=0 || a.sneakTorch.walk[0]>=0)) { sneakSet = a.torchMirror ? &a.sneakTorchMir : &a.sneakTorch; sneakKey = 7; }
+      // (Fix 1476) the staff in the left hand: with the rune Hero_Sneak_Staff_Cast, without it Hero_Sneak_Staff_None
+      else if(a.stance==0 && !a.inHand && heroStaffLeft && heroRuneShown && a.sneakStaffCastOwn>0) { sneakSet = &a.sneakStaffCast; sneakKey = 9; }
+      else if(a.stance==0 && !a.inHand && heroStaffLeft && !heroRuneShown && (a.sneakStaff.stand>=0 || a.sneakStaff.walk[0]>=0)) { sneakSet = &a.sneakStaff; sneakKey = 6; }
       // (Fix 1473) the rune in the hand (PS_Magic_Sneak): Hero_Sneak_None_Cast
       else if(a.stance==0 && !a.inHand && heroRuneShown && a.sneakCastOwn>0) { sneakSet = &a.sneakCast; sneakKey = 8; }
       else if(a.stance==0 && !a.inHand && (a.sneak.stand>=0 || a.sneak.walk[0]>=0)) { sneakSet = &a.sneak; sneakKey = 1; }
@@ -1871,7 +1897,9 @@ void World::animateHero(float dt, const HeroState& st, uint8_t frame) {
       }
     heroSneaking = st.sneak && w==0;
     // (Fix 1077) the rune in the hand (PS_Magic): the moving motions of the Cast set
-    if(wm==0 && w==0 && heroRuneShown && a.stance==0 && !a.inHand && a.drawing==0 && a.castOwn>0) wm = 4;
+    if(wm==0 && w==0 && heroRuneShown && a.stance==0 && !a.inHand && a.drawing==0 && (a.castOwn>0 || (heroStaffLeft && a.staffCastOwn>0))) wm = 4;
+    // (Fix 1476) the staff in the left hand, nothing in the right: Hero_Stand_Staff_None
+    if(wm==0 && w==0 && heroStaffLeft && !heroRuneShown && a.stance==0 && !a.inHand && a.drawing==0 && a.staffNoneOwn>0) wm = 7;
     // (Fix 1454) the torch in the left hand, no weapon: the moving motions of Hero_Stand_Torch_None_P0
     if(wm==0 && w==0 && heroTorch!=nullptr && !heroTorchLeaving && a.stance==0 && !a.inHand && a.drawing==0 && a.torchOwn>0) wm = 6;
     // (Fix 1088) the bow / the crossbow in the hands with no ammunition in it (PS_Ranged: after the shot until Reload_End,
@@ -1881,12 +1909,13 @@ void World::animateHero(float dt, const HeroState& st, uint8_t frame) {
       noneSet = &a.rangedSets[size_t(a.rangedKind-1)].moveNone;
       if(noneSet->stand>=0 || noneSet->walk[0]>=0) wm = 5; else noneSet = nullptr;
       }
-    const int modeKey = wm*100+sneakKey;
+    const int modeKey = wm*100+sneakKey+(heroStaffLeft ? 10000 : 0);
     if(modeKey!=a.waterMode) {
       a.waterMode = modeKey;
       useSet(a,a.stance);
       if(wm>0) {
-        const auto& s = wm==6 ? (a.torchMirror ? a.torchSetMir : a.torchSet) : wm==5 ? *noneSet : wm==4 ? a.cast : wm==3 ? *sneakSet : a.water[wm-1];
+        const auto& s = wm==7 ? a.staffNone : wm==6 ? (a.torchMirror ? a.torchSetMir : a.torchSet) : wm==5 ? *noneSet :
+                        wm==4 ? (heroStaffLeft && a.staffCastOwn>0 ? a.staffCast : a.cast) : wm==3 ? *sneakSet : a.water[wm-1];
         auto f = [](int& x, int y) { if(y>=0) x = y; };
         f(a.stand,s.stand);
         for(int d=0; d<4; ++d) { f(a.walk[d],s.walk[d]); f(a.run[d],s.run[d]); }
@@ -1895,9 +1924,9 @@ void World::animateHero(float dt, const HeroState& st, uint8_t frame) {
         a.idles  = s.idles;
         a.loops  = s.loops; a.fidgets = s.fidgets;
         }
-      if(onLog) onLog(std::string("hero movement mode: ") + (wm==6 ? std::string(a.torchMirror ? "torch in the right hand (Hero_Stand_Torch_None_P0_Move_* mirrored, Fix 1455)" : "torch in the left hand (Hero_Stand_Torch_None_P0_Move_*, Fix 1454)") : wm==5 ? std::string("ranged weapon without the ammunition in the hand (") + (a.rangedKind==1 ? "Hero_Stand_Bow_None" : "Hero_Stand_CrossBow_None") + "_P0_Move_*)" : wm==4 ? "rune in the hand (PS_Magic, Hero_Stand_None_Cast_P0_Move_*)" : wm==3 ? "sneak (gEAniState 3)" : wm==2 ? "swim (7)" : wm==1 ? "wade (10)" : "land") +
+      if(onLog) onLog(std::string("hero movement mode: ") + (wm==6 ? std::string(a.torchMirror ? "torch in the right hand (Hero_Stand_Torch_None_P0_Move_* mirrored, Fix 1455)" : "torch in the left hand (Hero_Stand_Torch_None_P0_Move_*, Fix 1454)") : wm==5 ? std::string("ranged weapon without the ammunition in the hand (") + (a.rangedKind==1 ? "Hero_Stand_Bow_None" : "Hero_Stand_CrossBow_None") + "_P0_Move_*)" : wm==7 ? "staff in the left hand (Hero_Stand_Staff_None_P0_Move_*, Fix 1476)" : wm==4 ? (heroStaffLeft ? "rune in the hand, the staff in the left (Hero_Stand_Staff_Cast_P0_Move_*, Fix 1476)" : "rune in the hand (PS_Magic, Hero_Stand_None_Cast_P0_Move_*)") : wm==3 ? "sneak (gEAniState 3)" : wm==2 ? "swim (7)" : wm==1 ? "wade (10)" : "land") +
                       (wm==3 ? std::string(", set ") + (sneakKey==1 ? "Hero_Sneak_None_None" : sneakKey==2 ? "Hero_Sneak_Bow_None" :
-                       sneakKey==3 ? "Hero_Sneak_Bow_Arrow" : sneakKey==4 ? "Hero_Sneak_CrossBow_None" : sneakKey==5 ? "Hero_Sneak_CrossBow_Bolt" : sneakKey==6 ? "Hero_Sneak_Staff_None" : sneakKey==8 ? "Hero_Sneak_None_Cast (Fix 1473)" : "Hero_Sneak_Torch_None") : std::string()) +
+                       sneakKey==3 ? "Hero_Sneak_Bow_Arrow" : sneakKey==4 ? "Hero_Sneak_CrossBow_None" : sneakKey==5 ? "Hero_Sneak_CrossBow_Bolt" : sneakKey==6 ? "Hero_Sneak_Staff_None" : sneakKey==8 ? "Hero_Sneak_None_Cast (Fix 1473)" : sneakKey==9 ? "Hero_Sneak_Staff_Cast (Fix 1476)" : "Hero_Sneak_Torch_None") : std::string()) +
                       ", motions stand " + std::to_string(a.stand) + " fwd " + std::to_string(a.walk[0]));
       }
     else if(st.sneak && w==0 && wm==0 && onLog && a.stance==1 && a.inHand && a.rangedKind==0 && !sneakMeleeLogged) {
@@ -2380,7 +2409,9 @@ void World::animateHero(float dt, const HeroState& st, uint8_t frame) {
     g3::skin(a.bind,a.influences,a.mats,a.out);
   // where the weapon is: the slot in the hand or on the back (column vectors -> the row vectors of Mat4)
   {
-    const int slot = a.inHand ? a.handSlot : a.backSlot;
+    // (Fix 1476) the staff in the left hand (FUN_10002550): Slot_LeftHand_Weapon
+    const bool staffLeft = heroStaffLeft && !a.inHand && a.drawing==0 && a.leftHandSlot>=0;
+    const int slot = staffLeft ? a.leftHandSlot : a.inHand ? a.handSlot : a.backSlot;
     if(slot>=0) {
       const g3::Affine g = a.skeleton.global(a.mats,slot);
       Mat4 m;
@@ -4252,6 +4283,7 @@ const g3::ItemTemplate* World::findItem(std::initializer_list<const char*> words
   }
 
 void World::setHeroWeapon(const std::string& meshName) {
+  if(heroStaffLeft) heroSetStaffLeft(false,"another weapon");
   heroWeapon = meshName.empty() ? nullptr : mesh(meshName);
   if(heroWeapon==nullptr && heroAnim) {
     // no weapon: back to the unarmed motions at once
@@ -4266,6 +4298,9 @@ bool World::heroToggleWeapon() {
   if(heroWeapon==nullptr || !heroAnim || heroAnim->drawBegin<0 || heroAnim->drawEnd<0 || heroAnim->backSlot<0 ||
      heroAnim->taking!=0 || heroAnim->drawing!=0)
     return false;
+  // (Fix 1476) the staff in the left hand chosen again (FUN_10002550, case 12): into the right hand - the port draws it
+  // from the back with the drawing motion [zgad: the motion of that move not read]
+  if(heroStaffLeft) heroSetStaffLeft(false,"the weapon drawn: the staff into the right hand");
   heroAnim->drawing   = heroAnim->stance==1 ? 2 : 1;
   heroAnim->drawPhase = 0;
   return true;

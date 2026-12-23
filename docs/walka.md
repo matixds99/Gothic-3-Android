@@ -5674,3 +5674,15 @@ odbite względem płaszczyzny x = 0 ciała, kości Left ↔ Right; chód w bok i
   10 Sprint, 11 Far, 12 Stand, 13 StrafeL, 14 StrafeR, 15 Turn90, 16 Ambient, potem gesty rozmów (Proud, Approve…).
 - Czas przejścia `GetStandardAniFadeTime` = `AnimationBlending.DefaultFadeTime` z pliku konfiguracji gry (`Engine.dll`) –
   w porcie jego własne 0,2 s.
+
+## Kostur i runa – `Staff_Cast` (Fix 1476)
+
+- `FUN_10002550` (`Script_Game.dll`): stosy dla rąk przy wyborze przedmiotu (lewa = slot 2, prawa = slot 1; wynik w
+  0x10118ab4 / 0x10118ab8 przez `FUN_10002e50`, czytany przez `PS_Magic` w `_AI_HoldInventoryItems`). `FUN_10003340` =
+  `gEUseType` slotu 2, `FUN_10003370` = slotu 1.
+- Przypadek 15 (Cast, runa): runa już w prawej → lewa = slot 2, prawa = −1 (runa schowana, kostur zostaje w lewej); inaczej
+  lewa = slot 1, gdy w prawej kostur (12), albo slot 2, gdy kostur w lewej, albo nic; prawa = runa.
+- Przypadek 12 (kostur): kostur w prawej → lewa = kostur, prawa = −1; w prawej runa i kostur nie w lewej → lewa = kostur,
+  prawa = runa; inaczej prawa = kostur (dobyty).
+- Nazwa ruchu (`Game.dll` 0x100dac70 → 0x100d94b0): użycie slotu 2, potem slotu 1 → `Hero_<AniState>_Staff_Cast_…`,
+  `_Staff_None_…`.

@@ -284,13 +284,16 @@ Spis sekcji: Walka: śmierć, ogłuszenie, ciosy, wartości · Statusy i ochrony
 - **[zgad]** Fix 1160: `ZS_Attack` z percepcji walki kończy się, gdy przeciwnik leży (dobijania NPC przez NPC –
   `HasAttackReasonToKill` – port nie ma); zlecenie odrzucane dalej niż 2500 cm od bohatera (9000 w najeździe), bo walka
   portu działa tylko przy nim; `GetCurrentAttacker` NPC bez przypisanego napastnika = jego cel w walce.
-- **[brak]** Skradanie z zaklęciem w ręce: ~~`Hero_Sneak_None_Cast`~~ (Fix 1473); `Staff_Cast` (kostur i runa naraz) – nie. Pochodni
+- **[brak]** Skradanie z zaklęciem w ręce: ~~`Hero_Sneak_None_Cast`~~ (Fix 1473); ~~`Staff_Cast` (kostur i runa naraz) – nie~~ (Fix 1476). Pochodni
   i kostura bohater nie nosi z własnymi ruchami (kostur gra jako broń 1H); zestawy skradania są podpięte (Fix 792).
 - **[brak]** ~~`Hero_Sneak_*_Ambient_Loop` nieużywany (port stoi w `Move_Stand`)~~ – Fix 1475 (reguła `Game.dll` 0x100d9940, każda
   postawa bohatera). **[zgad]** Próg ponownego wyboru: 0,2 s portu zamiast `AnimationBlending.DefaultFadeTime` z pliku
   konfiguracji gry. **[brak]** NPC nadal stoją w `Move_Stand` z naszym odstępem `Ambient_Ambient` – ta sama reguła silnika ich dotyczy.
-- **[brak]** `Staff_Cast` (kostur w lewej, runa w prawej – nazwy z użyć slotów 1 i 2 ręki, 0x100dac70): cały zestaw
-  rzucania, chodu i potknięć bohatera (`Hero_Stand_Staff_Cast_*`, ~80 plików) nieprzeniesiony.
+- **[brak]** ~~`Staff_Cast` (kostur w lewej, runa w prawej – nazwy z użyć slotów 1 i 2 ręki, 0x100dac70): cały zestaw
+  rzucania, chodu i potknięć bohatera (`Hero_Stand_Staff_Cast_*`, ~80 plików) nieprzeniesiony~~ – Fix 1476 (ruch, rzucanie,
+  skradanie). Zostało: potknięcia, upadki i parada (`Staff_Cast_P0_*Stumble*`, `Fall_*`, `Parade_Begin`) – walka bohatera z runą
+  ich nie wybiera. **[zgad]** Przełożenie kostura do lewej ręki bez ruchu; powrót do prawej ruchem dobycia z pleców.
+  **[brak]** Kostur w lewej bez runy: przycisk ataku bije pięściami (co gra robi w tym stanie – nieodczytane).
 - **[brak]** Nieprzeniesione:
   - stan bohatera `PS_Ranged` (gałąź `Perk_Sneak_2` u stworzeń);
   - efekty statusu 0x40/0x80;

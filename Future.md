@@ -43,8 +43,8 @@ Zasady:
 - `SendPerceptionMurder` przy zabiciu zwierzęcia lub potwora przez bohatera.
 - `ZS_Attack` NPC na NPC z `AssessActivePerception` poza walką (wróg, ofiara zwierzęcia).
 - Reakcje percepcji wobec innych postaci poza walką; efekty statusu 0x40/0x80; `PS_Ranged` bohatera w percepcji.
-- Skradanie ~~z zaklęciem w ręce~~ (Fix 1473) i z kosturem razem z runą (`Hero_Sneak_Staff_Cast`); ~~pętla `Hero_Sneak_*_Ambient_Loop`~~ (Fix 1475).
-- Kostur i runa naraz – cały zestaw `Hero_Stand_Staff_Cast_*` (rzucanie, chód, potknięcia; nazwy z użyć slotów rąk, `Game.dll` 0x100dac70).
+- Skradanie ~~z zaklęciem w ręce~~ (Fix 1473) i ~~z kosturem razem z runą (`Hero_Sneak_Staff_Cast`)~~ (Fix 1476); ~~pętla `Hero_Sneak_*_Ambient_Loop`~~ (Fix 1475).
+- ~~Kostur i runa naraz – cały zestaw `Hero_Stand_Staff_Cast_*` (rzucanie, chód, potknięcia; nazwy z użyć slotów rąk, `Game.dll` 0x100dac70).~~ – Fix 1476 (bez potknięć i upadków z runą).
 - Stanie NPC według reguły silnika (`Game.dll` 0x100d9940: `Ambient_Loop`, raz na 7 `Ambient_Ambient`) zamiast `Move_Stand`.
 - Rutyny zwierząt przez `planDay` (punkty według `RoutineNames`).
 - Pełne stany `CurrentTask` dla postaci z mniej niż dwoma punktami.

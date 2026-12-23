@@ -263,6 +263,11 @@ class World {
     void  updateChest(float dt, uint8_t frame, bool open);
     // he is on his knees and the lid is up (or there are no such motions): the window of its things may show
     bool  chestOpened() const;
+    // (Fix 1476) FUN_10002550 (Script_Game.dll): a rune (gEUseType 15) chosen with the staff (12) in the right hand - the
+    // staff to the left hand, the rune to the right (_AI_HoldInventoryItems of PS_Magic); put away, the staff stays left
+    bool  heroStaffLeft = false;
+    bool  heroStaffToLeft(const char* why);
+    void  heroSetStaffLeft(bool on, const char* why);
     bool  lastUnlock = false;                                  // (Fix 1472) the last lockCheck ran _AI_Unlock on a shut lock
     float heroUnlockMotion(bool kneeling, const std::string& why);   // (Fix 1472) its motion; seconds it lasts
     // saved games: chests opened (their id) and what is left in them
@@ -1557,6 +1562,10 @@ class World {
       Set                                   sneakStaff, sneakTorch;   // Hero_Sneak_Staff_None, Hero_Sneak_Torch_None (a staff / a torch in the hand)
       Set                                   sneakCast;                // (Fix 1473) Hero_Sneak_None_Cast (a rune in the hand, PS_Magic_Sneak)
       int                                   sneakCastOwn = 0;
+      // (Fix 1476) the staff in the left hand (FUN_10002550): with the rune in the right Hero_Stand_ / Hero_Sneak_Staff_Cast,
+      // without it Hero_Stand_Staff_None (sneaking: Hero_Sneak_Staff_None, sneakStaff)
+      Set                                   staffCast, sneakStaffCast, staffNone;
+      int                                   staffCastOwn = 0, sneakStaffCastOwn = 0, staffNoneOwn = 0;
       int                                   waterMode = 0;
       float                                 swimFeet = 0;    // feet under the surface while swimming (cm)
       // motions played once each, one after another (the orc boulder, the hard landing)
@@ -2352,6 +2361,9 @@ class World {
     void hoverUpdate(float dt);
     std::unordered_map<std::string,SpellInfo> spells_;
     std::map<std::string,std::map<std::string,int>> heroCastClips;   // action -> phase -> clip (Hero_Stand_..._<act>_<phase>_)
+    // (Fix 1476) heroCastClips is the one in use: Hero_Stand_None_Cast (base) or, with the staff in the left hand,
+    // Hero_Stand_Staff_Cast (the base where the staff set has no file)
+    std::map<std::string,std::map<std::string,int>> heroCastClipsBase, heroCastClipsStaff;
     struct HeroCast {
       int phase = 0;                   // 0 none, 2 loading (its motion), 5 cast done (the end motion), as _AI_StartCastPhase
       const SpellInfo* s = nullptr;

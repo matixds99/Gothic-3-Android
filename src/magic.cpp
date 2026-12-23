@@ -46,8 +46,9 @@ std::vector<std::string> nameWords(std::string n) {
 // (Cast, PowerCast, QuickCast, Summon) and the AnimActionCast words of the spells (Heal, Manipulate, Transform,
 // FlameSword); by action and phase
 void World::loadHeroCastMotions(const std::function<int(const std::string&)>& add) {
-  static const char* acts[] = {"cast","powercast","quickcast","summon","heal","manipulate","transform","flamesword","holdright"};
-  std::string list;
+  static const char* acts[] = {"cast","powercast","quickcast","summon","heal","manipulate","transform","flamesword","holdright",
+                               "summonstrong"};
+  std::string list, slist;
   for(auto& f:vfs.findPrefix("hero_stand_")) {
     if(!f.ends_with(".xmot")) continue;
     const auto w = nameWords(f);
@@ -55,14 +56,44 @@ void World::loadHeroCastMotions(const std::function<int(const std::string&)>& ad
     bool isCast = false;
     for(const char* a:acts) if(w[5]==a) isCast = true;
     // (HoldRight_Begin/_End exist for every held thing - bowl, potion, fist...: only the cast set's, with empty hands, is the rune's)
-    if(isCast && w[5]=="holdright" && !(w[2]=="none" && w[3]=="cast")) continue;
-    if(!isCast || heroCastClips[w[5]].count(w[6])) continue;
+    // (Fix 1476) the staff in the left hand and the rune: Hero_Stand_Staff_Cast, a map of its own
+    const bool staff = w[2]=="staff" && w[3]=="cast";
+    if(isCast && w[5]=="holdright" && !(w[3]=="cast" && (w[2]=="none" || staff))) continue;
+    if(!isCast) continue;
+    auto& map = staff ? heroCastClipsStaff : heroCastClipsBase;
+    if(map[w[5]].count(w[6])) continue;
     const int c = add(f);
     if(c<0) continue;
-    heroCastClips[w[5]][w[6]] = c;
-    list += " " + w[5] + "/" + w[6];
+    map[w[5]][w[6]] = c;
+    (staff ? slist : list) += " " + w[5] + "/" + w[6];
     }
+  for(auto& [act,ph]:heroCastClipsBase)
+    for(auto& [p,c]:ph) heroCastClipsStaff[act].emplace(p,c);
+  heroCastClips = heroCastClipsBase;
   heroLog += "hero cast motions:" + (list.empty() ? std::string(" none") : list) + "\n";
+  heroLog += "hero cast motions with the staff in the left hand (Hero_Stand_Staff_Cast, Fix 1476):" + (slist.empty() ? std::string(" none") : slist) + "\n";
+  }
+
+// (Fix 1476) FUN_10002550 (Script_Game.dll, the stacks for the hands of OnPlayerUseQuickSlot), gEUseType 15 Cast: the
+// rune not in the right hand yet - the left hand gets the staff of the right hand (FUN_10003370 == 12), else the staff
+// already in the left (FUN_10003340 == 12), else nothing; the right one the rune. PS_Magic holds them
+// (_AI_HoldInventoryItems with 0x10118ab4 / 0x10118ab8). The rune put away (the same case, the rune in the right hand):
+// the left hand keeps the staff
+bool World::heroStaffToLeft(const char* why) {
+  if(!heroAnim || heroWeapon==nullptr) return false;
+  auto& a = *heroAnim;
+  if(!a.inHand || a.drawing!=0 || a.rangedKind!=0 || heroHandUseType!=12 || a.leftHandSlot<0) return false;
+  heroHolsterNow();
+  heroSetStaffLeft(true,why);
+  return true;
+  }
+
+void World::heroSetStaffLeft(bool on, const char* why) {
+  if(heroStaffLeft==on) return;
+  heroStaffLeft = on;
+  heroCastClips = on ? heroCastClipsStaff : heroCastClipsBase;
+  if(heroAnim) heroAnim->waterMode = -1;      // the moving set again
+  if(onLog) onLog(std::string("hero staff ") + (on ? "into the left hand" : "out of the left hand") + " (FUN_10002550, Fix 1476): " + why);
   }
 
 const World::SpellInfo* World::spellInfo(const std::string& guid) {
@@ -433,7 +464,8 @@ void World::heroMagicLeave(const char* why, bool holster) {
       }
     }
   if(!played) { heroRuneShown = false; heroRuneMesh = nullptr; }
-  if(onLog) onLog(std::string("magic: PS_Magic left (") + why + "): PS_Normal, the rune " + (played ? "put away with HoldRight_End" : "gone from the hand at once"));
+  if(onLog) onLog(std::string("magic: PS_Magic left (") + why + "): PS_Normal, the rune " + (played ? "put away with HoldRight_End" : "gone from the hand at once") +
+                  (heroStaffLeft ? ", the staff stays in the left hand (FUN_10002550: left = slot 2, right = -1; Hero_Stand_Staff_None, Fix 1476)" : ""));
   }
 
 void World::heroMagicEvent(const char* what) {
