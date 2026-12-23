@@ -8378,6 +8378,7 @@ void World::ragdoll(Npc& n, float dt) {
       // apart (before: the links alone, the limbs crumbled)
       if(r.landT>=0.f) {
         r.rigid = true;
+        r.rigidAt = r.t;
         r.shape.assign(r.p.begin(),r.p.end());
         Float3 m{}; int nn = 0;
         for(size_t i=0; i<count; ++i) if(simulated(int(i))) { m = m+r.shape[i]; ++nn; }
@@ -8491,6 +8492,18 @@ void World::ragdoll(Npc& n, float dt) {
             r.p[i].y += lift;
             r.prev[i].y = r.p[i].y;      // it rests on the ground: no fall left, no bounce
             }
+        }
+      }
+    // (Fix 1516) a body lying on the ground holds to it: its sliding dies out (0.35 s on its spring, 0.06 s solid)
+    // and the solid one does not rise - before, the solid body pushed up by the ground and turned back to its shape
+    // gained speed each step (log 24.12: up to 1253 cm/s, 19 m slid; "still moving after 8 s" each)
+    if(r.landT>=0.f) {
+      const float fr = std::exp(-h/(r.rigid ? 0.06f : 0.35f));
+      for(size_t i=0; i<count; ++i) {
+        if(!simulated(int(i))) continue;
+        r.prev[i].x = r.p[i].x-(r.p[i].x-r.prev[i].x)*fr;
+        r.prev[i].z = r.p[i].z-(r.p[i].z-r.prev[i].z)*fr;
+        if(r.rigid && r.prev[i].y<r.p[i].y) r.prev[i].y = r.p[i].y;
         }
       }
     }
@@ -8608,6 +8621,11 @@ void World::ragdoll(Npc& n, float dt) {
       for(size_t i=0; i<count; ++i) { c.mats[i].t[0] += down.x; c.mats[i].t[1] += down.y; c.mats[i].t[2] += down.z; }
       r.mats.assign(c.mats.begin(),c.mats.begin()+long(count));
       }
+    }
+  // (Fix 1516) the solid body lies still 0.8 s after it became solid: at rest there
+  if(r.rigid && r.t-r.rigidAt>=0.8f && r.still<0.5f) {
+    r.still = 0.5f;
+    if(onLog) onLog("ragdoll: " + n.e.name + " lies still as a solid body (Fix 1516)");
     }
   if((r.still>=0.5f && (!n.musclesOn || r.landT>=0.f)) || r.t>=8.f) {
     r.rest = true;

@@ -447,6 +447,8 @@ bool CombatSystem::startAction(Fighter& f, Action a) {
     ++f.attackInstance;            // a new swing: its blade is not swept from the last one
     f.missGap = -1.f; f.missDist = 0.f; f.missTrigger = 0.f;
     f.poseWaitLogged = false;
+    if(f.pendVic!=kNone) firePending(f,"a new blow began");   // (Fix 1515) the hit waiting of the blow before
+    f.stepped = 0.f;
     // the soft lock: the player's target chosen anew in the cone of his aim
     if(finishTarget) {
       f.target = finishTarget->id;
@@ -1101,6 +1103,41 @@ void CombatSystem::separate() {
       }
   }
 
+// (Fix 1515) how far the blade (a -> b) is from the nearest bone capsule of v (past its surface), the point on that
+// surface facing the blade, the contact of it. False: v gives no bones
+bool CombatSystem::boneGap(const Fighter& v, const Vec3& a, const Vec3& b, float& gap, Vec3& pt, HitContactResult& hc) const {
+  if(!v.anim) return false;
+  std::vector<BoneHitCapsule> caps;
+  if(!v.anim->boneCapsules(caps) || caps.empty()) return false;
+  gap = 1e30f;
+  for(const auto& c:caps) {
+    Vec3 onP, onC;
+    const float d = segmentDistance(a,b,c.a,c.b,&onP,&onC)-c.radius;
+    if(d<gap) {
+      gap = d;
+      const Vec3 out = onP-onC;
+      pt = length(out)>1e-3f ? onC+normalize(out)*c.radius : onC;
+      hc = {};
+      hc.hit = true; hc.hitBoneId = c.bone; hc.parentBone = c.parent; hc.part = c.part; hc.hitPoint = pt; hc.hitEntity = v.id;
+      }
+    }
+  return true;
+  }
+
+// (Fix 1515) the hit that waited for the blade to reach the bones: now, on the bone the blade came closest to
+void CombatSystem::firePending(Fighter& f, const char* why) {
+  const FighterId id = f.pendVic;
+  f.pendVic = kNone;
+  Fighter* v = find(id);
+  if(!v || !v->body || v->state==State::Dead || v->unconscious || f.struck.count(id)) return;
+  f.struck.insert(id);
+  HitContactResult hc = f.pendContact;
+  hc.swingDirection = f.blade.hasPrev ? f.blade.velocityAt(0.75f) : Vec3{};
+  log("fight: " + f.data.name + "'s blade reached " + v->data.name + " - " + why + ": " + std::to_string(int(std::max(0.f,f.pendGap))) +
+      " cm from bone " + std::to_string(hc.hitBoneId) + ", stepped in " + std::to_string(int(f.stepped)) + " cm (Fix 1515, ours)");
+  resolve(f,*v,f.pendPoint,true,&hc);
+  }
+
 void CombatSystem::strikes(Fighter& f) {
   Vec3 a, b;
   const bool blade = f.anim && f.weapon.bladeKnown && !f.weapon.fist &&
@@ -1184,7 +1221,7 @@ void CombatSystem::strikes(Fighter& f) {
         }
     for(auto& vp:fighters_) {
       Fighter& v = *vp;
-      if(&v==&f || !v.body || v.state==State::Dead || f.struck.count(v.id)) continue;
+      if(&v==&f || !v.body || v.state==State::Dead || f.struck.count(v.id) || v.id==f.pendVic) continue;
       // Fix 682: one lying unconscious (ZS_Unconscious: AniState 17 LieKnockOut) is not struck by an ordinary blow.
       // The game kills one lying only by FinishingAttack (gEAction 15, PS_Melee 0x1007e750 -> PS_Melee_FinishingAttack;
       // IsDeadlyDamage true for it), which the port has not; that an ordinary swing passes over the body is read from
@@ -1235,11 +1272,43 @@ void CombatSystem::strikes(Fighter& f) {
           }
         }
       if(!met) continue;
+      // (Fix 1515) the WeaponTrigger touched, not a bone: the hit waits for the blade to reach the bones (below)
+      if(blade && !byBones && tuning_.hitOnBones && tuning_.boneHits && f.pendVic==kNone && !missile_) {
+        float gap = 0.f; Vec3 pt; HitContactResult hc;
+        if(boneGap(v,a,b,gap,pt,hc)) {
+          f.pendVic = v.id; f.pendGap = gap; f.pendPoint = pt; f.pendContact = hc;
+          if(single && v.id!=f.target) setTargetOf(f,v.id);
+          continue;
+          }
+        }
       f.struck.insert(v.id);
       if(single && v.id!=f.target) setTargetOf(f,v.id);
       if(byBones) contact.hitEntity = v.id;
       resolve(f,v,point,blade,byBones ? &contact : nullptr);
       if(f.state!=State::Strike || !tuning_.cleave) break;
+      }
+    }
+  // (Fix 1515) the hit waiting: the blade now against the bones of that one - within bladeTouch it strikes there; once
+  // it goes away again (3 cm past its closest) it strikes at the closest; short of them the one striking steps in
+  if(f.pendVic!=kNone && blade && f.body) {
+    Fighter* v = find(f.pendVic);
+    float gap = 0.f; Vec3 pt; HitContactResult hc;
+    if(!v || !v->body || v->state==State::Dead || v->unconscious) f.pendVic = kNone;
+    else if(boneGap(*v,a,b,gap,pt,hc)) {
+      if(gap<f.pendGap) { f.pendGap = gap; f.pendPoint = pt; f.pendContact = hc; }
+      if(gap<=tuning_.bladeTouch) firePending(f,"it touches the bone");
+      else if(gap>f.pendGap+3.f) firePending(f,"its closest in the blow");
+      else if(f.stepped<tuning_.stepInMax) {
+        Vec3 to = flat(v->body->position()-f.body->position());
+        const float dist = length(to);
+        // not into the body of the other (its radius, the own, the margin of the separation)
+        const float room = dist-(f.data.radius+v->data.radius+tuning_.separationMargin);
+        const float step = std::min({gap,tuning_.stepInSpeed*frameDt_,tuning_.stepInMax-f.stepped,std::max(0.f,room)});
+        if(step>0.5f && dist>1.f) {
+          const Vec3 moved = f.body->moveAndSlide(to*(step/dist));
+          f.stepped += length(flat(moved));
+          }
+        }
       }
     }
   f.bladePrev = blade;
@@ -1891,6 +1960,9 @@ void CombatSystem::update(float dt) {
   separate();
   for(auto& f:fighters_)
     if(f->state==State::Strike && f->freeze<=0.f) strikes(*f);
+  // (Fix 1515) a blow over (or broken off) with its hit still waiting: it strikes at the closest the blade came
+  for(auto& f:fighters_)
+    if(f->pendVic!=kNone && f->state!=State::Strike) firePending(*f,"the blow ended");
   for(auto& f:fighters_)
     if(f->state==State::Strike && f->freeze<=0.f && f->t>=f->dur) finishStrike(*f);
   for(auto& f:fighters_) {

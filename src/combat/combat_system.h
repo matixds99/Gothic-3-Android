@@ -172,6 +172,13 @@ class CombatSystem {
       // (Fix 1172) the closest the blade came this blow to the WeaponTrigger of its target (cm past the shape's
       // surface; < 0 never measured) and how far the target stood - the log of a blow that met nothing
       float            missGap = -1.f, missDist = 0.f, missTrigger = 0.f;
+      // (Fix 1515) the hit waiting for the blade to reach the bones of the one whose WeaponTrigger it touched: the
+      // closest the blade came to them this blow, the point on them there, and the step in made for it (cm)
+      FighterId        pendVic = kNone;
+      float            pendGap = 0.f;
+      Vec3             pendPoint;
+      HitContactResult pendContact;
+      float            stepped = 0.f;
       // the step of the motion: total distance along carryDir over dur, eased (a reel: hardest at its start)
       Vec3             carryDir;
       float            carryTotal = 0, carryDone = 0;
@@ -227,6 +234,8 @@ class CombatSystem {
     Outcome resolve(Fighter& att, Fighter& vic, const Vec3& point, bool bladeContact, const HitContactResult* contact = nullptr);
     // the blade of f this frame against the bones (or the parade) of v: the contact, or none
     bool  boneContact(const Fighter& f, const Fighter& v, HitContactResult& c) const;
+    bool  boneGap(const Fighter& v, const Vec3& a, const Vec3& b, float& gap, Vec3& pt, HitContactResult& hc) const;  // (Fix 1515)
+    void  firePending(Fighter& f, const char* why);                                                           // (Fix 1515)
     bool  paradeMoveOk(const Fighter& att, const Fighter& vic) const;
     void      stagger(Fighter& f, Reel r, const Vec3& dir, char side, bool requiredKnockdown = false, bool pierced = false);
     void  die(Fighter& f, FighterId killer);

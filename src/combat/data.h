@@ -327,6 +327,13 @@ struct Tuning {
   // the blade against capsules of the bones of the target, the bend of the bone struck, the parade met at the weapon
   // or shield (bone_hits.h): NOT in the game, ours (Fix 491); false: the one capsule of the body
   bool  boneHits = true;
+  // (Fix 1515, ours - asked for) the blade has to reach the bones: one that touched the WeaponTrigger (the game: it
+  // strikes there, up to a metre before the body) strikes when it comes within bladeTouch of a bone capsule, or at
+  // the closest it comes in the blow; the one striking steps in for it (at most stepInMax, stepInSpeed)
+  bool  hitOnBones  = true;
+  float bladeTouch  = 6.f;
+  float stepInMax   = 60.f;
+  float stepInSpeed = 300.f;
   // (Fix 1172) gCCharacterMovement_PS::CreateDependantShapes (Game.dll 0x100e8370): a character whose template has no
   // shape of eEShapeGroup_WeaponTrigger (7) gets one - a clone of its movement capsule with the height and the radius
   // each grown by 0x10308028 (100.0, the constant read for ShootVelocity in Fix 1102). OnTouchDamage (Script_Game.dll

@@ -1713,6 +1713,10 @@ int main() {
     // capsule at z 150, radius 20: the point at z ~130), not where the blade touched the trigger
     const Vec3 pt = d.ev.last.point;
     expect(std::fabs(pt.z-130.f)<6.f && pt.y>=89.f && pt.y<=141.f,"the hit point lies on the struck bone inside the body (Fix 1512)");
+    // Fix 1515: the blade short of the bones waits for them - once in the blow, the one striking stepped in toward
+    // them (as far as the bodies let it), the hit at the closest the blade came
+    std::printf("  (the striker at z %.1f after the blow)\n",d.hb.p.z);
+    expect(hits==1 && d.ev.last.bone==3 && d.hb.p.z>1.f,"a blade short of the bones steps in and strikes once on the bone (Fix 1515)");
   }
   {
     // the parade met at the weapon of the one holding it: blocked there; the blow of the one striking goes on (the
