@@ -42,3 +42,7 @@ paladynów”, „Wzmacnianie pancerzy”, osobne „Skórowanie gadów”), pom
 
 Zostało (nie perk, ale z tych samych opisów): `Hero_Sneak_*_Ambient_Loop` (kiedy silnik gra go zamiast `Move_Stand` –
 nieodczytane, `DoIT.md`). Temperatura dla `Perk_ResistHeat/Cold`: Fix 1474.
+
+## Kolejność w oknie umiejętności (Fix 1478)
+
+Gra nie sortuje stosów perków (`gCInventoryStack::CompareSkill`, `Game.dll` 0x100c2860, zwraca 0). Siatki pokazują je w kolejności dodania przez `InventoryAssureStartupItems` (`Script_Game.dll` 0x100784a0), każdy w siatce swojej kategorii (`gESkillCategory`). `Perk_1H1H_SecretBonus` na PC u nowej postaci niewidoczny – port pokazuje go dopiero po nauczeniu (zgadywane, warunek w grze nieodczytany).

@@ -5476,9 +5476,48 @@ void Viewer::paintInventory(Painter& p) {
       out = HudSprite{im->tex.c_str(),im->x,im->y,im->w,im->h};
       return true;
       };
+    // (Fix 1478) the PC view (the user's screenshot, 23.12) holds the perk stacks of the hero in the order
+    // InventoryAssureStartupItems (Script_Game.dll 0x100784a0) gives them to him - gCInventoryStack::CompareSkill
+    // (Game.dll 0x100c2860) returns 0, the stacks are never sorted: the grids show them as added, each in the grid of
+    // its category. Every one of them is in the view (also one whose picture the port does not find: a text tile and
+    // the log), Perk_1H1H_SecretBonus only once learned (not in the PC view of a new hero; its picture is a "?")
+    static const char* kStartupPerks[] = {
+      "PotionHP","PotionMP","PotionPerm","PotionPoison","PotionTransform","PoisonBlade","PoisonArrow","FireArrow",
+      "ExplosiveArrow","SharpArrow","Bow_1","Bow_2","Bow_3","Hunter_1","Hunter_2","OrcHunter","Sneak_2","TrophyFur",
+      "TrophySkin","TrophyTeeth","Staff_1","Staff_2","Staff_3","StaffMagic","LightArmor","Learn","Druid","Firemage",
+      "Watermage","Darkmage","MasterMage","Acrobatic","Sprinter","ResistCold","ResistHeat","ImmuneToDisease",
+      "ImmuneToPoison","Smith_1","Smith_2","Smith_3","Mining","SharpenBlade","HeavyArmor","1H_1","1H_2","1H_3",
+      "1H1H_1","1H1H_2","Orcslayer","Axe_1","Axe_2","Axe_3","Crossbow_1","Crossbow_2","Crossbow_3","Shield_1",
+      "Shield_2","Paladin","MasterGladiator","1H1H_SecretBonus","LockPick_1","LockPick_2","LockPick_3",
+      "PickPocket_1","PickPocket_2","PickPocket_3","Sneak_1","Barter","Excuse","KnockOut","Assassin","MasterThief"};
+    std::map<std::string,int> startupAt;
+    if(!spells)
+      for(int k=0; k<int(std::size(kStartupPerks)); ++k) startupAt[g3::lowerName(std::string("perk_")+kStartupPerks[k])] = k;
+    auto startupIndex = [&](const g3::SkillTemplate& t) {
+      auto it = startupAt.find(g3::lowerName(t.name));
+      return it==startupAt.end() ? -1 : it->second;
+      };
+    bool byStartup = false;
+    if(!spells) {
+      int n = 0;
+      for(auto* t:all) if(startupIndex(*t)>=0) ++n;
+      byStartup = n*2>int(all.size());
+      if(byStartup) {
+        const size_t was = all.size();
+        all.erase(std::remove_if(all.begin(),all.end(),[&](auto* t) {
+          const std::string ln = g3::lowerName(t->name);
+          return startupIndex(*t)<0 || (ln=="perk_1h1h_secretbonus" && !learned(*t));
+          }),all.end());
+        if(world!=nullptr && world->onLog && !skillOrderLogged) {
+          skillOrderLogged = true;
+          world->onLog("skills view: " + std::to_string(all.size()) + " of " + std::to_string(was) + " perks, in the order of InventoryAssureStartupItems "
+                       "(0x100784a0; CompareSkill 0x100c2860 sorts nothing), SecretBonus only once learned (Fix 1478)");
+          }
+        }
+      }
     // the view shows the skills that have an item (It_Perk_*, gEItemCategory Skill): a perk without one
     // (Perk_1H1H_SecretBonus) is not in it on the PC; the order: SortOrder of the item, else of the skill
-    {
+    if(!byStartup) {
       int withItem = 0;
       for(auto* t:all) if(itemTemplateCached("It_"+t->name)!=nullptr) ++withItem;
       if(withItem*2>int(all.size()))
@@ -5486,7 +5525,7 @@ void Viewer::paintInventory(Painter& p) {
       }
     // an entry whose icon g3.igl does not hold (seen in the port as a text tile: 1h1h_se, orchunt) is not an entry of
     // the PC view either [zgad]: dropped when most of the entries have an icon
-    {
+    if(!byStartup) {
       int withIcon = 0;
       for(auto* t:all) { HudSprite ic; bool tn = false; if(iconOf(*t,false,ic,tn)) ++withIcon; }
       // (Fix 1469) Perk_OrcHunter stays: the game teaches it (Teach_OrcHunter of the teachers' voices,
@@ -5507,6 +5546,7 @@ void Viewer::paintInventory(Painter& p) {
       // the PC lists the basic skill first (1H_1, Smith first hammer, lock pick, bow) and the larger ones after: the
       // SortOrder of the skill itself, the item's as the tie break (the item's alone put them mid-grid in the port) [zgad]
       std::stable_sort(list.begin(),list.end(),[&](auto* a, auto* b) {
+        if(byStartup) return startupIndex(*a)<startupIndex(*b);      // (Fix 1478)
         if(a->sortOrder!=b->sortOrder) return a->sortOrder<b->sortOrder;
         return orderOf(a)<orderOf(b);
         });

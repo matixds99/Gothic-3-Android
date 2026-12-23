@@ -740,6 +740,7 @@ class Viewer final : public Tempest::Window {
     // documents: the group shown, the entry selected
     std::string              spellSelItem;     // It_<spell> of the entry chosen in the spell book (a second tap casts it)
     int                      skillGroup = 0, skillSel = -1, spellGroup = 0, spellSel = -1, docSel = -1;
+    bool                     skillOrderLogged = false;   // (Fix 1478)
     int                      docTab = 3;   // the tab of the documents: HL_Books
     float                    docScroll = 0;
     std::set<std::string>    docLogged;
