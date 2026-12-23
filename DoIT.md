@@ -1287,3 +1287,6 @@ podniesione przedmioty, sektory historii). Zgadywane: `QuickSlot` 1..9 → miejs
 - **[nasze]** Fix 1439: dwie bronie 1H – stuknięcie do 300 ms po poprzednim daje cios mocy („świder”), wolniejsze zwykłe ciosy; próg 300 ms zgadywany między tempem 6/s a 2/s użytkownika. Fix 1440: ten świder zawsze z P0 (`P0_PowerAttack_*_R`).
 - **[brak]** (Fix 1468) Choroba bohatera nie jest zapisywana w zapisie gry (jak trucizna); spowolnienie ruchów walki chorego (× 0,75) tylko u NPC, jak w `FUN_100042a0`.
 - **[zgad]** (Fix 1470) Stan snu NPC (`AIMode` 7) w porcie: tylko na miejscu do spania (`rtnStage` 2) i w czarze snu; skradanie z bronią białą jako `AniState` 4 jak w `host.aniState`. Łup śpiącego: w grze stan `PS_GonnaLoot`, ten sam co przy ciele – port idzie tą samą drogą co przeszukanie ciała.
+
+- **[nasze]** Fix 1477: pochodnie świata z efektem pochodni z ręki (`It_Torch_Burning`) zamiast `eff_item_torch_01` – życzenie użytkownika.
+- **[zgad]** Fix 1477: obrazek `Perk_OrcHunter` – gdy `g3.igl` nie ma własnego, obrazek `OrcSlayer`; właściwy do ustalenia z logu.

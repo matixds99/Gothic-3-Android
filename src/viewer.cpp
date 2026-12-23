@@ -4834,8 +4834,40 @@ std::string Viewer::skillIconKey(const std::string& name) {
       if(stem==part) { key = m; break; }
       if(key.empty() && stem.size()>=5 && part.size()>=5 && (stem.find(part)!=std::string::npos || part.find(stem)!=std::string::npos)) key = m;
       }
+    // (Fix 1477) the words of its name in any order, in any picture of g3.igl (it_perk_hunter_orc, it_skill_orchunter...)
+    std::vector<std::string> words;
+    {
+      const std::string raw = name.size()>5 ? name.substr(5) : name;      // OrcHunter, 1H1H_SecretBonus
+      std::string cur;
+      for(char ch:raw) {
+        if(ch=='_' || (std::isupper(static_cast<unsigned char>(ch)) && !cur.empty() && std::islower(static_cast<unsigned char>(cur.back())))) {
+          if(!cur.empty()) words.push_back(g3::lowerName(cur));
+          cur.clear();
+          if(ch=='_') continue;
+          }
+        cur += ch;
+        }
+      if(!cur.empty()) words.push_back(g3::lowerName(cur));
+    }
+    if(key.empty() && words.size()>=2)
+      for(auto& [m,e]:uiImgs) {
+        if(m.ends_with("_grey")) continue;
+        bool allIn = true;
+        for(auto& wd:words) if(m.find(wd)==std::string::npos) { allIn = false; break; }
+        if(allIn) { key = m; why += ", taken " + m + " (its words, Fix 1477)"; break; }
+        }
+    // (Fix 1477) still none: the picture of a perk sharing its longest word (OrcHunter -> it_perk_orcslayer) [zgad: what
+    // the PC shows for it not read; the view had the text tile "orchunt"]
+    if(key.empty()) {
+      std::string best;
+      for(auto& wd:words) if(wd.size()>=3 && wd.size()>best.size() && wd!="perk") best = wd;
+      if(!best.empty())
+        for(auto& [m,e]:uiImgs)
+          if(m.rfind("it_perk",0)==0 && !m.ends_with("_grey") && m.find(best)!=std::string::npos) { key = m; why += ", taken " + m + " (the word " + best + ", Fix 1477 - guessed)"; break; }
+      }
     if(!key.empty()) why += (why.empty() ? "" : ", ") + std::string("taken ") + key + " (Fix 1469)";
-    else if(world!=nullptr && world->onLog) world->onLog("skill icon " + name + ": the perk pictures of g3.igl:" + all + " (Fix 1469)");
+    if(world!=nullptr && world->onLog && (key.empty() || why.find("Fix 1477")!=std::string::npos))
+      world->onLog("skill icon " + name + ": the perk pictures of g3.igl:" + all + " (Fix 1469/1477)");
     }
   skillIcons[n] = key;
   if(world!=nullptr && world->onLog && (!why.empty() || skillIcons.size()<=3)) {

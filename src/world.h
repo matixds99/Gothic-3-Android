@@ -266,6 +266,9 @@ class World {
     // (Fix 1476) FUN_10002550 (Script_Game.dll): a rune (gEUseType 15) chosen with the staff (12) in the right hand - the
     // staff to the left hand, the rune to the right (_AI_HoldInventoryItems of PS_Magic); put away, the staff stays left
     bool  heroStaffLeft = false;
+    std::string worldTorchEffect();                           // (Fix 1477) the hand torch's flame for the world's torches
+    bool        worldTorchFxRead = false;
+    std::string worldTorchFx;
     bool  heroStaffToLeft(const char* why);
     void  heroSetStaffLeft(bool on, const char* why);
     bool  lastUnlock = false;                                  // (Fix 1472) the last lockCheck ran _AI_Unlock on a shut lock

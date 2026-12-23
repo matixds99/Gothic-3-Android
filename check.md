@@ -13,6 +13,7 @@ Zasady:
 
 - Fix 1461: beczka z wodą – ruch picia, +10 życia; palenisko – podpis, młot i miecz w rękach, ruch pracy do przycisku akcji. Log: linie `PS_Interact_DrinkWaterBarrel`, `PS_Interact_Forge` (czy ruchy znalezione: `begin … loop …`). – beczka: „bohater nie wie, co zrobić” (użytkownik 22.12); lista przyszła – ruchy były czytane, brakowało miejsca przy beczce → Fix 1463.
 - Fix 1462: palenisko bez młota w rękach.
+- Fix 1477: pochodnie w mieście nocą – ogień jak w ręce bohatera? Okno umiejętności – obrazek przy Łowcy orków zamiast „orchunt”. Odesłać log: linie `fx: the torches of the world burn with …` i `skill icon Perk_OrcHunter: …` (lista obrazków – prawdziwy obrazek do podstawienia).
 - Fix 1476: kostur dobyty, wybrać runę – czy kostur jest w lewej dłoni (dobrze trzymany, nie obrócony), runa w prawej, ruchy stania/chodu/skradania i rzucania z kosturem; schować runę – kostur zostaje w lewej; dobyć broń – kostur wraca do prawej. Log: `hero staff …`, `Hero_Stand_Staff_Cast`, `Hero_Stand_Staff_None`.
 - Fix 1475: stanie w miejscu – bez broni, z bronią, w skradaniu, w wodzie: czy ruchy stania płynnie przechodzą jeden w drugi (bez szarpnięć co kilka sekund) i czy co jakiś czas jest „przeciąganie się” (`Ambient_Ambient`). Porównać z PC. Log: `hero standing …`, `hero stands still (0x100d9940) …`.
 - Fix 1474: pustynia w południe / Nordmar nocą bez perku odporności – wolniejsza wytrzymałość. Log: `stamina: OnTick (0x100b0520) 2 a second (heat … / cold …)`; jeśli nigdy się nie pojawia – podać temperaturę z logu pogody.

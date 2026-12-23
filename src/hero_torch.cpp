@@ -253,3 +253,24 @@ void World::heroTorchTick(bool slotOk) {
   for(uint32_t id:heroTorchFx) particles.moveTo(id,fx::V3{tip.x,tip.y,tip.z});
   heroTorchLight.pos = tip;
   }
+
+// (Fix 1477) [nasze: the user's request, 23.12] the torches of the world burn with the flame of the hero's hand torch:
+// the effect of its template (gCEffect_PS of It_Torch_Burning, the one setHeroTorch found), in place of eff_item_torch_01
+// of the wall torches (the game's own effect for them) and of the port's guess for the torches modelled into the meshes
+// (Fix 1339). Empty when the template has no effect of its own: the torches keep theirs
+std::string World::worldTorchEffect() {
+  if(heroTorchOwnFx && !heroTorchEffect.empty()) return heroTorchEffect;
+  if(worldTorchFxRead) return worldTorchFx;
+  worldTorchFxRead = true;
+  const std::string file = "it_torch_burning.tple";
+  std::vector<unsigned char> d; std::string from;
+  for(auto& f:vfs.find(file))
+    if(const std::string lf = g3::lowerName(f); lf.size()>=file.size() && lf.compare(lf.size()-file.size(),file.size(),file)==0 &&
+       (lf.size()==file.size() || lf[lf.size()-file.size()-1]=='_' || lf[lf.size()-file.size()-1]=='/')) { d = vfs.read(f); from = f; break; }
+  if(!d.empty())
+    for(auto& [k,v]:g3::templateStrings(d))
+      if(g3::lowerName(v).rfind("eff_",0)==0) { worldTorchFx = v; break; }
+  if(onLog) onLog("fx: the torches of the world burn with " + (worldTorchFx.empty() ? std::string("their own effect (It_Torch_Burning ") +
+                  (d.empty() ? "not found" : "has no effect") + ")" : worldTorchFx + " of " + from + " - the flame of the hand torch") + " (Fix 1477)");
+  return worldTorchFx;
+  }

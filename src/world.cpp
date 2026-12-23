@@ -3021,7 +3021,10 @@ void World::updateWorldEffects(const Float3& at) {
       if(!f.on && d<kWorldFxIn) {
         f.on = true;
         f.smoke = smoke;
-        startEffect(f.effect,f.pos,smoke ? "gCEffect_PS, entity in range, by day: the smoke only" : "gCEffect_PS, entity in range",
+        // (Fix 1477) a torch (eff_item_torch*): the flame of the hand torch
+        std::string fxName = f.effect;
+        if(f.night) if(const std::string t = worldTorchEffect(); !t.empty()) fxName = t;
+        startEffect(fxName,f.pos,smoke ? "gCEffect_PS, entity in range, by day: the smoke only" : "gCEffect_PS, entity in range",
                     false,&f.ids,{},nullptr,smoke);
         ++started;
         }
