@@ -8283,15 +8283,24 @@ void World::ragdoll(Npc& n, float dt) {
   if(n.musclesOn) {
     // (Fix 1505) tense the whole flight; let go only once it lies on the ground (a quarter of its nodes on their
     // floor, after the first 0.15 s), over 0.3 s - before, by the time of the fall motion (in the air still)
-    if(r.landT<0.f && r.t>0.15f) {
-      int on = 0, all = 0;
-      for(size_t i=0; i<count; ++i) if(simulated(int(i))) { ++all; if(r.p[i].y<=r.floor[i]+2.f/std::max(0.01f,n.scale)) ++on; }
-      if(all>0 && on*4>=all) {
+    // (Fix 1506) let go at the first touch of the ground on the way down (any node on its floor while the body
+    // falls) - the quarter of Fix 1505 came 1..3 s late: the tense body struck the ground and the muscles, pulling
+    // the nodes below it up, threw it back into the air (it bounced like a ball). On the touch the body is stopped
+    // rising (no bounce), the muscles let go over 0.12 s
+    if(r.landT<0.f && r.t>0.1f) {
+      int all = 0; bool touch = false; float vy = 0.f;
+      for(size_t i=0; i<count; ++i) {
+        if(!simulated(int(i))) continue;
+        ++all; vy += r.p[i].y-r.prev[i].y;
+        if(r.p[i].y<=r.floor[i]+2.f/std::max(0.01f,n.scale)) touch = true;
+        }
+      if(all>0 && touch && vy<=0.f) {
         r.landT = r.t;
-        if(onLog) onLog("ragdoll: " + n.e.name + " lands after " + std::to_string(r.t).substr(0,4) + " s in the air, its muscles let go (Fix 1505)");
+        for(size_t i=0; i<count; ++i) if(simulated(int(i)) && r.p[i].y>r.prev[i].y) r.prev[i].y = r.p[i].y;
+        if(onLog) onLog("ragdoll: " + n.e.name + " touches the ground after " + std::to_string(r.t).substr(0,4) + " s in the air, its muscles let go (Fix 1505/1506)");
         }
       }
-    muscle = r.landT<0.f ? 0.35f : 0.35f*std::exp(-(r.t-r.landT)/0.3f);
+    muscle = r.landT<0.f ? 0.35f : 0.35f*std::exp(-(r.t-r.landT)/0.12f);
     if(muscle<=1e-3f) {
       n.musclesOn = false;
       if(onLog) onLog("ragdoll: " + n.e.name + " muscles let go after " + std::to_string(r.t).substr(0,4) + " s (Fix 1503)");
