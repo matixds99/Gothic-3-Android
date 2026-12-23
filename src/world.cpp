@@ -8593,7 +8593,7 @@ void World::ragdoll(Npc& n, float dt) {
     }
   r.mats.assign(c.mats.begin(),c.mats.begin()+long(count));
   r.still = moved*n.scale<2.f*dt ? r.still+dt : 0.f;
-  if(r.t>=8.f && r.still<0.5f) {
+  if(r.t>=(r.landT>=0.f ? 16.f : 8.f) && r.still<0.5f) {
     // (Fix 1504) not come to rest in 8 s: how far above (or under) the ground its lowest node is, which node moves
     // most, how many floors were raised - and the body let down onto the ground under it, not left hanging
     float lowest = 1e9f, gyAt = 0.f; int lowNode = -1, fastNode = -1; float fast = 0.f;
@@ -8622,12 +8622,24 @@ void World::ragdoll(Npc& n, float dt) {
       r.mats.assign(c.mats.begin(),c.mats.begin()+long(count));
       }
     }
-  // (Fix 1516) the solid body lies still 0.8 s after it became solid: at rest there
-  if(r.rigid && r.t-r.rigidAt>=0.8f && r.still<0.5f) {
-    r.still = 0.5f;
-    if(onLog) onLog("ragdoll: " + n.e.name + " lies still as a solid body (Fix 1516)");
+  // (Fix 1520, ours - asked for; in place of the rest 0.8 s after Fix 1516) a body on the ground lying still 3 s on
+  // its spring or as a solid body lets its muscles go: no pose or shape kept any more, its limbs sink as those of a
+  // corpse (its links alone, held by the ground), then it rests - before, it rested held as it was (an orc frozen
+  // with its limbs up). Still: no node faster than 5 cm/s; a solid body that never quite stops (the ground lifting
+  // it) lets go after 6 s solid all the same
+  if(!r.limp && r.landT>=0.f && (n.musclesOn || r.rigid)) {
+    r.lieStill = moved*n.scale<5.f*dt ? r.lieStill+dt : 0.f;
+    const bool longSolid = r.rigid && r.t-r.rigidAt>=6.f;
+    if(r.lieStill>=3.f || longSolid) {
+      const bool wasSolid = r.rigid;
+      r.rigid = false; r.limp = true; r.still = 0.f; n.musclesOn = false;
+      if(onLog) onLog("ragdoll: " + n.e.name + (longSolid && r.lieStill<3.f ? std::string(" 6 s a solid body, still not at rest") :
+                      " lay still " + std::to_string(r.lieStill).substr(0,3) + " s " + (wasSolid ? "as a solid body" : "on its spring")) +
+                      " (" + std::to_string(r.t-r.landT).substr(0,4) + " s on the ground): its muscles let go, it lies as a corpse (Fix 1520)");
+      }
     }
-  if((r.still>=0.5f && (!n.musclesOn || r.landT>=0.f)) || r.t>=8.f) {
+  // rest: only a limp body (or one never held by muscles) - on its spring or solid it waits for Fix 1520
+  if((r.still>=0.5f && !r.rigid && !n.musclesOn) || r.t>=(r.landT>=0.f ? 16.f : 8.f)) {
     r.rest = true;
     if(onLog) {
       float far = 0;
@@ -8994,6 +9006,25 @@ void World::updateNpcs(const Float3& hero, float dt, uint8_t frame) {
                if(onLog) onLog("ZS_PiercedDead " + n.e.name + ": " + (pStum>=0 ? "PierceStumble, " : "") + (pFall>=0 ? "LiePiercedDead" : "the fall of dying") + " (Fix 1465)"); }
         }
       else if(n.fight==5) {
+        // (Fix 1501, ours - asked for) the killed body thrown back by the force of the blow (the game: the impulse of
+        // PhysX on its ragdoll): along the blow, 1.5 x the push of combat (impulse.h), 120..320 cm/s, slowing (0.35 s).
+        // (Fix 1521) every foe of the hero: also those with no motion of falling (the creatures: only dying on the
+        // ground or lying) - before, only those falling by a motion were tossed with their muscles
+        auto toss = [&](const char* how) {
+          n.fallPush = {}; n.fallDir = {};
+          if(n.deathRagdoll && n.deathHitKnown) {
+            Float3 d = n.deathHitDir; d.y = 0;
+            if(d.length()>0.01f) {
+              d = normalize(d);
+              const float sp = std::clamp(n.deathHitVelocity.length()*1.5f,120.f,320.f);
+              n.fallDir = d; n.fallPush = d*sp; n.fallThrown = 0;
+              n.musclesOn = kRagdollMuscles;
+              if(n.musclesOn) n.ragReady = true;
+              if(onLog) onLog("fall: " + n.e.name + " thrown by the killing blow at " + std::to_string(int(sp)) +
+                              " cm/s, its muscles held to " + how + " - as a ragdoll tossed up (Fix 1505/1521)");
+              }
+            }
+          };
         if(c.cur==fs->fall && fs->fall>=0) {
           // (Fix 1500, ours - asked for) the fall slowed as a body toppling: its muscles still hold it at first, then
           // it goes over faster and faster under its weight - the motion's own time warped by 0.5u + 0.5u^2 over 1.8 x
@@ -9033,25 +9064,11 @@ void World::updateNpcs(const Float3& hero, float dt, uint8_t frame) {
           }
         else if(fs->fall>=0) {
           c.cur = fs->fall; c.t = 0; n.fallT = 0; n.fallU = 0;
-          // (Fix 1501, ours - asked for) the killed body thrown back by the force of the blow (the game: the impulse of
-          // PhysX on its ragdoll): along the blow, 1.5 x the push of combat (impulse.h), 120..320 cm/s, slowing (0.35 s)
-          n.fallPush = {}; n.fallDir = {};
-          if(n.deathRagdoll && n.deathHitKnown) {
-            Float3 d = n.deathHitDir; d.y = 0;
-            if(d.length()>0.01f) {
-              d = normalize(d);
-              const float sp = std::clamp(n.deathHitVelocity.length()*1.5f,120.f,320.f);
-              n.fallDir = d; n.fallPush = d*sp; n.fallThrown = 0;
-              n.musclesOn = kRagdollMuscles;
-              if(n.musclesOn) n.ragReady = true;     // (Fix 1503) the ragdoll from the blow, the fall motion its muscles
-              if(onLog) onLog("fall: " + n.e.name + " thrown by the killing blow at " + std::to_string(int(sp)) +
-                              " cm/s, its muscles bent away from the struck side (Fix 1501, ours)" + (n.musclesOn ? std::string(" - as a ragdoll tossed up (Fix 1505)") : std::string()));
-              }
-            }
+          toss("its fall motion");      // (Fix 1503) the ragdoll from the blow, the fall motion its muscles
           c.fadeTime = 0.6f;     // (Fix 1500, ours) the muscles let go of the last pose over 0.6 s, not 0.2
           }
-        else if(fs->die>=0)  { c.cur = fs->die;  c.t = 0; n.ragReady = true; }
-        else { n.fight = 6; c.fadeTime = 0.6f; n.ragReady = true; }     // no motion of falling: sinks into lying
+        else if(fs->die>=0)  { c.cur = fs->die;  c.t = 0; n.ragReady = true; n.fallT = 0; n.fallU = 0; toss("its dying on the ground"); }
+        else { n.fight = 6; c.fadeTime = 0.6f; n.ragReady = true; n.fallT = 0; n.fallU = 0; toss("its lying"); }     // no motion of falling: sinks into lying
         }
       }
     if(n.fight==6 && fs) {

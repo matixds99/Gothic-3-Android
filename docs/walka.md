@@ -5739,4 +5739,4 @@ przy bajcie ustawień 0x1ea == 1 albo 0x1eb ≠ 0: trudność 1 → 2, 2 → 3. 
 inaczej pierwszy wróg z liczbą atakujących < dozwolonej, potem pierwszy pełny, na końcu gracz (≤ 2500, `GetAttitude` ≥ 4,
 nie `AIMode` 6/8/9). Strzelec/mag: najbliższy < 2000 z `IsFreeLOS`.
 
-- `gCCharacterMovement_PS::CalcAniVelocity` (`Game.dll` 0x100e1cd0): prędkość postaci z przesunięcia korzenia ruchu między klatkami (wygładzona), dla każdego gatunku tak samo – port: `carryTotal` = `moveLength` ruchu × `reelCarryScale` (1), także dla orków (Fix 1517).
+- `gCCharacterMovement_PS::CalcAniVelocity` (`Game.dll` 0x100e1cd0): prędkość postaci z przesunięcia korzenia ruchu między klatkami (wygładzona), dla każdego gatunku tak samo – port: `carryTotal` = `moveLength` ruchu × `reelCarryScale` (1), także dla orków (Fix 1517); od Fix 1519 u NPC (nie u bohatera) razy `npcKnockbackScale` 0,5 – nasza zmiana na życzenie, w grze jej nie ma.

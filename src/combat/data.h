@@ -284,6 +284,9 @@ struct Tuning {
   // the root of its motion (position now - position before, over the frame time, smoothed) - no factor by kind. The
   // 0.35 the orcs had (Fix 784-803) was ours, a guess; 1: the orcs reel as far as their motions say, as the hero
   float orcReelCarryScale = 1.f;
+  // (Fix 1519, ours - asked for) an NPC struck (not the hero) is carried back half as far as its motion says and
+  // pushed half as hard: the orcs' 200 cm of their reels (Fix 1517) were too much to the eye
+  float npcKnockbackScale = 0.5f;
   bool  altBalance   = false;         // the alternative balancing of the options of the game (rules.h)
 
   // ---- the feel of the fight (Fix 410): all ours - GUESSED, set for the touch screen ----

@@ -1313,4 +1313,7 @@ podniesione przedmioty, sektory historii). Zgadywane: `QuickSlot` 1..9 → miejs
 - **[nasze]** Fix 1512: punkt trafienia na kapsule kości najbliższej ostrzu (do 160 cm), nie na WeaponTrigger z gry.
 - **[nasze]** Fix 1513–1514: ciało stałe po sprężystości (dopasowanie kształtu k=1 wokół piersi, ziemia podnosi całą bryłę) – w grze stawy PhysX.
 - **[nasze]** Fix 1515: trafienie czeka na dotknięcie kości (6 cm) albo najbliższy punkt; krok ataku do 60 cm (300 cm/s) – w grze trafia już dotknięcie WeaponTrigger.
-- **[zgad]** Fix 1516: tarcie leżącego ciała 0,35 s (sprężyste) / 0,06 s (stałe), spoczynek 0,8 s po zesztywnieniu.
+- **[zgad]** Fix 1516: tarcie leżącego ciała 0,35 s (sprężyste) / 0,06 s (stałe); ~~spoczynek 0,8 s po zesztywnieniu~~ (zastąpione w Fix 1520).
+- **[nasze]** Fix 1519: odrzut NPC (przesunięcie z ruchu zachwiania i pchnięcie ciosu) razy 0,5 (`Tuning::npcKnockbackScale`). `CalcAniVelocity` w grze nie ma takiego mnożnika; zmiana na życzenie, bo 200 cm u orków wyglądało za dużo.
+- **[nasze]** Fix 1520: zabity leżący bez ruchu 3 s (wolniej niż 5 cm/s) puszcza mięśnie i leży bezwładnie. Bryła niespokojna przez 6 s też je puszcza. Progi zgadywane; w grze jest ragdoll PhysX ze sprężynami stawów (`BoneJointSpring`, zob. `Future.md`).
+- **[nasze]** Fix 1521: rzut z napiętymi mięśniami (Fix 1505) także dla stworzeń bez animacji upadku; mięśnie trzymają pozę konania na ziemi albo leżenia.

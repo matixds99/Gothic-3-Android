@@ -1677,6 +1677,8 @@ class World {
         float landT = -1.f;       // (Fix 1505) s of the ragdoll it lay on the ground, -1 in the air
         bool rigid = false;       // (Fix 1513) a solid body after its spring
         float rigidAt = 0.f;      // (Fix 1516) r.t it became solid
+        float lieStill = 0.f;     // (Fix 1520) s the body on the ground lay still (spring or solid)
+        bool limp = false;        // (Fix 1520) its muscles let go after lying still: a corpse
         std::vector<Float3> shape; // (Fix 1513) its rigid shape (about its chest, Fix 1514)
         int chest = -1;           // (Fix 1514) the node of its chest: the centre of the body
         float t = 0, still = 0, groundT = 0, previousStep = 1.f/60.f;

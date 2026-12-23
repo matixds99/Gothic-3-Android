@@ -1487,7 +1487,8 @@ Outcome CombatSystem::resolve(Fighter& att, Fighter& vic, const Vec3& point, boo
     if(!tuning_.livingHitImpulse) return;
     ii.outcome = o;
     e.impulse = hitImpulse(ii,tuning_);
-    push(vic,e.impulse,outcomeName(o));
+    // (Fix 1519) an NPC pushed half as hard (the event keeps the whole impulse: the ragdoll of a death has its own)
+    push(vic,vic.data.hero ? e.impulse : e.impulse*tuning_.npcKnockbackScale,outcomeName(o));
     };
   // DoLogicalDamage (Script_Game.dll 0x100b4f50), before AssessHit: FUN_10007250 of the damager's gEDamageType and the
   // species of the one struck - 0 gives no damage at all (no AssessHit, no reaction), 2 doubles the blow below.
@@ -1691,7 +1692,8 @@ Outcome CombatSystem::resolve(Fighter& att, Fighter& vic, const Vec3& point, boo
       const auto& ps = vic.moves.paradeStumble;
       if(ps.valid) enter(vic,State::Block,&ps);
       vic.carryDir = e.dir; vic.carryEase = true;
-      const float carryScale = tuning_.reelCarryScale*(vic.data.species==5 ? tuning_.orcReelCarryScale : 1.f);
+      const float carryScale = tuning_.reelCarryScale*(vic.data.species==5 ? tuning_.orcReelCarryScale : 1.f)*
+                               (vic.data.hero ? 1.f : tuning_.npcKnockbackScale);   // (Fix 1519)
       vic.carryTotal = (ps.valid && ps.moveLength>0 ? ps.moveLength : 30.f)*carryScale;
       vic.carryDone = 0;
       if(vic.dur<=0.f) vic.dur = ps.valid ? ps.time() : 0.4f;
@@ -1903,7 +1905,8 @@ void CombatSystem::stagger(Fighter& f, Reel r, const Vec3& dir, char side, bool 
   // carried back along the blow as far as the motion says (gCCharacterMovement_PS::CalcAniVelocity), hardest at
   // its start
   f.carryDir   = dir;
-  const float carryScale = tuning_.reelCarryScale*(f.data.species==5 ? tuning_.orcReelCarryScale : 1.f);
+  const float carryScale = tuning_.reelCarryScale*(f.data.species==5 ? tuning_.orcReelCarryScale : 1.f)*
+                           (f.data.hero ? 1.f : tuning_.npcKnockbackScale);       // (Fix 1519)
   const bool motionDistance = f.move && f.move->moveLength>0;
   f.carryTotal = (motionDistance ? f.move->moveLength : 40.f)*carryScale;
   f.carryEase  = true;

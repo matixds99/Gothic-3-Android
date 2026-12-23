@@ -1029,8 +1029,9 @@ int main() {
     expect(d.cs.resources(d.orc)->hp()<200.f,"the orc lost hit points");
     expect(d.ev.staggers>0,"the orc staggers");
   }
-  // Fix 1517: no longer scaled (the 0.35 of the orcs was ours) - carried as far as its motion names, as the hero
-  std::printf("-- the orc's named stumble distance is carried whole\n");
+  // Fix 1517: no longer scaled (the 0.35 of the orcs was ours) - carried as far as its motion names, as the hero;
+  // Fix 1519 (asked for): an NPC carried back half of it (Tuning::npcKnockbackScale 0.5), the hero the whole
+  std::printf("-- the orc's named stumble distance is carried half\n");
   {
     MoveSet moves;
     moves.stumbleR.valid = true;
@@ -1041,7 +1042,7 @@ int main() {
     d.run(1.5f);
     const float carried = d.ob.p.z-120.f;
     std::printf("  orc carried %.0f cm of the 200 cm motion\n",carried);
-    expect(carried>=185.f && carried<=210.f,"the orc is carried back the 200 cm its motion names, as the hero (Fix 1517)");
+    expect(carried>=90.f && carried<=110.f,"the orc is carried back half the 200 cm its motion names (Fix 1517/1519)");
   }
   std::printf("-- knockdown and get-up motions\n");
   {
@@ -1165,7 +1166,23 @@ int main() {
     d.cs.input(d.hero,Action::Attack);
     for(int i=0; i<90; ++i) { d.cs.update(1.f/60.f); far = std::max(far,d.ob.p.z-z0); }
     std::printf("  (the orc carried back %.0f cm by its reel of 120)\n",far);
-    expect(!d.ev.outcomes.empty() && far>100.f,"an orc reels back as far as its motion says, as the hero (Fix 1517)");
+    // Fix 1519: half its motion (was > 100 cm of 120 after Fix 1517)
+    expect(!d.ev.outcomes.empty() && far>50.f && far<70.f,"an orc reels back half as far as its motion says (Fix 1517/1519)");
+  }
+  {
+    // Fix 1519: the hero struck by the orc reels the whole length of his motion (only NPCs are carried half)
+    MoveSet moves;
+    for(MoveData* m : {&moves.quickStumble,&moves.stumbleL,&moves.stumbleR}) { m->valid = true; m->clip = 20; m->duration = 0.6f; m->moveLength = 120.f; }
+    Duel d(1000,80.f,false,{},false,moves);
+    d.cs.setTuning(Tuning{});
+    { Tuning t = d.cs.tuning(); t.livingHitImpulse = false; t.hitImpulse = false; d.cs.setTuning(t); }
+    d.cs.setTarget(d.hero,kNone);
+    const float z0 = d.hb.p.z;
+    float far = 0.f;
+    d.cs.input(d.orc,Action::Attack);
+    for(int i=0; i<90; ++i) { d.cs.update(1.f/60.f); far = std::max(far,z0-d.hb.p.z); }
+    std::printf("  (the hero carried back %.0f cm by his reel of 120)\n",far);
+    expect(!d.ev.outcomes.empty() && far>100.f,"the hero reels back the whole length of his motion, NPCs half (Fix 1519)");
   }
   {
     // Fix 1498: an orc goes down at a tenth of its life - unconscious when the blow is not deadly
@@ -1613,7 +1630,8 @@ int main() {
     Duel troll(1000,600.f);    troll.cs.input(troll.hero,Action::Attack); troll.run(1.5f);
     const float base = off.ob.p.z-120.f, dMan = man.ob.p.z-120.f, dTroll = troll.ob.p.z-120.f;
     std::printf("  carried back: motion only %.0f, man +push %.0f, troll +push %.0f cm\n",base,dMan,dTroll);
-    expect(dMan>base+15.f,"the blow pushes the body back beyond its reeling");
+    // Fix 1519: an NPC pushed (and carried) half as far: 20 cm + 11 of the push (was 40 + 22)
+    expect(dMan>base+7.f,"the blow pushes the body back beyond its reeling");
     expect(dTroll<base+(dMan-base)*0.3f,"a heavy body hardly moves");
     expect(length(man.ev.last.impulse)>0.f && dot(man.ev.last.impulse,Vec3{0,0,1})>0.f,"the impulse along the blow in the event");
     const Vec3 c = man.ev.last.point;
