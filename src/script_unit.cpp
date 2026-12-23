@@ -446,6 +446,16 @@ bool ScriptDll::unitStep(size_t npc, float dt, const std::string& portTask) {
     for(uint32_t k=0; k<0x200; k+=4) m.mem.w32(nu.obj+k,0);
     nu.portTask = portTask;
     unitLog(nu,"a unit of the scripts made (the shadow: dry, nothing in the world changes) (Fix 1537)");
+    // (Fix 1549) its inventory: the stacks of its entity in the world file (inventory, then the slots), as gCInventory_PS
+    if(host.npcItems)
+      for(auto& it:host.npcItems(npc)) {
+        if(it.name.empty() || nu.inv.size()>=250) continue;
+        Unit::Stack st;
+        st.name = it.name; st.amount = std::max(it.amount,1); st.slot = st.home = std::max(it.slot,0);
+        unitItem(st.name,st.useType,st.category);
+        nu.inv.push_back(st);
+        }
+    unitHands(nu,"its slots in the world file");
     it = units.find(h);
     // the first task the port's (the routine's CurrentTask)
     const bool wasDry = dry;
@@ -620,12 +630,90 @@ std::string ScriptDll::aniName(uint32_t h, int action, int phase, int useL, int 
   if(unitMine(h)) if(auto a = unitNow->props.find("AniState@PSRoutine"); a!=unitNow->props.end()) st = int(a->second);
   if(st<0) st = host.aniState ? host.aniState(h) : 2;
   if(st<0 || st>=30) st = 2;
+  // (Fix 1549) -1: the items in its hands (GetAniName 0x1016f840: the use of the stack in the slot 2 LeftHand, then in
+  // the slot 1 RightHand) - the inventory its unit keeps; without one: None_None
+  if(useL<0 || useR<0) {
+    useL = useR = 0;
+    if(unitMine(h)) {
+      const int l = unitInvSlot(*unitNow,2), r = unitInvSlot(*unitNow,1);
+      if(l>=0) useL = unitNow->inv[size_t(l)].useType;
+      if(r>=0) useR = unitNow->inv[size_t(r)].useType;
+      }
+    }
   if(action==0x3c) useL = useR = 0;     // no inventory, or the action 0x3c: None_None
   auto use = [](int k) { return k>0 && k<=0x38 ? kUseType[k] : "None"; };
   const char* act = action>=0 && action<141 ? kAction[action] : "None";
   const char* ph  = phase>=0 && phase<28 ? kPhase[phase] : "Loop";
   // [guess] the pose: P0 (gCNPC_PS::GetPrimaryPoseExt of a person outside the fight)
   return actor + "_" + kAniState[st] + "_" + use(useL) + "_" + use(useR) + "_P0_" + act + "_" + ph + "_" + (overlay ? "O" : "N") + "_" + dir + "_00_";
+  }
+
+// ---------------------------------------------------------------------------------------------------------------
+// (Fix 1549) the inventory of a unit's person (Game.dll gCInventory_PS: stacks +0x30 / +0x34, each with its slot +0x38)
+
+bool ScriptDll::unitItem(const std::string& name, int& useType, int& category) {
+  useType = category = 0;
+  const std::string key = lowerU(name);
+  auto it = itemInfoCache.find(key);
+  if(it==itemInfoCache.end()) {
+    int u = -1, k = -1;
+    if(!host.itemInfo || !host.itemInfo(name,u,k)) u = k = -1;
+    it = itemInfoCache.emplace(key,std::make_pair(u,k)).first;
+    }
+  if(it->second.first<0 && it->second.second<0) return false;
+  useType = std::max(it->second.first,0);
+  category = std::max(it->second.second,0);
+  return true;
+  }
+
+// FindStackIndex(Template, after, skipWorn) (0x10006c20; gCInventory_PS 0x100b5... with the quality of AssureItems): the
+// first stack of the name after the index
+int ScriptDll::unitInvFind(const Unit& u, const std::string& name, int after, bool skipWorn, int quality) const {
+  const std::string want = lowerU(name);
+  for(int i=std::max(after+1,0); i<int(u.inv.size()); ++i) {
+    const auto& st = u.inv[size_t(i)];
+    if(lowerU(st.name)==want && !(skipWorn && st.slot!=0) && (quality<0 || st.quality==uint32_t(quality))) return i;
+    }
+  return -1;
+  }
+
+int ScriptDll::unitInvSlot(const Unit& u, int slot) const {
+  if(slot<=0) return -1;
+  for(int i=0; i<int(u.inv.size()); ++i) if(u.inv[size_t(i)].slot==slot) return i;
+  return -1;
+  }
+
+// LinkStackToSlot / UnlinkStackFromSlot: a slot holds one stack and a stack is in one slot (-1: the slot emptied)
+void ScriptDll::unitInvLink(Unit& u, int stack, int slot) {
+  if(slot<=0) return;
+  for(auto& st:u.inv) if(st.slot==slot) st.slot = 0;
+  if(stack>=0 && stack<int(u.inv.size())) u.inv[size_t(stack)].slot = slot;
+  }
+
+// CreateItems (gCInventory_PS 0x100b5... ): the stack of the template and quality gets them, else a new one; -1 for a
+// template that is none of the game's or n < 1
+int ScriptDll::unitInvCreate(Unit& u, const std::string& name, uint32_t quality, int amount) {
+  if(amount<1 || name.empty()) return -1;
+  int ut = 0, cat = 0;
+  if(!unitItem(name,ut,cat)) return -1;
+  const int i = unitInvFind(u,name,-1,false,int(quality));
+  if(i>=0) { u.inv[size_t(i)].amount += amount; return i; }
+  if(u.inv.size()>=250) return -1;
+  Unit::Stack st;
+  st.name = name; st.quality = quality; st.amount = amount; st.useType = ut; st.category = cat;
+  u.inv.push_back(st);
+  return int(u.inv.size())-1;
+  }
+
+// the items in its hands to the log when they change (what GetAni puts in the names of the motions)
+void ScriptDll::unitHands(Unit& u, const std::string& why) {
+  const int l = unitInvSlot(u,2), r = unitInvSlot(u,1);
+  auto nm = [&](int k) { return k<0 ? std::string("-") : u.inv[size_t(k)].name + " (" + kUseType[std::clamp(u.inv[size_t(k)].useType,0,56)] + ")"; };
+  const std::string h = nm(l) + "|" + nm(r);
+  if(h==u.hands) return;
+  u.hands = h;
+  unitLog(u,"holds left " + nm(l) + ", right " + nm(r) + " (" + why + "; " + std::to_string(u.inv.size()) + " stacks, Fix 1549)",
+          "hands " + h);
   }
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -878,7 +966,7 @@ void ScriptDll::bindUnit() {
     return [this,overlay,withUse](Machine& c) {
       const uint32_t h = entityOf(c.self());
       const int action = int(c.arg(1));
-      const int useL = withUse ? int(c.arg(2)) : 0, useR = withUse ? int(c.arg(3)) : 0;
+      const int useL = withUse ? int(c.arg(2)) : -1, useR = withUse ? int(c.arg(3)) : -1;
       const int phase = int(c.arg(withUse ? 4 : 2));
       m.mem.w32(c.arg(0),newText(aniName(h,action,phase,useL,useR,overlay,"Fwd")));
       c.ret(c.arg(0));
@@ -892,7 +980,7 @@ void ScriptDll::bindUnit() {
   M.bind("?GetAniEx@Entity@@QBE?AVbCString@@W4gEAction@@W4gEPhase@@ABV2@_N@Z", [this](Machine& c) {
     const uint32_t h = entityOf(c.self());
     const std::string dir = c.arg(3) ? str(c.arg(3)) : std::string();
-    m.mem.w32(c.arg(0),newText(aniName(h,int(c.arg(1)),int(c.arg(2)),0,0,(c.arg(4)&0xff)!=0,dir.empty() ? "Fwd" : dir)));
+    m.mem.w32(c.arg(0),newText(aniName(h,int(c.arg(1)),int(c.arg(2)),-1,-1,(c.arg(4)&0xff)!=0,dir.empty() ? "Fwd" : dir)));
     c.ret(c.arg(0));
     });
 
@@ -924,4 +1012,176 @@ void ScriptDll::bindUnit() {
     change("StopPlayAni " + who(h));
     if(unitMine(h)) unitNow->ani.clear();
     });
+
+  // --- (Fix 1549) PSInventory of the unit's person: the stacks its unit keeps (Game.dll gCInventory_PS). The hands go
+  // into the names of the motions (GetAni without use types): _AI_HoldInventoryItems (0x10043720: args +0xac the stack
+  // for the left hand, +0xb0 for the right) -> HoldStacks; _AI_EnjoyItems, ZS_Guard ... AssureItems the cup, the torch ---
+  auto unitInv = [this](Machine& c) -> Unit* { return unitMine(entityOf(c.self())) ? unitNow : nullptr; };
+  auto stackOk = [](const Unit* u, int k) { return u && k>=0 && k<int(u->inv.size()); };
+  auto over = [this,&M,oldFn](const char* name, std::function<bool(Machine&)> fn) {
+    x86::HostFn prev = oldFn(name);
+    M.bind(name,[fn,prev](Machine& c) { if(!fn(c) && prev) prev(c); });
+    };
+  over("?GetStackCount@PSInventory@@QBEHXZ", [unitInv](Machine& c) {
+    Unit* u = unitInv(c); if(!u) return false; c.ret(uint32_t(u->inv.size())); return true; });
+  over("?GetAmount@PSInventory@@QBEHH@Z", [unitInv,stackOk](Machine& c) {
+    Unit* u = unitInv(c); if(!u) return false; const int k = int(c.arg(0));
+    c.ret(stackOk(u,k) ? uint32_t(u->inv[size_t(k)].amount) : 0u); return true; });
+  over("?GetQuality@PSInventory@@QBEKH@Z", [unitInv,stackOk](Machine& c) {
+    Unit* u = unitInv(c); if(!u) return false; const int k = int(c.arg(0));
+    c.ret(stackOk(u,k) ? u->inv[size_t(k)].quality : 0u); return true; });
+  over("?GetCategory@PSInventory@@QBE?AW4gEItemCategory@@H@Z", [unitInv,stackOk](Machine& c) {
+    Unit* u = unitInv(c); if(!u) return false; const int k = int(c.arg(0));
+    c.ret(stackOk(u,k) ? uint32_t(u->inv[size_t(k)].category) : 0u); return true; });
+  over("?GetUseType@PSInventory@@QBE?AW4gEUseType@@H@Z", [unitInv,stackOk](Machine& c) {
+    Unit* u = unitInv(c); if(!u) return false; const int k = int(c.arg(0));
+    c.ret(stackOk(u,k) ? uint32_t(u->inv[size_t(k)].useType) : 0u); return true; });
+  over("?GetSlotFromStack@PSInventory@@QBE?AW4gESlot@@H@Z", [unitInv,stackOk](Machine& c) {
+    Unit* u = unitInv(c); if(!u) return false; const int k = int(c.arg(0));
+    c.ret(stackOk(u,k) ? uint32_t(u->inv[size_t(k)].slot) : 0u); return true; });
+  over("?IsPermanent@PSInventory@@QBE_NH@Z", [unitInv](Machine& c) { if(!unitInv(c)) return false; c.ret(0); return true; });
+  over("?IsGenerated@PSInventory@@QBE_NH@Z", [unitInv](Machine& c) { if(!unitInv(c)) return false; c.ret(0); return true; });
+  over("?GetTemplate@PSInventory@@QBE?AVTemplate@@H@Z", [this,unitInv,stackOk](Machine& c) {
+    Unit* u = unitInv(c); if(!u) return false; const int k = int(c.arg(1));
+    for(uint32_t q=0; q<0x14; q+=4) m.mem.w32(c.arg(0)+q,0);
+    if(stackOk(u,k)) m.mem.w32(c.arg(0),newText(u->inv[size_t(k)].name));
+    c.ret(c.arg(0)); return true; });
+  over("?GetTemplateItem@PSInventory@@QBE?AVEntity@@H@Z", [this,unitInv,stackOk](Machine& c) {
+    Unit* u = unitInv(c); if(!u) return false; const int k = int(c.arg(1));
+    fillEntity(c.arg(0),stackOk(u,k) ? unitStackHandle(u->npc,k) : kNone);
+    c.ret(c.arg(0)); return true; });
+  over("?GetItemFromSlot@PSInventory@@QBE?AVEntity@@W4gESlot@@@Z", [this,unitInv](Machine& c) {
+    Unit* u = unitInv(c); if(!u) return false; const int k = unitInvSlot(*u,int(c.arg(1)));
+    fillEntity(c.arg(0),k>=0 ? unitStackHandle(u->npc,k) : kNone);
+    c.ret(c.arg(0)); return true; });
+  over("?FindStackIndex@PSInventory@@QBEHW4gESlot@@@Z", [this,unitInv](Machine& c) {
+    Unit* u = unitInv(c); if(!u) return false; c.ret(uint32_t(unitInvSlot(*u,int(c.arg(0))))); return true; });
+  over("?FindStackIndex@PSInventory@@QBEHABVTemplate@@H_N@Z", [this,unitInv](Machine& c) {
+    Unit* u = unitInv(c); if(!u) return false;
+    c.ret(uint32_t(unitInvFind(*u,str(c.arg(0)),int(c.arg(1)),(c.arg(2)&0xff)!=0))); return true; });
+  over("?HasItems@PSInventory@@QBE_NABVTemplate@@H@Z", [this,unitInv](Machine& c) {
+    Unit* u = unitInv(c); if(!u) return false;
+    const std::string want = lowerU(str(c.arg(0)));
+    int n = 0;
+    for(auto& st:u->inv) if(lowerU(st.name)==want) n += st.amount;
+    c.ret(n>=std::max(int(c.arg(1)),1)); return true; });
+  // AssureItems (gCInventory_PS 0x100b5cc0): the stacks of the template and quality counted (not the ones on sale); as
+  // many as asked: the index of one (a stack in no slot first), else CreateItems of what is missing
+  auto assure = [this](Unit& u, const std::string& name, uint32_t quality, int amount) {
+    int have = 0, idx = -1;
+    for(int i=unitInvFind(u,name,-1,false,int(quality)); i>=0; i=unitInvFind(u,name,i,false,int(quality))) {
+      if(idx<0 || u.inv[size_t(i)].slot==0) idx = i;
+      have += u.inv[size_t(i)].amount;
+      }
+    if(have>=amount) return idx;
+    const int k = unitInvCreate(u,name,quality,amount-have);
+    if(k<0) unitLog(u,"AssureItems " + name + ": no such item template (Fix 1549)","noitem " + name);
+    return k;
+    };
+  over("?AssureItems@PSInventory@@QAEHABVTemplate@@KH@Z", [this,unitInv,assure](Machine& c) {
+    Unit* u = unitInv(c); if(!u) return false;
+    c.ret(uint32_t(assure(*u,str(c.arg(0)),c.arg(1),int(c.arg(2))))); return true; });
+  // AssureItemsEx (Template, quality, amount, int, bool): [guess] the last two (Script.dll not read) left out
+  over("?AssureItemsEx@PSInventory@@QAEHABVTemplate@@KHH_N@Z", [this,unitInv,assure](Machine& c) {
+    Unit* u = unitInv(c); if(!u) return false;
+    c.ret(uint32_t(assure(*u,str(c.arg(0)),c.arg(1),int(c.arg(2))))); return true; });
+  over("?CreateItems@PSInventory@@QAEHABVTemplate@@KH@Z", [this,unitInv](Machine& c) {
+    Unit* u = unitInv(c); if(!u) return false;
+    c.ret(uint32_t(unitInvCreate(*u,str(c.arg(0)),c.arg(1),int(c.arg(2))))); return true; });
+  // HoldStacks (0x100b8370): the right hand first, then the left; each hand: the stack it held goes back to its slot
+  // (GetLeftEquipSlot / GetRightEquipSlot: [guess] the slot it had before, 0 the bag), the new one into the hand
+  // (LinkStackToSlot; -1 an empty hand)
+  auto hold = [this,stackOk](Unit& u, int k, int hand) {
+    const int was = unitInvSlot(u,hand);
+    if(was==k && k>=0) return;
+    if(was>=0) u.inv[size_t(was)].slot = u.inv[size_t(was)].home!=hand ? u.inv[size_t(was)].home : 0;
+    unitInvLink(u,stackOk(&u,k) ? k : -1,hand);
+    };
+  over("?HoldStacks@PSInventory@@QAE_NHH@Z", [this,unitInv,hold](Machine& c) {
+    Unit* u = unitInv(c); if(!u) return false;
+    hold(*u,int(c.arg(1)),1); hold(*u,int(c.arg(0)),2);
+    unitHands(*u,"HoldStacks in " + u->state);
+    c.ret(1); return true; });
+  over("?HoldLeftStack@PSInventory@@QAE_NH@Z", [this,unitInv,hold](Machine& c) {
+    Unit* u = unitInv(c); if(!u) return false;
+    hold(*u,int(c.arg(0)),2); unitHands(*u,"HoldLeftStack in " + u->state); c.ret(1); return true; });
+  over("?HoldRightStack@PSInventory@@QAE_NH@Z", [this,unitInv,hold](Machine& c) {
+    Unit* u = unitInv(c); if(!u) return false;
+    hold(*u,int(c.arg(0)),1); unitHands(*u,"HoldRightStack in " + u->state); c.ret(1); return true; });
+  // EquipStackToSlot (0x100b80e0): an item with a category and a use only; the slot and the stack's own slot emptied, linked
+  over("?EquipStackToSlot@PSInventory@@QAE_NHW4gESlot@@@Z", [this,unitInv,stackOk](Machine& c) {
+    Unit* u = unitInv(c); if(!u) return false;
+    const int k = int(c.arg(0)), slot = int(c.arg(1));
+    if(!stackOk(u,k) || u->inv[size_t(k)].category==0 || u->inv[size_t(k)].useType==0) { c.ret(0); return true; }
+    unitInvLink(*u,k,slot);
+    unitHands(*u,"EquipStackToSlot in " + u->state);
+    c.ret(1); return true; });
+  // UnEquipStack (0x100b8310): false when the stack is in no slot, else its slot emptied
+  over("?UnEquipStack@PSInventory@@QAE_NH@Z", [this,unitInv,stackOk](Machine& c) {
+    Unit* u = unitInv(c); if(!u) return false;
+    const int k = int(c.arg(0));
+    if(!stackOk(u,k) || u->inv[size_t(k)].slot==0) { c.ret(0); return true; }
+    u->inv[size_t(k)].slot = 0;
+    unitHands(*u,"UnEquipStack in " + u->state);
+    c.ret(1); return true; });
+  // MergeStacks / SortStacks / ArrangeStacks: the unit's stacks are never split (one a template and quality)
+  for(const char* n:{"?MergeStacks@PSInventory@@QAEXXZ","?SortStacks@PSInventory@@QAEXXZ","?ArrangeStacks@PSInventory@@QAEXXZ"})
+    over(n,[unitInv](Machine& c) { return unitInv(c)!=nullptr; });
+  over("?SwapSlots@PSInventory@@QAEXW4gESlot@@0@Z", [this,unitInv](Machine& c) {
+    Unit* u = unitInv(c); if(!u) return false;
+    const int a = int(c.arg(0)), b = int(c.arg(1)), ka = unitInvSlot(*u,a), kb = unitInvSlot(*u,b);
+    if(ka>=0) u->inv[size_t(ka)].slot = b;
+    if(kb>=0) u->inv[size_t(kb)].slot = a;
+    unitHands(*u,"SwapSlots in " + u->state);
+    return true; });
+  auto take = [this,stackOk](Unit& u, int k, int n) {
+    if(!stackOk(&u,k) || n<1 || n>u.inv[size_t(k)].amount) return false;
+    u.inv[size_t(k)].amount -= n;
+    if(u.inv[size_t(k)].amount<=0) u.inv[size_t(k)].amount = 0;   // the stack stays (indices of the scripts kept)
+    return true;
+    };
+  over("?DeleteItems@PSInventory@@QAE_NHH@Z", [unitInv,take](Machine& c) {
+    Unit* u = unitInv(c); if(!u) return false; c.ret(take(*u,int(c.arg(0)),int(c.arg(1)))); return true; });
+  over("?ConsumeItems@PSInventory@@QAE_NHH@Z", [unitInv,take](Machine& c) {
+    Unit* u = unitInv(c); if(!u) return false; c.ret(take(*u,int(c.arg(0)),int(c.arg(1)))); return true; });
+  over("?SetAmount@PSInventory@@QAE_NHK@Z", [unitInv,stackOk](Machine& c) {
+    Unit* u = unitInv(c); if(!u) return false; const int k = int(c.arg(0));
+    if(!stackOk(u,k)) { c.ret(0); return true; }
+    u->inv[size_t(k)].amount = int(c.arg(1)); c.ret(1); return true; });
+  // SplitStack(stack, n) (gCInventory_PS 0x100b5ec0): n items into a stack of their own (its index; -1 when the stack has
+  // no more than n) - _AI_HoldItems (0x10045f30) splits the two of AssureItems(template, 0, 2) for the two hands
+  over("?SplitStack@PSInventory@@QAEHHH@Z", [this,unitInv,stackOk](Machine& c) {
+    Unit* u = unitInv(c); if(!u) return false;
+    const int k = int(c.arg(0)), n = int(c.arg(1));
+    if(!stackOk(u,k) || n<1 || u->inv[size_t(k)].amount<=n || u->inv.size()>=250) { c.ret(0xFFFFFFFFu); return true; }
+    Unit::Stack st = u->inv[size_t(k)];
+    u->inv[size_t(k)].amount -= n;
+    st.amount = n; st.slot = st.home = 0;
+    u->inv.push_back(st);
+    c.ret(uint32_t(u->inv.size()-1)); return true; });
+  // eCEntity::IsRenderingEnabled: _AI_HoldItems waits while its person is not drawn; the people of the units (the 6
+  // nearest within 25 m) are [guess: drawn - the port does not keep it]
+  over("?IsRenderingEnabled@eCEntity@@QBE_NXZ", [this](Machine& c) {
+    const uint32_t h = c.self();      // an eCEntity* is the handle itself (Entity::operator eCEntity*)
+    if(units.find(h)==units.end()) return false;
+    c.ret(1); return true; });
+  // the item of a stack (GetTemplateItem, GetItemFromSlot): its use and category from its template
+  over("??BPropertyUseType@PSInteraction@@QBE?AW4gEUseType@@XZ", [this](Machine& c) {
+    const uint32_t h = entityOf(c.self());
+    if((h&0xFF000000u)!=0xB6000000u) return false;
+    for(auto& [e,u]:units)
+      if(unitStackHandle(u.npc,0)>>8==h>>8) { const size_t k = h&0xff; c.ret(k<u.inv.size() ? uint32_t(u.inv[k].useType) : 0u); return true; }
+    c.ret(0); return true; });
+  over("?GetUseType@PSInteraction@@QBE?AW4gEUseType@@XZ", [this](Machine& c) {
+    const uint32_t h = entityOf(c.self());
+    if((h&0xFF000000u)!=0xB6000000u) return false;
+    for(auto& [e,u]:units)
+      if(unitStackHandle(u.npc,0)>>8==h>>8) { const size_t k = h&0xff; c.ret(k<u.inv.size() ? uint32_t(u.inv[k].useType) : 0u); return true; }
+    c.ret(0); return true; });
+  over("?GetCategory@PSItem@@QBE?AW4gEItemCategory@@XZ", [this](Machine& c) {
+    const uint32_t h = entityOf(c.self());
+    if((h&0xFF000000u)!=0xB6000000u) return false;
+    for(auto& [e,u]:units)
+      if(unitStackHandle(u.npc,0)>>8==h>>8) { const size_t k = h&0xff; c.ret(k<u.inv.size() ? uint32_t(u.inv[k].category) : 0u); return true; }
+    c.ret(0); return true; });
   }

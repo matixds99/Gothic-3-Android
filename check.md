@@ -189,6 +189,12 @@ Zasady:
 - Fix 1540: konsola `shadow` (lista jednostek), `shadow Keldron` (stan, stos, czasy, co czeka), `shadow off` / `shadow on`.
 - Fix 1544: konsola `shadow live on` przy kowalu / strażniku / śpiącym: czy ruch ze skryptu (np. `Anvil_Loop`) wygląda dobrze na postaci, nie skacze między ruchem portu a ruchem skryptu, nie zostaje po odejściu (`shadow live off` wraca do ruchów portu). Linia `shadow live: 300 motions…` – osiągnięty limit plików.
 - Fix 1545: `dll ContinueRoutine Keldron` – dochodzi do końca (wcześniej zatrzymany przez `abort`). Na sucho poza jednostką zadania nie ustawia (lista `GetMembers(true)` bez samej postaci, Fix 1546 tylko w jednostce).
+- Fix 1549–1550 (przedmioty w rękach, przełącznik): w „Testy i logi” sprawdzić „Interpreter DLL (postacie)” (domyślnie „animacje i przedmioty”; po wczytaniu DLL w logu `dll units: the shadow and the motions and items …`). Przy ludziach w rutynie (`ZS_HangAround`, kowal, ognisko) w logu:
+  - `shadow: … holds left X (…), right Y (… Fix 1549)`: przedmiot w ręce ze skryptów (np. `It_FakeBread`, `It_FakeCup_Clay`, młot kowala);
+  - `plays Hero_Stand_None_Bread_P0_HoldRight_Begin…` / `…_Use_Begin…` z plikiem gry (wcześniej brak plików dla `None_None`);
+  - `tools: … (its scripts, Fix 1549)`: przedmiot widoczny w ręce postaci – czy w tej ręce, co trzeba, i czy znika po `HoldRight_End`;
+  - czy ruch i przedmiot nie migają, gdy postać zaczyna iść (wtedy wraca ruch portu);
+  - „cień (tylko log)” – postacie jak przed Fix 1544, log `shadow:` nadal; „wyłączony” – brak linii `shadow:` i koszt w podsumowaniu 0.
 
 - Wiązania `GUI2::GetActivePage` / `IsAnyPageOpen` (Fix 947) – zrobione, nie sprawdzone z DLL.
 - Inna wersja `Script_Game.dll` niż oryginalna: adresy funkcji – log `scriptdll: …`.

@@ -604,7 +604,8 @@ void ScriptDll::fillEntity(uint32_t addr, uint32_t handle) {
   const uint32_t* sets = nullptr; size_t count = 0;
   if(handle==kHero || isNpc(handle,n))           { sets = person; count = std::size(person); }
   else if((handle&0xFF000000u)==0xB0000000u)     { sets = weapon; count = std::size(weapon); }
-  else if(handle==kItem || (handle&0xFF000000u)==0xB2000000u || (handle&0xFF000000u)==0xB3000000u) { sets = item; count = std::size(item); }
+  else if(handle==kItem || (handle&0xFF000000u)==0xB2000000u || (handle&0xFF000000u)==0xB3000000u ||
+          (handle&0xFF000000u)==0xB6000000u) { sets = item; count = std::size(item); }   // (Fix 1549) 0xB6: a stack of a unit
   else if((handle&0xFF000000u)==0x90000000u)     { sets = zone;   count = std::size(zone); }
   else if((handle&0xFF000000u)==0x84000000u)     { sets = area;   count = std::size(area); }
   else if(handle==kSpell)                        { sets = spell;  count = std::size(spell); }
@@ -1333,6 +1334,18 @@ void ScriptDll::bindEngine() {
     freeStr(c.self()); newStr(c.self(),t); c.ret(c.self());
     });
   M.bind("?IsValid@Template@@QBE_NXZ", [this](Machine& c) { c.ret(!str(c.self()).empty()); });
+  // (Fix 1549) Template -> bCPropertyID (its GUID: here the Template itself, its name) and Template == bCPropertyID:
+  // _AI_HoldItems (0x10045fd1) asks whether the two hands take the same template
+  // (Fix 1549) the copy of a Template (_AI_Enjoy 0x1003ed84 hands its two templates on): before without a function, the
+  // copy kept nothing and _AI_HoldItems was asked for no item
+  M.bind("??0Template@@QAE@ABV0@@Z", [=,this](Machine& c) {
+    const std::string t = c.arg(0) ? str(c.arg(0)) : std::string();
+    for(uint32_t k=0; k<0x14; k+=4) m.mem.w32(c.self()+k,0);
+    newStr(c.self(),t);
+    c.ret(c.self());
+    });
+  M.bind("??BTemplate@@QAEAAVbCPropertyID@@XZ", [](Machine& c) { c.ret(c.self()); });
+  M.bind("??8Template@@QBE_NABVbCPropertyID@@@Z", [this](Machine& c) { c.ret(c.arg(0)!=0 && lower(str(c.self()))==lower(str(c.arg(0)))); });
   M.bind("?AssureItems@PSInventory@@QAEHABVTemplate@@KH@Z", [this](Machine& c) {
     size_t n;
     const std::string item = str(c.arg(0));

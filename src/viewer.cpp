@@ -3408,6 +3408,7 @@ void Viewer::setSettingsFile(const std::string& file) {
     if(k=="speed")   settings.speed   = std::clamp(v,0,3);
     if(k=="test")    settings.test    = std::clamp(v,0,1);
     if(k=="scriptreport") settings.scriptReport = std::clamp(v,0,1);
+    if(k=="dllunits") settings.dllUnits = std::clamp(v,0,2);
     if(k=="quickloot") settings.quickLoot = std::clamp(v,0,1);
     if(k=="quickbar") settings.quickBar = std::clamp(v,0,1);
     if(k=="potionbuttons") settings.potionButtons = std::clamp(v,0,1);
@@ -3512,6 +3513,7 @@ void Viewer::saveSettings() const {
       << "speed="   << settings.speed   << "\n"
       << "test="    << settings.test    << "\n"
       << "scriptreport=" << settings.scriptReport << "\n"
+      << "dllunits=" << settings.dllUnits << "\n"
       << "quickloot=" << settings.quickLoot << "\n"
       << "quickbar=" << settings.quickBar << "\n"
       << "potionbuttons=" << settings.potionButtons << "\n"
@@ -3779,7 +3781,7 @@ namespace {
 enum MenuAction {
   ActNew=1, ActContinue, ActOptions, ActAbout, ActExit, ActResume, ActMainMenu, ActBack, ActSaveMenu, ActLoadMenu,
   ActGrass, ActTexFilter, ActShadows, ActDay, ActFps, ActFpsLimit, ActLook, ActMusic, ActTts, ActTtsSpeed, ActVolMaster, ActVolVoice, ActVolMusic, ActVolEffects, ActVolAmbient, ActUi, ActSpeed, ActTest, ActVideos, ActWait, ActAltBalance, ActDifficulty,
-  ActDistance, ActRelief, ActSpecular, ActFarZone, ActTextures, ActHints, ActConsole, ActQuality, ActBright, ActContrast, ActEffects, ActUiScale, ActScriptReport, ActPartyTeleport, ActWisp, ActLogMode, ActQuickBar, ActPotionButtons, ActThreads, ActRenderScale, ActWorldOnly, ActGpuSkin, ActCharButton, ActQuickSaveButtons, ActScenarios, ActStory, ActRain, ActFog, ActQuickLoot, ActSunLight, ActOcclusion, ActBench, ActRTest,
+  ActDistance, ActRelief, ActSpecular, ActFarZone, ActTextures, ActHints, ActConsole, ActQuality, ActBright, ActContrast, ActEffects, ActUiScale, ActScriptReport, ActPartyTeleport, ActWisp, ActLogMode, ActQuickBar, ActPotionButtons, ActThreads, ActRenderScale, ActWorldOnly, ActGpuSkin, ActCharButton, ActQuickSaveButtons, ActScenarios, ActStory, ActRain, ActFog, ActQuickLoot, ActSunLight, ActOcclusion, ActBench, ActRTest, ActDllUnits,
   ActOptGroup = 100,     // + the group (7 of them)
   ActWispTake = 120      // (Fix 1020) + the option of what the wisp takes (10)      // + the group (6 of them): before, the next action after it was taken for a group
   };
@@ -4392,6 +4394,12 @@ void Viewer::menuAction(int a) {
         break;
         }
       storyTest("","the button of Testy i logi");
+      break;
+    case ActDllUnits:
+      // (Fix 1550) Interpreter DLL (Testy i logi): off -> the shadow (the log only) -> the motions on the people -> off
+      settings.dllUnits = (settings.dllUnits+1)%3;
+      applyDllUnits("option Interpreter DLL");
+      saveSettings();
       break;
     case ActScriptReport:
       settings.scriptReport = 1-settings.scriptReport; saveSettings();
@@ -10511,7 +10519,7 @@ void Viewer::scriptTick() {
 void Viewer::scriptShadowTick(float dt) {
   if(!scriptDll || world==nullptr || screen!=Screen::Game || dt<=0.f) return;
   const auto ents = scriptDll->unitEntities();
-  auto unshow = [&](size_t i) { if(shadowShown.erase(i)) world->setScriptMotion(i,"",false); };
+  auto unshow = [&](size_t i) { if(shadowShown.erase(i)) { world->setScriptMotion(i,"",false); world->setScriptItems(i,"",""); } };
   if(!shadowOn) {
     if(!ents.empty()) scriptDll->unitsClear("the shadow off");
     for(size_t i:std::vector<size_t>(shadowShown.begin(),shadowShown.end())) unshow(i);
@@ -10539,7 +10547,13 @@ void Viewer::scriptShadowTick(float dt) {
   for(auto& [d,i]:near) {
     scriptDll->unitStep(i,dt,world->npcState(i));
     const auto* u = scriptDll->unitOf(ScriptDll::npcHandle(i));
-    if(scriptDll->unitsLive && u!=nullptr && !u->ani.empty() && world->setScriptMotion(i,u->ani,u->aniLoop)) shadowShown.insert(i);
+    if(scriptDll->unitsLive && u!=nullptr && !u->ani.empty() && world->setScriptMotion(i,u->ani,u->aniLoop)) {
+      shadowShown.insert(i);
+      // (Fix 1549) and the items its scripts hold (the stacks in its slots 2 LeftHand and 1 RightHand)
+      std::string l, r;
+      for(auto& st:u->inv) { if(st.slot==2 && st.amount>0) l = st.name; else if(st.slot==1 && st.amount>0) r = st.name; }
+      world->setScriptItems(i,l,r);
+      }
     else unshow(i);
     }
   shadowUs += uint64_t(std::chrono::duration_cast<std::chrono::microseconds>(std::chrono::steady_clock::now()-t0).count());
@@ -10555,6 +10569,20 @@ void Viewer::scriptShadowTick(float dt) {
                    " (Fix 1540)" + l);
     shadowSummaryT = 0; shadowUs = 0; shadowSteps = 0;
     }
+  }
+
+void Viewer::applyDllUnits(const std::string& why) {
+  const bool on = settings.dllUnits>0, live = settings.dllUnits==2;
+  const bool was = shadowOn, wasLive = scriptDll && scriptDll->unitsLive;
+  shadowOn = on;
+  if(scriptDll) scriptDll->unitsLive = live;
+  if(!live && world) {
+    world->clearScriptMotions();
+    shadowShown.clear();
+    }
+  if(world && world->onLog && (was!=on || wasLive!=live))
+    world->onLog(std::string("dll units: ") + (!on ? "off" : live ? "the shadow and the motions and items of the scripts on the people" :
+                 "the shadow (dry, the log only)") + " (" + why + ", Fix 1550)");
   }
 
 void Viewer::scriptSelfTest() {
@@ -10834,6 +10862,18 @@ void Viewer::scriptSelfTest() {
   host.npcActor      = [](size_t) { return std::string("Hero"); };
   host.npcPointUse   = [this](size_t n) { return world ? world->npcPlaceUse(n) : -1; };
   host.npcAtPlace    = [this](size_t n) { return world && world->npcAtPlace(n); };
+  // (Fix 1549) what a person carries (the world file: its inventory and slots) and the item templates by name
+  host.npcItems      = [this](size_t n) {
+    std::vector<ScriptDll::Host::NpcItem> v;
+    if(world) for(auto& [name,amount,slot]:world->npcItemList(n)) v.push_back({name,amount,slot});
+    return v;
+    };
+  host.itemInfo      = [this](const std::string& name, int& useType, int& category) {
+    const auto* t = world ? world->findItemTemplate(name) : nullptr;
+    if(t==nullptr) return false;
+    useType = t->useType; category = int(t->category);
+    return true;
+    };
   host.npcVoice      = [this](size_t n) { return world->npcVoice(n); };
   host.stat          = [this](uint32_t h, int which) -> int {
     size_t n;
@@ -11710,6 +11750,11 @@ void Viewer::scriptSelfTest() {
     scriptDll.reset();
     return;
     }
+  // (Fix 1550) the option Interpreter DLL: the units of the scripts and their motions (default: the motions)
+  shadowOn = settings.dllUnits>0;
+  scriptDll->unitsLive = settings.dllUnits==2;
+  log(std::string("dll units: ") + (settings.dllUnits==0 ? "off" : settings.dllUnits==1 ? "the shadow (dry, the log only)" :
+      "the shadow and the motions and items of the scripts on the people") + " (option Interpreter DLL of Testy i logi, Fix 1550)");
   // (Fix 1199) the addresses of the scripts, their constants and the patched places (gamescript_index.inc,
   // docs/walka.md) are read off one Script_Game.dll: 1 265 664 bytes (Gothic 3 1.75 - Community Patch / Enhanced
   // Edition). Another version (a tester's "original files": 2 457 600 bytes, its constants 0xCDCDCDCD, AssessActive-
@@ -15004,6 +15049,8 @@ void Viewer::paintOptions(Painter& p) {
       add("Logowanie",{"wyłączone","normalne","pełne"},&st.logMode,ActLogMode);
       add("Tryb testowy",onoff,&st.test,ActTest);
       add("Raport skryptów",onoff,&st.scriptReport,ActScriptReport);
+      // (Fix 1550) the units of the scripts of Script_Game.dll for the people near the hero (src/script_unit.cpp)
+      add("Interpreter DLL (postacie)",{"wyłączony","cień (tylko log)","animacje i przedmioty"},&st.dllUnits,ActDllUnits);
       // (Fix 1203) a button, no setting: the scenario tests on a copy of the game (src/scenario.cpp)
       add("Testy scenariuszy",{"uruchom"},nullptr,ActScenarios,true);
       // (Fix 1205) a button: the walk through the story without playing (story.txt)

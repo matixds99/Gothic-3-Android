@@ -778,9 +778,11 @@ void World::workTools(const std::string& task, const std::string& sub, const cha
 void World::npcTools(Npc& n) {
   // Fix 827: the states of the routine hold their own items (_AI_HoldItems, _AI_Enjoy: also standing, no motion)
   const bool rtn = n.rtnOn && n.rtnStage==2 && !n.rtnItemsHidden && (!n.rtnItemL.empty() || !n.rtnItemR.empty());   // (Fix 1332) not while it sits down
-  const bool work = n.walk!=1 && (n.action>0 || rtn) && !n.weaponInHand() && !n.down() && !n.knocked && n.fight==0 &&
+  // (Fix 1549) live: while the motion of its unit of the scripts shows, the items its scripts put in its hands
+  const bool scr = n.scriptMotion>0 && n.walk==2;
+  const bool work = n.walk!=1 && (n.action>0 || rtn || scr) && !n.weaponInHand() && !n.down() && !n.knocked && n.fight==0 &&
                     int(&n-npcs.data())!=talkNpc && n.flee==0 && n.zone==0;
-  const std::string sub = rtn ? n.rtnItemL + "|" + n.rtnItemR : n.taskSub + "|" + n.followItem;
+  const std::string sub = scr ? "script|" + n.scriptItemL + "|" + n.scriptItemR : rtn ? n.rtnItemL + "|" + n.rtnItemR : n.taskSub + "|" + n.followItem;
   if(work==n.toolOn && (!work || (n.task==n.toolTask && sub==n.toolSub)))
     return;
   n.toolOn = work; n.toolTask = n.task; n.toolSub = sub;
@@ -789,9 +791,10 @@ void World::npcTools(Npc& n) {
     return;
   const char* l = nullptr;
   const char* r = nullptr;
-  if(rtn) { l = n.rtnItemL.empty() ? nullptr : n.rtnItemL.c_str(); r = n.rtnItemR.empty() ? nullptr : n.rtnItemR.c_str(); }
+  if(scr) { l = n.scriptItemL.empty() ? nullptr : n.scriptItemL.c_str(); r = n.scriptItemR.empty() ? nullptr : n.scriptItemR.c_str(); }
+  else if(rtn) { l = n.rtnItemL.empty() ? nullptr : n.rtnItemL.c_str(); r = n.rtnItemR.empty() ? nullptr : n.rtnItemR.c_str(); }
   else if(!n.rtnOn) workTools(n.task,n.taskSub,l,r);
-  if(!rtn && n.followHold && !n.followItem.empty() && l==nullptr && r==nullptr) r = n.followItem.c_str();   // (Fix 1322) _AI_Enjoy
+  if(!scr && !rtn && n.followHold && !n.followItem.empty() && l==nullptr && r==nullptr) r = n.followItem.c_str();   // (Fix 1322) _AI_Enjoy
   if(l==nullptr && r==nullptr)
     return;
   std::string why;
@@ -810,7 +813,7 @@ void World::npcTools(Npc& n) {
   n.toolL = get(l);
   n.toolR = get(r);
   if(onLog)
-    onLog("tools: " + n.e.name + " " + n.task + (n.taskSub.empty() ? "" : "_" + n.taskSub) + " holds" +
+    onLog("tools: " + n.e.name + " " + n.task + (n.taskSub.empty() ? "" : "_" + n.taskSub) + (scr ? " (its scripts, Fix 1549)" : "") + " holds" +
           (l ? std::string(" left ") + l + (n.toolL ? "" : " (none)") : "") + (r ? std::string(" right ") + r + (n.toolR ? "" : " (none)") : "") +
           (why.empty() ? "" : ";" + why));
   }
@@ -1180,7 +1183,13 @@ bool World::setScriptMotion(size_t i, const std::string& file, bool loop) {
   }
 
 void World::clearScriptMotions() {
-  for(auto& n:npcs) n.scriptMotion = -1;
+  for(auto& n:npcs) { n.scriptMotion = -1; n.scriptItemL.clear(); n.scriptItemR.clear(); }
+  }
+
+void World::setScriptItems(size_t i, const std::string& left, const std::string& right) {
+  if(i>=npcs.size()) return;
+  npcs[i].scriptItemL = left;
+  npcs[i].scriptItemR = right;
   }
 
 int World::scriptMotionsShown() const {

@@ -304,6 +304,19 @@ int World::npcStackCount(size_t i) const {
   return int(npcs[i].e.inventory.size()+npcs[i].e.slots.size());
   }
 
+std::vector<std::tuple<std::string,int,int>> World::npcItemList(size_t i) const {
+  std::vector<std::tuple<std::string,int,int>> v;
+  if(i>=npcs.size()) return v;
+  const auto& e = npcs[i].e;
+  auto nameOf = [&](const std::string& guid) {
+    if(const auto* t = itemByGuid(guid)) if(!t->name.empty()) return t->name;
+    return templateNameByGuid(guid,"it_");
+    };
+  for(auto& [guid,amount]:e.inventory) { const std::string n = nameOf(guid); if(!n.empty()) v.emplace_back(n,amount,0); }
+  for(auto& sl:e.slots) { const std::string n = nameOf(sl.guid); if(!n.empty()) v.emplace_back(n,1,sl.slot); }
+  return v;
+  }
+
 bool World::npcStackMission(size_t i, int k) {
   if(i>=npcs.size() || k<0) return false;
   const auto& e = npcs[i].e;

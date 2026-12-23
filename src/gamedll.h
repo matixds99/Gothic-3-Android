@@ -59,6 +59,8 @@ class ScriptDll {
     static constexpr uint32_t kMover = 0x87000001u;
     // a stack k (0..255) a person carries (PSInventory::GetTemplateItem of a person: its template, for IsMissionItem)
     static uint32_t npcStackHandle(size_t npc, int k) { return 0xA1000000u | (uint32_t(npc+1)<<8) | uint32_t(k&0xff); }
+    // (Fix 1549) a stack of the inventory a unit keeps for its person: the item of GetTemplateItem / GetItemFromSlot
+    static uint32_t unitStackHandle(size_t npc, int k) { return 0xB6000000u | ((uint32_t(npc+1)&0xffffu)<<8) | uint32_t(k&0xff); }
     static uint32_t weaponOwner(uint32_t w) {
       if(w==kHeroWeapon) return kHero;
       return (w&0xFF000000u)==0xB0000000u && (w&0x00FFFFFFu)!=0 ? (0xE0000000u | (w&0x00FFFFFFu)) : kNone;
@@ -323,6 +325,12 @@ class ScriptDll {
       // thing standing there (-1 none: 0); whether the port's person stands at its place (the walk of a unit ends)
       std::function<int(size_t)>              npcPointUse;
       std::function<bool(size_t)>             npcAtPlace;
+      // (Fix 1549) what a person carries (gCInventory_PS of its entity in the world file: the stacks of its inventory,
+      // then the ones in its slots - gESlot 1 RightHand, 2 LeftHand ...): template name, amount, slot
+      struct NpcItem { std::string name; int amount = 1; int slot = 0; };
+      std::function<std::vector<NpcItem>(size_t)> npcItems;
+      // (Fix 1549) an item template by its name (It_Cup ...): its gEUseType and gEItemCategory; false: no such template
+      std::function<bool(const std::string&, int&, int&)> itemInfo;
       };
 
     // Script_Game.dll: false when it cannot be loaded (the log says why)
@@ -444,6 +452,11 @@ class ScriptDll {
       std::map<std::string,int> stateCounts;   // the states entered (the summary)
       float    summaryMs = 0;
       bool     fault = false;
+      // (Fix 1549) its inventory (gCInventory_PS stacks): from the world file, changed by its scripts (dry: the port's
+      // person keeps its own); the hands are the stacks in the slots 2 (LeftHand) and 1 (RightHand)
+      struct Stack { std::string name; uint32_t quality = 0; int amount = 1, slot = 0, home = 0, useType = 0, category = 0; };
+      std::vector<Stack> inv;
+      std::string hands;                 // "left|right" last logged
       };
     // one frame of a person's unit (made on the first, with the port's task portTask: the state ZS_* without its part);
     // false: no unit (no such state in the DLL, the unit stopped on a fault)
@@ -464,6 +477,13 @@ class ScriptDll {
     void     bindUnit();                 // (Fix 1537) the functions of the unit (src/script_unit.cpp), after bindEngine
     std::map<uint32_t,Unit> units;
     std::set<std::string>   unitNoState;      // the port's states that are none of the DLL's (said once)
+    std::unordered_map<std::string,std::pair<int,int>> itemInfoCache;   // (Fix 1549) template -> useType, category (-1: none)
+    bool     unitItem(const std::string& name, int& useType, int& category);
+    int      unitInvFind(const Unit& u, const std::string& name, int after, bool skipWorn, int quality = -1) const;
+    int      unitInvSlot(const Unit& u, int slot) const;
+    void     unitInvLink(Unit& u, int stack, int slot);
+    int      unitInvCreate(Unit& u, const std::string& name, uint32_t quality, int amount);
+    void     unitHands(Unit& u, const std::string& why);
     Unit*    unitNow = nullptr;          // the unit whose scripts run now
     int      unitLinesMin = 0;           // lines of the units in this minute (a limit for the log)
     uint64_t unitLinesSuppressed = 0;

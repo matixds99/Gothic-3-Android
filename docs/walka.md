@@ -5836,7 +5836,7 @@ nazwie). Silnik trzyma je w encji, więc są też w zapisie PC.
 
 **Plan dalszych etapów** – w `Future.md` (sekcja „Interpreter i skrypty na żywo”).
 
-## Jednostka skryptów: stany `ZS_*`, polecenia `_AI_*` i animacje ze skryptów w cieniu (Fix 1537–1548)
+## Jednostka skryptów: stany `ZS_*`, polecenia `_AI_*` i animacje ze skryptów w cieniu (Fix 1537–1550)
 
 Portowa wersja `gCScriptProcessingUnit` z `Game.dll` (`src/script_unit.cpp`). Jedna jednostka na postać. Obiekt jednostki
 (0x200 B) i stos leżą w pamięci interpretera, więc skrypty czytają i piszą je jak na PC. Na razie tylko **w cieniu**: na
@@ -5958,7 +5958,8 @@ sucho, obok stanów portu, a log mówi, co skrypty zrobiłyby. Tryb `live` pokaz
 **Nazwy ruchów** (Fix 1541): `Entity::GetAni` / `GetOverlayAni` / `GetAniEx` składają nazwę wzorem `GetAniName` (wyżej):
 - aktor: „Hero” dla ludzi;
 - AniState: z jednostki, inaczej z portu;
-- użycie przedmiotów w rękach: `None_None` **[brak]** (`PSInventory::HoldStacks` niezachowane);
+- użycie przedmiotów w rękach: z ekwipunku jednostki (Fix 1549, niżej): lewe słowo to `UseType` stosu w slocie 2
+  (`LeftHand`), prawe – w slocie 1 (`RightHand`); puste ręce `None`;
 - poza `P0`, kierunek `Fwd` **[zgad]**: tabela kierunków nieznaleziona.
 
 Plik ruchu w grze (`sAIPlayAniStart` 0x1016a360), kolejno:
@@ -5985,15 +5986,60 @@ Port (Fix 1542, `World::scriptMotionFile`): pierwszy plik gry zaczynający się 
 - nowa gra i wczytanie czyszczą jednostki;
 - konsola: `shadow [on|off]`, `shadow live on|off`, `shadow <postać>`.
 
-**Port: live** (Fix 1544, domyślnie wyłączony):
+**Przedmioty w rękach** (Fix 1549): ekwipunek jednostki (`Unit::inv`, stosy: szablon, ilość, slot, `UseType`,
+kategoria) z pliku świata postaci (`World::npcItemList`: ekwipunek, potem sloty), najwyżej 250 stosów. Funkcje
+`PSInventory` w jednostce działają na nim, ekwipunek portu się nie zmienia (sucho). Wzory z `Game.dll`
+(`gCInventory_PS`):
+- `gESlot` (napisy `Game.dll`): 0 None, 1 RightHand, 2 LeftHand, 3 EquipLeftHand, 4 Beard, 5 BackLeft, 6 BackRight,
+  7 Bow, 8 Crossbow, 9 Armor, 10 Belt, 11 Amulet, 12 Ring1, 13 Ring2, 14 Ammo, 15 Hair, 16 Head, 17 Body, 18 Helmet;
+- `HoldStacks(l, r)` 0x100b8370: najpierw `HoldStackRightHand(r)`, potem `HoldStackLeftHand(l)`. Stos, który był w ręce,
+  wraca do swojego slotu (`GetLeft/RightEquipSlot`), potem slot ręki odpięty i stos przypięty. Port: wraca do slotu
+  z pliku świata, a gdy tam była ręka – do 0 **[zgad]** (`GetLeft/RightEquipSlot` nieodczytane);
+- `EquipStackToSlot` 0x100b80e0: wymaga kategorii ≠ 0 i `UseType` ≠ 0; odpina slot docelowy i dotychczasowy slot stosu;
+- `UnEquipStack` 0x100b8310: fałsz, gdy stos nie jest w slocie, inaczej odpina jego slot;
+- `AssureItems` 0x100b5cc0: liczy stosy szablonu i jakości (bez towaru); indeks pierwszego takiego stosu (albo stosu
+  w slocie 0); gdy jest ich mniej niż trzeba – `CreateItems(brakujące)`. `AssureItemsEx`: dwa ostatnie argumenty
+  pomijane **[zgad]**;
+- `SplitStack(stos, n)` 0x100b5ec0: n sztuk do nowego stosu (indeks), -1 gdy stos nie ma więcej niż n;
+- `FindStackIndex(slot)`, `FindStackIndex(Template, po, bez założonych)`, `GetUseType`, `GetCategory`, `GetAmount`,
+  `GetSlotFromStack`, `GetTemplateItem` / `GetItemFromSlot` (uchwyt przedmiotu 0xB6 z `PSInteraction::GetUseType` i
+  `PSItem::GetCategory`), `DeleteItems` / `ConsumeItems` (ilość maleje, stos zostaje), `SwapSlots`; `MergeStacks` /
+  `SortStacks` / `ArrangeStacks` nic nie robią **[zgad]**;
+- `Template(const Template&)`, `Template::operator bCPropertyID&` i `Template == bCPropertyID` (porównanie nazw): bez
+  kopii szablonu `_AI_Enjoy` (0x1003ed84) podawał `_AI_HoldItems` pusty przedmiot;
+- `eCEntity::IsRenderingEnabled` dla postaci jednostek: prawda **[zgad]**; `_AI_HoldItems` (0x10045f30) czeka, gdy postać
+  nie jest rysowana.
+
+`_AI_HoldInventoryItems` (0x10043720), argumenty +0xac (stos lewej ręki) i +0xb0 (prawej), kolejne kroki:
+1. Para `UseType` (lewa, prawa) w tabeli par (`FUN_10003820`, wypełniana przy starcie DLL i w `OnInit`, wyszukiwanie
+   0x10002d30). Rodzaj 0 albo 7 (para nieznana) kończy polecenie bez zmiany rąk.
+2. Gdy lewy stos jest dziś w prawej ręce: `_AI_TransferItem`.
+3. Odłożenie tego, co jest w rękach, a nie ma w nich zostać: `_AI_HoldLeft/RightInventoryItem_Base` z -1 albo
+   `_AI_HoldInventoryItems_Base` (Action 0x2a dla `UseType` 4 i 7, inaczej 0x44).
+4. Wzięcie: `_AI_HoldRightInventoryItem_Base` (gdy lewa już się zgadza), `_AI_HoldLeftInventoryItem_Base` (gdy prawa)
+   albo `_AI_HoldInventoryItems_Base`. Każde gra ruch `Hold…_Begin` / `_End`, a w środku woła `HoldRightStack` /
+   `HoldLeftStack` / `HoldStacks`.
+
+W próbie: `ZS_HangAround` (`_AI_Enjoy`) bierze `It_FakeBread` do prawej (`Hero_Stand_None_Bread_P0_HoldRight_Begin`),
+gra `Hero_Stand_None_Bread_P0_Use_Begin` / `_End` i odkłada; kowal przy kowadle (`PS_Interact_Anvil`, `HoldStacks`) gra
+`Anvil_Begin` / `Anvil_Loop` z obiema rękami zajętymi.
+
+Port, live: przedmioty ze slotów 2 i 1 jednostki widać w rękach postaci (`World::setScriptItems`, w `npcTools` przed
+narzędziami planu dnia; log `tools: … (its scripts, Fix 1549)`).
+
+**Ustawienie** (Fix 1550): „Testy i logi” → „Interpreter DLL (postacie)”: `wyłączony` / `cień (tylko log)` / `animacje
+i przedmioty` (domyślnie, klucz `dllunits` w `settings.ini`). Konsola `shadow on|off` i `shadow live [on|off]` (bez
+argumentu przełącza) zmieniają to samo ustawienie. Log `dll units: … (…, Fix 1550)`.
+
+**Port: live** (Fix 1544; domyślnie włączony od Fix 1550):
 - ruch, który jednostka gra (`sAIPlayAniInstr` / `StartPlayAni`), pokazany na postaci stojącej na swoim miejscu (`walk`
   2, poza walką i rozmową): w pętli, gdy instrukcja się powtarza, inaczej zatrzymany na końcu;
 - pliki wczytywane przy pierwszym użyciu na koniec `npcMotions` (najwyżej 300) i dowiązywane do szkieletów
   (`World::bindNewMotions`, także w pamięci układów `boundCache`).
 
 **Brak / zgadywane w jednostce:**
-- **[brak]** instrukcje walki i celowania; druga encja `PlayAni`; skala czasu +0x168 (= 1); `other` (brak); przedmioty
-  w rękach; ruch postaci (Goto tylko czeka na port);
+- **[brak]** instrukcje walki i celowania; druga encja `PlayAni`; skala czasu +0x168 (= 1); `other` (brak); ruch
+  postaci (Goto tylko czeka na port); `GetLeft/RightEquipSlot` (Fix 1549: slot z pliku świata);
 - **[zgad]** argumenty `StartPlayAni` (`VbCString`, int, bool, float, …: kolejność z nazwy importu); kierunek `Fwd`; poza
   `P0`.
 

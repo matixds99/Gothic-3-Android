@@ -22,6 +22,7 @@
 #include <string>
 #include <unordered_map>
 #include <unordered_set>
+#include <tuple>
 #include <vector>
 #include <map>
 #include <set>
@@ -774,6 +775,8 @@ class World {
     // the stacks a person carries (its gCInventory_PS and its slots): their count and whether one is a mission item
     // (gCItem_PS MissionItem, PSItem::IsMissionItem)
     int            npcStackCount(size_t i) const;
+    // (Fix 1549) the stacks of a person's entity in the world file: template name, amount, gESlot (0 the bag)
+    std::vector<std::tuple<std::string,int,int>> npcItemList(size_t i) const;
     bool           npcStackMission(size_t i, int k);
     // the side of a person in the fight of its town (ZS_RevolutionAttack: ContinueRoutine 0x100a5ea0 with the town's
     // Status 1 and its GetPoliticalAttitude to the town 1 / 4): 1 its town's side (against the player's), 4 the
@@ -853,6 +856,8 @@ class World {
     bool           setScriptMotion(size_t i, const std::string& file, bool loop);
     void           clearScriptMotions();
     int            scriptMotionsShown() const;
+    // (Fix 1549) live: the items in the hands of its unit (template names, "" empty), shown while its motion is
+    void           setScriptItems(size_t i, const std::string& left, const std::string& right);
     // (Fix 1304) the point is off the screen of the last frame, or a wall stands between it and the camera
     bool           unseenByHero(const Float3& p) const;
     // (Fix 1307) the nearest routine seat of these gEInteractionUseTypes (83 stool, 84 bench, 88..90 ground by a fire: the
@@ -1952,6 +1957,7 @@ class World {
       int                                   action = 0;         // motion (npcMotions) at the place, 0: standing
       int                                   scriptMotion = -1;  // (Fix 1544) live: the motion of its unit of the scripts (npcMotions)
       bool                                  scriptLoop = false;
+      std::string                           scriptItemL, scriptItemR;   // (Fix 1549) live: the hands of its unit
       std::vector<Float3>                   route;              // the points of the navigation on the way there
       size_t                                routeAt = 0;
       // the story: 1 goes with the hero (JoinPlayer), 2 comes to the hero to speak, 3 leads him to guideTo, 4 goes to

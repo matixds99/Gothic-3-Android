@@ -621,6 +621,7 @@ class Viewer final : public Tempest::Window {
     // (Fix 1540, 1544) the units of the scripts in the shadow: on (dry), the people the live mode shows a motion of
     // theirs on, the summary each minute
     void                     scriptShadowTick(float dt);
+    void                     applyDllUnits(const std::string& why);   // (Fix 1550) settings.dllUnits -> shadowOn, unitsLive
     bool                     shadowOn = true;
     std::set<size_t>         shadowShown;
     float                    shadowSummaryT = 0;
@@ -841,6 +842,7 @@ class Viewer final : public Tempest::Window {
       int quickLoot = 1;     // quickloot button for fallen NPCs
       int quickBar = 1;      // the quick bar of the HUD shown (1) or hidden (0): GUI2::ToggleQuickSlots of OnToggleQuickSlots (0x1006ca70)
       int logMode = 2;       // Gothic3-log.txt: 0 off, 1 normal (fewer lines of the scripts), 2 full (ours; the default keeps what was)
+      int dllUnits = 2;      // (Fix 1550) Interpreter DLL: 0 off, 1 the units of the scripts in the shadow (the log), 2 and their motions on the people
       int scriptReport = 0;  // skrypty-raport.txt: the script functions still missing, written by itself (ours)
       int videos  = 0;   // the intro of a new game and the credits; (Fix 1278) off on every phone, no option (Bink crashed a driver)
       int altBalance = 0;  // the "alternative balancing" of the game's options (other formulas of its scripts)

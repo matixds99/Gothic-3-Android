@@ -998,9 +998,10 @@ Spis sekcji: Walka: śmierć, ogłuszenie, ciosy, wartości · Statusy i ochrony
   `PSQuestManager::OnNPCKilled` / `RunQuest`, `bCUnicodeString` (konstruktory, `Format`, sklejanie).
 - **[częściowo] Stany `ZS_*` / `PS_*`, polecenia `_AI_*` i callbacki z DLL (Fix 1534, 1537–1548):** jednostka przetwarzania
   skryptów jest (`src/script_unit.cpp`, opis w `docs/walka.md`, „Jednostka skryptów”), ale tylko **w cieniu**: na sucho obok
-  stanów C++ portu, dla 6 najbliższych ludzi w rutynie. Na żywo tylko ruchy (`shadow live on`, domyślnie wyłączone).
+  stanów C++ portu, dla 6 najbliższych ludzi w rutynie. Na żywo ruchy i przedmioty w rękach (Fix 1549–1550, ustawienie
+  „Interpreter DLL (postacie)” w „Testy i logi”, domyślnie włączone).
   Plan dalszych etapów w `Future.md`.
-- **[nasze/zgad] Jednostka skryptów (Fix 1537–1548):**
+- **[nasze/zgad] Jednostka skryptów (Fix 1537–1550):**
   - **[nasze]** dojście (`sAIGotoInstr`): koniec, gdy postać portu stoi do 150 cm od celu albo na swoim miejscu, najpóźniej
     po 60 s (w grze: nawigacja silnika ustawia `IsOnDestination`);
   - **[nasze]** cień dla 6 najbliższych ludzi do 25 m (AIMode 0, żywi, nie w rozmowie, nie w drużynie);
@@ -1008,8 +1009,14 @@ Spis sekcji: Walka: śmierć, ogłuszenie, ciosy, wartości · Statusy i ochrony
     przy pustym stosie nie ustawi zadania – zadanie portu;
   - **[nasze]** live: ruch skryptu tylko na postaci stojącej na miejscu (`walk` 2), poza walką i rozmową; najwyżej 300
     wczytanych plików ruchów;
-  - **[zgad]** nazwa ruchu: przedmioty w rękach `None_None` (bez `HoldStacks`), poza `P0`, kierunek `Fwd`; plik: pierwszy
-    wariant o tej nazwie;
+  - **[zgad]** nazwa ruchu: poza `P0`, kierunek `Fwd`; plik: pierwszy wariant o tej nazwie (przedmioty w rękach od Fix
+    1549 z ekwipunku jednostki);
+  - **[zgad]** ekwipunek jednostki (Fix 1549): z pliku świata, na sucho (ekwipunek portu bez zmian, przedmioty ze skryptów
+    istnieją tylko w jednostce); stos z ręki wraca do slotu z pliku świata (w grze `GetLeft/RightEquipSlot`,
+    nieodczytane); `AssureItemsEx` bez dwóch ostatnich argumentów; `MergeStacks` / `SortStacks` / `ArrangeStacks` nic
+    nie robią; `IsRenderingEnabled` postaci jednostek = prawda;
+  - **[nasze]** live domyślnie włączony (Fix 1550, prośba użytkownika), przedmioty skryptów mają pierwszeństwo przed
+    narzędziami planu dnia, gdy postać stoi na miejscu z ruchem skryptu;
   - **[zgad]** `StartPlayAni`: kolejność argumentów z nazwy importu, pętla = nie;
   - **[zgad]** `PSParty::GetMembers(true)` w jednostce: najpierw sama postać (`Script.dll` nieodczytany);
   - **[zgad]** punkt rutyny ma tylko zestaw `Interaction` (inne zestawy właściwości punktów nieodczytane);
