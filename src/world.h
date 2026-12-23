@@ -1837,6 +1837,7 @@ class World {
       Float3                                attackPt;
       float                                 attackPtYaw = 0;
       int                                   attackPtState = 0;
+      float                                 raidPickT = 0;      // (Fix 1485) the next look for a foe (OnRevolutionAttack)
       int                                   phase = -1;
       float                                 arrivedHour = -1;   // the hour it came to its destination (OnProcessRoutine waits)
       // its state (ZS_*): SelectRoutineTask for the point of its routine, CurrentTask of the world file for those
@@ -2256,6 +2257,10 @@ class World {
     std::function<double(uint32_t, bool, double)> scriptConstant;
     // GetAttitude (0x1000e3b0) of a person towards the hero (gEAttitude, -1 not known) - set by the viewer
     std::function<int(size_t)> npcAttitudeToHero;
+    // (Fix 1485) GetAttitude (Script_Game.dll) of a person to another (other -1: the hero); -1 without the scripts
+    std::function<int(size_t,long)> npcAttitudeTo;
+    std::unordered_map<uint64_t,std::pair<int,float>> attitudeCache;   // (Fix 1485) asked again after 2 s
+    float          attitudeClock = 0;
     // IsEvil (0x10010aa0) of a person (Spl_DestroyEvil in CanCast); StartSayDoesntWork (0x1006f660) of the hero
     std::function<bool(size_t)> npcIsEvil;
     std::function<void()>       heroSayDoesntWork;

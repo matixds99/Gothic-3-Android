@@ -11240,6 +11240,11 @@ void Viewer::scriptSelfTest() {
     if(!scriptDll || !scriptDll->callFunction("GetAttitude",ScriptDll::npcHandle(n),ScriptDll::kHero,0,r)) return -1;
     return r;
     };
+  world->npcAttitudeTo = [this](size_t n, long other) {
+    int r = 0;
+    if(!scriptDll || !scriptDll->callFunction("GetAttitude",ScriptDll::npcHandle(n),other<0 ? ScriptDll::kHero : ScriptDll::npcHandle(size_t(other)),0,r)) return -1;
+    return r;
+    };
   world->npcIsEvil = [this](size_t n) {
     int r = 0;
     return scriptDll && scriptDll->callFunction("IsEvil",ScriptDll::npcHandle(n),ScriptDll::kNone,0,r) && r!=0;

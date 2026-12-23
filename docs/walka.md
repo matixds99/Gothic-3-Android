@@ -5710,3 +5710,14 @@ odbite względem płaszczyzny x = 0 ciała, kości Left ↔ Right; chód w bok i
 - Port: punkty rutyny (`WorkingPoints`/`RelaxingPoints`/`SleepingPoints`) orków najazdu szukane raz (pliki miasta, `sysdyn_`,
   reszta `.lrentdat`/`_shyb.node`); punkt pory dnia (zgadywane jak `planDay`), gdy `UseType` 108 – bieg tam bez przeciwnika,
   powrót po walce (Fix 1197: `ZS_Attack_End` → `ContinueRoutine` → `ZS_RevolutionAttack`).
+
+## Najazd: wybór celu orków (Fix 1485)
+
+`FUN_1000a070` (`Script_Game.dll`), wołana z `OnRevolutionAttack` (0x10061090), dla postaci spoza drużyny gracza z bronią
+wręcz: zwraca None, gdy postać już walczy (`AIMode` 3, `CombatState` 1, cel jest); inaczej `Entity::GetNPCs` +
+`SortEntityListByDistanceTo`, pętla kończy się na pierwszej postaci w odległości ≥ 2500 cm (`DAT_10107710`, `GetDistanceTo`
+3D); pomija siebie, `AIMode` 6/8/9, `PSParty Waiting`, `IsSwimming`, `IsDiving`. Wróg: `GetAttitude(ja, on)` 4–5.
+Wróg, którego bieżący cel to ja, z `IsFreeLOS(ja → on)` – od razu; inaczej pierwszy (najbliższy) wróg < 2000 cm
+(`DAT_10107480`) z `IsFreeLOS(on → ja)`. Gałąź łuczników (`FUN_10003240` == 1) dzieli wrogów według `FUN_10008b30` i na
+końcu bierze gracza w 2500 cm z nastawieniem ≥ 4 – nie przeniesiona. Powalony bohater (`AIMode` 8) wypada z listy, więc
+orkowie przechodzą na kolejnych wrogów (zgodne z nagraniem PC: bohater powalony, nie dobity, potem towarzysze i niewolnicy).

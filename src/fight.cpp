@@ -3166,6 +3166,86 @@ void World::fightUpdate(float dt, Float3& heroPos, float& heroYaw, HeroFight& hf
         (cs.target(target)==F.hero && combat::length(combat::flat(cs.view(target).pos-heroV.pos))<600.f)))
       ++ardeaClaims[target];
     }
+  // (Fix 1485) FUN_1000a070 (Script_Game.dll; OnRevolutionAttack 0x10061090 of ZS_RevolutionAttack, then AssessTarget
+  // reason 19) for the raiders, not of the player's party, melee: Entity::GetNPCs sorted by distance to it
+  // (SortEntityListByDistanceTo), the list ends at the first one 2500 cm (DAT_10107710, GetDistanceTo: 3D) or farther;
+  // not itself, not AIMode 6 (talk), 8 (down), 9 (dead), not Waiting, not swimming or diving; a foe: GetAttitude(it, the
+  // other) 4..5. The first foe whose current target is it, with IsFreeLOS (it -> the foe): at once; else the nearest foe
+  // nearer than 2000 cm (DAT_10107480) with IsFreeLOS (the foe -> it); else None. FUN_1000a070 gives None to one that
+  // fights already (AIMode 3, CombatState 1, its target there): its foe is kept while it can be fought.
+  // So the hero knocked down (AIMode 8) is left, and the raider goes for the next foe the scripts name - the friends,
+  // the slaves (the user's PC: the orcs beat the hero down, then go for the companions or the slaves).
+  // Not carried over: the ranged branch (FUN_10003240 == 1), the party branch (raiders have none). GUESSED: the player
+  // is among GetNPCs; asked every 0.5 s (the routine's callbacks) - not timed from the DLL
+  std::unordered_map<size_t,combat::FighterId> raidPick;
+  attitudeClock += dt;
+  if(raid) {
+    auto attitude = [&](size_t self, long other) {
+      const uint64_t key = (uint64_t(self)<<32) | uint32_t(other<0 ? 0xffffffffu : uint32_t(other));
+      auto it = attitudeCache.find(key);
+      if(it!=attitudeCache.end() && attitudeClock-it->second.second<2.f) return it->second.first;
+      const int a = npcAttitudeTo ? npcAttitudeTo(self,other) : -1;
+      attitudeCache[key] = {a,attitudeClock};
+      return a;
+      };
+    std::vector<size_t> raidersHere;
+    for(auto& s:F.slots) if(npcs[s.npc].raider && npcs[s.npc].hostile && !npcs[s.npc].down()) raidersHere.push_back(s.npc);
+    for(size_t self:raidersHere) {
+      auto& n = npcs[self];
+      if(n.fid==combat::kNone || n.knocked) continue;
+      const auto was = cs.target(n.fid);
+      if(was!=combat::kNone && cs.has(was)) {
+        const auto v = cs.view(was);
+        const bool down = v.hp<=0.f || v.state==combat::State::Dead || v.state==combat::State::KnockDown || v.unconscious ||
+                          (was==F.hero && !heroUp);
+        if(!down && combat::length(v.pos-cv(n.pos))<2500.f) {     // fights it still
+          if(const auto* ts = F.slotOf(was)) npcs[ts->npc].shotKeep = std::max(npcs[ts->npc].shotKeep,1.f);
+          continue;
+          }
+        }
+      n.raidPickT -= dt;
+      if(n.raidPickT>0.f && was==combat::kNone) continue;
+      n.raidPickT = 0.5f;
+      struct Cand { float d; long npc; };
+      std::vector<Cand> list;
+      if(heroUp && heroV.state!=combat::State::KnockDown && !heroV.unconscious) list.push_back({(heroPos-n.pos).length(),-1});
+      for(size_t i:loaded) {
+        if(i==self) continue;
+        const auto& o = npcs[i];
+        if(o.off || o.down() || o.knocked || int(i)==talkNpc || o.partyWaiting || o.puppet) continue;
+        const float dd = (o.pos-n.pos).length();
+        if(dd<2500.f) list.push_back({dd,long(i)});
+        }
+      std::sort(list.begin(),list.end(),[](const Cand& a, const Cand& b) { return a.d<b.d; });
+      long onMe = -2, nearest = -2;
+      int attOnMe = 0, attNearest = 0;
+      for(auto& c:list) {
+        int a = attitude(self,c.npc);
+        if(a<0) {
+          // without the scripts: the hero and the other side of the fight
+          const auto* sl = c.npc>=0 ? F.slotOf(npcs[size_t(c.npc)].fid) : nullptr;
+          a = (c.npc<0 || (sl && cs.view(sl->id).team==0)) ? 5 : 0;
+          }
+        if(a<4 || a>5) continue;
+        const Float3 at = c.npc<0 ? heroPos : npcs[size_t(c.npc)].pos;
+        const combat::FighterId cid = c.npc<0 ? F.hero : npcs[size_t(c.npc)].fid;
+        if(cid!=combat::kNone && cs.target(cid)==n.fid && losFree(n.pos,at)) { onMe = c.npc; attOnMe = a; break; }
+        if(nearest==-2 && c.d<2000.f && losFree(at,n.pos)) { nearest = c.npc; attNearest = a; }
+        }
+      const long pick = onMe!=-2 ? onMe : nearest;
+      if(pick==-2) continue;
+      if(pick>=0 && npcs[size_t(pick)].fid==combat::kNone) F.enlist(size_t(pick));
+      if(pick>=0) npcs[size_t(pick)].shotKeep = std::max(npcs[size_t(pick)].shotKeep,4.f);   // kept in the fight while struck at
+      const combat::FighterId pid = pick<0 ? F.hero : npcs[size_t(pick)].fid;
+      if(pid==combat::kNone) continue;
+      raidPick[self] = pid;
+      if(onLog && pid!=was)
+        onLog("fight: " + n.e.name + " FUN_1000a070 (OnRevolutionAttack, raider): " + (pick<0 ? std::string("PC_Hero") : npcs[size_t(pick)].e.name) +
+              " - " + (onMe!=-2 ? "goes for it, free line of sight" : "nearest foe under 2000 cm with free line of sight") +
+              ", GetAttitude " + std::to_string(onMe!=-2 ? attOnMe : attNearest) + ", " + std::to_string(list.size()) +
+              " people within 2500 cm (Fix 1485)");
+      }
+    }
   for(auto& s:F.slots) {
     auto& n = npcs[s.npc];
     if(blockedPursuit(s.npc,cs.target(s.id))) {
@@ -3435,6 +3515,14 @@ void World::fightUpdate(float dt, Float3& heroPos, float& heroYaw, HeroFight& hf
     if(guardNext!=combat::kNone) {
       best = guardNext;
       bestD = combat::length(combat::flat(cs.view(guardNext).pos-cv(n.pos)));
+      }
+    else if(!moving && d.team==1 && raid && n.raider) {
+      // (Fix 1485) the raider: its foe of FUN_1000a070 (above), kept while it can be fought
+      const auto wv = was!=combat::kNone && cs.has(was) ? cs.view(was) : combat::FighterView{};
+      if(auto it = raidPick.find(s.npc); it!=raidPick.end()) consider(it->second,cs.view(it->second).pos,2500.f);
+      else if(was!=combat::kNone && cs.has(was) && wv.hp>0.f && wv.state!=combat::State::Dead && wv.state!=combat::State::KnockDown &&
+              !wv.unconscious && !(was==F.hero && !heroUp))
+        consider(was,wv.pos,2500.f);
       }
     else if(!moving && d.team==1) {
       if(heroUp) consider(F.hero,heroV.pos,seek);
