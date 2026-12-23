@@ -22,7 +22,7 @@ paladynów”, „Wzmacnianie pancerzy”, osobne „Skórowanie gadów”), pom
 | `Perk_Sprinter` | wytrzymałość 0x100b0520 | `heroStaminaTick` |
 | `Perk_Learn` | `GiveXP`, `TransformBack` | `awardXp` |
 | `Perk_LightArmor`, `Perk_HeavyArmor` | `GetProtection(ForHUD)` | `heroProtection` |
-| `Perk_ResistHeat`, `Perk_ResistCold` | `CanBurn` / `CanFreeze`, ochrona, wytrzymałość w upale/zimnie | statusy; temperatura miejsca nieczytana |
+| `Perk_ResistHeat`, `Perk_ResistCold` | `CanBurn` / `CanFreeze`, ochrona, wytrzymałość w upale/zimnie | statusy; wytrzymałość w upale/mrozie Fix 1474 |
 | `Perk_ImmuneToPoison` | `CanBePoisoned` | Fix 1406 |
 | `Perk_ImmuneToDisease` | `CanBeDiseased` | Fix 1468 |
 | `Perk_KnockOut`, `Perk_Assassin` | `AssessHit` | Fix 1464–1466 |
@@ -41,4 +41,4 @@ paladynów”, „Wzmacnianie pancerzy”, osobne „Skórowanie gadów”), pom
 | `Perk_Orcslayer` | tylko nazwa w napisach (szablon `It_Perk_Orcslayer`) | to samo co `Perk_OrcSlayer` |
 
 Zostało (nie perk, ale z tych samych opisów): `Hero_Sneak_*_Ambient_Loop` (kiedy silnik gra go zamiast `Move_Stand` –
-nieodczytane, `DoIT.md`), temperatura miejsca dla `Perk_ResistHeat/Cold` w wytrzymałości (pole +0xd0 nieczytane).
+nieodczytane, `DoIT.md`). Temperatura dla `Perk_ResistHeat/Cold`: Fix 1474.

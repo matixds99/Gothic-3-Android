@@ -558,8 +558,8 @@ Spis sekcji: Walka: śmierć, ogłuszenie, ciosy, wartości · Statusy i ochrony
 
 ## Drużyna, prowadzenie, arena
 
-- **[brak]** Fix 884: w `OnTick` (0x100b0520) nie ma choroby (+1) ani temperatury miejsca (+2 bez `Perk_ResistHeat` /
-  `Perk_ResistCold`) – port daje wtedy +10. Odnawianie życia (0x100b0360) i many (0x100b0790) przeniesione w Fix
+- **[brak]** Fix 884: ~~w `OnTick` (0x100b0520) nie ma choroby (+1) ani temperatury miejsca (+2 bez `Perk_ResistHeat` /
+  `Perk_ResistCold`) – port daje wtedy +10~~ – choroba Fix 1468, temperatura Fix 1474. Odnawianie życia (0x100b0360) i many (0x100b0790) przeniesione w Fix
   1085–1086; brak w nich bariery magicznej (−10) i zatrucia bohatera (−5), bo port ich nie ma u bohatera.
 - **[zgad]** Fix 1153: tłum (`MobEnabled`) dalej niż 62000 cm od `Fireclan` odchodzi; pole +0x290 modułu z
   `FUN_100012e0` (rzutowanie na `eCWeatherAdmin`, znaczenie nieodczytane) port bierze jako ≠ 1. Sprawdzane raz na

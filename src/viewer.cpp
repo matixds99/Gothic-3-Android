@@ -17971,8 +17971,7 @@ void Viewer::heroRegenTick() {
 // Fix 884: the stamina of the hero in OnTick (Script_Game.dll 0x100b0ef0, every second, of every person): AddStamina
 // (0x10036900) of what 0x100b0520 gives. For the player: sprinting -10 (Perk_Sprinter -5; with the alternative
 // balancing, setup byte +0x1ea, -8 / -4), with UsedByPlayer (MagicSpeedUp) -1; jumping 0; diseased +1 (Fix 1467);
-// in heat / cold without Perk_ResistHeat / Perk_ResistCold +2 (the temperature of the place, +0xd0, is
-// not in the port); else +10. Not with AIMode 9 (dead), nor - with the alternative balancing - while a page of the
+// in heat / cold without Perk_ResistHeat / Perk_ResistCold +2 (the temperature of the weather, Fix 1474); else +10. Not with AIMode 9 (dead), nor - with the alternative balancing - while a page of the
 // GUI is open; AddStamina nothing while GuardStatus is 0 (MagicKeepStamina). Before: a drain per frame the fight's
 // value overwrote, and a refill of ours (18/s after 0.8 s, faster standing, slower in the parade)
 void Viewer::heroStaminaTick() {
@@ -17989,6 +17988,14 @@ void Viewer::heroStaminaTick() {
     }
   else if(heroJumped && !onGround) { d = 0; why = "jumping"; }
   else if(world->heroHasStatus("diseased")) { d = 1; why = "diseased (IsDiseased, Fix 1467)"; }
+  else {
+    // (Fix 1474) the temperature of the weather (eCWeatherAdmin +0xd0: the current eCWeatherState at +0x34, its
+    // Temperature the last value at +0x9c - the port's weatherNow): above 40 (0x101074e4) without Perk_ResistHeat, below
+    // -40 (0x101074e0) without Perk_ResistCold +2 a second instead of +10
+    const float tmp = weatherNow.temperature;
+    if(tmp>40.f && itemCount("Perk_ResistHeat")<=0) { d = 2; why = "heat " + std::to_string(int(tmp)) + " > 40, no Perk_ResistHeat (Fix 1474)"; }
+    else if(tmp<-40.f && itemCount("Perk_ResistCold")<=0) { d = 2; why = "cold " + std::to_string(int(tmp)) + " < -40, no Perk_ResistCold (Fix 1474)"; }
+    }
   staTickDelta += float(d);
   if(world->onLog && (staTickLogged!=d)) {
     staTickLogged = d;
