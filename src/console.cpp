@@ -59,6 +59,7 @@ const ConCommand kCommands[] = {
   {"later",  "<ms> <Funkcja> [arg]",  "funkcja skryptu gry po czasie (jak opóźnione wywołania NB)"},
   {"dll",    "<Funkcja> [postać] [druga] [liczba] [live]", "funkcja Script_Game.dll uruchomiona teraz przez interpreter x86: na sucho (co by zmieniła), live: zmienia grę; stan ZS_* / _AI_*: jego pierwszy krok (Fix 1534)"},
   {"prop",   "<postać|hero> [filtr] | <Właściwość> <wartość>", "właściwości postaci tak, jak czytają je skrypty; z wartością: ustawia ją tak, jak skrypt, od razu w grze (Fix 1535)"},
+  {"shadow", "[on|off] | live on|off | <postać>", "jednostki skryptów w cieniu (stany ZS_*, polecenia _AI_*, animacje ze skryptów najbliższych ludzi; linie shadow: w logu); live: ich animacje na postaciach; postać: jej jednostka teraz (Fix 1540, 1544)"},
   {"test",   "[scenarios|raid|calm|quicksave|rune|campfire|perception|dual] [postać] | story [here]", "testy scenariuszy na kopii gry (scenarios.txt); story: przejście fabuły bez grania (story.txt)"},
   {"clear",  "",                      "czyści konsolę"},
 };
@@ -149,6 +150,13 @@ std::vector<std::string> Viewer::conSuggestions() const {
       pool = scriptDll->propNames(false);
     else if(cmd=="prop" && arg==3)
       pool = {"0","1","true","false"};
+    else if(cmd=="shadow" && arg==1) {
+      pool = {"on","off","live"};
+      if(cur.size()>=2 && scriptDll)
+        for(uint32_t h:scriptDll->unitEntities()) { size_t n; if(ScriptDll::isNpc(h,n) && n<world->npcCount()) pool.push_back(world->npcEntity(n)); }
+      }
+    else if(cmd=="shadow" && arg==2 && lower(w[1])=="live")
+      pool = {"on","off"};
     else if(cmd=="test" && arg==1)
       pool = {"scenarios","raid","calm","quicksave","rune","campfire","perception","dual","story"};
     else if(cmd=="test" && arg==2 && lower(w[1])=="story")
@@ -507,6 +515,40 @@ void Viewer::conExec(const std::string& line) {
     conPrint("prop " + nameOf(h) + (arg(2).empty() ? std::string() : " '" + arg(2) + "'") + ": " + std::to_string(list.size()) +
              " właściwości (tak jak czytają je skrypty; ustawienie: prop " + nameOf(h) + " <Właściwość> <wartość>)",list.empty() ? 3 : 2);
     if(world->onLog) world->onLog("prop: " + nameOf(h) + " (" + arg(2) + "):" + all + " (Fix 1535)");
+    }
+  else if(cmd=="shadow") {
+    // (Fix 1540) the units of the scripts in the shadow (src/script_unit.cpp): on / off; live on / off (Fix 1544: the
+    // motions of their scripts shown on the people); a person: its unit now, and all of its lines in the log from now
+    if(!scriptDll || !scriptDll->loaded()) { conPrint("shadow: Script_Game.dll nie wczytany",3); return; }
+    const std::string a = lower(arg(1)), b = lower(arg(2));
+    if(a=="on" || a=="off") {
+      shadowOn = a=="on";
+      conPrint(std::string("shadow: jednostki skryptów ") + (shadowOn ? "włączone (na sucho" + std::string(scriptDll->unitsLive ? ", animacje na postaciach)" : ")") : "wyłączone"),2);
+      if(world->onLog) world->onLog(std::string("shadow: the units of the scripts ") + (shadowOn ? "on" : "off") + " (console, Fix 1540)");
+      return;
+      }
+    if(a=="live") {
+      if(b=="on" || b=="off") scriptDll->unitsLive = b=="on";
+      if(!scriptDll->unitsLive) { world->clearScriptMotions(); shadowShown.clear(); }
+      conPrint(std::string("shadow live: ") + (scriptDll->unitsLive ? "animacje jednostek skryptów na postaciach przy ich miejscach" : "wyłączone (postacie jak w porcie)") +
+               (shadowOn ? "" : "; cień wyłączony: shadow on"),2);
+      if(world->onLog) world->onLog(std::string("shadow: live ") + (scriptDll->unitsLive ? "on" : "off") + " (console, Fix 1544)");
+      return;
+      }
+    if(!a.empty()) {
+      const int n = findNpc(arg(1));
+      if(n<0) { conPrint("shadow: nie ma postaci " + arg(1),3); return; }
+      scriptDll->unitWatch = world->npcEntity(size_t(n));
+      const auto* u = scriptDll->unitOf(ScriptDll::npcHandle(size_t(n)));
+      conPrint(scriptDll->unitDescribe(ScriptDll::npcHandle(size_t(n))),u ? 2 : 3);
+      if(!u) conPrint("  (brak jednostki: tylko 6 najbliższych ludzi w rutynie do 25 m; od teraz jej linie w logu bez limitu)",0);
+      if(world->onLog) world->onLog("shadow: watching " + world->npcEntity(size_t(n)) + ": " + scriptDll->unitDescribe(ScriptDll::npcHandle(size_t(n))) + " (console, Fix 1540)");
+      return;
+      }
+    const auto ents = scriptDll->unitEntities();
+    conPrint(std::string("shadow: ") + (shadowOn ? "włączony" : "wyłączony") + ", live " + (scriptDll->unitsLive ? "wł." : "wył.") + ", " +
+             std::to_string(ents.size()) + " jednostek",2);
+    for(uint32_t h:ents) conPrint("  " + scriptDll->unitDescribe(h),0);
     }
   else if(cmd=="test") {
     // (Fix 1203) the scenario tests (src/scenario.cpp); the console closes when they begin

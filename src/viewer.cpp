@@ -2018,6 +2018,7 @@ void Viewer::render() {
       if(walk && settings.worldOnly==0) {
         timed("crimesUpdate",[&]{ crimesUpdate(); }); timed("guardsUpdate",[&]{ guardsUpdate(); }); timed("zonesUpdate",[&]{ zonesUpdate(); });
         timed("arenaUpdate",[&]{ arenaUpdate(); }); timed("scriptSelfTest",[&]{ scriptSelfTest(); }); timed("scriptTick",[&]{ scriptTick(); });
+        timed("scriptShadowTick",[&]{ scriptShadowTick(dt); });
         }
       profSplit.scripts += usSince(tScr);
       restMark = std::chrono::steady_clock::now();
@@ -6625,6 +6626,10 @@ void Viewer::resetStory(const char* why) {
 // pestering of a person, the attack reasons the scripts set, the guards' talks - cleared here (a new game and a load)
 void Viewer::resetMemories(const char* why) {
   const size_t script = scriptDll ? scriptDll->resetEntityState() : 0;
+  // (Fix 1540) the units of the scripts begin again from the routines of the game loaded (and their motions shown)
+  if(scriptDll) scriptDll->unitsClear(why);
+  if(world!=nullptr) world->clearScriptMotions();
+  shadowShown.clear(); shadowSummaryT = 0;
   const size_t own = infoAsked.size()+pester.size()+attackSaidAt.size()+attackReasons.size()+wakeCalmed.size()+
                      guardTalkAt.size()+intruderReactAt.size()+crimeLogged.size();
   infoAsked.clear(); pester.clear(); attackSaidAt.clear(); attackReasons.clear(); wakeCalmed.clear();
@@ -10497,6 +10502,61 @@ void Viewer::scriptTick() {
     }
   }
 
+// (Fix 1540) the units of the scripts in the shadow (src/script_unit.cpp): gCScriptProcessingUnit::ProcessScript of
+// Game.dll for the people nearest to the hero in their routine - the states, AI commands and motions their scripts
+// give, dry: nothing in the world changes, the log ("shadow:" lines) says what they would do next to what the port
+// does. [ours] who: the 6 nearest people within 25 m, alive, in their routine (AIMode 0), not talking or following
+// the hero; the others' units end; a summary each minute. (Fix 1544) live (console "shadow live on"): the motion a
+// unit plays shown on its person standing at its place
+void Viewer::scriptShadowTick(float dt) {
+  if(!scriptDll || world==nullptr || screen!=Screen::Game || dt<=0.f) return;
+  const auto ents = scriptDll->unitEntities();
+  auto unshow = [&](size_t i) { if(shadowShown.erase(i)) world->setScriptMotion(i,"",false); };
+  if(!shadowOn) {
+    if(!ents.empty()) scriptDll->unitsClear("the shadow off");
+    for(size_t i:std::vector<size_t>(shadowShown.begin(),shadowShown.end())) unshow(i);
+    return;
+    }
+  std::vector<std::pair<float,size_t>> near;
+  for(size_t i=0; i<world->npcCount(); ++i) {
+    if(!world->npcPerson(i) || !world->npcAlive(i) || world->npcAiMode(i)!=0 || world->followMode(i)!=0 || int(i)==world->talkNpc) continue;
+    const Float3 p = world->npcPos(i);
+    const float d2 = (p.x-heroPos.x)*(p.x-heroPos.x)+(p.z-heroPos.z)*(p.z-heroPos.z);
+    if(d2<=2500.f*2500.f && !world->npcState(i).empty()) near.push_back({d2,i});
+    }
+  std::sort(near.begin(),near.end());
+  if(near.size()>6) near.resize(6);
+  std::set<uint32_t> keep;
+  for(auto& [d,i]:near) keep.insert(ScriptDll::npcHandle(i));
+  for(uint32_t h:ents)
+    if(!keep.count(h)) {
+      size_t n;
+      scriptDll->unitDrop(h,"not among the 6 nearest in their routine within 25 m");
+      if(ScriptDll::isNpc(h,n)) unshow(n);
+      }
+  const auto t0 = std::chrono::steady_clock::now();
+  const uint64_t s0 = scriptDll->m.steps;
+  for(auto& [d,i]:near) {
+    scriptDll->unitStep(i,dt,world->npcState(i));
+    const auto* u = scriptDll->unitOf(ScriptDll::npcHandle(i));
+    if(scriptDll->unitsLive && u!=nullptr && !u->ani.empty() && world->setScriptMotion(i,u->ani,u->aniLoop)) shadowShown.insert(i);
+    else unshow(i);
+    }
+  shadowUs += uint64_t(std::chrono::duration_cast<std::chrono::microseconds>(std::chrono::steady_clock::now()-t0).count());
+  shadowSteps += scriptDll->m.steps-s0;
+  shadowSummaryT += dt;
+  if(shadowSummaryT>=60.f) {
+    std::string l;
+    for(uint32_t h:scriptDll->unitEntities()) l += "; " + scriptDll->unitDescribe(h);
+    if(world->onLog)
+      world->onLog("shadow: " + std::to_string(scriptDll->unitEntities().size()) + " units of the scripts, " + std::to_string(shadowSteps) +
+                   " x86 instructions and " + std::to_string(shadowUs/1000) + " ms in the last " + std::to_string(int(shadowSummaryT)) + " s" +
+                   (scriptDll->unitsLive ? ", live: " + std::to_string(world->scriptMotionsShown()) + " people show their motion" : std::string(", dry")) +
+                   " (Fix 1540)" + l);
+    shadowSummaryT = 0; shadowUs = 0; shadowSteps = 0;
+    }
+  }
+
 void Viewer::scriptSelfTest() {
   if(startEnclavePending && scriptDll && world!=nullptr && world->npcCount()>0) {
     // OnGameStartUp (0x100ad180): Ardea's town (PSEnclave::GetEnclave "Ardea") PoliticalAlignment 1 Orc, Raid true,
@@ -10766,6 +10826,14 @@ void Viewer::scriptSelfTest() {
   host.fightTarget   = [this](size_t n) { return world ? world->npcFightTarget(n) : -2L; };
   host.npcLevel      = [this](size_t n) { return world->npcLevel(n); };
   host.npcTask       = [this](size_t n) { return world->npcTask(n); };
+  // (Fix 1540-1548) for the units of the scripts (src/script_unit.cpp): the motion files of the names GetAniName makes,
+  // the motion a person shows, its actor (the people: "Hero", their motions are the hero's), the UseType of the point of
+  // its routine (ContinueRoutine gives the task of the day by it), whether it stands at its place
+  host.motionFile    = [this](const std::string& name, std::string& file) { return world ? world->scriptMotionFile(name,file) : -1.f; };
+  host.npcMotion     = [this](size_t n) { return world ? world->npcMotionName(n) : std::string(); };
+  host.npcActor      = [](size_t) { return std::string("Hero"); };
+  host.npcPointUse   = [this](size_t n) { return world ? world->npcPlaceUse(n) : -1; };
+  host.npcAtPlace    = [this](size_t n) { return world && world->npcAtPlace(n); };
   host.npcVoice      = [this](size_t n) { return world->npcVoice(n); };
   host.stat          = [this](uint32_t h, int which) -> int {
     size_t n;

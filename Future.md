@@ -106,8 +106,10 @@ Zasady:
 Szczegóły: `docs/walka.md`, „Interpreter x86 na żywo”. Kolejność etapów:
 
 - ~~Etap 1: szybszy interpreter, efekty ze skryptów (`EffectSystem::StartEffect` w miejscu, `ExistsEffect`, `PSEffect::*`), konsola `dll` / `prop`, wartości skryptów w zapisie.~~ (Fix 1531–1536)
-- Etap 2: jednostka przetwarzania skryptów portu (`gCScriptProcessingUnit::ProcessScript`, `Game.dll` 0x1016f120): stos stanów w pamięci interpretera, `RunScriptState` / `RunScriptFunction` / callbacki po nazwie, `StateTime` / `TaskTime`. Najpierw w cieniu (na sucho, obok stanów portu, porównanie w logu), potem na żywo rodzinami stanów (ustawienie).
-- Etap 3: animacje ze skryptów – `Entity::GetAni` (nazwa jak `GetAniName`, `Game.dll` 0x1016f840) oraz `StartPlayAni` / `sAIPlayAniInstr` na ruchach portu (wczytanie `.xmot` po nazwie dla dowolnej postaci).
+- ~~Etap 2: jednostka przetwarzania skryptów portu (`gCScriptProcessingUnit::ProcessScript`, `Game.dll` 0x1016f120): stos stanów w pamięci interpretera, `RunScriptState` / `RunScriptFunction` / callbacki po nazwie, `StateTime` / `TaskTime`. Najpierw w cieniu (na sucho, obok stanów portu, porównanie w logu)~~ (Fix 1537–1540, 1545–1548; w cieniu).
+- Etap 2b: stany z DLL na żywo rodzinami (ustawienie): najpierw rutyny ludzi (`ZS_Smith`, `ZS_Guard`, `ZS_HangAround`…), gdy log cienia pokaże, że idą jak na PC. Do tego w jednostce: `PSNavigation::GetGotoStatus` (stany `ZS_WaitForFreeDestination` / `ZS_Deadlock`), `PSInventory::HoldStacks` / `EquipStackToSlot` (przedmioty w rękach w nazwie ruchu), druga encja `PlayAni`, `other` jednostki, skala czasu +0x168, `GetSleepingPoint` i inne brakujące funkcje silnika (`x86check`: 89).
+- ~~Etap 3: animacje ze skryptów – `Entity::GetAni` (nazwa jak `GetAniName`, `Game.dll` 0x1016f840) oraz `StartPlayAni` / `sAIPlayAniInstr` na ruchach portu (wczytanie `.xmot` po nazwie dla dowolnej postaci).~~ (Fix 1541–1544; na postaci tylko z `shadow live on`).
+- Etap 3b: tabela kierunków ruchu (`Fwd` …), poza z `gCNPC_PS::GetPrimaryPoseExt` (dziś `P0`), wybór wariantu ruchu jak w grze (`eCAnimationAdmin::GetAniVariation` / `SetAniVariationMax` z `Engine.dll`; dziś pierwszy plik), aktor stworzeń (dziś tylko ludzie, „Hero”).
 - Etap 4: ruch i walka ze skryptów – `sAIGotoInstr` / `sAIWaitInstr` / `sAICombatMoveInstr` na `moveTo` i walkę portu.
 - Etap 5: `Music::Trigger*` (`HandleMusicSituation`) i `PSCamera` (stany `PS_*`) z DLL.
 - Etap 6: szybszy interpreter – pamięć podręczna zdekodowanych instrukcji (dziś ok. 65 mln instrukcji/s w kontenerze).

@@ -5776,7 +5776,8 @@ wersji jednostki przetwarzania skryptów z `Game.dll`. Na PC wygląda to tak:
   Przykład: `ZS_HangAround` (0x10093de0) kładzie na stos `_AI_HoldInventoryItems` z obiektem
   `gSArgsFor__AI_HoldInventoryItems`, potem `SetState` według UseType (0x53 stołek, 0x54 ławka, 0x55 fajka wodna, 0x59
   pieczenie mięsa / siedzenie, 0x5a siedzenie na ziemi, inaczej stanie). Pierwszy krok na sucho (`dll ZS_HangAround`, Fix
-  1534) zatrzymuje się na `gCScriptAdmin::RunScriptFunction`, którego port jeszcze nie ma.
+  1534) zatrzymywał się na `gCScriptAdmin::RunScriptFunction`; od Fix 1537 port ma jednostkę (sekcja „Jednostka skryptów”
+  niżej).
 - Instrukcje SI (`Game.dll`, wołane z DLL): `sAIWaitInstr` (0x10169280: czas czekania w +0x98 / +0x9c, ustawia +0x74),
   `sAIGotoInstr` (0x10169310: nawigacja +0x128, ruch +300, `GetGoalReached`), `sAIPlayAniInstr`, `sAICombatMoveInstr`,
   `sAIPlayAimInstr`, `sAIPrepareAimInstr`, `sAIOutputInstr`. Liczba funkcji DLL, które ich używają: `sAIWaitInstr` 41,
@@ -5834,3 +5835,174 @@ wracają po wczytaniu, po `resetMemories` (postać pod tym samym indeksem, gdy m
 nazwie). Silnik trzyma je w encji, więc są też w zapisie PC.
 
 **Plan dalszych etapów** – w `Future.md` (sekcja „Interpreter i skrypty na żywo”).
+
+## Jednostka skryptów: stany `ZS_*`, polecenia `_AI_*` i animacje ze skryptów w cieniu (Fix 1537–1548)
+
+Portowa wersja `gCScriptProcessingUnit` z `Game.dll` (`src/script_unit.cpp`). Jedna jednostka na postać. Obiekt jednostki
+(0x200 B) i stos leżą w pamięci interpretera, więc skrypty czytają i piszą je jak na PC. Na razie tylko **w cieniu**: na
+sucho, obok stanów portu, a log mówi, co skrypty zrobiłyby. Tryb `live` pokazuje na postaci tylko animacje ze skryptów.
+
+**Obiekt jednostki** (z dekompilacji `Game.dll`; port trzyma w nim stos, resztę w strukturze C++):
+- stos: +4 wpisy, +8 liczba, +0xc pojemność;
+- zadanie: +0x10 nazwa, +0x14 callback zadania (oba `bCString`, konstruktor 0x10168ec0), +0x18 licznik ms callbacku.
+  `RunTaskCallback` (0x1016f4e0) woła callback, gdy licznik ≥ 1000 (`DAT_10308038`), potem zeruje licznik. Liczbę callbacków
+  na klatkę ogranicza `s_u32MaxTaskCallbacks`: po limicie callback czeka do następnej klatki. Port: co 1000 ms, bez limitu
+  na klatkę **[brak]**;
+- encje: +0x20 self, +0x3c other (`eCEntityProxy`; `SetSelfEntity` 0x1016f080, `SetOtherEntity` 0x1016f0e0).
+  `GetTargetEntity` (0x1016f0a0) bierze cel z zestawu 0x1e postaci self (+0xa8). Port daje `other` = brak **[zgad]**;
+- czasy: +0x5c ms zadania, +0x60 ms stanu;
+- +0x64 blokada (ustawia ją tylko `DetectDailyRoutineTask(true)`), +0x68 zadanie złapane w czasie blokady (`bCString`);
+- instrukcja SI: +0x74 trwająca, +0x94 bajt „zrobione”, +0x98 ms od jej startu, +0x9c limit;
+- ruch (`sAIPlayAniStart`): +0x78 encja, która gra ruch (`eCEntityProxy`), +0x150 nazwa ruchu, +0x15c nakładka (1, gdy
+  bajt +0x19 argumentów to 1 albo nazwa zawiera `_O_`);
+- +0x168 lokalna skala czasu (`SetLocalTimeScale`);
+- reszta pól (+0x108 proxy, +0x134 … +0x14c, +0x16c proxy) nieodczytana.
+
+**Wpis stosu** (0x18 B):
+- pola: +0 pozycja, +4 nazwa, +8 bajt „stan”, +0xc obiekt argumentów, +0x10 lokalny callback, +0x14 = 1000.0f
+  (`DAT_100fcf48`, skrypty go nie czytają);
+- nowy wpis: `FUN_101631a0` / `FUN_100126f0`;
+- usunięcie: `FUN_10163230` / `FUN_10012780`. Kolejno: destruktor argumentów (vtable[0] z 0), `DeleteObject`, potem
+  callback i nazwa;
+- skrypt kładzie wpis przez `FUN_10012530` + `FUN_10012680`. Tablica rośnie o max(4, poj >> 3), krok najwyżej 0x400;
+- wpis położony przez skrypt dostaje nazwę, bajt „stan” 0, obiekt `gSArgsFor_<polecenie>` i callback z wpisu pod
+  spodem.
+
+**`gCScriptAdmin::RunScriptFunction`** (0x101604e0):
+- nazwa niezarejestrowana: komunikat, zwraca `true`, wpisu nie zdejmuje;
+- inaczej woła `fn(stos, jednostka)`. Gdy wynik `al == 1`, wywołuje `FUN_101627b0` (usuwa wpis o indeksie liczba − 1, czyli
+  wierzch; indeks liczony po wywołaniu, 0x101605ef) i zwraca `true`;
+- `RunScriptState` (0x101603d0) zwraca `al` stanu;
+- callback dostaje samą jednostkę;
+- `RunScriptFunction` wołają tylko stany (250, w tym polecenia informacji `IS_*`, zarejestrowane jako stany) i polecenia
+  SI (27): 615 miejsc wywołania w 277 funkcjach.
+
+**`ProcessScript`** (0x1016f120), co klatkę:
+1. Czas: ms = czas klatki × max(+0x168, eps) × 1000 (`DAT_10308038` = 1000.0). Dodawany do +0x5c, +0x60 i +0x98.
+2. Gdy `CurrentTask` rutyny różni się od +0x10: `AISetTask(zadanie rutyny, false)`.
+3. Trwająca instrukcja (+0x74): wywołanie `fn(0, jednostka, 0)`. Gdy dalej trwa: `RunLocalCallback`, `RunTaskCallback`,
+   czasy i koniec klatki.
+4. Pętla po wierzchu stosu:
+   - pusta nazwa: koniec pętli;
+   - stan: `SetCurrentBreakBlock(pozycja)` i uruchomienie.
+     - `true`: pozycja 0. Gdy stara pozycja > 0, wierzch (już nowy) jeszcze raz, potem `RunTaskCallback` i koniec klatki.
+     - `false`: callbacki i koniec klatki;
+   - funkcja: `RunScriptFunction`. Przy `false` callbacki i koniec klatki, przy `true` pętla dalej.
+5. Pusty stos albo pusta nazwa: `DetectDailyRoutineTask(false)`.
+
+**Zadanie i stan:**
+- `AISetTask` (0x1016ee60):
+  - przy blokadzie: zadanie złapane;
+  - przy `false`: `SetLastTask(CurrentTask)`, `SetCurrentTask`, `TaskPosition` 0, czyści +0x14, +0x10 = nazwa,
+    `TaskTime` 0, `SetCurrentAIState`. **Nie sprawdza, czy nazwa jest ta sama**: każde `SetTask` zaczyna zadanie od nowa;
+  - `gCScriptRoutine_PS::AISetTask` (0x10164350) woła je wprost.
+- `SetCurrentAIState` (0x1016f5b0): stos od nowa (5 miejsc), jeden wpis stanu; zeruje `StatePosition`, `StateTime`,
+  `CurrentBreakBlock`.
+- `DetectDailyRoutineTask` (0x1016f6e0): pusta rutyna (+0x14) oznacza skrypt `ContinueRoutine` (`gCScriptAdmin`
+  vtable+0xbc: nazwa, self, 0, 0). Zarejestrowane rutyny to tylko `Rtn_Monster`, `Rtn_Dead` i `Rtn_Player`, więc ludzie
+  zawsze idą przez `ContinueRoutine`.
+- Czasy: `StateTime` (właściwość rutyny +0x24) = +0x60 / 1000.0 (`UpdateStateTime` 0x1016f450); `AISetStateTime` (0x1016ed10)
+  mnoży przez 1000. Port: `GetStateTime` / `GetTaskTime` jednostki w sekundach.
+
+**Instrukcje SI** (stdcall `(argumenty, jednostka, przerwij)`, 12 B):
+- `sAIWaitInstr` (0x10169280): argumenty {+0 encja, +4 ms}; trwa, dopóki +0x98 < +0x9c. Port: dokładnie tak.
+- `sAIGotoInstr` (0x10169310): argumenty {+0 bajt, +4 kto (0 = od razu koniec), +8 cel, +0xc wektor, +0x18 chód,
+  +0x1c rodzaj celu (1 = encja)}. `sAIGotoItlLoop` (0x1016ca70) kończy, gdy nawigacja (+0x128) ma `IsOnDestination`
+  (+0x105) = 1, a status +0x21c nie jest 1 / 2. `IsOnDestination` ustawia nawigacja silnika (`RunNPCNavigation`
+  0x10133120, `FindWay` 0x1012efc0).
+  - Port **[nasze]**: koniec, gdy postać stoi do 150 cm (płasko) od celu albo postać portu jest na swoim miejscu (cel to
+    jej punkt pracy, Fix 1548), najpóźniej po 60 s. Po dojściu jednostka ustawia `IsOnDestination` = 1, jak nawigacja
+    silnika. Bez tego `ZS_Guard` szedł do punktu co klatkę od nowa.
+- `sAIOutputInstr` (0x101693e0): argumenty {+0 mówiący, +4 klucz}; limit (długość + 10) × 100 ms, zawsze co najmniej
+  klatka. Port nic nie mówi (na sucho).
+- `sAIPlayAniInstr` (0x10169560): argumenty {+0 encja (0 = koniec), +4 druga, +8 nazwa, +0xc sekundy (limit × 1000),
+  +0x10 pętla, +0x14 1.0f (`DAT_101073e8`), +0x18, +0x19 nakładka}.
+  - `sAIPlayAniStart` (0x1016a360) przy `false` kończy od razu; inaczej co najmniej klatka.
+  - `sAIPlayAniItlLoop` (0x1016d800): czeka, aż minie limit, potem do końca pętli ruchu (`StopAtLoopEnd`).
+  - Ruch `_Begin_` w połowie długości (`DAT_10308048` = 0,5): słowo 5 nazwy (akcja, `GetWord` liczy od 0) w
+    `g_pstrActionString` od indeksu 1, skrypt `GetAniStateByAction` (0x100aa030; encja, 0, akcja), wynik r ustawia
+    `AniState`, gdy (r − 2) < 0x1c.
+- `sAICombatMoveInstr`, `sAIPrepareAimInstr`, `sAIPlayAimInstr`, `sAIHUDWaitInstr`: w porcie **[brak]**, kończą się od
+  razu (linia `not ours yet` raz na stan).
+
+**Odczytane przy okazji (Fix 1545–1548):**
+- `ContinueRoutine` (0x100a5ea0):
+  - wymaga `IsGameRunning` (vtable aplikacji +0x270; `gCGameApp` z tabelą pod 0x102bea4c, funkcja 0x10013d40) i
+    `!IsEditorRunning` (+0x26c). Inaczej woła `_abort`. Port dawał 0 dla całej tabeli, więc `ContinueRoutine` zawsze
+    kończył się `abort` (x86check: 866 → 868 skryptów do końca, Fix 1545);
+  - zadanie dnia (`FUN_100a9440`: `ZS_Smith`, `ZS_HangAround` … według `GetCurrentDestinationPoint` i jego `UseType`) daje
+    każdemu z `PSParty::GetMembers(true)` (0x100a62a2 kładzie 1) poza graczem. Port: w jednostce lista zaczyna się od samej
+    postaci (Fix 1546) **[zgad]**: znaczenie flagi (`Script.dll` nieodczytany).
+- `_AI_Goto_Ext` (0x10042220) pyta cel o +0x28 (`PSItem`) i +0x30 (`PSNavigation`):
+  - przedmiot: `PSInteraction::SetUser`;
+  - postać: idzie do niej;
+  - punkt: sprawdza `IsOnDestination`, a na końcu `EnableCollisionWith`;
+  - przy przedmiocie i postaci ostatni krok zeruje `IsOnDestination`;
+  - `FUN_10042880` (stany pytają go po Goto) zwraca `IsOnDestination`; `GetGotoStatus` 6 daje
+    `ZS_WaitForFreeDestination`, 0xf `ZS_Deadlock`.
+  - Port: punkt rutyny (uchwyt 0xD1) miał każde słowo `Entity` ustawione, więc był przedmiotem i postacią naraz. Teraz ma
+    tylko `Interaction` (+0x1c) (Fix 1547) **[zgad]**: inne zestawy właściwości punktów.
+- `ZS_HangAround_DoNothing` (0x10096f60): `_AI_StandUp`, Wait 200 ms, `ContinueRoutine`. Postać bez punktu z UseType pyta
+  o zadanie co 200 ms (tak jest w grze).
+- `_AI_LoopAction` (0x100375d0):
+  - krok 1: dopóki `StateTime` ≤ początek + czas komendy (argumenty +0x158 i +0x15c), gra ruch pętli raz (`PlayAni`) i
+    zwraca `false`; po czasie zwraca `true`;
+  - krok 2: kładzie nowe `_AI_LoopAction` (z `CommandTime` = teraz) i je uruchamia;
+  - każde powtórzenie to wpis więcej na stosie, a po czasie komendy cały łańcuch zwija się w jednej klatce. Strażnik
+    pętli portu: wielkość stosu + 64.
+- UseType punktu rutyny (Fix 1548): `PSInteraction::GetUseType` punktu (0xD1) daje `UseType` miejsca postaci z planu dnia
+  portu (`World::npcPlaceUse`: `Npc::place` jak w `planDay`). Bez tego `ContinueRoutine` dawał kowalowi `ZS_Idiot` /
+  `ZS_HangAround`. Z nim w próbie: kowadło 57 daje `ZS_Smith_Anvil` (`Anvil_Begin`, potem `Anvil_Loop`), łóżko 74 daje
+  `ZS_Sleep_Bed`, a po nim `ZS_Sleep_Loop` (AniState `SleepBed`).
+
+**Nazwy ruchów** (Fix 1541): `Entity::GetAni` / `GetOverlayAni` / `GetAniEx` składają nazwę wzorem `GetAniName` (wyżej):
+- aktor: „Hero” dla ludzi;
+- AniState: z jednostki, inaczej z portu;
+- użycie przedmiotów w rękach: `None_None` **[brak]** (`PSInventory::HoldStacks` niezachowane);
+- poza `P0`, kierunek `Fwd` **[zgad]**: tabela kierunków nieznaleziona.
+
+Plik ruchu w grze (`sAIPlayAniStart` 0x1016a360), kolejno:
+1. `eCAnimationAdmin::GetAniVariation` (`Engine.dll`) dokleja wariant do nazwy, potem rozszerzenie ruchu
+   (`GetNativeFileExt`);
+2. gdy pliku brak (`IsAnimationMissed` / `QueryMotionDataEntity`): nazwa bez wariantu;
+3. potem słowo 2 nazwy (lewa ręka) zamienione na `None`;
+4. brak wszystkich: `AddMissingAnimation` i instrukcja kończy się od razu.
+
+Port (Fix 1542, `World::scriptMotionFile`): pierwszy plik gry zaczynający się od nazwy, potem to samo z lewą ręką `None`.
+**[zgad]** Wariant: pierwszy plik zamiast `GetAniVariation` (nieodczytane).
+`StartPlayAni` / `StartPlayAniEx` / `StopPlayAni` zapisują ruch jednostki (Fix 1543; **[zgad]** pętla = nie).
+
+**Port: cień** (Fix 1540):
+- `Viewer::scriptShadowTick` co klatkę obsługuje 6 najbliższych ludzi do 25 m w rutynie: AIMode 0, żywi, nie w rozmowie,
+  nie idący za bohaterem **[nasze]**;
+- zadanie rutyny (`CurrentTask`) to stan portu (`Npc::task`, np. `ZS_Smith`). Zmiana w porcie daje `AISetTask`. Gdy
+  skrypty trzymają inne zadanie 30 s obok portowego, jednostka wraca do portowego **[nasze]**;
+- gdy `ContinueRoutine` nie ustawi zadania przy pustym stosie: zadanie portu **[nasze]**;
+- jednostka działa na sucho, nic w świecie się nie zmienia. Co skrypty zapiszą o swojej postaci (wartości do 4 B), to
+  czytają z powrotem z jednostki (Fix 1537); `SetCurrentTarget` też;
+- log `shadow:`: każda rzecz raz na jednostkę, do 60 linii na jednostkę i 150 na minutę dla wszystkich (postać z
+  `shadow <postać>` bez limitu). Co minutę podsumowanie: jednostki, instrukcje x86, ms i stos każdej;
+- nowa gra i wczytanie czyszczą jednostki;
+- konsola: `shadow [on|off]`, `shadow live on|off`, `shadow <postać>`.
+
+**Port: live** (Fix 1544, domyślnie wyłączony):
+- ruch, który jednostka gra (`sAIPlayAniInstr` / `StartPlayAni`), pokazany na postaci stojącej na swoim miejscu (`walk`
+  2, poza walką i rozmową): w pętli, gdy instrukcja się powtarza, inaczej zatrzymany na końcu;
+- pliki wczytywane przy pierwszym użyciu na koniec `npcMotions` (najwyżej 300) i dowiązywane do szkieletów
+  (`World::bindNewMotions`, także w pamięci układów `boundCache`).
+
+**Brak / zgadywane w jednostce:**
+- **[brak]** instrukcje walki i celowania; druga encja `PlayAni`; skala czasu +0x168 (= 1); `other` (brak); przedmioty
+  w rękach; ruch postaci (Goto tylko czeka na port);
+- **[zgad]** argumenty `StartPlayAni` (`VbCString`, int, bool, float, …: kolejność z nazwy importu); kierunek `Fwd`; poza
+  `P0`.
+
+**Pomiary** (kontener Claude, program próbny z jedną postacią; telefon będzie wolniejszy):
+- 60 s gry jednej jednostki: `ZS_HangAround` ok. 227 tys. instrukcji x86, `ZS_Guard` 205 tys., `ZS_Smith` przy kowadle
+  ok. 49 tys. na 10 s;
+- `ZS_Sleep` bez łóżka 3,1 mln: stan co klatkę od nowa, tak też w grze bez punktu;
+- czas procesora: 0,03–0,09 s na minutę gry jednej jednostki;
+- x86check: 868 / 874 do końca (było 866), zatrzymanych 6 (było 8), brakujących funkcji silnika 89 (było 111). Importy z
+  funkcją hosta: 532 (było 475; nakładka właściwości jednostki dowiązuje też gettery bez funkcji hosta, a te poza jednostką
+  nadal zgłaszają brak).
+

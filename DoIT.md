@@ -990,15 +990,31 @@ Spis sekcji: Walka: śmierć, ogłuszenie, ciosy, wartości · Statusy i ochrony
   `PSRoutine StatePosition` / `TaskPosition` / `CommandTime`, `PSNavigation IsOnDestination`, `PSDamage DamageAmount` /
   `DamageHitMultiplier`, `PSPlayerMemory BookOf*` / `TalkedTo*` / `LPAttribs` ...), jest czytana z powrotem przez getter
   (na encję; 0 przed zapisem; przebieg na sucho nic nie zapisuje; od Fix 1536 w zapisie gry, `sprop=`). Nadal bez semantyki (potrzebny stan silnika, nie
-  zgadujemy): `PSRoutine::GetStateTime` / `GetTaskTime` (rosnący czas stanu), `gCScriptAdmin::RunScriptFunction`,
+  zgadujemy): `PSRoutine::GetStateTime` / `GetTaskTime` i `gCScriptAdmin::RunScriptFunction` poza jednostką skryptów
+  (w jednostce od Fix 1537),
   `Entity::Spawn` / `FindSpawnPose` / `PSInteraction::SetOwner` (przywołania liczy port sam), `PSNavigation::GetGotoStatus` /
   `StopAIGoto` / `SetCurrentDestinationPoint`, `PSCharacterControl::IsPressed` / `PressedKey` (klawisze), `PSInventory`
   zestawy skarbu / `HoldStacks` / `EquipStackToSlot`, `PSItem::IsRobe` / `GetGoldValue`, `PSMagic` właściwości szablonu czaru,
   `PSQuestManager::OnNPCKilled` / `RunQuest`, `bCUnicodeString` (konstruktory, `Format`, sklejanie).
-- **[brak] Stany `ZS_*` / `PS_*`, polecenia `_AI_*` i callbacki z DLL (Fix 1534):** port nie ma jednostki przetwarzania
-  skryptów (`gCScriptProcessingUnit::ProcessScript`, `Game.dll` 0x1016f120), więc stany idą z C++ portu; konsola `dll` puszcza
-  tylko ich pierwszy krok na sucho (zatrzymuje się na `gCScriptAdmin::RunScriptFunction`). Animacje skryptów
-  (`sAIPlayAniInstr`, `Entity::GetAni`, `StartPlayAni`) zależą od tego. Plan etapów w `Future.md`.
+- **[częściowo] Stany `ZS_*` / `PS_*`, polecenia `_AI_*` i callbacki z DLL (Fix 1534, 1537–1548):** jednostka przetwarzania
+  skryptów jest (`src/script_unit.cpp`, opis w `docs/walka.md`, „Jednostka skryptów”), ale tylko **w cieniu**: na sucho obok
+  stanów C++ portu, dla 6 najbliższych ludzi w rutynie. Na żywo tylko ruchy (`shadow live on`, domyślnie wyłączone).
+  Plan dalszych etapów w `Future.md`.
+- **[nasze/zgad] Jednostka skryptów (Fix 1537–1548):**
+  - **[nasze]** dojście (`sAIGotoInstr`): koniec, gdy postać portu stoi do 150 cm od celu albo na swoim miejscu, najpóźniej
+    po 60 s (w grze: nawigacja silnika ustawia `IsOnDestination`);
+  - **[nasze]** cień dla 6 najbliższych ludzi do 25 m (AIMode 0, żywi, nie w rozmowie, nie w drużynie);
+  - **[nasze]** gdy skrypty trzymają inne zadanie niż port przez 30 s, jednostka wraca do zadania portu; gdy `ContinueRoutine`
+    przy pustym stosie nie ustawi zadania – zadanie portu;
+  - **[nasze]** live: ruch skryptu tylko na postaci stojącej na miejscu (`walk` 2), poza walką i rozmową; najwyżej 300
+    wczytanych plików ruchów;
+  - **[zgad]** nazwa ruchu: przedmioty w rękach `None_None` (bez `HoldStacks`), poza `P0`, kierunek `Fwd`; plik: pierwszy
+    wariant o tej nazwie;
+  - **[zgad]** `StartPlayAni`: kolejność argumentów z nazwy importu, pętla = nie;
+  - **[zgad]** `PSParty::GetMembers(true)` w jednostce: najpierw sama postać (`Script.dll` nieodczytany);
+  - **[zgad]** punkt rutyny ma tylko zestaw `Interaction` (inne zestawy właściwości punktów nieodczytane);
+  - **[brak]** `sAICombatMoveInstr`, `sAIPrepareAimInstr`, `sAIPlayAimInstr`, `sAIHUDWaitInstr` kończą się od razu; druga
+    encja `PlayAni` pomijana; skala czasu +0x168 = 1; `other` jednostki = brak; `sAIOutputInstr` nic nie mówi.
 - **[nasze] Efekty ze skryptów (Fix 1533):** miejsce zerowe albo dalej niż 100 m od bohatera odrzucane (brakująca funkcja
   silnika daje śmieciową pozycję); w grze bez takiego progu. **[zgad]** pole `Effect` (+0x90) encji każdej postaci (skrypty
   wołają na postaciach `PSEffect`; czy szablon każdej postaci gry ma `gCEffect_PS` – nie sprawdzone w `.pak`).

@@ -335,6 +335,22 @@ class World {
     std::string    npcTitle(size_t i) const;
     Float3         npcPos(size_t i) const;
     Float3         npcHome(size_t i) const { return i<npcs.size() ? npcs[i].home : Float3{}; }   // where it stood in the file
+    // (Fix 1548) the place of its routine it walks to or stays at (Npc::target), else where it stands; whether it is there
+    Float3         npcPlace(size_t i) const { return i>=npcs.size() ? Float3{} : npcs[i].walk==1 || npcs[i].walk==2 ? npcs[i].target : npcs[i].pos; }
+    bool           npcAtPlace(size_t i) const { return i<npcs.size() && npcs[i].walk==2; }
+    // (Fix 1548) the gEUseType of the point of its routine now (Npc::place as planDay takes it), -1 none; the state of
+    // the routine without the part of the point (ZS_Smith of ZS_Smith_Anvil)
+    int            npcPlaceUse(size_t i) const {
+      if(i>=npcs.size()) return -1;
+      const auto& n = npcs[i];
+      const int points = int(n.place[0].ok)+int(n.place[1].ok)+int(n.place[2].ok);
+      if(n.defender || points<2 || n.phase<0 || n.phase>2) return -1;
+      return n.place[n.phase].ok ? n.place[n.phase].use : n.place[0].ok ? n.place[0].use : -1;
+      }
+    std::string    npcState(size_t i) const { return i<npcs.size() ? npcs[i].task : std::string(); }
+    // (Fix 1548) the gEUseType of the nearest thing to use within radius of at (on the ground plane, 3 m up or down): the
+    // anvils, bookstands, beds, the other things used (Cell::uses) and the seats of the routines; -1 none
+    int            useTypeNear(const Float3& at, float radius, std::string* what = nullptr) const;
     void           npcFace(size_t i, const Float3& at);   // the person turns to it (smoothly)
     // the hands of the person move as in a talk for a while (a line of its voice without a talk)
     void           npcGesture(size_t i, float seconds) { if(i<npcs.size() && npcs[i].ch) npcs[i].ch->talkLeft = seconds; }
@@ -827,6 +843,16 @@ class World {
     // (Fix 1303) what follow 4 does at its place: sit on the ground / a bench, roast at the fire ("sitground", "sitbench",
     // "fry": the motions of the routines), facing yaw
     void           setFollowPose(size_t i, const char* act, float yaw);
+    // (Fix 1542) the motion file of a name the units of the scripts ask for (GetAniName): the first file of the game
+    // beginning with it, else with the left hand None (as sAIPlayAniStart 0x1016a360 tries); its length in s, -1 none
+    float          scriptMotionFile(const std::string& name, std::string& file);
+    // (Fix 1540) the file of the motion a person shows now ("" none)
+    std::string    npcMotionName(size_t i) const;
+    // (Fix 1544) live: the motion a unit of the scripts plays, shown on its person standing at its place (looped, or
+    // held at its end); "" gives the person back its own; clearScriptMotions: everyone (a load, the live mode off)
+    bool           setScriptMotion(size_t i, const std::string& file, bool loop);
+    void           clearScriptMotions();
+    int            scriptMotionsShown() const;
     // (Fix 1304) the point is off the screen of the last frame, or a wall stands between it and the camera
     bool           unseenByHero(const Float3& p) const;
     // (Fix 1307) the nearest routine seat of these gEInteractionUseTypes (83 stool, 84 bench, 88..90 ground by a fire: the
@@ -1924,6 +1950,8 @@ class World {
       Float3                                target;
       float                                 targetYaw = 0;
       int                                   action = 0;         // motion (npcMotions) at the place, 0: standing
+      int                                   scriptMotion = -1;  // (Fix 1544) live: the motion of its unit of the scripts (npcMotions)
+      bool                                  scriptLoop = false;
       std::vector<Float3>                   route;              // the points of the navigation on the way there
       size_t                                routeAt = 0;
       // the story: 1 goes with the hero (JoinPlayer), 2 comes to the hero to speak, 3 leads him to guideTo, 4 goes to
@@ -2764,6 +2792,12 @@ class World {
     size_t                    texKeptDxt = 0, texUnpacked = 0, texBytes = 0;   // (Fix 1073)
     bool                      texFormatLogged = false;
     std::unordered_map<uint64_t,std::vector<g3::Skeleton::Bound>> boundCache;   // (Fix 1072)
+    // (Fix 1542, 1544) the motions of the units of the scripts: name -> (length, file); file -> its index in npcMotions
+    // (loaded on their first use, at the end of npcMotions); the motions a person was bound to before, extended
+    std::unordered_map<std::string,std::pair<float,std::string>> scriptMotionFiles;
+    std::unordered_map<std::string,int> scriptMotionIdx;
+    bool           scriptMotionCapLogged = false;
+    bool           bindNewMotions(NpcChar& c);
     int64_t                   buildBindUs = 0, buildGpuUs = 0;
     int64_t                   loadingKey = INT64_MIN;
     void                      loadCellBegin(int64_t key, Cell& cell, CellFile&& f);

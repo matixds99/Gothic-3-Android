@@ -594,6 +594,12 @@ void ScriptDll::fillEntity(uint32_t addr, uint32_t handle) {
   static const uint32_t spell[]  = {0x1c,0x94};          // the spell being cast: Interaction, Magic
   static const uint32_t lock[]   = {0x1c,0x2c};          // a locked chest: Interaction, Lock
   static const uint32_t mover[]  = {0x1c,0x9c};          // Fix 1149: a door: Interaction, Mover (MagicTelekinesis reads +0x9c)
+  // (Fix 1547) a point of a routine (the working point, GetCurrentDestinationPoint): Interaction only. _AI_Goto_Ext
+  // (0x10042220) asks the goal's +0x28 (PSItem) and +0x30 (PSNavigation): an item is used (PSInteraction::SetUser), a
+  // person walked to, a point is reached (IsOnDestination, EnableCollisionWith) - with every word set a point was an
+  // item and a person, IsOnDestination was cleared after each walk and ZS_Guard walked to its point again and again.
+  // [guess: the property sets of the points other than Interaction, which FUN_100a9440 reads the UseType of]
+  static const uint32_t point[]  = {0x1c};
   size_t n;
   const uint32_t* sets = nullptr; size_t count = 0;
   if(handle==kHero || isNpc(handle,n))           { sets = person; count = std::size(person); }
@@ -604,6 +610,7 @@ void ScriptDll::fillEntity(uint32_t addr, uint32_t handle) {
   else if(handle==kSpell)                        { sets = spell;  count = std::size(spell); }
   else if(handle==kLock)                         { sets = lock;   count = std::size(lock); }
   else if(handle==kMover)                        { sets = mover;  count = std::size(mover); }
+  else if((handle&0xFF000000u)==0xD1000000u)     { sets = point;  count = std::size(point); }
   // (Fix 1531) made whole here and written at once: the scripts make an Entity for nearly every call of the engine
   // (dozens a script), and 43-60 writes of 4 bytes for each took about as long as all of the instructions run
   uint32_t words[0xa8/4];
@@ -1362,12 +1369,18 @@ void ScriptDll::bindEngine() {
   // the application object: the scripts call its virtual functions (ContinueRoutine: entry 155, 0x26c, which in the
   // vtable of eCApplication in Engine.dll is a stub giving false). Here every entry points at "xor eax,eax; ret":
   // false / 0 / null for all of them (right for the ones without arguments; a guess for the others)
+  // (Fix 1545) but 0x270, gCGameApp::IsGameRunning (the vtable of gCGameApp in Game.dll at 0x102bea4c: +0x26c the
+  // import IsEditorRunning, +0x270 0x10013d40): true while a game runs - ContinueRoutine (0x100a5ea0) calls _abort when
+  // it is false (and when IsEditorRunning is true), ProcessScript (0x1016f120) runs no script without it
   M.bind("?GetInstance@eCApplication@@SGAAV1@XZ", [this](Machine& c) {
     if(app==0) {
       const uint32_t stub = m.alloc(16,16);
       m.mem.w8(stub,0x33); m.mem.w8(stub+1,0xC0); m.mem.w8(stub+2,0xC3);
+      const uint32_t yes = m.alloc(16,16);
+      m.mem.w8(yes,0xB8); m.mem.w32(yes+1,1); m.mem.w8(yes+5,0xC3);     // mov eax,1; ret
       const uint32_t vt = m.alloc(0x800,16);
       for(uint32_t k=0; k<0x800; k+=4) m.mem.w32(vt+k,stub);
+      m.mem.w32(vt+0x270,yes);
       app = m.alloc(0x400,16);
       m.mem.w32(app,vt);
       }
@@ -1478,6 +1491,12 @@ void ScriptDll::bindEngine() {
   M.bind("?GetMembers@PSParty@@QBE?AV?$bTValArray@PAVeCEntity@@@@_N@Z", [this](Machine& c) {
     std::vector<uint32_t> hs;
     size_t ln = 0;
+    // (Fix 1546) GetMembers(true) with the person itself first: ContinueRoutine (0x100a62a2 pushes 1) gives the task of
+    // the day (FUN_100a9440) to each of the list but the player - without the person itself no one in routine got one.
+    // The callers with true: AssessTalk, ContinueRoutine, SelectRoutineDestination, OnProcessRoutine; with false the
+    // party of the hero (the music, IS_Running_NoParty, CanJoinPlayerParty ...). [guess: what the flag means, Script.dll
+    // not read] Only in a unit of the scripts (src/script_unit.cpp) for now; the live calls (AssessTalk) as before
+    if((c.arg(1)&0xff)!=0 && unitMine(entityOf(c.self()))) hs.push_back(entityOf(c.self()));
     if(entityOf(c.self())==kHero && host.partyMembers)
       for(size_t n:host.partyMembers()) hs.push_back(npcHandle(n));
     else if(isNpc(entityOf(c.self()),ln) && host.npcLeader && host.npcCount)
@@ -1910,6 +1929,9 @@ void ScriptDll::bindEngine() {
     const uint32_t h = self(c);
     WeaponInfo w;
     if(h==kItem) { c.ret(uint32_t(item.useType)); return; }
+    // (Fix 1548) the point of a routine: the UseType of the thing at the person's place (an anvil, a bench ...):
+    // ContinueRoutine's FUN_100a9440 gives the task of the day by it (ZS_Smith, ZS_HangAround_Bench ...)
+    if((h&0xFF000000u)==0xD1000000u) { c.ret(host.npcPointUse ? uint32_t(std::max(host.npcPointUse((h&0x00FFFFFFu)-1),0)) : 0u); return; }
     if((h&0xFF000000u)==0xB2000000u) { c.ret(host.heroSlot && host.heroSlot(int(h&0xff),w) ? uint32_t(std::max(w.useType,0)) : 0u); return; }
     if((h&0xFF000000u)==0xB3000000u) { HeroStack s; c.ret(host.heroStack && host.heroStack(int(h&0xffffff),s) ? uint32_t(std::max(s.useType,0)) : 0u); return; }
     c.ret((h&0xFF000000u)==0xB0000000u && weaponOf(weaponOwner(h),w) ? uint32_t(w.useType) : 0u);
@@ -2671,7 +2693,10 @@ void ScriptDll::bindEngine() {
       const size_t q = nm.find("QBE");
       if(q==std::string::npos) continue;
       const bool isF = nm[q+3]=='M';
-      const bool isI = nm[q+3]=='K' || nm[q+3]=='J' || nm[q+3]=='H' || nm[q+3]=='I' || nm.compare(q+3,2,"_N")==0 || nm.compare(q+3,2,"W4")==0;
+      // (Fix 1539) an enum comes back by value as "?AW4<name>@@" (QBE?AW4gEHitDirection@@XZ): before only "W4" was looked
+      // for, which no getter has - the enums the scripts write (PSRoutine HitDirection ...) read back 0 / missing
+      const bool isI = nm[q+3]=='K' || nm[q+3]=='J' || nm[q+3]=='H' || nm[q+3]=='I' || nm.compare(q+3,2,"_N")==0 || nm.compare(q+3,2,"W4")==0 ||
+                       nm.compare(q+3,4,"?AW4")==0;
       if(!isF && !isI) continue;
       M.bind(nm,[this,key,isF](Machine& c) {
         const auto it = storedProps.find(key + "#" + std::to_string(entityOf(c.self())));
@@ -2681,6 +2706,8 @@ void ScriptDll::bindEngine() {
         });
       }
     }
+  // (Fix 1537) the processing unit of the scripts (src/script_unit.cpp): its functions over the ones above
+  bindUnit();
   }
 
 int ScriptDll::constantWidth(uint32_t addr) const {

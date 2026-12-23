@@ -618,6 +618,13 @@ class Viewer final : public Tempest::Window {
     struct EnclaveNote { uint32_t self = 0, other = 0; int reason = 0; std::string why; };
     std::vector<EnclaveNote> notifyQueue;                        // NotifyEnclave asked during the fight's frame   // OnGameStartUp's raid on Ardea, once the scripts are there
     void                     scriptTick();
+    // (Fix 1540, 1544) the units of the scripts in the shadow: on (dry), the people the live mode shows a motion of
+    // theirs on, the summary each minute
+    void                     scriptShadowTick(float dt);
+    bool                     shadowOn = true;
+    std::set<size_t>         shadowShown;
+    float                    shadowSummaryT = 0;
+    uint64_t                 shadowUs = 0, shadowSteps = 0;
     std::map<std::string,int> enclaveAlign;      // PSEnclave PoliticalAlignment set by the scripts
     std::set<std::string>     enclaveUnswitched; // PSEnclave Switched set off by the scripts (the files may have it on)
     std::set<std::string>    enclaveSwitched;    // PSEnclave Switched (the refresh of the town done)

@@ -312,6 +312,17 @@ class ScriptDll {
       std::function<void(V3, float)>          hoverItem;
       std::function<bool(V3, V3)>             canGoto;
       std::function<float()>                  processingRange;
+      // (Fix 1542) the motions the scripts ask for: the motion file of a name of theirs (as GetAni makes it, the
+      // variation and the "None" of the left hand tried as sAIPlayAniStart 0x1016a360 does): its length in s, -1 none;
+      // the file found. (Fix 1540) the motion the port shows on a person now (its file, "" none)
+      std::function<float(const std::string&, std::string&)> motionFile;
+      std::function<std::string(size_t)>      npcMotion;
+      // (Fix 1541) the actor of a person (the first word of its motions: "Hero" for the people)
+      std::function<std::string(size_t)>      npcActor;
+      // (Fix 1548) the point of a person's routine (the working point, GetCurrentDestinationPoint): the gEUseType of the
+      // thing standing there (-1 none: 0); whether the port's person stands at its place (the walk of a unit ends)
+      std::function<int(size_t)>              npcPointUse;
+      std::function<bool(size_t)>             npcAtPlace;
       };
 
     // Script_Game.dll: false when it cannot be loaded (the log says why)
@@ -397,10 +408,84 @@ class ScriptDll {
     std::vector<StoredProp> storedOfPeople() const;
     void     restoreStored(const std::vector<StoredProp>& v);
 
+    // ---- (Fix 1537-1544) the processing unit of the scripts of a person: Game.dll gCScriptProcessingUnit ----
+    // The states (ZS_*) and the AI commands (_AI_*) of a person run as the game runs them: its stack of the scripts
+    // (bTObjStack<gScriptRunTimeSingleState>, entries of 0x18 bytes), ProcessScript once a frame (0x1016f120), the
+    // instructions the commands wait on (sAIWaitInstr 0x10169280, sAIGotoInstr 0x10169310, sAIOutputInstr 0x101693e0,
+    // sAIPlayAniInstr 0x10169560 ...), the task (AISetTask 0x1016ee60), the state (SetCurrentAIState 0x1016f5b0), the
+    // local and task callbacks. It runs dry (the shadow: nothing of the world changes); the log says what the scripts do
+    // next to what the port does. Live (unitsLive): the motions its scripts play are shown on the person
+    struct UnitInstr {
+      int      kind = 0;                 // 0 none, 1 Wait, 2 Goto, 3 Output, 4 PlayAni, 5 CombatMove, 6 PrepareAim, 7 PlayAim, 8 HUDWait
+      float    elapsed = 0, limit = 0;   // ms (+0x98, +0x9c of the unit)
+      uint32_t entity = 0, target = 0;
+      V3       pos;
+      bool     hasPos = false;
+      int      walkMode = 0, gotoMode = 0;
+      std::string ani, file, key;        // PlayAni: the name the script gave, the motion file found; Output: the key
+      float    aniLen = 0;               // s: the length of the motion found
+      bool     loop = false, overlay = false, begin = false, beginDone = false;
+      int      seconds = 0;
+      };
+    struct Unit {
+      uint32_t entity = 0;               // the person (its handle)
+      size_t   npc = 0;
+      uint32_t obj = 0;                  // the unit in the memory of the machine: +4 entries, +8 count, +0xc capacity
+      std::string task, lastTask, taskCallback, portTask, state;
+      float    taskMs = 0, stateMs = 0, taskCbMs = 0, divergeMs = 0, aliveMs = 0;
+      UnitInstr instr;
+      std::unordered_map<std::string,uint32_t> props;   // "Prop@Class" -> what its scripts wrote (dry too)
+      uint32_t target = 0;               // PSNpc::SetCurrentTarget of its scripts (kept between frames)
+      std::string ani;                   // the motion file its scripts play now (PlayAni, StartPlayAni), "" none
+      bool     aniLoop = false;
+      uint64_t frames = 0, steps = 0, instrs = 0, anis = 0, anisFound = 0;
+      int      logged = 0;
+      std::set<std::string> said;        // lines written once
+      std::map<std::string,int> stateCounts;   // the states entered (the summary)
+      float    summaryMs = 0;
+      bool     fault = false;
+      };
+    // one frame of a person's unit (made on the first, with the port's task portTask: the state ZS_* without its part);
+    // false: no unit (no such state in the DLL, the unit stopped on a fault)
+    bool     unitStep(size_t npc, float dt, const std::string& portTask);
+    void     unitDrop(uint32_t entity, const std::string& why);
+    void     unitsClear(const std::string& why);
+    std::vector<uint32_t> unitEntities() const;
+    const Unit* unitOf(uint32_t entity) const { auto it = units.find(entity); return it==units.end() ? nullptr : &it->second; }
+    std::string unitDescribe(uint32_t entity) const;    // its task, state, stack, instruction, motion (console)
+    bool     unitsLive = false;          // (Fix 1544) the motions of its scripts shown on the person
+    int      unitLogCap = 60;            // lines a unit writes (then only the summary)
+    std::string unitWatch;               // (Fix 1540) a person whose unit logs without the cap ("" none)
+
     x86::Machine m;
 
   private:
     void     bindEngine();
+    void     bindUnit();                 // (Fix 1537) the functions of the unit (src/script_unit.cpp), after bindEngine
+    std::map<uint32_t,Unit> units;
+    std::set<std::string>   unitNoState;      // the port's states that are none of the DLL's (said once)
+    Unit*    unitNow = nullptr;          // the unit whose scripts run now
+    int      unitLinesMin = 0;           // lines of the units in this minute (a limit for the log)
+    uint64_t unitLinesSuppressed = 0;
+    float    unitMinuteMs = 0;
+    Unit*    unitOfObj(uint32_t obj);    // the unit at an address (the this of the functions of the processing unit)
+    bool     unitMine(uint32_t entity) const { return unitNow && unitNow->entity==entity; }
+    void     unitLog(Unit& u, const std::string& line, const std::string& once = std::string());
+    uint32_t unitTop(const Unit& u) const;
+    void     unitInitEntries(uint32_t at, uint32_t n);
+    void     unitDestroyEntry(uint32_t e);
+    void     unitSetState(Unit& u, const std::string& name);
+    void     unitSetTask(Unit& u, const std::string& name, const std::string& why);
+    void     unitPop(uint32_t stack);
+    bool     unitRun(Unit& u, const std::string& name, bool state);
+    void     unitCallback(Unit& u, const std::string& name, const char* what);
+    void     unitTaskCallback(Unit& u, float ms);
+    void     unitLocalCallback(Unit& u);
+    bool     unitPoll(Unit& u, bool abort);           // the instruction waited on: true when it is done
+    bool     unitInstrStart(int kind, uint32_t args, uint32_t unit, bool abort);
+    void     unitDetectRoutine(Unit& u, bool emptyStack);
+    uint32_t unitTargetOf(uint32_t h);
+    std::string aniName(uint32_t h, int action, int phase, int useL, int useR, bool overlay, const std::string& dir);
     void     scanScripts();
     void     fillEntity(uint32_t addr, uint32_t handle);
     bool     weaponOf(uint32_t owner, WeaponInfo& w) const;

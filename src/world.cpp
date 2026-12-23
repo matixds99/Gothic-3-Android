@@ -9279,6 +9279,14 @@ void World::updateNpcs(const Float3& hero, float dt, uint8_t frame) {
       if(c.cur!=m) { c.cur = m; c.t = 0; }
       c.t = std::fmod(c.t,std::max(motions[size_t(m)]->duration,0.05f));
       }
+    else if(c.person && c.motions==&npcMotions && n.scriptMotion>0 && n.walk==2 && n.fight==0 && int(&n-npcs.data())!=talkNpc &&
+            size_t(n.scriptMotion)<motions.size() && bindNewMotions(c) && size_t(n.scriptMotion)<c.bound.size()) {
+      // (Fix 1544) the live mode of the units of the scripts: at its place the motion its unit plays (sAIPlayAniInstr
+      // of a _AI_LoopAction ...): looped while the instruction loops, else held at its end until the next one
+      if(c.cur!=n.scriptMotion) { c.cur = n.scriptMotion; c.t = 0; }
+      const float d = std::max(motions[size_t(n.scriptMotion)]->duration,0.05f);
+      c.t = n.scriptLoop ? std::fmod(c.t,d) : std::min(c.t,d);
+      }
     else if(c.person && (n.walk==1 || n.walk==3 ||
                          // (talking to the hero: the work at its point waits - standing with the gestures of talks;
                          // sitting and lying stay)

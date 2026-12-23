@@ -180,6 +180,15 @@ Zasady:
 - Fix 1534: konsola `dll AssessTalk Hamlar` (na sucho) i `dll ZS_Smith Keldron` (pierwszy krok stanu): wynik, `zmienia:`, `bez funkcji silnika`; linia `dll: … (Fix 1534)`. Czas na telefonie (µs) do porównania z kontenerem (AssessTalk ok. 17 µs).
 - Fix 1535: `prop hero`, `prop Hamlar crime`, potem `prop Hamlar LastPlayerCrime 0` – czy Hamlar potem rozmawia; linie `prop: … (Fix 1535)`.
 - Fix 1536: przeszukać ciało (`Ransacked`), zapisać, wczytać – w logu `values the scripts wrote on people restored from the save … (Fix 1536)`, a ciało dalej przeszukane według skryptów.
+- Fix 1537–1548 (jednostka skryptów w cieniu): podejść w Vengardzie albo Ardei do ludzi w rutynie i pobyć 1–2 min. W logu linie `shadow:`:
+  - `state ZS_…` / `task …`: czy stany z DLL pasują do tego, co postać robi w porcie (kowal: `ZS_Smith_Anvil`, strażnik: `ZS_Guard_Loop`, śpiący: `ZS_Sleep_Bed` / `ZS_Sleep_Loop`);
+  - `plays Hero_… -> <plik> (N ms…)` albo `plays …: no such motion in the game's files`: czy ruchy ze skryptów mają pliki w grze;
+  - `ContinueRoutine set no task`, `no unit: its state …`, `not ours yet`, `the goal of the walk … (the longest wait, ours)`, `lines of the units not written` – rzeczy do poprawy;
+  - co minutę `shadow: N units …, x86 instructions, ms`: koszt na telefonie (w kontenerze 0,03–0,09 s procesora na minutę gry jednej postaci);
+  - w podsumowaniu stos każdej jednostki: czy nie rośnie bez końca (poza łańcuchem `_AI_LoopAction`, który zwija się po czasie komendy).
+- Fix 1540: konsola `shadow` (lista jednostek), `shadow Keldron` (stan, stos, czasy, co czeka), `shadow off` / `shadow on`.
+- Fix 1544: konsola `shadow live on` przy kowalu / strażniku / śpiącym: czy ruch ze skryptu (np. `Anvil_Loop`) wygląda dobrze na postaci, nie skacze między ruchem portu a ruchem skryptu, nie zostaje po odejściu (`shadow live off` wraca do ruchów portu). Linia `shadow live: 300 motions…` – osiągnięty limit plików.
+- Fix 1545: `dll ContinueRoutine Keldron` – dochodzi do końca (wcześniej zatrzymany przez `abort`). Na sucho poza jednostką zadania nie ustawia (lista `GetMembers(true)` bez samej postaci, Fix 1546 tylko w jednostce).
 
 - Wiązania `GUI2::GetActivePage` / `IsAnyPageOpen` (Fix 947) – zrobione, nie sprawdzone z DLL.
 - Inna wersja `Script_Game.dll` niż oryginalna: adresy funkcji – log `scriptdll: …`.
