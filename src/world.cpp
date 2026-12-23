@@ -8304,9 +8304,17 @@ void World::ragdoll(Npc& n, float dt) {
     // into 0.18 that stays, and from the touch the pose is matched turned as the body lies (below): the skeleton
     // keeps whole and the body rolls onto its side or its back as one
     muscle = r.landT<0.f ? 0.35f : 0.18f+0.17f*std::exp(-(r.t-r.landT)/0.12f);
+    // (Fix 1508, ours - asked for) 2 s after the touch of the ground no spring any more: it lies as a body (the
+    // springiness let go over its last 0.25 s, no jerk)
+    if(r.landT>=0.f) {
+      const float since = r.t-r.landT;
+      if(since>=2.f) muscle = 0.f;
+      else if(since>1.75f) muscle *= (2.f-since)/0.25f;
+      }
     if(muscle<=1e-3f) {
       n.musclesOn = false;
-      if(onLog) onLog("ragdoll: " + n.e.name + " muscles let go after " + std::to_string(r.t).substr(0,4) + " s (Fix 1503)");
+      if(onLog) onLog("ragdoll: " + n.e.name + " muscles let go after " + std::to_string(r.t).substr(0,4) + " s" +
+                      (r.landT>=0.f ? ", " + std::to_string(r.t-r.landT).substr(0,4) + " s on the ground: no spring any more (Fix 1508)" : std::string(" (Fix 1503)")));
       }
     else {
       target.resize(count);
