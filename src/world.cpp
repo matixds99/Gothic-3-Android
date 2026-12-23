@@ -8696,10 +8696,19 @@ void World::updateNpcs(const Float3& hero, float dt, uint8_t frame) {
         }
       else if(n.fight==5) {
         if(c.cur==fs->fall && fs->fall>=0) {
+          // (Fix 1500, ours - asked for) the fall slowed as a body toppling: its muscles still hold it at first, then
+          // it goes over faster and faster under its weight - the motion's own time warped by 0.5u + 0.5u^2 over 1.8 x
+          // its length (the rate 0.28 at first, 0.83 at the ground)
+          n.fallT += dt;
+          const float D = mdur(fs->fall), real = D*kFallSlow;
+          const float u = std::clamp(n.fallT/std::max(0.05f,real),0.f,1.f);
+          c.t = D*(0.5f*u+0.5f*u*u);
+          if(u>=1.f) c.t = D;
           if(c.t>=mdur(fs->fall)) {
             if(n.deathRagdoll && !n.ragReady && onLog)
               onLog("ragdoll: " + n.e.name + " fell by its motion (" + motions[size_t(fs->fall)]->name + ", " +
-                    std::to_string(int(mdur(fs->fall)*1000.f)) + " ms), the ragdoll from its end (Fix 1496)");
+                    std::to_string(int(mdur(fs->fall)*1000.f)) + " ms of the motion over " + std::to_string(int(n.fallT*1000.f)) +
+                    " ms, slowed as a body toppling, 600 ms out of its last pose - Fix 1496/1500), the ragdoll from its end");
             n.ragReady = true;
             if(fs->die>=0) { c.cur = fs->die; c.t = 0; } else n.fight = 6;
             }
@@ -8707,7 +8716,10 @@ void World::updateNpcs(const Float3& hero, float dt, uint8_t frame) {
         else if(c.cur==fs->die && fs->die>=0) {
           if(c.t>=mdur(fs->die)) n.fight = 6;
           }
-        else if(fs->fall>=0) { c.cur = fs->fall; c.t = 0; }
+        else if(fs->fall>=0) {
+          c.cur = fs->fall; c.t = 0; n.fallT = 0;
+          c.fadeTime = 0.6f;     // (Fix 1500, ours) the muscles let go of the last pose over 0.6 s, not 0.2
+          }
         else if(fs->die>=0)  { c.cur = fs->die;  c.t = 0; n.ragReady = true; }
         else { n.fight = 6; c.fadeTime = 0.6f; n.ragReady = true; }     // no motion of falling: sinks into lying
         }
@@ -8864,7 +8876,7 @@ void World::updateNpcs(const Float3& hero, float dt, uint8_t frame) {
     if(c.cur!=c.shown) {
       if(c.shown>=0 && size_t(c.shown)<c.bound.size()) { c.prev = c.shown; c.tPrev = c.tShown; c.fade = 0; }
       // (the slow fade of a body with no motion of falling only into its lying; any other change a fifth of a second)
-      if(!(n.fight==6 && c.fadeTime>0.2f)) c.fadeTime = 0.2f;
+      if(!((n.fight==6 || n.fight==5) && c.fadeTime>0.2f)) c.fadeTime = 0.2f;   // (Fix 1500: also the fall)
       // into and out of a gesture of talks a little slower (the hands go on from one gesture into the next)
       auto gesture = [&](int m) { return c.person && c.motions==&npcMotions && m>=0 && size_t(m)>=c.idleEnd && size_t(m)<npcGestureEnd; };
       if(n.fight==0 && (gesture(c.cur) || gesture(c.shown))) c.fadeTime = 0.35f;

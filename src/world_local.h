@@ -8,3 +8,6 @@ namespace {
 [[maybe_unused]] const Float3 hamlarPost{89461.f,5153.f,-10869.f};
 [[maybe_unused]] constexpr float hamlarPostYaw = -1.621737f;
 }
+
+// (Fix 1500, ours) the fall of the dying played this many times longer than its motion (a body toppling)
+constexpr float kFallSlow = 1.8f;

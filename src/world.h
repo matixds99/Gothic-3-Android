@@ -2081,6 +2081,7 @@ class World {
       // (Fix 1496, ours) the ragdoll begins after the motion of falling (its end pose), not at the blow: the port's
       // solver (points and links, no joints) folded the body on the spot - the game's PhysX one topples it
       bool                                  ragReady = false;
+      float                                 fallT = 0;        // (Fix 1500) s since its fall began (the slowed fall)
       bool                                  deathPierced = false;   // (Fix 1465) ZS_PiercedDead: PierceStumble, LiePiercedDead
       Float3                                deathHitPoint, deathHitDir, deathHitVelocity;
       bool                                  deathHitKnown = false;
