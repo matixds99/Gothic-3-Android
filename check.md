@@ -13,6 +13,7 @@ Zasady:
 
 - Fix 1461: beczka z wodą – ruch picia, +10 życia; palenisko – podpis, młot i miecz w rękach, ruch pracy do przycisku akcji. Log: linie `PS_Interact_DrinkWaterBarrel`, `PS_Interact_Forge` (czy ruchy znalezione: `begin … loop …`). – beczka: „bohater nie wie, co zrobić” (użytkownik 22.12); lista przyszła – ruchy były czytane, brakowało miejsca przy beczce → Fix 1463.
 - Fix 1462: palenisko bez młota w rękach.
+- Fix 1504: zabity leci dalej, ląduje na ziemi i nie wisi w powietrzu; w logu `at rest after` poniżej 8 s; gdy jest `still moving after 8 s`, odesłać log (najszybszy węzeł, wysokość nad ziemią).
 - Fix 1502–1503: zabity od razu leci jako szmaciana lalka z napiętymi mięśniami (`thrown with its muscles tense`, potem `muscles let go`), trzyma kształt upadku i wiotczeje przy ziemi; bez przenikania przez teren i ściany.
 - ~~Fix 1501: odrzut niewidoczny~~ – poprawione w Fix 1502 (model nie szedł za pozycją). Fix 1501: zabity ork odlatuje w kierunku ciosu i w locie wygina tułów od miejsca trafienia (głowa i ręce w tyle); log `fall: … thrown …`, `fall: … muscles: …`; sprawdzić, czy nie przenika przez ściany i czy wygięcie nie wygląda dziwnie.
 - Fix 1500: zabity ork/NPC przewraca się widocznie (ok. 2,5 s: powolne przechylenie, potem szybszy upadek), nie leży od razu; log `… over M ms, slowed as a body toppling`.

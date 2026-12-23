@@ -8178,6 +8178,7 @@ void World::ragdoll(Npc& n, float dt) {
       }
     r.tried = r.on = true;
     r.t = r.still = r.groundT = 0;
+    r.floorRaised = 0;
     r.skin0.assign(c.mats.begin(),c.mats.begin()+long(count));
     r.mats = r.skin0;
     r.g0.resize(count); r.p0.resize(count); r.kids.assign(count,{});
@@ -8217,13 +8218,15 @@ void World::ragdoll(Npc& n, float dt) {
     // (Fix 1496) after the motion of falling the body lies already: a third of the push of the blow (ours)
     // (Fix 1503) thrown at once (its muscles hold it): the whole push, as the throw of Fix 1501 (120..320 cm/s)
     const float pushScale = n.musclesOn ? 1.f : n.ragReady ? 0.33f : 1.f;
-    const float baseSpeed = n.deathHitKnown ? (n.musclesOn ? std::clamp(n.deathHitVelocity.length()*1.5f,120.f,320.f)
+    // (Fix 1504) stronger: 2.5 x the push, 250..550 cm/s, a fifth of it upward (off the ground: no friction in the air)
+    const float lift = n.musclesOn ? 0.2f : 0.f;
+    const float baseSpeed = n.deathHitKnown ? (n.musclesOn ? std::clamp(n.deathHitVelocity.length()*2.5f,250.f,550.f)
                                                            : std::clamp(n.deathHitVelocity.length()*1.5f,80.f,160.f)) : 80.f;
     float maxSpeed = 0;
     for(size_t i=0; i<count; ++i) {
       const Float3 worldPoint = point(model,r.p0[i]);
       const float nearHit = std::max(0.f,1.f-(worldPoint-at).length()/90.f);
-      const Float3 velocity = (dir*(baseSpeed+80.f*nearHit)+Float3{0,60.f*nearHit,0})*pushScale;
+      const Float3 velocity = (dir*(baseSpeed+80.f*nearHit)+Float3{0,60.f*nearHit+lift*baseSpeed,0})*pushScale;
       maxSpeed = std::max(maxSpeed,velocity.length());
       r.prev[i] = r.p0[i]-vector(inverse,velocity)*(1.f/60.f);
       }
@@ -8248,6 +8251,14 @@ void World::ragdoll(Npc& n, float dt) {
         const float candidate = point(inverse,Float3{worldPoint.x,ground,worldPoint.z}).y+3.f/std::max(0.01f,n.scale);
         if(movement::canUpdateRagdollFloor(r.floor[i],candidate,r.p[i].y,std::max(0.01f,n.scale)))
           r.floor[i] = candidate;
+        // (Fix 1504) the ground rising under a node thrown along it (a slope, a step of the ground: less than 40 cm
+        // above its last floor) - before, only a floor under the node was taken: thrown up a slope the nodes sank
+        // into it, fell on under the ground and the body never came to rest (log 24.12: every ragdoll cut at 8 s,
+        // left hanging where it was)
+        else if(candidate>r.p[i].y && candidate-r.floor[i]<40.f/std::max(0.01f,n.scale)) {
+          r.floor[i] = candidate;
+          ++r.floorRaised;
+          }
         else if(!r.floorLogged && onLog) {
           r.floorLogged = true;
           onLog("ragdoll: " + n.e.name + " keeps its supporting floor of node " + c.skeleton.nodeName(int(i)) + "; another surface is " +
@@ -8303,8 +8314,12 @@ void World::ragdoll(Npc& n, float dt) {
       for(size_t i=0; i<count; ++i) {
         if(!simulated(int(i)) || r.p[i].y>=r.floor[i]) continue;
         r.p[i].y = r.floor[i];
-        r.prev[i].x = r.p[i].x-(r.p[i].x-r.prev[i].x)*0.6f;
-        r.prev[i].z = r.p[i].z-(r.p[i].z-r.prev[i].z)*0.6f;
+        // (Fix 1504) the friction of the ground once a step (below), not in each of the 8 passes: 0.6^8 a step
+        // stopped a body on its feet at once (the throw of the blow lost in a few frames)
+        if(iteration==0) {
+          r.prev[i].x = r.p[i].x-(r.p[i].x-r.prev[i].x)*0.8f;
+          r.prev[i].z = r.p[i].z-(r.p[i].z-r.prev[i].z)*0.8f;
+          }
         if(r.prev[i].y<r.p[i].y) r.prev[i].y = r.p[i].y;
         }
       r.previousStep = h;
@@ -8411,6 +8426,35 @@ void World::ragdoll(Npc& n, float dt) {
     }
   r.mats.assign(c.mats.begin(),c.mats.begin()+long(count));
   r.still = moved*n.scale<2.f*dt ? r.still+dt : 0.f;
+  if(r.t>=8.f && r.still<0.5f) {
+    // (Fix 1504) not come to rest in 8 s: how far above (or under) the ground its lowest node is, which node moves
+    // most, how many floors were raised - and the body let down onto the ground under it, not left hanging
+    float lowest = 1e9f, gyAt = 0.f; int lowNode = -1, fastNode = -1; float fast = 0.f;
+    for(size_t i=0; i<count; ++i) {
+      if(!simulated(int(i))) continue;
+      const float m = (r.p[i]-before[i]).length();
+      if(m>fast) { fast = m; fastNode = int(i); }
+      if(r.p[i].y<lowest) { lowest = r.p[i].y; lowNode = int(i); }
+      }
+    float drop = 0.f;
+    if(lowNode>=0) {
+      const Float3 wp = point(model,r.p[size_t(lowNode)]);
+      float g = 0;
+      if(groundHeight(wp.x,wp.z,wp.y+80.f,g)) { gyAt = g; drop = wp.y-g; }
+      }
+    if(onLog)
+      onLog("ragdoll: " + n.e.name + " still moving after 8 s (most " + (fastNode>=0 ? c.skeleton.nodeName(fastNode) : std::string("-")) + " " +
+            std::to_string(int(fast*n.scale/std::max(dt,1e-3f))) + " cm/s), its lowest node " + (lowNode>=0 ? c.skeleton.nodeName(lowNode) : std::string("-")) +
+            " " + std::to_string(int(drop)) + " cm above the ground at y " + std::to_string(int(gyAt)) + ", floors raised " + std::to_string(r.floorRaised) +
+            (drop>5.f ? " - let down onto it" : "") + " (Fix 1504)");
+    if(drop>5.f && drop<400.f) {
+      const Float3 down = vector(inverse,Float3{0,-drop,0});
+      for(size_t i=0; i<count; ++i) if(simulated(int(i))) r.p[i] = r.p[i]+down;
+      // the bones (model space) let down with the points
+      for(size_t i=0; i<count; ++i) { c.mats[i].t[0] += down.x; c.mats[i].t[1] += down.y; c.mats[i].t[2] += down.z; }
+      r.mats.assign(c.mats.begin(),c.mats.begin()+long(count));
+      }
+    }
   if((r.still>=0.5f && !n.musclesOn) || r.t>=8.f) {
     r.rest = true;
     if(onLog) {
