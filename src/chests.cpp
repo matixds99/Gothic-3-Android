@@ -667,5 +667,6 @@ void World::takeLoot(size_t i) {
   npcs[i].loot.clear();
   npcs[i].healthPotions = 0;
   npcs[i].looted = true;
-  npcs[i].weapon = nullptr;           // taken with the rest
+  // taken with the rest; (Fix 1470) a sleeper robbed keeps the weapon of its hand (not in its plunder)
+  if(!npcAsleep(i)) npcs[i].weapon = nullptr;
   }

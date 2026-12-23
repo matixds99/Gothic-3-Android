@@ -435,6 +435,21 @@ Port: `CombatSystem::resolve` (`aiMode` z `World::npcAiMode`, perki bohatera z `
 (`ZS_PiercedDead`) nie jest wczytywany – ofiara pada ruchem śmierci. Gdy `CanBeKilled` jest fałszywe, port daje zwykły cios
 (w grze życie zostaje ustawione na 0 bez śmierci – nie odtwarzamy).
 
+## Kradzież u śpiących: `Perk_MasterThief` (`PS_Normal_Loop` 0x100815f0, Fix 1470)
+
+Klawisz użycia (0x3f) na postaci w skupieniu, gałąź według jej `AIMode`:
+- 8 / 9 (nieprzytomna, martwa) – zwykłe przeszukanie;
+- **7 (śpi)** – gdy gracz ma `AniState` 4 albo 3 (`FUN_10001f10`: skradanie; port: skradanie z bronią białą lub
+  zasłona to 4, inne skradanie 3), perk `Perk_MasterThief` i cel jest człekokształtny (`IsHumanoid` 0x10010f20, gatunek
+  0/5): `CleanUpPlunderInv` (0x1001c380: łup z `TreasureSet`, nic u przywołanych), a gdy jest w nim stos kategorii
+  innej niż 0 i 9 i nie towar handlarza – okno łupu jak przy ciele (stan `PS_GonnaLoot`); pusty – `FUN_1006f560`.
+- `AIMode` 7 ustawia `ZS_Sleep` (0x1009ea00) przy łóżku / miejscu do spania (potem `ZS_Sleep_Bed` / `_Ground`,
+  `ZS_Sleep_Loop`), a także czary snu i hipnozy (`ZS_MagicSleep`, `ZS_MagicHypnosis`).
+
+Port: `World::npcAsleep` (stan rutyny `ZS_Sleep_Bed/_Ground` na miejscu albo czar snu) daje `AIMode` 7 także skryptom
+(np. `StartSayRefuseTalk` → `SleepRefuse`, `AssessHit` – cios z tyłu ogłusza/zabija tylko w `AIMode` 0). Okradziony
+śpiący zachowuje broń w ręce (nie jest częścią łupu). Dalej jak przy przeszukaniu ciała (`PS_GonnaLoot`).
+
 ## Śmierć czy nieprzytomność: `IsDeadlyDamage` (`Script_Game.dll` 0x1002db80)
 
 `AssessHit` (0x1002b580), gdy cios zabiera resztę życia (życie ≤ obrażenia): `IsDeadlyDamage(trafiony, zadający)`

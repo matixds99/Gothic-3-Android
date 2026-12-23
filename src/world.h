@@ -846,8 +846,26 @@ class World {
       if(int(i)==talkNpc) return 6;
       if(n.zone==7) return 2;      // ZS_WatchFight sets AIMode 2 (Fix 809)
       if(n.zone!=0) return 1;
+      if(npcAsleep(i)) return 7;   // (Fix 1470) ZS_Sleep (0x1009ea00) at its bed / place, ZS_MagicSleep / ZS_MagicHypnosis
       if(n.follow==1 || n.partyWaiting) return 11;
       return 0;
+      }
+    // (Fix 1470) AIMode 7: ZS_Sleep sets it when it lies down (then ZS_Sleep_Bed / _Ground, ZS_Sleep_Loop); the spells of
+    // sleep and hypnosis too (ZS_MagicSleep 0x10059350, ZS_MagicHypnosis 0x100599d0)
+    bool           npcAsleep(size_t i) const {
+      if(i>=npcs.size()) return false;
+      const auto& n = npcs[i];
+      if(n.off || n.down() || n.knocked) return false;
+      if(n.spellKind==1 || n.spellKind==3) return n.spellLeft>0.f;
+      return n.rtnOn && n.rtnStage==2 && (n.rtnSub=="ZS_Sleep_Bed" || n.rtnSub=="ZS_Sleep_Ground");
+      }
+    // (Fix 1470) PS_Normal_Loop (0x100815f0): the player may plunder a humanoid asleep - set by the viewer each frame:
+    // Perk_MasterThief and his AniState 4 or 3 (sneaking)
+    bool           heroRobsSleepers = false;
+    bool           npcSleepRobbable(size_t i) const {
+      if(!heroRobsSleepers || !npcAsleep(i)) return false;
+      const auto& n = npcs[i];
+      return n.species==0 || n.species==5 || (n.species<0 && (n.e.kind.empty() || n.e.kind=="orc"));   // IsHumanoid 0x10010f20
       }
     bool           npcStanding(size_t i) const { return i>=npcs.size() || npcs[i].walk==2; }
     // beaten or killed (an enemy: dead; a friend: down for a while)

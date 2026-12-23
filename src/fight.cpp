@@ -2643,7 +2643,7 @@ bool World::npcUnconscious(size_t i) const {
 
 bool World::npcLootable(size_t i) const {
   return i<npcs.size() && npcs[i].ch && !npcs[i].off && !npcs[i].looted &&
-         (npcs[i].down() || npcUnconscious(i));
+         (npcs[i].down() || npcUnconscious(i) || npcSleepRobbable(i));   // (Fix 1470) Perk_MasterThief
   }
 
 bool World::heroKnockedOut() const {

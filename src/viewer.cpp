@@ -809,7 +809,8 @@ void Viewer::beginBodyLoot(size_t npc, bool quick) {
   bodyPending.stage = 0;
   if(world->heroArmed()) world->heroToggleWeapon();
   if(world->onLog) world->onLog(std::string(quick ? "quickloot: " : "loot body: ") + world->npcEntity(npc) +
-                                (quick ? " button" : " search") + ": bend before collecting");
+                                (quick ? " button" : " search") + ": bend before collecting" +
+                                (world->npcAsleep(npc) && !world->npcDeadBody(npc) ? " - asleep (AIMode 7): Perk_MasterThief, CleanUpPlunderInv (PS_Normal_Loop 0x100815f0, Fix 1470)" : ""));
   }
 
 // A chest opens when its lock allows it (key, lockpick and skill).
@@ -1386,6 +1387,18 @@ void Viewer::tickWalk(float dt, float mx, float mz, bool run) {
   if(world->heroBusy())
     focus = World::Focus{};
   else
+    {
+      // (Fix 1470) PS_Normal_Loop (0x100815f0): a person in AIMode 7 (asleep) may be plundered by the player with
+      // Perk_MasterThief in AniState 4 or 3 (sneaking; FUN_10001f10) - kept while he bends down to it and its window is open
+      // his AniState as the scripts are given it (host.aniState): the parade 4, sneaking with a melee weapon 4, else sneaking 3
+      const int as = world->heroFightBlocking() ? 4 : sneakOn && world->heroArmed() && !world->heroRangedDrawn() &&
+                     (world->heroHandUseType==2 || world->heroHandUseType==3) ? 4 : sneakOn ? 3 : 2;
+      const bool robs = itemCount("Perk_MasterThief")>0 && (as==3 || as==4 || bodyPending.stage>=0 || screen==Screen::Loot);
+      if(robs!=world->heroRobsSleepers && world->onLog)
+        world->onLog(std::string("master thief: ") + (robs ? "may plunder the sleeping (Perk_MasterThief, AniState " + std::to_string(as) + ")" :
+                     "no longer plunders the sleeping") + " (PS_Normal_Loop 0x100815f0, Fix 1470)");
+      world->heroRobsSleepers = robs;
+      }
     focus = placed ? world->focusItem(heroPos,Float3{std::sin(heroYaw),0,std::cos(heroYaw)},&camPos) : World::Focus{};
   }
 
