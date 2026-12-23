@@ -1245,6 +1245,50 @@ struct World::FightImpl : combat::ICombatWorldQuery, combat::ICombatEvents {
   size_t                    bodyNpc = 0;
   combat::FighterId         control() const { return puppet!=combat::kNone ? puppet : hero; }
   bool                      heroDead = false;
+  // (Fix 1554) the fight of the DLL: the port's own values kept to come back to when the option is off
+  bool                      dllApplied = false;
+  combat::Tuning            portTuning;
+  void applyDll(bool on) {
+    if(on==dllApplied) return;
+    auto t = cs->tuning();
+    if(on) {
+      portTuning = t;
+      // hitstop: none in the game - SetTimeScale is called by Script_Game.dll only in ZS_RagDollDead 0x1001c4a0 (0.35
+      // in movement mode 7), 0x10056440 and ZS_Freeze 0x10058fd0; a blow does not stop anyone
+      t.hitstopHit = t.hitstopBlock = t.hitstopKill = 0.f;
+      // the struck living: only its stumble motion carries it (gCCharacterMovement_PS::CalcAniVelocity, Game.dll
+      // 0x100e1cd0, the whole of the root motion) - no push (Fix 490 ours), no half of the reel for an NPC (Fix 1519 ours)
+      t.livingHitImpulse = false;
+      t.npcKnockbackScale = 1.f;
+      // the blade strikes where it touches the WeaponTrigger of the target (OnTouchDamage, the movement capsule grown by
+      // 100 cm - Fix 1172), not its bones (Fix 491 / 1515 ours)
+      t.boneHits = false;
+      t.hitOnBones = false;
+      // the target of the player: within 45 deg of azimuth and elevation (0x10107718), else the last target up to 500 cm
+      t.softLockArc = 0.7854f;
+      t.softLockRange = 500.f;
+      // OnHit (0x1002ce6e): a man or an orc struck with strength 4 and more sits down (ZS_SitKnockDown) - the NPC as the
+      // hero, any move; an orc falls only at no life left (Fix 1498 ours: off)
+      t.npcSitByBlow = true;
+      t.heroSitOnlyStrong = false;
+      t.orcFallAt = 0.f;
+      }
+    else {
+      t.hitstopHit = portTuning.hitstopHit; t.hitstopBlock = portTuning.hitstopBlock; t.hitstopKill = portTuning.hitstopKill;
+      t.livingHitImpulse = portTuning.livingHitImpulse; t.npcKnockbackScale = portTuning.npcKnockbackScale;
+      t.boneHits = portTuning.boneHits; t.hitOnBones = portTuning.hitOnBones;
+      t.softLockArc = portTuning.softLockArc; t.softLockRange = portTuning.softLockRange;
+      t.npcSitByBlow = portTuning.npcSitByBlow; t.heroSitOnlyStrong = portTuning.heroSitOnlyStrong; t.orcFallAt = portTuning.orcFallAt;
+      }
+    cs->setTuning(t);
+    dllApplied = on;
+    if(w.onLog)
+      w.onLog(on ? std::string("fight dll: on - hitstop 0 (SetTimeScale only in ZS_RagDollDead/ZS_Freeze), no push of the living, "
+                               "reel x1 (CalcAniVelocity 0x100e1cd0), hits on the WeaponTrigger not bones (Fix 1172), target 45 deg / 500 cm "
+                               "(0x10107718), OnHit 0x1002ce6e sits down at strength 4+, the blendings of G3_Ani_Blendings.txt, "
+                               "the ragdoll by AddForceAtPos (Fix 1554-1556)")
+                 : std::string("fight dll: off - the port's feel of the fight back (hitstop, push, bones, knock-downs of Fix 1498)"));
+    }
   // the projectile of the hero striking now (World::missileStrike): its quality and the draw (CanBePoisoned, CanBurn)
   struct MissileNow { bool on = false; uint32_t quality = 0; float mult = 1.f; std::string name; } missile;
   bool                      heroKilledByScript = false;
@@ -1843,6 +1887,8 @@ struct World::FightImpl : combat::ICombatWorldQuery, combat::ICombatEvents {
       // (Fix 1465) ZS_PiercedDead: the motions of the game, no ragdoll
       n.deathPierced = e.piercedDead;
       n.deathRagdoll = !e.piercedDead && !kNpcDeathAsHero;     // (Fix 1522) the motions as the hero, no ragdoll
+      // (Fix 1556) the fight of the DLL: AssessHit sets ZS_RagDollDead (IsDeadlyDamage) - the ragdoll, as the game
+      if(w.dllCombat && !e.piercedDead) n.deathRagdoll = true;
       n.ragReady = false;            // (Fix 1496) after the fall
       n.musclesOn = false;           // (Fix 1503) set at the start of its fall
       // (Fix 1510) a ragdoll anew for this death: the one of a death before (killed, the game loaded, killed again)
@@ -1856,6 +1902,10 @@ struct World::FightImpl : combat::ICombatWorldQuery, combat::ICombatEvents {
       n.deathHitPoint = fv(e.point);
       n.deathHitDir = fv(e.dir);
       n.deathHitVelocity = fv(e.impulse);
+      // (Fix 1556) ZS_RagDollDead (Script_Game.dll 0x1001c4a0) pushes by the gEUseType of the inflictor: a projectile
+      // of a crossbow (the weapon gEUseType 6) is a Bolt (7), of a bow an Arrow (4); a blow: the weapon in the hand
+      const auto* wpn = cs->weaponOf(e.attacker);
+      n.deathInflictorUse = e.missile ? (wpn && wpn->useType==6 ? 7 : 4) : (wpn ? wpn->useType : 0);
       }
     }
   void onResourcesChanged(combat::FighterId id, float hp, float hpMax, float, float) override {
@@ -2969,6 +3019,7 @@ void World::fightUpdate(float dt, Float3& heroPos, float& heroYaw, HeroFight& hf
     auto t = fightImpl->cs->tuning();
     t.dualTapPower = true;
     fightImpl->cs->setTuning(t);
+    if(dllCombat) fightImpl->applyDll(true);     // (Fix 1554)
     if(onLog) onLog("fight: two 1H - a tap during a blow is the next PowerAttack (ours, Fix 1438); the key let go in a PowerAttack as the game (Fix 1437)");
     }
   auto& F  = *fightImpl;
@@ -4663,3 +4714,12 @@ void World::startHeroBurnSmoke(const Float3& middle, const std::string& why) {
 
 // (Fix 1551) in the port's fight: a fighter of the combat system
 bool World::npcFighter(size_t i) const { return i<npcs.size() && npcs[i].fid!=combat::kNone; }
+
+// (Fix 1554) the option Interpreter DLL on: the fight as the DLL makes it (FightImpl::applyDll, the blendings, the ragdoll)
+void World::setDllCombat(bool on, const std::string& why) {
+  if(dllCombat==on) return;
+  dllCombat = on;
+  if(onLog) onLog(std::string("fight dll: ") + (on ? "the fight of the DLL" : "the fight of the port") + " (" + why + ", Fix 1554)");
+  if(on) loadAniBlendingsOnce();
+  if(fightImpl) fightImpl->applyDll(on);
+  }

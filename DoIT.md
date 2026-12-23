@@ -1032,6 +1032,16 @@ Spis sekcji: Walka: śmierć, ogłuszenie, ciosy, wartości · Statusy i ochrony
     portu; łucznicy i magowie walczą mózgiem portu;
   - **[brak]** `sAIPrepareAimInstr`, `sAIPlayAimInstr`, `sAIHUDWaitInstr` kończą się od razu; druga
     encja `PlayAni` pomijana; skala czasu +0x168 = 1; `other` jednostki = brak; `sAIOutputInstr` nic nie mówi.
+- **Walka z DLL (Fix 1554–1556, przełącznik „Interpreter DLL”):**
+  - **[zgad]** `G3_Ani_Blendings.txt`: pierwsza liczba wpisu to wejście, druga wyjście (kolejność wypełniania dwóch map
+    `eCAnimationAdmin`, nie sprawdzona na pliku); przejście ruchu NPC w walce, gdy NPC walczy w porcie (`fid` / `fight`);
+  - **[zgad]** pchnięcie ragdolla: siła `AddForceAtPos` działa przez jeden krok 1/60 s na ciało 80 kg (masy ciał Novodex
+    i krok fizyki nieodczytane); pęd rozłożony od najbliższego węzła na resztę wagą 1/(1+d/30 cm) (w grze jedno ciało
+    PhysX, resztę niosą stawy); kierunek to kierunek ciosu portu (w grze oś pozy tego, co zabiło); typ użycia kuszy 6 z
+    kolejności nazw `gEUseType`;
+  - **[brak]** siła sprężyn stawów (`BoneJointSpring`, `BoneJointSpringDamping`) – tylko log; włączone sprężyny = mięśnie
+    portu (Fix 1503–1514, nasze), wyłączone = bezwładne ciało; brak w pliku świata = mięśnie portu;
+  - **[brak]** trafienie pociskiem w głowę po kości `_Head` (port: górne 15 % walca, `rayHero`).
 - **[nasze] Efekty ze skryptów (Fix 1533):** miejsce zerowe albo dalej niż 100 m od bohatera odrzucane (brakująca funkcja
   silnika daje śmieciową pozycję); w grze bez takiego progu. **[zgad]** pole `Effect` (+0x90) encji każdej postaci (skrypty
   wołają na postaciach `PSEffect`; czy szablon każdej postaci gry ma `gCEffect_PS` – nie sprawdzone w `.pak`).

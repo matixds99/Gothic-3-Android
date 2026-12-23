@@ -883,6 +883,19 @@ class World {
       int      logged = 0;
       };
     DllFight*      npcDll(size_t i) { return i<npcs.size() ? &npcs[i].dll : nullptr; }
+    // (Fix 1554) the fight as Game.dll / Engine.dll / Script_Game.dll make it, under the option Interpreter DLL: the port's
+    // own feel of the fight (hitstop, the push of the living, the blade on the bones, half the reel of an NPC, its
+    // knock-downs of the player's wish) off, the values of the DLL instead; the blendings of the motions from
+    // G3_Ani_Blendings.txt (Fix 1555) and the ragdoll as ZS_RagDollDead / eCVisualAnimation_PS (Fix 1556)
+    void           setDllCombat(bool on, const std::string& why);
+    bool           dllCombatOn() const { return dllCombat; }
+    // (Fix 1555) eCAnimationAdmin::GetAniIntroBlending / GetAniExtroBlending (Engine.dll 0x100213a0 / 0x10021450): the
+    // entry of G3_Ani_Blendings.txt for the name up to its '%' (upper case), its frames / 15; none: 0.2 s (0x10426ddc)
+    float          aniIntroBlending(const std::string& motion);
+    float          aniExtroBlending(const std::string& motion);
+    // the fade of one motion into the next: a motion of the fight (sAICombatMoveStart, Game.dll 0x1016abb0) the old one
+    // out over min(its extro, the intro of the new), a _Begin_ over 0.1 s (0x102baeec); else the intro of the new one
+    float          aniBlendFor(const std::string& from, const std::string& to, bool fight);
     bool           npcFighter(size_t i) const;      // in the port's fight (a fighter of the combat system)
     // (Fix 1304) the point is off the screen of the last frame, or a wall stands between it and the camera
     bool           unseenByHero(const Float3& p) const;
@@ -1161,6 +1174,12 @@ class World {
     std::vector<std::pair<g3::ParticleTemplate,int>> scaledLight;   // the templates made, their textures
     struct ScriptFx { int npc = -1; std::string name; bool runtime = false; std::vector<uint32_t> ids; };
     std::vector<ScriptFx>             scriptFx;            // (Fix 1533) the effects the scripts keep on entities
+    bool                              dllCombat = false;   // (Fix 1554) the fight of the DLL (the option Interpreter DLL)
+    // (Fix 1555) G3_Ani_Blendings.txt: name up to '%' (upper case) -> intro, extro frames; state 0 not read, 1 read, -1 none
+    std::unordered_map<std::string,std::pair<int,int>> aniBlendings;
+    int                               aniBlendingsState = 0;
+    int                               aniBlendLogged = 0;
+    void                              loadAniBlendingsOnce();
     void                              loadEffectMapOnce();   // (Fix 1533) Library/g3.efm, at the first effect
     bool                              startEffectOf(const g3::Effect& e, const std::string& name, const Float3& at, const std::string& why, bool logIt,
                                                     std::vector<uint32_t>* persistent, const std::string& voice, bool* soundQueued, bool smokeOnly);
@@ -1598,6 +1617,7 @@ class World {
       int                                   drawPhase = 0;      // 0 the first motion, 1 the second
       bool                                  reverse = false, prevReverse = false;   // played backwards
       bool                                  joinFade = false;   // the change between the two parts of drawing
+      float                                 dllFade = -1.f;     // (Fix 1555) the fade of G3_Ani_Blendings.txt (the fight of the DLL), -1 ours
       bool                                  shieldWorn = false;
       // (Fix 1165) the second 1H: Slot_LeftHand_Weapon drawn, Slot_MeleeBackLeft (the back slot the right weapon does not
       // use) put away; drawing with both hands Hero_Stand_1H_1H_P0_Hold_Begin/_End; the moving set of the pair
@@ -2183,6 +2203,7 @@ class World {
       bool                                  musclesOn = false; // (Fix 1503) its ragdoll from the blow, held by its fall motion
       bool                                  deathPierced = false;   // (Fix 1465) ZS_PiercedDead: PierceStumble, LiePiercedDead
       Float3                                deathHitPoint, deathHitDir, deathHitVelocity;
+      int                                   deathInflictorUse = 0;   // (Fix 1556) gEUseType of the inflictor: 4 Arrow, 7 Bolt, else melee
       bool                                  deathHitKnown = false;
       combat::FighterId                     giveUpFoe = combat::kNone;   // the foe it ended the attack on (ZS_Attack_WaitForFlee / WaitOnShore)
       float                                 giveUpT = 0;        // how long it does not take that one up again (s) - ours

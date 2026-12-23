@@ -12510,6 +12510,9 @@ void Viewer::fightTick(float dt) {
       }
   hf.staffParade = heroFightIn.staffMagic && g3::rules::staffMagicParadeUseType(hf.useType) && hf.armed;
   const auto tFu = pclk::now();
+  // (Fix 1554) the fight of the DLL follows the option Interpreter DLL (also a world made anew, a game loaded)
+  if(world->dllCombatOn()!=(settings.dllUnits>0))
+    world->setDllCombat(settings.dllUnits>0,"option Interpreter DLL");
   world->fightUpdate(dt,heroPos,heroYaw,hf);
   profSplit.fightUpd += usSince(tFu);
   // PS_Ranged (src/ranged.cpp): aiming at the middle of the screen, the draw, the shot, the projectiles in flight

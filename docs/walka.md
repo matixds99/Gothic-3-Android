@@ -6097,3 +6097,54 @@ Próba (`unit7`, `FIGHT=150`): `ZS_Attack` → `ZS_Attack_Loop` → miecz (`Hold
   funkcją hosta: 532 (było 475; nakładka właściwości jednostki dowiązuje też gettery bez funkcji hosta, a te poza jednostką
   nadal zgłaszają brak).
 
+
+## Walka z DLL: profil walki, przejścia ruchów, ragdoll (Fix 1554–1556)
+
+Działa tylko z przełącznikiem „Interpreter DLL” (`settings.dllUnits`, `World::setDllCombat`). Wyłączenie przywraca
+wartości portu.
+
+### Profil walki wręcz (Fix 1554, `FightImpl::applyDll`)
+
+- **Zatrzymanie klatki:** w grze go nie ma. `SetTimeScale` w `Script_Game.dll` wołają tylko `ZS_RagDollDead`
+  (0x1001c4a0, 0,35 przy trybie ruchu 7), 0x10056440 i `ZS_Freeze` (0x10058fd0). `hitstopHit/Block/Kill` = 0.
+- **Odrzut żywych:** tylko ruch zachwiania (`gCCharacterMovement_PS::CalcAniVelocity`, `Game.dll` 0x100e1cd0, cały
+  ruch korzenia). Pchnięcie żywego (Fix 490) i połowa odrzutu NPC (Fix 1519) to dodatki portu: wyłączone.
+- **Trafienie:** ostrze dotyka kapsuły `WeaponTrigger` celu (kapsuła ruchu powiększona o 100 cm, Fix 1172), nie kości.
+  Trafienia w kości (Fix 491, 1515) wyłączone.
+- **Cel gracza:** ±45° azymutu i elewacji (0x10107718), inaczej ostatni cel do 500 cm.
+- **Siadanie od ciosu:** `OnHit` (0x1002ce6e) sadza człowieka i orka przy sile 4+, bez względu na to, kto jest
+  trafiony i jakim ruchem. Ork pada dopiero bez życia. Zmiany z Fix 1498 wyłączone.
+
+### Przejścia ruchów (Fix 1555)
+
+- `eCAnimationAdmin::Initialize` (`Engine.dll`) czyta z archiwów `G3_Ani_Blendings.txt`:
+  - bez `*Version 1` plik jest pomijany;
+  - wpis to `*Entry-> <nazwa> <liczba> <liczba>`;
+  - klucz to nazwa do znaku `%`, wielkimi literami; przy powtórzeniu zostaje pierwszy wpis.
+- `GetAniIntroBlending` (0x100213a0) i `GetAniExtroBlending` (0x10021450) szukają klucza w dwóch mapach (+0x28 i +0x38).
+  Wynik to bajt / 15,0 (0x10488808), czyli klatki przy 15 kl./s. Bez wpisu: domyślne +0x58 = 0,2 s (0x10426ddc).
+- `sAICombatMoveStart` (`Game.dll` 0x1016abb0): ruch `_Begin_` przejmuje w 0,1 s (0x102baeec), inny w min(wyjście
+  starego, wejście nowego). Poza walką port bierze wejście nowego ruchu.
+- **[zgad]** pierwsza liczba wpisu to wejście, druga wyjście.
+
+### Ragdoll (Fix 1556)
+
+- `AssessHit` → `ZS_RagDollDead`. W trybie DLL zabity NPC zawsze dostaje ragdolla, od razu (bez Fix 1522).
+- `ZS_RagDollDead` (0x1001c4a0) woła `eCVisualAnimation_PS::AddForceAtPos` (`Engine.dll` 0x10031c40). Siła zależy od
+  `gEUseType` tego, co zabiło: 4 Arrow – 7000 (0x10107748), 7 Bolt – 10000 (0x1010774c), inne – 15000 (0x10107750).
+  Kierunek to oś „do przodu” pozy (wiersz +0x20), miejsce to pozycja tego, co zabiło.
+- `FUN_100415c0`:
+  - przechodzi po ciałach fizyki ragdolla (liczba +0x18, tablica +0x14);
+  - pozycja ciała × 100 (0x10488468) daje cm; wybiera ciało najbliższe miejsca siły;
+  - woła `NxActor::addForceAtPos(siła, miejsce × 0,01, NX_FORCE)` (vtable +0x104) tylko dla niego;
+  - pomija wszystko, gdy ustawione są flagi +0x120 / +0x121.
+  - Jednostki PhysX to metry (0x105e5d6c = 0,01).
+- Port: prędkość całego ciała = siła × 1/60 s / 80 kg (melee 312 cm/s, bełt 208, strzała 146), rozłożona od
+  najbliższego węzła na resztę wagą 1/(1+d/30 cm) (suma pędu zachowana). Bez podrzutu. **[zgad]** krok, masa, rozkład,
+  kierunek (kierunek ciosu portu).
+- Sprężyny stawów: właściwości `eCVisualAnimation_PS` `BoneJointSpringEnabled` (bool, +0x4c), `BoneJointSpring`
+  (float, +0x50), `BoneJointSpringDamping` (float, +0x54); settery `Engine.dll` 0x1000a610 / 0x1000a640 / 0x1000a670.
+  Port czyta je z bloku właściwości encji postaci (`NpcEntry::jointSpring*`). Wyłączone – ciało bezwładne, włączone –
+  mięśnie portu. Siła tylko w logu. **[brak]** przeniesienie na rozwiązywacz portu: sterownik Novodex z
+  `SetRagDollEnabled` (0x100323f0 → `FUN_1003d120`) nie jest jeszcze zbadany.
+- Log: `fight dll: …`, `ani blend: …`, `ragdoll dll: …`.

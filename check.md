@@ -11,6 +11,18 @@ Zasady:
 
 ## Postacie i walka
 
+- Fix 1554–1556 (walka z DLL, przełącznik „Interpreter DLL” włączony): walka jednym mieczem jednoręcznym z kilkoma
+  przeciwnikami (np. orkowie w Ardei albo bandyci). Sprawdzić w logu:
+  - `fight dll: on - hitstop 0 …` raz po wczytaniu (przy wyłączeniu przełącznika `fight dll: off …`);
+  - przy ciosach brak linii `blade … bones` (trafienia w kości wyłączone) i brak `only reels … Fix 1498` (NPC może usiąść
+    po silnym ciosie, siła 4+);
+  - `ani blend: G3_Ani_Blendings.txt: N motions with their own blending` i kilka linii `ani blend: A -> B: T s, …`; jeśli
+    `no G3_Ani_Blendings.txt` – podać nazwę pliku z `probki.py` (`python probki.py BLEND "blending" --list`);
+  - przy zabiciu `ragdoll dll: … BoneJointSpringEnabled …` (czy wartość jest w pliku świata) i `ragdoll dll: … AddForceAtPos
+    15000 … at the node …`; ciało pada jako ragdoll od razu, bez podrzutu;
+  - na oko: ciosy bez zatrzymania klatki, trafiony cofa się tylko ruchem zachwiania, przejścia ruchów płynne. Porównać z
+    nagraniem z PC (Winlator), jeśli jest.
+
 - Fix 1461: beczka z wodą – ruch picia, +10 życia; palenisko – podpis, młot i miecz w rękach, ruch pracy do przycisku akcji. Log: linie `PS_Interact_DrinkWaterBarrel`, `PS_Interact_Forge` (czy ruchy znalezione: `begin … loop …`). – beczka: „bohater nie wie, co zrobić” (użytkownik 22.12); lista przyszła – ruchy były czytane, brakowało miejsca przy beczce → Fix 1463.
 - Fix 1462: palenisko bez młota w rękach.
 - Fix 1529–1530: Lester rozmawia od pierwszego spotkania (w logu nie ma `ConditionOwnerNearEntity … > 500` przy BPANKRATZ31451). Pancerz od Diego ma przycisk „Załóż” i wygląd. Sprawdzić, czy przy pierwszym szukaniu encji (`entity … at …`) nie ma przycięcia.

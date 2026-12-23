@@ -20,6 +20,7 @@
 #include <map>
 #include <cstdio>
 #include <queue>
+#include <sstream>
 #include <regex>
 #include <unordered_map>
 #include <unordered_set>
@@ -2212,6 +2213,10 @@ void World::animateHero(float dt, const HeroState& st, uint8_t frame) {
     a.joinFade    = a.drawing!=0 && a.drawPhase==1 && a.cur>=0 && (a.cur==a.drawBegin || a.cur==a.drawEnd ||
                                                                     a.cur==a.drawBeginS || a.cur==a.drawEndS ||
                                                                     a.cur==a.drawBeginD || a.cur==a.drawEndD);
+    // (Fix 1555) the fight of the DLL: the fade as the engine's blendings of the two motions
+    a.dllFade = -1.f;
+    if(dllCombat && a.cur>=0 && size_t(want)<a.motions.size() && size_t(a.cur)<a.motions.size() && a.motions[size_t(want)] && a.motions[size_t(a.cur)])
+      a.dllFade = aniBlendFor(a.motions[size_t(a.cur)]->name,a.motions[size_t(want)]->name,fightMotion);
     a.prev  = a.cur;
     a.tPrev = a.t;
     a.fade  = a.cur>=0 ? 0.f : 1.f;
@@ -2261,6 +2266,7 @@ void World::animateHero(float dt, const HeroState& st, uint8_t frame) {
     a.tPrev = std::min(a.tPrev,dur(a.prev));
     }
   float fadeTime = 0.2f;
+  if(a.dllFade>=0.f) fadeTime = std::max(a.dllFade,1e-3f);     // (Fix 1555)
   if(a.joinFade) fadeTime = 0.05f;
   if(!fightHeld)
     a.fade = std::min(1.f,a.fade+dt/fadeTime);
@@ -8398,7 +8404,45 @@ void World::ragdoll(Npc& n, float dt) {
       }
     const float hipY = n.pos.y+90.f*n.scale;
     float maxSpeed = 0;
-    for(size_t i=0; i<count; ++i) {
+    // (Fix 1556) the fight of the DLL: the push as the game gives it. ZS_RagDollDead (Script_Game.dll 0x1001c4a0)
+    // calls eCVisualAnimation_PS::AddForceAtPos (Engine.dll 0x10031c40 -> 0x100415c0) with the force by the gEUseType of
+    // the inflictor - 4 Arrow 7000 (0x10107748), 7 Bolt 10000 (0x1010774c), else 15000 (0x10107750) - along the forward
+    // axis of the inflictor, at its place; the engine gives it to the ONE physics body nearest to that place
+    // (NxActor::addForceAtPos, NX_FORCE, metres: the place x 0.01), no lift. [guess] the force over one step of 1/60 s
+    // (its momentum 250 / 117 / 167 kg m/s) on a body of 80 kg (the masses of the PhysX bodies are not read), spread from
+    // the nearest node over the others by distance (the joints of PhysX carry it on; a single node of the port's solver
+    // would tear off its links); the way: the way of the blow (the forward axis of the weapon is not known to the port)
+    const bool dllPush = dllCombat && n.deathHitKnown;
+    float dllSpeed = 0; int dllNode = -1;
+    std::vector<float> dllW;
+    if(dllPush) {
+      const float force = n.deathInflictorUse==4 ? 7000.f : n.deathInflictorUse==7 ? 10000.f : 15000.f;
+      dllSpeed = force*(1.f/60.f)/80.f*100.f;      // cm/s of the whole body
+      float best = 1e30f, sum = 0; int simCount = 0;
+      dllW.assign(count,0.f);
+      for(size_t i=0; i<count; ++i) {
+        if(!simulated(int(i))) continue;
+        const float d = (point(model,r.p0[i])-at).length();
+        if(d<best) { best = d; dllNode = int(i); }
+        dllW[i] = 1.f/(1.f+d/30.f);
+        sum += dllW[i]; ++simCount;
+        }
+      for(auto& w:dllW) w = sum>0.f ? w*float(simCount)/sum : 1.f;
+      dir = n.deathHitDir; dir.y = 0;
+      if(dir.length()<0.01f) dir = Float3{std::sin(n.yaw),0,std::cos(n.yaw)};
+      dir = normalize(dir);
+      }
+    for(size_t i=0; i<count && dllPush; ++i) {
+      const Float3 velocity = dir*(dllSpeed*dllW[i]);
+      maxSpeed = std::max(maxSpeed,velocity.length());
+      r.prev[i] = r.p0[i]-vector(inverse,velocity)*(1.f/60.f);
+      }
+    if(dllPush && onLog)
+      onLog("ragdoll dll: " + n.e.name + " AddForceAtPos " + std::to_string(n.deathInflictorUse==4 ? 7000 : n.deathInflictorUse==7 ? 10000 : 15000) +
+            " (inflictor gEUseType " + std::to_string(n.deathInflictorUse) + ") at the node " +
+            (dllNode>=0 ? c.skeleton.nodeName(dllNode) : std::string("-")) + ": the body " + std::to_string(int(dllSpeed)) +
+            " cm/s, the nearest nodes up to " + std::to_string(int(maxSpeed)) + " cm/s, no lift (ZS_RagDollDead, Fix 1556)");
+    for(size_t i=0; i<count && !dllPush; ++i) {
       const Float3 worldPoint = point(model,r.p0[i]);
       const float nearHit = std::max(0.f,1.f-(worldPoint-at).length()/90.f);
       const float upper = std::clamp((worldPoint.y-hipY)/(100.f*n.scale),0.f,1.f);
@@ -9136,7 +9180,19 @@ void World::updateNpcs(const Float3& hero, float dt, uint8_t frame) {
               const float sp = std::clamp(n.deathHitVelocity.length()*1.5f,120.f,320.f);
               n.fallDir = d; n.fallPush = d*sp; n.fallThrown = 0;
               n.musclesOn = kRagdollMuscles;
-              if(n.musclesOn) n.ragReady = true;
+              // (Fix 1556) the fight of the DLL: the springs of the joints of its eCVisualAnimation_PS -
+              // BoneJointSpringEnabled false: no spring, the ragdoll of PhysX limp; true: held (the port's muscles).
+              // [guess] how strong: BoneJointSpring / ...Damping are only written to the log (the PhysX joint drive
+              // they set is not mapped onto the port's solver); not in the world file: the port's muscles
+              if(dllCombat) {
+                if(n.e.jointSpringOn>=0) n.musclesOn = n.e.jointSpringOn==1;
+                if(onLog) onLog("ragdoll dll: " + n.e.name + " BoneJointSpringEnabled " +
+                                (n.e.jointSpringOn<0 ? std::string("not in the world file") : std::to_string(n.e.jointSpringOn)) +
+                                ", BoneJointSpring " + std::to_string(n.e.jointSpring).substr(0,7) + ", Damping " +
+                                std::to_string(n.e.jointSpringDamping).substr(0,7) + " -> " + (n.musclesOn ? "held by its muscles" : "limp") +
+                                " (eCVisualAnimation_PS +0x4c/+0x50/+0x54, Fix 1556)");
+                }
+              if(n.musclesOn || dllCombat) n.ragReady = true;     // (Fix 1556) ZS_RagDollDead: the ragdoll at once
               if(onLog) onLog("fall: " + n.e.name + " thrown by the killing blow at " + std::to_string(int(sp)) +
                               " cm/s, its muscles held to " + how + " - as a ragdoll tossed up (Fix 1505/1521)");
               }
@@ -9167,7 +9223,7 @@ void World::updateNpcs(const Float3& hero, float dt, uint8_t frame) {
             }
           c.t = kNpcDeathAsHero ? D*u : D*(0.5f*u+0.5f*u*u);
           if(u>=1.f) c.t = D;
-          if(kNpcDeathAsHero && n.fallLogged==0 && onLog) {
+          if(kNpcDeathAsHero && !n.deathRagdoll && n.fallLogged==0 && onLog) {
             n.fallLogged = 1;
             onLog("fall: " + n.e.name + " falls as the hero: " + motions[size_t(fs->fall)]->name + " at its own pace (" +
                   std::to_string(int(D*1000.f)) + " ms), then " + (fs->die>=0 ? motions[size_t(fs->die)]->name : std::string("-")) +
@@ -9359,6 +9415,10 @@ void World::updateNpcs(const Float3& hero, float dt, uint8_t frame) {
       // into and out of a gesture of talks a little slower (the hands go on from one gesture into the next)
       auto gesture = [&](int m) { return c.person && c.motions==&npcMotions && m>=0 && size_t(m)>=c.idleEnd && size_t(m)<npcGestureEnd; };
       if(n.fight==0 && (gesture(c.cur) || gesture(c.shown))) c.fadeTime = 0.35f;
+      // (Fix 1555) the fight of the DLL: the blendings of the engine (G3_Ani_Blendings.txt) - not the slow fall (Fix 1500)
+      if(dllCombat && !((n.fight==6 || n.fight==5) && c.fadeTime>0.2f) && c.cur>=0 && size_t(c.cur)<motions.size() && motions[size_t(c.cur)])
+        c.fadeTime = aniBlendFor(c.prev>=0 && size_t(c.prev)<motions.size() && motions[size_t(c.prev)] ? motions[size_t(c.prev)]->name : std::string(),
+                                 motions[size_t(c.cur)]->name,n.fid!=combat::kNone || n.fight!=0);
       c.shown = c.cur;
       }
     const auto& currentMotion = *motions[size_t(c.cur)];
@@ -14174,4 +14234,83 @@ void World::startPlaces() {
   if(onLog)
     onLog("new game: all " + std::to_string(npcs.size()) + " people and creatures where the world files put them (" + std::to_string(moved) +
           " moved back), " + std::to_string(armed) + " given back the weapon they dropped, no pose of a death before (Fix 1518)");
+  }
+
+// (Fix 1555) eCAnimationAdmin::Initialize (Engine.dll 0x10020c..): G3_Ani_Blendings.txt from the archives, "*Version 1",
+// then "*Entry-> <name> <intro> <extro>" - the name up to its '%' upper case, the two numbers in frames (the getters
+// divide by 15.0, 0x10488808); a name seen twice: the first entry stays. [guess] the first number the intro, the second
+// the extro (the two maps +0x28 / +0x38 of the admin are filled in that order of the text)
+void World::loadAniBlendingsOnce() {
+  if(aniBlendingsState!=0) return;
+  aniBlendingsState = -1;
+  auto data = vfs.read("g3_ani_blendings.txt");
+  if(data.empty()) {
+    for(auto& f:vfs.find("blending")) { data = vfs.read(f); if(!data.empty()) break; }
+    }
+  if(data.empty()) {
+    if(onLog) onLog("ani blend: no G3_Ani_Blendings.txt in the archives - every motion blends over 0.2 s (the default 0x10426ddc, Fix 1555)");
+    return;
+    }
+  const std::string text(data.begin(),data.end());
+  if(text.find("*Version 1")==std::string::npos) {
+    if(onLog) onLog("ani blend: G3_Ani_Blendings.txt without \"*Version 1\" - not read, as the engine (Fix 1555)");
+    return;
+    }
+  size_t at = text.find("*Entry->");
+  int bad = 0;
+  while(at!=std::string::npos) {
+    std::istringstream in(text.substr(at+8,512));
+    std::string name; int intro = -1, extro = -1;
+    in >> name >> intro >> extro;
+    const size_t pct = name.find('%');
+    if(pct!=std::string::npos && pct>0 && intro>=0 && extro>=0) {
+      std::string key = name.substr(0,pct);
+      std::transform(key.begin(),key.end(),key.begin(),[](unsigned char ch){ return char(std::toupper(ch)); });
+      aniBlendings.emplace(key,std::make_pair(intro,extro));
+      }
+    else ++bad;
+    at = text.find("*Entry->",at+8);
+    }
+  aniBlendingsState = 1;
+  if(onLog) onLog("ani blend: G3_Ani_Blendings.txt: " + std::to_string(aniBlendings.size()) + " motions with their own blending" +
+                  (bad ? ", " + std::to_string(bad) + " entries not read" : std::string()) + " (eCAnimationAdmin::Initialize, Fix 1555)");
+  }
+
+static std::string aniBlendKey(const std::string& motion) {
+  std::string base = motion;
+  if(const size_t sl = base.find_last_of("/\\"); sl!=std::string::npos) base = base.substr(sl+1);
+  const size_t pct = base.find('%');
+  if(pct==std::string::npos || pct==0) return std::string();
+  base.resize(pct);
+  std::transform(base.begin(),base.end(),base.begin(),[](unsigned char ch){ return char(std::toupper(ch)); });
+  return base;
+  }
+
+float World::aniIntroBlending(const std::string& motion) {
+  loadAniBlendingsOnce();
+  const auto key = aniBlendKey(motion);
+  auto it = key.empty() ? aniBlendings.end() : aniBlendings.find(key);
+  return it==aniBlendings.end() ? 0.2f : float(it->second.first)/15.f;
+  }
+
+float World::aniExtroBlending(const std::string& motion) {
+  loadAniBlendingsOnce();
+  const auto key = aniBlendKey(motion);
+  auto it = key.empty() ? aniBlendings.end() : aniBlendings.find(key);
+  return it==aniBlendings.end() ? 0.2f : float(it->second.second)/15.f;
+  }
+
+float World::aniBlendFor(const std::string& from, const std::string& to, bool fight) {
+  const float in = aniIntroBlending(to);
+  float t = in;
+  std::string how = "intro of the new";
+  if(fight && !from.empty()) {
+    if(to.find("_Begin_")!=std::string::npos) { t = 0.1f; how = "a _Begin_ of the fight: 0.1 s (0x102baeec)"; }
+    else { t = std::min(aniExtroBlending(from),in); how = "min(extro of the old, intro of the new) (sAICombatMoveStart)"; }
+    }
+  if(onLog && aniBlendLogged<40 && (t!=0.2f || aniBlendLogged<8)) {
+    ++aniBlendLogged;
+    onLog("ani blend: " + (from.empty() ? std::string("-") : from) + " -> " + to + ": " + std::to_string(t).substr(0,5) + " s, " + how + " (Fix 1555)");
+    }
+  return std::max(t,0.f);
   }
