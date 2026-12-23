@@ -13,6 +13,7 @@ Zasady:
 
 - Fix 1461: beczka z wodą – ruch picia, +10 życia; palenisko – podpis, młot i miecz w rękach, ruch pracy do przycisku akcji. Log: linie `PS_Interact_DrinkWaterBarrel`, `PS_Interact_Forge` (czy ruchy znalezione: `begin … loop …`). – beczka: „bohater nie wie, co zrobić” (użytkownik 22.12); lista przyszła – ruchy były czytane, brakowało miejsca przy beczce → Fix 1463.
 - Fix 1462: palenisko bez młota w rękach.
+- Fix 1488: z łukiem/kuszą patrzeć na NPC – sama pojawia się nazwa i pasek życia, bez przycisku namierzania; strzała trafia w niego. Krótkie stuknięcie strzału łukiem – pełny naciąg i strzał (`ranged: the shot button tapped`, potem `the bow fully drawn after 1.95 s`).
 - Fix 1487: NPC z łukiem i bronią białą (myśliwi, strażnicy, orkowie zwiadowcy) – z daleka (>10 m) strzelają, z bliska (<7 m) zmieniają na broń białą; w logu `npc …: weapons … and …` i `_AI_SelectWeapon: … (bow)/(melee)`.
 - Fix 1486: najazd – linie `FUN_1000a070 (OnRevolutionAttack, raider): … room for one more attacker` / `all its attackers there`; przy bohaterze najwyżej tylu orków naraz, ilu pozwala trudność.
 - Fix 1485: najazd na Ardeę – w logu `FUN_1000a070 (OnRevolutionAttack, raider): <cel> - … GetAttitude 4/5`; po powaleniu bohatera orkowie przechodzą na Diego/Gorna/Miltena/Lestera albo niewolników. Jeśli niewolnicy nigdy się nie pojawiają jako cel – skrypt daje orkom do nich nastawienie < 4 (wtedy porównać z PC).

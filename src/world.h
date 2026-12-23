@@ -556,7 +556,9 @@ class World {
     bool heroSpellAim = false;
     // (Fix 1104) with a spell in the hand and nothing locked: the person in the middle of the view (the score of the lock
     // of the target button), its name and life on the HUD and the target of the cast; -1 none
-    int  spellFocus = -1;
+    int  spellFocus = -1;          // (Fix 1488: also with a bow / crossbow drawn) the person in the middle of the view
+    // (Fix 1488) the person aimed at: the one locked, else the focus in the middle of the view
+    bool rangedAimPoint(Float3& point) const;
     void updateSpellFocus(const Float3& camPos, const Float3& camDir);
     int  lockedTarget() const { return rangedTargetLocked() ? ranged.lock : -1; }
     bool rangedLockedPoint(Float3& point) const;
@@ -2144,6 +2146,9 @@ class World {
       float    mult = 0.2f;         // PSDamage HitMultiplier of the weapon (the draw)
       bool     held = false;        // the attack button held (gEAction 0x28 given)
       bool     shootQueued = false; // let go while the bow was still raised: shot as soon as it is drawn
+      // (Fix 1488, ours: the touch screen) a short tap of the shot button: the bow drawn fully, then shot by itself
+      bool     autoShot = false;
+      float    heldFor = 0.f;       // how long the shot button is held now
       bool     reloadQueued = false;
       bool     nocked = false;      // an arrow on the string / a bolt in the crossbow (the stack in the slot 0xe)
       Ammo     ammo;

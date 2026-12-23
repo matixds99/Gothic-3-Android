@@ -2806,7 +2806,8 @@ bool World::enemyBar(std::string& name, float& life, Float3& head) const {
   // (Fix 1083) the target locked with a bow, a crossbow, a rune or a scroll (ranged.lock): its bar and name too - before,
   // only the foe of the melee fight had them (the HUD of src/combat), aiming showed nothing
   // (Fix 1104) with a spell in the hand and nothing locked: the person in the middle of the view (spellFocus)
-  const int shown = rangedAimInterrupted() ? -1 : ranged.lock>=0 ? ranged.lock : (heroSpellAim ? spellFocus : -1);
+  // (Fix 1488) and with a bow / crossbow drawn: the focus chosen by itself
+  const int shown = rangedAimInterrupted() ? -1 : ranged.lock>=0 ? ranged.lock : ((heroSpellAim || heroRangedDrawn()) ? spellFocus : -1);
   if((heroRangedDrawn() || heroSpellAim) && shown>=0 && size_t(shown)<npcs.size()) {
     Float3 aim;
     if(!rangedTargetPoint(size_t(shown),aim)) return false;

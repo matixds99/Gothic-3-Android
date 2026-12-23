@@ -214,13 +214,21 @@ bool World::rangedLockedPoint(Float3& point) const {
   return rangedTargetLocked() && rangedTargetPoint(size_t(ranged.lock),point);
   }
 
+// (Fix 1488) with no lock the focus aims: the living person best placed in the middle of the view (updateSpellFocus)
+bool World::rangedAimPoint(Float3& point) const {
+  if(rangedLockedPoint(point)) return true;
+  if(rangedAimInterrupted() || ranged.lock>=0 || spellFocus<0 || (!heroRangedDrawn() && !heroSpellAim)) return false;
+  return rangedTargetPoint(size_t(spellFocus),point);
+  }
+
 // (Fix 1104) the focus of a spell in the hand without a lock: the living person best placed in the middle of the view
 // (rangedLockScore: within 4000 cm, at most ~25 deg off the view; free line of sight), not one of the hero's party.
 // The game's PSFocus of PS_Magic (camera mode 2) is not read: the port takes the score of its target button [zgad]
 void World::updateSpellFocus(const Float3& camPos, const Float3& camDir) {
   const int before = spellFocus;
   spellFocus = -1;
-  if(rangedAimInterrupted() || !heroSpellAim || ranged.lock>=0) return;
+  // (Fix 1488) also with a bow or a crossbow drawn: the focus picked by itself (the target button only to keep one)
+  if(rangedAimInterrupted() || (!heroSpellAim && !heroRangedDrawn()) || ranged.lock>=0) return;
   const Float3 dir = normalize(camDir);
   const Float3 origin = translationOf(heroModel);
   float best = 0.f;
@@ -236,7 +244,8 @@ void World::updateSpellFocus(const Float3& camPos, const Float3& camDir) {
     best = score;
     spellFocus = int(i);
     }
-  if(onLog && spellFocus!=before && spellFocus>=0) onLog("magic: focus " + npcEntity(size_t(spellFocus)) + " (Fix 1104)");
+  if(onLog && spellFocus!=before && spellFocus>=0)
+    onLog(std::string(heroSpellAim ? "magic" : "ranged") + ": focus " + npcEntity(size_t(spellFocus)) + " (Fix 1104/1488: chosen by itself)");
   }
 
 void World::toggleRangedTarget(const Float3& camPos, const Float3& camDir) {
@@ -269,8 +278,16 @@ void World::heroRangedAttack(bool held) {
   if(held==ranged.held)
     return;
   ranged.held = held;
+  if(held) ranged.heldFor = 0.f;
   if(!heroRangedDrawn())
     return;
+  // (Fix 1488, ours) a tap shorter than 0.3 s with a bow: drawn to the full (OnPowerAim_Loop 1.95 s) and shot then
+  if(!held && rangedWeapon.kind!=2 && ranged.heldFor<0.3f &&
+     (ranged.phase==RPhase::Walk || ranged.phase==RPhase::Raise || ranged.phase==RPhase::PowerAim || ranged.phase==RPhase::AimReload)) {
+    ranged.autoShot = true;
+    if(onLog) onLog("ranged: the shot button tapped (" + std::to_string(int(ranged.heldFor*1000.f)) + " ms): drawn to the full, then shot (Fix 1488)");
+    return;
+    }
   if(!held) {
     // gEAction 0x29 (Shoot): in PS_Ranged_PowerAim / _Aim_Loop at once; while the bow is still being raised
     // (PS_Ranged_Aim does not look at the actions) kept until it is drawn - OURS; a loaded crossbow shoots from
@@ -418,7 +435,7 @@ void World::rangedShoot(const RangedTick& in) {
   // moved 100 cm on along the aim (the item's axes in our skeleton are not those of the game's pose: ours)
   const Float3 hand = translationOf(heroAnim->ammoLocal*heroModel);
   Float3 aim = ranged.pick;
-  if(rangedLockedPoint(aim)) {
+  if(rangedAimPoint(aim)) {
     const float distance = std::hypot(aim.x-hand.x,aim.z-hand.z);
     const float flight = std::max(0.f,distance-c.muzzle)/std::max(1.f,ranged.mult*c.shootVelocity*(100.f/3.6f));
     aim.y += 0.5f*981.f*flight*flight;
@@ -725,6 +742,8 @@ void World::rangedUpdate(float dt, const RangedTick& in, float& heroYaw) {
     return;
     }
   if(rangedWeapon.kind==2 && heroSneaking) { ranged.shootQueued = ranged.reloadQueued = false; ranged.held = false; }
+  if(ranged.held) ranged.heldFor += dt;
+  if(!heroRangedDrawn()) ranged.autoShot = false;
   if(!heroRangedDrawn()) {
     // (Fix 1018) a spell in the hand keeps its lock while the one locked can still be aimed at
     if(!heroSpellAim) ranged.lock = -1;
@@ -773,6 +792,7 @@ void World::rangedUpdate(float dt, const RangedTick& in, float& heroYaw) {
       if(rangedLockedPoint(point)) ranged.pick = point;
       else ranged.lock = -1;
       }
+    else if(Float3 point; rangedAimPoint(point)) ranged.pick = point;   // (Fix 1488) the focus
     const Float3 hand = translationOf(A.ammoLocal*heroModel);
     const Float3 to = ranged.pick-hand;
     ranged.pickDist = to.length();
@@ -834,7 +854,7 @@ void World::rangedUpdate(float dt, const RangedTick& in, float& heroYaw) {
         if(!ranged.held) ranged.step = 0;
         break;
         }
-      if(ranged.held) {
+      if(ranged.held || ranged.autoShot) {       // (Fix 1488: a tap raises it too)
         // gEAction 0x28: PS_Ranged_Aim (0x100844a0) - the cross-hair, Raise
         rclip(R.raise,1.f,false);
         rangedEnter(RPhase::Raise,"gEAction 0x28");
@@ -863,6 +883,8 @@ void World::rangedUpdate(float dt, const RangedTick& in, float& heroYaw) {
       // OnPowerAim_Loop (0x10084b90): HitMultiplier = min(1, t / 1.95) x 0.8 + 0.2 by the time since PS_Ranged_PowerAim
       // began (its local callback goes on in PS_Ranged_Aim_Loop - the time counted on there, our reading of
       // GetStateTime)
+      // (Fix 1488) a tapped shot: at the full draw
+      if(ranged.autoShot && (crossbow || ranged.mult>=c.powerBase+c.powerScale-1e-3f)) { ranged.autoShot = false; ranged.shootQueued = true; }
       if(!crossbow) {
         ranged.powerT += dt;
         const float before = ranged.mult;
@@ -928,7 +950,7 @@ void World::rangedUpdate(float dt, const RangedTick& in, float& heroYaw) {
         }
       else if(ranged.step==1 && rangedClipDone()) {
         ranged.shootQueued = false;
-        if(ranged.held) {
+        if(ranged.held || ranged.autoShot) {
           ranged.powerT = 0;
           ranged.mult = g3::rules::powerAimMultiplier(0.f,c);
           startEffect("eff_ani_fight_bow_raise_01",translationOf(A.weaponLocal*heroModel),"PS_Ranged_PowerAim",false,&ranged.raiseFx);
