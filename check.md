@@ -13,6 +13,7 @@ Zasady:
 
 - Fix 1461: beczka z wodą – ruch picia, +10 życia; palenisko – podpis, młot i miecz w rękach, ruch pracy do przycisku akcji. Log: linie `PS_Interact_DrinkWaterBarrel`, `PS_Interact_Forge` (czy ruchy znalezione: `begin … loop …`). – beczka: „bohater nie wie, co zrobić” (użytkownik 22.12); lista przyszła – ruchy były czytane, brakowało miejsca przy beczce → Fix 1463.
 - Fix 1462: palenisko bez młota w rękach.
+- Fix 1507: zabity po upadku przewraca się w całości na bok lub plecy, bez rozsypywania kończyn; zatrzymuje się (`at rest after` < 8 s), bez drgania.
 - Fix 1506: zabity nie odbija się od ziemi; `touches the ground after` ok. 0,6–0,9 s.
 - Fix 1505: zabity podskakuje w górę (ok. 60–100 cm), spada sztywno i wiotczeje po uderzeniu o ziemię (`lands after N s`); nie odlatuje od bohatera.
 - Fix 1504: zabity leci dalej, ląduje na ziemi i nie wisi w powietrzu; w logu `at rest after` poniżej 8 s; gdy jest `still moving after 8 s`, odesłać log (najszybszy węzeł, wysokość nad ziemią).

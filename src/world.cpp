@@ -8297,10 +8297,13 @@ void World::ragdoll(Npc& n, float dt) {
       if(all>0 && touch && vy<=0.f) {
         r.landT = r.t;
         for(size_t i=0; i<count; ++i) if(simulated(int(i)) && r.p[i].y>r.prev[i].y) r.prev[i].y = r.p[i].y;
-        if(onLog) onLog("ragdoll: " + n.e.name + " touches the ground after " + std::to_string(r.t).substr(0,4) + " s in the air, its muscles let go (Fix 1505/1506)");
+        if(onLog) onLog("ragdoll: " + n.e.name + " touches the ground after " + std::to_string(r.t).substr(0,4) + " s in the air, its muscles springy now: it rolls as one onto its side or back (Fix 1506/1507)");
         }
       }
-    muscle = r.landT<0.f ? 0.35f : 0.35f*std::exp(-(r.t-r.landT)/0.12f);
+    // (Fix 1507, ours - asked for) on the ground not limp: springy - the tense 0.35 of the flight goes over 0.12 s
+    // into 0.18 that stays, and from the touch the pose is matched turned as the body lies (below): the skeleton
+    // keeps whole and the body rolls onto its side or its back as one
+    muscle = r.landT<0.f ? 0.35f : 0.18f+0.17f*std::exp(-(r.t-r.landT)/0.12f);
     if(muscle<=1e-3f) {
       n.musclesOn = false;
       if(onLog) onLog("ragdoll: " + n.e.name + " muscles let go after " + std::to_string(r.t).substr(0,4) + " s (Fix 1503)");
@@ -8355,9 +8358,41 @@ void World::ragdoll(Npc& n, float dt) {
       if(nn>0) {
         const Float3 shift = (cp-ct)*(1.f/float(nn));
         const float k = 1.f-std::pow(1.f-muscle,h*60.f);
+        // (Fix 1507) on the ground: the pose turned as the body lies (shape matching, Mueller 2005): the rotation R
+        // of the polar decomposition of A = sum (p - cp)(q - cq)^T; in the air the pose as it is (Fix 1503)
+        float R[3][3] = {{1,0,0},{0,1,0},{0,0,1}};
+        if(r.landT>=0.f) {
+          const Float3 mp = cp*(1.f/float(nn)), mq = ct*(1.f/float(nn));
+          double A[3][3] = {};
+          for(size_t i=0; i<count; ++i) {
+            if(!simulated(int(i))) continue;
+            const Float3 a = r.p[i]-mp, b = target[i]-mq;
+            const float av[3] = {a.x,a.y,a.z}, bv[3] = {b.x,b.y,b.z};
+            for(int x=0; x<3; ++x) for(int y=0; y<3; ++y) A[x][y] += double(av[x])*bv[y];
+            }
+          // Newton: R <- (R + R^-T) / 2, from A scaled
+          double M[3][3]; double sc = 0;
+          for(int x=0; x<3; ++x) for(int y=0; y<3; ++y) sc = std::max(sc,std::fabs(A[x][y]));
+          bool ok = sc>1e-6;
+          for(int x=0; x<3; ++x) for(int y=0; y<3; ++y) M[x][y] = ok ? A[x][y]/sc : (x==y ? 1. : 0.);
+          for(int it=0; it<12 && ok; ++it) {
+            const double det = M[0][0]*(M[1][1]*M[2][2]-M[1][2]*M[2][1])-M[0][1]*(M[1][0]*M[2][2]-M[1][2]*M[2][0])+M[0][2]*(M[1][0]*M[2][1]-M[1][1]*M[2][0]);
+            if(std::fabs(det)<1e-12) { ok = false; break; }
+            double IT[3][3];   // inverse transposed = cofactors / det
+            IT[0][0] =  (M[1][1]*M[2][2]-M[1][2]*M[2][1])/det; IT[0][1] = -(M[1][0]*M[2][2]-M[1][2]*M[2][0])/det; IT[0][2] =  (M[1][0]*M[2][1]-M[1][1]*M[2][0])/det;
+            IT[1][0] = -(M[0][1]*M[2][2]-M[0][2]*M[2][1])/det; IT[1][1] =  (M[0][0]*M[2][2]-M[0][2]*M[2][0])/det; IT[1][2] = -(M[0][0]*M[2][1]-M[0][1]*M[2][0])/det;
+            IT[2][0] =  (M[0][1]*M[1][2]-M[0][2]*M[1][1])/det; IT[2][1] = -(M[0][0]*M[1][2]-M[0][2]*M[1][0])/det; IT[2][2] =  (M[0][0]*M[1][1]-M[0][1]*M[1][0])/det;
+            for(int x=0; x<3; ++x) for(int y=0; y<3; ++y) M[x][y] = 0.5*(M[x][y]+IT[x][y]);
+            }
+          const double det = M[0][0]*(M[1][1]*M[2][2]-M[1][2]*M[2][1])-M[0][1]*(M[1][0]*M[2][2]-M[1][2]*M[2][0])+M[0][2]*(M[1][0]*M[2][1]-M[1][1]*M[2][0]);
+          if(ok && det>0.5) for(int x=0; x<3; ++x) for(int y=0; y<3; ++y) R[x][y] = float(M[x][y]);
+          }
+        const Float3 mp = cp*(1.f/float(nn)), mq = ct*(1.f/float(nn));
         for(size_t i=0; i<count; ++i) {
           if(!simulated(int(i))) continue;
-          Float3 to = target[i]+shift;
+          const Float3 q = target[i]-mq;
+          Float3 to = mp+Float3{R[0][0]*q.x+R[0][1]*q.y+R[0][2]*q.z,R[1][0]*q.x+R[1][1]*q.y+R[1][2]*q.z,R[2][0]*q.x+R[2][1]*q.y+R[2][2]*q.z};
+          (void)shift;
           if(to.y<r.floor[i]) to.y = r.floor[i];
           r.p[i] = r.p[i]+(to-r.p[i])*k;
           }
@@ -8479,7 +8514,7 @@ void World::ragdoll(Npc& n, float dt) {
       r.mats.assign(c.mats.begin(),c.mats.begin()+long(count));
       }
     }
-  if((r.still>=0.5f && !n.musclesOn) || r.t>=8.f) {
+  if((r.still>=0.5f && (!n.musclesOn || r.landT>=0.f)) || r.t>=8.f) {
     r.rest = true;
     if(onLog) {
       float far = 0;

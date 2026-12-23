@@ -1308,3 +1308,4 @@ podniesione przedmioty, sektory historii). Zgadywane: `QuickSlot` 1..9 → miejs
 - **[nasze]** Fix 1503: ragdoll z mięśniami – przyciąganie węzłów do pozy ruchu upadku (35% na 1/60 s, słabnie 1−u²), start od ciosu z pchnięciem 120–320 cm/s; zastępstwo stawów PhysX.
 - **[zgad]** Fix 1504: odrzut ragdolla 2,5× pchnięcia (250–550 cm/s, 1/5 w górę), tarcie 0,8 na krok, wzniesienie podłoża do 40 cm. Gra: sprężyny stawów `BoneJointSpring` 20050 / tłumienie 0.001 (dane z `skan.txt`) – jeszcze nieprzeniesione (port ma przyciąganie do pozy z Fix 1503).
 - **[zgad]** Fix 1505: podrzut zabitego 300–450 cm/s w górę + 1/5 pchnięcia w poziomie; mięśnie puszczają po lądowaniu (1/4 węzłów na ziemi) w 0,3 s.
+- **[zgad]** Fix 1507: sprężystość ciała na ziemi 0,18 na krok, dopasowanie kształtu do pozy leżenia z obrotem (zastępstwo sprężyn stawów `BoneJointSpring` 20050 z gry).
