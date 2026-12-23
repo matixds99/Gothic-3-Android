@@ -3404,6 +3404,11 @@ const g3::SkillTemplate* World::skillByGuid(const std::string& guid) const {
 const g3::SkillTemplate* World::skillByName(const std::string& name) const {
   loadSkills(false);
   for(auto& t:skillTemplates) if(g3::lowerName(t.name)==g3::lowerName(name)) return &t;
+  // (Fix 1479) not among the files named perk/skill/spell/magic: all the templates (once)
+  if(skillsLoaded<2 && g3::lowerName(name).rfind("perk_",0)==0) {
+    loadSkills(true);
+    for(auto& t:skillTemplates) if(g3::lowerName(t.name)==g3::lowerName(name)) return &t;
+    }
   return nullptr;
   }
 

@@ -4858,12 +4858,16 @@ std::string Viewer::skillIconKey(const std::string& name) {
         }
     // (Fix 1477) still none: the picture of a perk sharing its longest word (OrcHunter -> it_perk_orcslayer) [zgad: what
     // the PC shows for it not read; the view had the text tile "orchunt"]
+    // (Fix 1479) every word from the longest down (the PC shows an orc's head for OrcHunter: "orc" before "hunter")
     if(key.empty()) {
-      std::string best;
-      for(auto& wd:words) if(wd.size()>=3 && wd.size()>best.size() && wd!="perk") best = wd;
-      if(!best.empty())
+      std::vector<std::string> ws;
+      for(auto& wd:words) if(wd.size()>=3 && wd!="perk") ws.push_back(wd);
+      std::stable_sort(ws.begin(),ws.end(),[](auto& a, auto& b) { return a=="orc" ? b!="orc" : (b=="orc" ? false : a.size()>b.size()); });
+      for(auto& best:ws) {
         for(auto& [m,e]:uiImgs)
-          if(m.rfind("it_perk",0)==0 && !m.ends_with("_grey") && m.find(best)!=std::string::npos) { key = m; why += ", taken " + m + " (the word " + best + ", Fix 1477 - guessed)"; break; }
+          if(m.rfind("it_perk",0)==0 && !m.ends_with("_grey") && m.find(best)!=std::string::npos) { key = m; why += ", taken " + m + " (the word " + best + ", Fix 1477/1479 - guessed)"; break; }
+        if(!key.empty()) break;
+        }
       }
     if(!key.empty()) why += (why.empty() ? "" : ", ") + std::string("taken ") + key + " (Fix 1469)";
     if(world!=nullptr && world->onLog && (key.empty() || why.find("Fix 1477")!=std::string::npos))
@@ -5439,6 +5443,29 @@ void Viewer::paintInventory(Painter& p) {
     auto learned = [&](const g3::SkillTemplate& t) {
       return talkState.known.count("G3A_Skill_"+g3::lowerName(t.name))>0 || (spells && itemCount("It_"+t.name)>0);
       };
+    // (Fix 1479) the PC view has 6 Misc perks, the port showed 5: a perk of InventoryAssureStartupItems whose template
+    // file is not named perk/skill (not in skillList) - then every template is read
+    if(world!=nullptr && !spells && !skillAllTried) {
+      skillAllTried = true;
+      static const char* misc[] = {"Perk_Acrobatic","Perk_Sprinter","Perk_ResistCold","Perk_ResistHeat","Perk_ImmuneToDisease","Perk_ImmuneToPoison","Perk_OrcHunter"};
+      std::string missing;
+      for(const char* m:misc) {
+        bool have = false;
+        for(auto& t:world->skillList()) if(g3::lowerName(t.name)==g3::lowerName(m)) { have = true; break; }
+        if(!have) missing += std::string(" ") + m;
+        }
+      if(!missing.empty()) {
+        world->skillListAll();
+        std::string still;
+        for(const char* m:misc) {
+          bool have = false;
+          for(auto& t:world->skillList()) if(g3::lowerName(t.name)==g3::lowerName(m)) { have = true; break; }
+          if(!have) still += std::string(" ") + m;
+          }
+        if(world->onLog) world->onLog("skills view: not among the perk/skill files:" + missing + " - all templates read, still missing:" +
+                                      (still.empty() ? std::string(" none") : still) + " (Fix 1479)");
+        }
+      }
     if(world!=nullptr) {
       std::set<std::string> seen;
       for(auto& t:world->skillList()) {

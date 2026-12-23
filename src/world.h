@@ -302,6 +302,8 @@ class World {
     const g3::SkillTemplate* skillByGuid(const std::string& guid) const;
     const g3::SkillTemplate* skillByName(const std::string& name) const;
     const std::vector<g3::SkillTemplate>& skillList() const { loadSkills(false); return skillTemplates; }
+    // (Fix 1479) every template read (also a perk whose file has no perk/skill in its name - Perk_Acrobatic or Sprinter)
+    const std::vector<g3::SkillTemplate>& skillListAll() const { loadSkills(true); return skillTemplates; }
     // where an entity of that name stands (FP_Reddock: the destination of a guide), looked for in the files of a town
     bool           entityPos(const std::string& name, const std::string& town, Float3& out) const;
     // the name of a template (its .tple file without the folder part) by its GUID: first among the files whose name
