@@ -9030,7 +9030,8 @@ void World::updateNpcs(const Float3& hero, float dt, uint8_t frame) {
           // it goes over faster and faster under its weight - the motion's own time warped by 0.5u + 0.5u^2 over 1.8 x
           // its length (the rate 0.28 at first, 0.83 at the ground)
           n.fallT += dt;
-          const float D = mdur(fs->fall), real = D*kFallSlow;
+          // (Fix 1522) as the hero (kNpcDeathAsHero): the motion at its own pace, no slowing, no warp
+          const float D = mdur(fs->fall), real = D*(kNpcDeathAsHero ? 1.f : kFallSlow);
           const float u = std::clamp(n.fallT/std::max(0.05f,real),0.f,1.f);
           n.fallU = u;
           // (Fix 1501) the throw: slid over the ground (walls and bodies stop it, as every step of the port)
@@ -9047,8 +9048,14 @@ void World::updateNpcs(const Float3& hero, float dt, uint8_t frame) {
             if(n.fallPush.length()<=5.f && onLog)
               onLog("fall: " + n.e.name + " thrown " + std::to_string(int(n.fallThrown)) + " cm by the killing blow (Fix 1502)");
             }
-          c.t = D*(0.5f*u+0.5f*u*u);
+          c.t = kNpcDeathAsHero ? D*u : D*(0.5f*u+0.5f*u*u);
           if(u>=1.f) c.t = D;
+          if(kNpcDeathAsHero && n.fallLogged==0 && onLog) {
+            n.fallLogged = 1;
+            onLog("fall: " + n.e.name + " falls as the hero: " + motions[size_t(fs->fall)]->name + " at its own pace (" +
+                  std::to_string(int(D*1000.f)) + " ms), then " + (fs->die>=0 ? motions[size_t(fs->die)]->name : std::string("-")) +
+                  ", lying " + (fs->dead>=0 ? motions[size_t(fs->dead)]->name : std::string("-")) + "; no ragdoll (Fix 1522)");
+            }
           if(c.t>=mdur(fs->fall)) {
             if(n.deathRagdoll && (!n.ragReady || n.musclesOn) && onLog)
               onLog("ragdoll: " + n.e.name + " fell by its motion (" + motions[size_t(fs->fall)]->name + ", " +
@@ -9065,7 +9072,7 @@ void World::updateNpcs(const Float3& hero, float dt, uint8_t frame) {
         else if(fs->fall>=0) {
           c.cur = fs->fall; c.t = 0; n.fallT = 0; n.fallU = 0;
           toss("its fall motion");      // (Fix 1503) the ragdoll from the blow, the fall motion its muscles
-          c.fadeTime = 0.6f;     // (Fix 1500, ours) the muscles let go of the last pose over 0.6 s, not 0.2
+          if(!kNpcDeathAsHero) c.fadeTime = 0.6f;     // (Fix 1500, ours) the muscles let go of the last pose over 0.6 s, not 0.2
           }
         else if(fs->die>=0)  { c.cur = fs->die;  c.t = 0; n.ragReady = true; n.fallT = 0; n.fallU = 0; toss("its dying on the ground"); }
         else { n.fight = 6; c.fadeTime = 0.6f; n.ragReady = true; n.fallT = 0; n.fallU = 0; toss("its lying"); }     // no motion of falling: sinks into lying

@@ -3,6 +3,7 @@
 // of the world), the motions played on the skeletons, who fights whom, the running to the foe and the A.I. that
 // chooses blows, parades and jumps back.
 #include "world.h"
+#include "world_local.h"
 #include <chrono>
 #include "g3/rules.h"
 #include "g3/items.h"
@@ -1765,7 +1766,7 @@ struct World::FightImpl : combat::ICombatWorldQuery, combat::ICombatEvents {
       auto& n = w.npcs[s->npc];
       // (Fix 1465) ZS_PiercedDead: the motions of the game, no ragdoll
       n.deathPierced = e.piercedDead;
-      n.deathRagdoll = !e.piercedDead;
+      n.deathRagdoll = !e.piercedDead && !kNpcDeathAsHero;     // (Fix 1522) the motions as the hero, no ragdoll
       n.ragReady = false;            // (Fix 1496) after the fall
       n.musclesOn = false;           // (Fix 1503) set at the start of its fall
       // (Fix 1510) a ragdoll anew for this death: the one of a death before (killed, the game loaded, killed again)
