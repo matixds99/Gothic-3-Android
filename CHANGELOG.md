@@ -12,6 +12,7 @@
 9. Ogień i światła nocą, dźwięki świata, kroki bohatera
 
 ## Historia
+- Fix 1583: licencja dekodera filmów Bink (`lib/bink`) poprawiona na LGPL 2.1 lub nowszą. Kod pochodzi z OpenGothic, ale jest oparty na dekoderze Bink z FFmpeg (LGPL), więc nie może mieć licencji MIT, jak dotąd podawały `lib/bink/README.md` i `README.md`. Dodane: tekst licencji (`lib/bink/COPYING.LGPLv2.1`, wierna kopia LGPL 2.1 od FSF), na początku czterech plików dekodera nota `SPDX-License-Identifier: LGPL-2.1-or-later` z autorami pierwowzoru z FFmpeg (Peter Ross, Daniel Verkamp, Konstantin Shishkov) i informacją o zmianach. W `README.md`, `NOTICE.md` i `LICENSE` zaznaczone, że MIT obejmuje cały kod oprócz `lib/bink`. Sam kod dekodera bez zmian.
 - Fix 1582: linia `scriptdll: SetPartyLeader: unsupported …` podaje oba uchwyty z nazwami (członek i przywódca). W logu z 24.12 był sam przywódca (`0xe0000029`, postać), więc nie dało się ustalić, kogo skrypt chciał przypisać.
 - Fix 1581: linia walki `… goes for X at N cm` podaje odległość do przeciwnika. Dla przeciwnika z percepcji (`AssessTarget`) wartość nie była ustawiana i w logu z 24.12 wychodziło `2147483647 cm`.
 - Fix 1580: tester rozmów szuka właściciela rozmów, który nie jest ani osobą, ani rzeczą z rozmowami, jako encji w plikach świata (raz na sesję). Odróżnia „encja jest w świecie, ale port nie bierze jej za rzecz z rozmowami” od „nie ma jej w żadnym pliku świata” (24.12: `Ardea_Spawn_Point`, `G3_Object_Interact_Bed_06`).

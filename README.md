@@ -122,7 +122,8 @@ python tools/g3world.py --meshes meshout --materials mat --images img --out geld
 
 ## Licencja
 
-Kod źródłowy: [MIT](LICENSE). Gothic 3 i jego dane należą do THQ Nordic – [NOTICE.md](NOTICE.md).
+Kod źródłowy: [MIT](LICENSE), poza dekoderem filmów Bink w `lib/bink` – ten ma licencję LGPL 2.1 lub nowszą
+([lib/bink/COPYING.LGPLv2.1](lib/bink/COPYING.LGPLv2.1)). Gothic 3 i jego dane należą do THQ Nordic – [NOTICE.md](NOTICE.md).
 
 ## Próbki plików gry na telefonie (Termux)
 
@@ -136,4 +137,5 @@ python probki.py NAZWA "WZORZEC" ["WZORZEC" ...]
 Wynik trafia do `Download/probki_NAZWA.zip`. Pliki gry służą tylko do analizy – nie publikuj ich.
 
 **Kod z innych projektów:** dekoder filmów Bink (`lib/bink`) pochodzi z OpenGothic (https://github.com/Try/OpenGothic,
-licencja MIT); jak podaje jego autor, oparty jest na kodzie biblioteki ffmpeg (LGPL 2.1+) – szczegóły w `lib/bink/README.md`.
+`common/bink`); jak podaje jego autor, oparty jest na kodzie biblioteki FFmpeg, dlatego ma licencję LGPL 2.1 lub nowszą,
+nie MIT – szczegóły w `lib/bink/README.md`.

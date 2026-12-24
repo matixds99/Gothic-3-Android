@@ -7,7 +7,8 @@ or Piranha Bytes.
 
 Gothic-3-Android is an independent, fan-made reimplementation of an engine able to
 load Gothic 3 data files. It is written from scratch and is distributed under the
-MIT license (see `LICENSE`).
+MIT license (see `LICENSE`), except the Bink video decoder in `lib/bink`, which is
+licensed under the GNU LGPL 2.1 or later (see `lib/bink/README.md`).
 
 - This repository and its releases **do not contain any game data** (archives,
   meshes, textures, sounds, texts, scripts) and **no code or binaries** of the
@@ -23,6 +24,7 @@ MIT license (see `LICENSE`).
 prawem autorskim należącymi do **THQ Nordic GmbH**. Gry stworzyło studio Piranha Bytes.
 Projekt nie jest powiązany z THQ Nordic ani Piranha Bytes ani przez nie wspierany.
 
+- Kod projektu ma licencję MIT, poza dekoderem filmów Bink w `lib/bink` (LGPL 2.1 lub nowsza).
 - Repozytorium i wydania **nie zawierają żadnych danych gry** ani kodu oryginalnej gry.
 - Do uruchomienia potrzebna jest **własna, legalnie kupiona kopia** Gothic 3 (Steam, GOG).
 - Prosimy nie umieszczać plików z oryginalnej gry w zgłoszeniach, PR-ach ani wydaniach.
@@ -35,6 +37,9 @@ Projekt nie jest powiązany z THQ Nordic ani Piranha Bytes ani przez nie wspiera
 - `patches/tempest-opengothic.patch` and `cmake/tempestpatch.cmake` come from
   [OpenGothic-Android](https://github.com/matixds99/OpenGothic-Android) (MIT).
 - [miniz](https://github.com/richgel999/miniz) (MIT) – zlib decompression, `lib/miniz`.
+- Bink video decoder, `lib/bink` (LGPL-2.1-or-later) – from [OpenGothic](https://github.com/Try/OpenGothic)
+  (`common/bink`, commit 972ba5b), based on the Bink decoder of FFmpeg (Copyright (c) 2007-2011 Peter Ross,
+  (c) 2009 Daniel Verkamp, (c) 2009 Konstantin Shishkov). License text: `lib/bink/COPYING.LGPLv2.1`.
 <!-- coderabbit-ai-generated:v1 -->
 
 <!-- coderabbit-ai-generated-section:v1:31427948250cd2f5706b78c8eb3336c5125c5950bd70f66e056bdcdea2bddea0 -->

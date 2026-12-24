@@ -23,3 +23,7 @@ SOFTWARE.
 --------------------------------------------------------------------------------
 This license covers only the source code in this repository. It does not cover
 Gothic 3 or any of its game data. See NOTICE.md.
+
+The Bink video decoder in lib/bink is not covered by this license: it is licensed
+under the GNU Lesser General Public License, version 2.1 or later
+(lib/bink/COPYING.LGPLv2.1, lib/bink/README.md).
