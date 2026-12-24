@@ -113,11 +113,28 @@ i żadna rozmowa go nie czyści.
   liczniki);
 - rozmowy otwarte teraz według osób (gdyby bohater stał przy tej osobie).
 
+### Rozmowy, które nie odpalają się w świecie (Fix 1575)
+
+Przejście fabuły widzi tylko warunki rozmów. Co blokuje rozmowę w samym świecie, tester łapie w trakcie gry, a w
+`dialogs.txt` jest to sekcja „NIE ODPALIŁY SIĘ W TEJ GRZE”:
+
+- **przy każdej rozmowie**: rozmowy tej osoby otwarte według fabuły (bohater w miejscu rozmowy, bez świata), a w tej
+  rozmowie zamknięte, z przyczyną (miejsce – Folder, zgadywane przez port; `ConditionOwnerNearEntity` 500 cm; cel oddania
+  mierzony w świecie; odmowa `AssessTalk`); w logu `DIALOGS talk …`;
+- **rozmowy ważne** (typ 1 Important, 2 News – osoba zaczyna sama): otwarta 20 s, osoba do 6 m od bohatera (bez broni
+  w ręku), a rozmowy nie zaczęła; w logu `DIALOGS important …` ze stanem osoby (śpi, siedzi, rozmawia z kimś,
+  tylko bohater zaczyna). Progi 6 m i 20 s są nasze;
+- **osoby nieobecne**: rozmowy otwarte teraz, których osoby nie ma w świecie, nie żyje albo jest w wyłączonym sektorze
+  (z rozmowami, które go włączają); w logu `DIALOGS absent …`. Przy zadaniach aktywnych: gdzie są osoby, u których się
+  kończą (miasto, odległość).
+
 ### Ograniczenia
 
 Te same założenia co `test story` (zabicie, przyprowadzenie, dojście, przedmioty świata – brane jako zrobione), więc
 „osiągalne stąd” jest raczej za szerokie niż za wąskie: tester nie zgłosi straty, którą tylko gra w świecie by spowodowała.
-Rozmowy sytuacyjne (handel, nauka, przestępstwa, drużyna) nie są liczone.
+Rozmowy sytuacyjne (handel, nauka, przestępstwa, drużyna) nie są liczone. Tester nie wykryje rozmowy, którą port
+otwiera, a gra by nie otworzyła, ani rozmowy zamkniętej od samego początku gry przez błąd warunku w porcie: takie
+pokazuje `test story` w „GDZIE FABUŁA UTYKA” (kategoria [a]).
 
 ## Testy scenariuszy w grze (Fix 1203)
 

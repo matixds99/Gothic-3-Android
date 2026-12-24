@@ -20,6 +20,7 @@
 #include <Tempest/Application>
 
 #include <algorithm>
+#include <cstdio>
 #include <cmath>
 #include <ctime>
 #include <filesystem>
@@ -955,8 +956,10 @@ StoryWalk::Options Viewer::storyOptions(bool here) const {
     opt.items["it_gold"] = gold;
     for(auto& k:talkState.known)
       if(k.rfind("G3A_Skill_",0)==0) { const std::string n = lower(k.substr(10)); opt.items[n] = 1; opt.items["it_"+n] = 1; }
+    // (Fix 1575) the dead: killed or taken out of the world - not the people of a sector switched off (the rebels of Ardea
+    // before Javier hears of it: their infos are not lost, the story switches the sector on)
     for(size_t i=0; i<world->npcCount(); ++i)
-      if(!world->npcAlive(i)) opt.dead.insert(lower(world->npcEntity(i)));
+      if(world->npcGoneForGood(i)) opt.dead.insert(lower(world->npcEntity(i)));
     }
   else {
     opt.start.day  = 1;
@@ -1051,7 +1054,7 @@ std::vector<std::pair<size_t,std::string>> Viewer::dialogClosedNow() {
   if(!dlgWalk || world==nullptr) return out;
   std::set<std::string> deadSet;
   for(size_t i=0; i<world->npcCount(); ++i)
-    if(!world->npcAlive(i)) deadSet.insert(lower(world->npcEntity(i)));
+    if(world->npcGoneForGood(i)) deadSet.insert(lower(world->npcEntity(i)));
   const std::function<bool(const std::string&)> dead = [&](const std::string& e) { return deadSet.count(lower(e))>0; };
   for(size_t i=0; i<dlgStart.size(); ++i) {
     if(!dlgStart[i] || dlgClosedSeen.count(i)) continue;
@@ -1073,8 +1076,9 @@ void Viewer::dialogWatch() {
   uint64_t h = 1469598103934665603ull ^ uint64_t(talkState.known.size());
   for(auto& [q,v]:talkState.quests) h = (h*1099511628211ull) ^ (uint64_t(hs(q)) + uint64_t(v)*31u);
   for(auto& [k,v]:talkState.nums) if(k.rfind("qstatus.",0)==0) h = (h*1099511628211ull) ^ (uint64_t(hs(k)) + uint64_t(v)*7u);
+  dialogImportantWatch(now);
   size_t dead = 0;
-  for(size_t i=0; i<world->npcCount(); ++i) if(!world->npcAlive(i)) ++dead;
+  for(size_t i=0; i<world->npcCount(); ++i) if(world->npcGoneForGood(i)) ++dead;
   h ^= uint64_t(dead)*2654435761ull;
   if(h==dlgSig) return;
   const bool first = dlgSig==0;
@@ -1181,8 +1185,13 @@ void Viewer::dialogTest(const std::string& args, const char* from) {
   lines.push_back("");
   lines.push_back("== ZADANIA AKTYWNE: czym kończy się każde z nich teraz ==");
   for(auto& e:C.running) {
-    lines.push_back(e.quest + ": " + e.text);
-    if(!watch) logLines.push_back("DIALOGS quest " + e.quest + ": " + e.text);
+    // (Fix 1575) where the people of its ends are now
+    std::string who;
+    std::set<std::string> done;
+    for(size_t j:e.ends)
+      if(done.insert(lower(all[j].owner)).second) who += (who.empty() ? " | osoby: " : "; ") + all[j].owner + ": " + dialogWhere(all[j].owner);
+    lines.push_back(e.quest + ": " + e.text + who);
+    if(!watch) logLines.push_back("DIALOGS quest " + e.quest + ": " + e.text + who);
     }
   if(C.running.empty()) lines.push_back("brak");
   lines.push_back("");
@@ -1191,13 +1200,25 @@ void Viewer::dialogTest(const std::string& args, const char* from) {
     std::map<std::string,std::vector<std::string>> byOwner;
     for(size_t i:C.openNow) byOwner[all[i].owner].push_back(all[i].name + (all[i].quest.empty() ? std::string() : " (" + all[i].quest + ")"));
     size_t n = 0;
+    std::vector<std::string> absent;
     for(auto& [o,v]:byOwner) {
-      if(++n>150) { lines.push_back("... +" + std::to_string(byOwner.size()-150) + " osób"); break; }
-      std::string l = o + ":";
+      const std::string where = dialogWhere(o);
+      std::string l = o + " (" + where + "):";
       for(auto& x:v) l += " " + x;
-      lines.push_back(l);
+      // (Fix 1575) an open info whose person is not there cannot fire: no such person, dead, its sector off
+      if(where.rfind("BRAK",0)==0 || where.rfind("NIE ŻYJE",0)==0 || where.rfind("SEKTOR",0)==0) absent.push_back(l);
+      if(++n<=150) lines.push_back(l);
       }
+    if(byOwner.size()>150) lines.push_back("... +" + std::to_string(byOwner.size()-150) + " osób");
+    lines.push_back("");
+    lines.push_back("== OTWARTE, ALE OSOBY NIE MA (brak w świecie, nie żyje, sektor wyłączony) ==");
+    for(auto& l:absent) { lines.push_back(l); if(!watch) logLines.push_back("DIALOGS absent " + l); }
+    if(absent.empty()) lines.push_back("brak");
   }
+  lines.push_back("");
+  lines.push_back("== NIE ODPALIŁY SIĘ W TEJ GRZE (od wczytania; otwarte według fabuły, zamknięte w rozmowie; osoba sama nie zaczęła) ==");
+  for(auto& l:dlgNotes) lines.push_back(l);
+  if(dlgNotes.empty()) lines.push_back("brak");
   for(auto& l:logLines) log(l);
   const fs::path dir = !saveDir.empty() ? fs::path(saveDir) : settingsFile.empty() ? fs::path(".") : fs::path(settingsFile).parent_path();
   const fs::path file = dir/"dialogs.txt";
@@ -1222,5 +1243,130 @@ void Viewer::dialogTest(const std::string& args, const char* from) {
   else if(newRoots>0) {
     toast = "Tester rozmów: utracone rozmowy (" + std::to_string(newRoots) + "): " + firstNew + " - dialogs.txt";
     toastUntil = Application::tickCount()+6000;
+    }
+  }
+
+// (Fix 1575) What did not fire in the world. The story walk says what the conditions of the infos allow; these three
+// say where the world kept an info from the player all the same, each written once a session (dialogs.txt) and to the log
+void Viewer::dialogNote(const std::string& key, const std::string& line) {
+  if(!dlgNoteKeys.insert(key).second) return;
+  const int h = int(hour), m = int((hour-float(h))*60.f);
+  char t[16];
+  std::snprintf(t,sizeof(t),"%02d:%02d",h,m);
+  dlgNotes.push_back("dzień " + std::to_string(gameDay) + " " + t + ": " + line);
+  if(dlgNotes.size()>400) dlgNotes.erase(dlgNotes.begin());
+  }
+
+std::string Viewer::dialogWhere(const std::string& owner) const {
+  if(world==nullptr) return "?";
+  const std::string lo = lower(owner);
+  if(lo=="pc_hero" || lo=="player") return "bohater";
+  const int i = world->npcByEntity(owner);
+  if(i<0) {
+    for(auto& t:world->talkObjectList()) if(lower(t.owner)==lo) return "rzecz świata";
+    return "BRAK W ŚWIECIE (ani osoba, ani rzecz z rozmowami)";
+    }
+  if(world->npcGoneForGood(size_t(i))) return "NIE ŻYJE";
+  if(world->npcSectorOff(size_t(i))) {
+    // who switches its sector on (SetSectorStatus <sector> true in an info)
+    const std::string sec = world->npcSectorName(size_t(i));
+    std::string by;
+    for(auto& in:world->dialogs().all())
+      for(auto& l:in.lines)
+        if(lower(l.command)=="setsectorstatus" && lower(l.id1)==sec && (lower(l.id2)=="true" || l.id2=="1")) {
+          if(by.find(in.name)==std::string::npos) by += (by.empty() ? "" : ", ") + in.owner + "/" + in.name;
+          }
+    return "SEKTOR WYŁĄCZONY " + sec + (by.empty() ? std::string(" (żadna rozmowa go nie włącza)") : " (włącza: " + by + ")");
+    }
+  const Float3 p = world->npcPos(size_t(i));
+  const std::string town = world->cityAt(p);
+  const float d = std::sqrt((p.x-heroPos.x)*(p.x-heroPos.x)+(p.z-heroPos.z)*(p.z-heroPos.z));
+  return (town.empty() ? std::string("poza miastem") : town) + ", " + std::to_string(int(d/100.f)) + " m od bohatera";
+  }
+
+void Viewer::dialogTalkCheck(size_t npc, const std::string& owner, const std::string& refused) {
+  // the infos of the person open by the story (Dialogs::open without the world, the hero where the info is said, as the
+  // walk has it) but closed in this talk: its place (the Folder - our guess, not a condition of the game),
+  // ConditionOwnerNearEntity (500 cm, Fix 1529), a goal of Delivery measured in the world (Fix 1572), a reward paid, or
+  // the talk refused by AssessTalk (a crime, a zone). Once per change of the list for the person
+  if(world==nullptr) return;
+  const auto& D = world->dialogs();
+  auto items = [this](const std::string& n) { return itemCount(n); };
+  const std::string lo = lower(owner);
+  Dialogs::State sim = talkState;
+  sim.storySimulation = true;
+  std::string hits;
+  size_t n = 0;
+  for(auto& in:D.all()) {
+    if(lower(in.owner)!=lo || StoryWalk::situationCond(in.cond) || (in.cond>=50 && in.cond<=53)) continue;
+    if(!in.permanent && talkState.known.count(in.name)) continue;
+    sim.place = D.townOf(in);
+    if(!D.open(in,sim,items)) continue;
+    if(refused.empty() && D.open(in,talkState,items)) continue;
+    const std::string why = refused.empty() ? D.whyClosed(in,talkState,items) : refused;
+    hits += " " + in.name + "[c" + std::to_string(in.cond) + (in.quest.empty() ? std::string() : " " + in.quest) + ": " + why + "]";
+    ++n;
+    }
+  auto& seen = dlgTalkSeen[lo];
+  if(seen==hits) return;
+  seen = hits;
+  if(hits.empty()) return;
+  const std::string place = talkState.place.empty() ? std::string("(no town)") : talkState.place;
+  if(world->onLog)
+    world->onLog("DIALOGS talk " + owner + " in " + place + ": open by the story, closed in this talk (" + std::to_string(n) + "):" + hits + " (Fix 1575)");
+  dialogNote("talk:" + lo + ":" + hits,owner + " (" + place + (npc!=SIZE_MAX ? std::string() : ", rzecz") +
+             "): otwarte według fabuły, zamknięte w rozmowie (" + std::to_string(n) + "):" + hits);
+  }
+
+void Viewer::dialogImportantWatch(uint64_t now) {
+  // an Important / News info (gEInfoType 1, 2: the person begins it - AssessActivePerception -> HasImportantInfo ->
+  // ZS_Talk) open for a person within 6 m of the hero for 20 s without a talk: the person did not begin it. 6 m and
+  // 20 s are ours (a test tool), not of the game
+  if(world==nullptr || world->heroArmed()) { dlgImportantSince.clear(); return; }
+  const auto& D = world->dialogs();
+  std::vector<size_t> near;
+  for(size_t i=0; i<world->npcCount(); ++i) {
+    if(!world->npcAlive(i) || !world->npcPerson(i) || world->npcHostile(i)) continue;
+    const Float3 p = world->npcPos(i);
+    const float dx = p.x-heroPos.x, dz = p.z-heroPos.z;
+    if(dx*dx+dz*dz>600.f*600.f || !D.has(world->npcEntity(i))) continue;
+    near.push_back(i);
+    }
+  for(auto it = dlgImportantSince.begin(); it!=dlgImportantSince.end();)
+    it = std::find(near.begin(),near.end(),it->first)==near.end() ? dlgImportantSince.erase(it) : std::next(it);
+  if(near.empty()) return;
+  auto items = [this](const std::string& n) { return itemCount(n); };
+  Dialogs::State sim = talkState;
+  for(size_t i:near) {
+    const std::string owner = world->npcEntity(i), lo = lower(owner);
+    sim.place = world->cityAt(world->npcPos(i));
+    sim.ctxOwner = owner;
+    sim.teachOwner = owner;
+    auto lc = sim.nums.find("lastcrime."+lo);
+    sim.lastCrime = lc==sim.nums.end() ? 0 : lc->second;
+    sim.guardPost = sim.guardNews = sim.bossNews = sim.pickPocket = false;
+    const g3::Info* imp = D.important(owner,sim,items);
+    if(imp==nullptr || imp->cond==50 || imp->cond==51 || StoryWalk::situationCond(imp->cond)) { dlgImportantSince.erase(i); continue; }
+    auto& e = dlgImportantSince[i];
+    if(e.second!=imp->name) e = {now,imp->name};
+    if(auto t = dlgTalkAt.find(i); t!=dlgTalkAt.end() && t->second>=e.first) { e.first = now; continue; }
+    if(now-e.first<20000) continue;
+    const std::string key = "imp:" + lo + ":" + imp->name;
+    if(dlgNoteKeys.count(key)) continue;
+    std::string state;
+    if(manualTalkOnly(i))         state += " only the hero begins talks with it (manualTalkOnly)";
+    if(world->npcAsleep(i))       state += " asleep";
+    if(world->npcDefeated(i))     state += " down";
+    if(world->npcChatting(i))     state += " in a chat with another";
+    if(world->npcSitting(i))      state += " sitting";
+    if(state.empty())             state = " nothing in the way known to the port";
+    const Float3 p = world->npcPos(i);
+    const int dist = int(std::sqrt((p.x-heroPos.x)*(p.x-heroPos.x)+(p.z-heroPos.z)*(p.z-heroPos.z)));
+    if(world->onLog)
+      world->onLog("DIALOGS important: " + owner + " has " + imp->name + " [c" + std::to_string(imp->cond) + " t" + std::to_string(imp->type) +
+                   (imp->quest.empty() ? std::string() : " " + imp->quest) + "] open (the person begins it) for 20 s, " + std::to_string(dist) +
+                   " cm from the hero, and began no talk (AssessActivePerception -> HasImportantInfo -> ZS_Talk);" + state + " (Fix 1575)");
+    dialogNote(key,owner + " (" + sim.place + "): " + imp->name + (imp->quest.empty() ? std::string() : " (" + imp->quest + ")") +
+               " - sama powinna zacząć rozmowę (typ " + std::to_string(imp->type) + "), przez 20 s obok bohatera nie zaczęła;" + state);
     }
   }

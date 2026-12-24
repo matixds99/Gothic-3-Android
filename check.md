@@ -212,6 +212,10 @@ Zasady:
   `quest-core: info … OnDelivery FollowNpc` dopiero w Reddock, potem rozmowa z Javierem (`FILLER938`). Bez rozmowy z
   Hamlarem strażnik powinien zgłosić stratę od razu po zakończeniu zadania Gorna (`DIALOGS watch: closed for good just
   now`) – porównać z PC, czy tam po dojściu z Gornem Hamlar nadal daje to zadanie.
+- Fix 1575: po kilku rozmowach w mieście w `dialogs.txt` sekcja „NIE ODPALIŁY SIĘ W TEJ GRZE” i linie `DIALOGS talk` /
+  `DIALOGS important` / `DIALOGS absent` – sprawdzić na PC kilka zgłoszonych: czy tam ta rozmowa jest w tym miejscu
+  (miejsce z Folder to reguła zgadywana portu) i czy osoba sama zaczyna rozmowę. Czy buntownicy Ardei (sektor wyłączony)
+  nie wychodzą już jako utraceni.
 
 ## Interakcje i przedmioty
 

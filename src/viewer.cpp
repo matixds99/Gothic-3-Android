@@ -6612,6 +6612,7 @@ void Viewer::resetStory(const char* why) {
   guardTalkAt.clear();
   // (Fix 1574) the dialog tester begins this game afresh (what was lost in the game before is not this game's)
   dlgClosedSeen.clear(); dlgRootsSeen.clear(); dlgSig = 0; dlgAt = 0;
+  dlgTalkSeen.clear(); dlgImportantSince.clear(); dlgTalkAt.clear(); dlgNotes.clear(); dlgNoteKeys.clear();
   if(world!=nullptr && world->onLog)
     world->onLog(std::string("story reset (") + why + ", Fix 1483): routines back to the first ones:" + (log.empty() ? std::string(" none changed") : log) +
                  "; " + std::to_string(towns) + " town states of the scripts (Switched, PoliticalAlignment) cleared, the friends' places at Ardea's fire forgotten");
@@ -12480,6 +12481,7 @@ void Viewer::talkBegin(size_t npc, const std::string& title, const std::string& 
   talk.owner = npc==SIZE_MAX ? objOwner : world->npcEntity(npc);
   talk.objPos = objPos;
   talk.title = title;
+  if(npc!=SIZE_MAX) dlgTalkAt[npc] = Application::tickCount();     // (Fix 1575) the dialog tester's watch of Important infos
   auto items = [this](const std::string& n) { return itemCount(n); };
   const auto& D = world->dialogs();
   // Fix 922: the zones at the start of a talk, to tell the restricted zone from the free one (the user's test with Uruk and Urkrass):
@@ -12554,6 +12556,7 @@ void Viewer::talkBegin(size_t npc, const std::string& title, const std::string& 
         world->onLog("talk with " + talk.owner + " refused by AssessTalk: LastPlayerCrime " + std::to_string(lc==talkState.nums.end() ? 0 : lc->second) +
                      " (HasCrimeRefuse), infos open " + (open ? "yes" : "no") + "; closed:" + D.closedReport(talk.owner,talkState,items) + " (Fix 1528)");
         }
+      dialogTalkCheck(npc,talk.owner,"AssessTalk refused the talk (said " + scriptSaid + ")");
       world->npcFace(npc,heroPos);
       world->npcGesture(npc,2.5f);
       return;
@@ -12568,6 +12571,7 @@ void Viewer::talkBegin(size_t npc, const std::string& title, const std::string& 
     if(world->onLog) world->onLog("talk: ZS_Talk (0x10024ff0) of the player with " + talk.owner + ": SetGameEvent PERM_NEWS (the first time)");
     }
   const g3::Info* first = guardWarning!=nullptr ? guardWarning : D.important(talk.owner,talkState,items);
+  if(guardWarning==nullptr) dialogTalkCheck(npc,talk.owner,"");
   const bool testTrade = npc!=SIZE_MAX && settings.test && !world->tradeGoods(npc).empty();
   if(first==nullptr && D.choices(talk.owner,talkState,items,testTrade).empty()) {
     if(world->onLog && D.has(talk.owner) && (!pester.count(npc) || Application::tickCount()-pester[npc].first>60000)) {

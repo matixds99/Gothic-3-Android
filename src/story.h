@@ -101,6 +101,7 @@ class StoryWalk {
       };
     struct QuestEnd {
       std::string         quest, text;           // a running quest: how it ends now
+      std::vector<size_t> ends;                  // (Fix 1575) the infos that end it (Delivery, SucceedQuest)
       };
     struct Check {
       size_t                    fromStart = 0, told = 0, reachHere = 0, lostAll = 0, ignored = 0;

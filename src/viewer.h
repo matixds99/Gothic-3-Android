@@ -499,6 +499,18 @@ class Viewer final : public Tempest::Window {
     std::vector<char>        dlgStart;           // reached by the walk from a new game (by info)
     std::set<size_t>         dlgClosedSeen;      // infos dialogWatch found closed for good already
     std::set<size_t>         dlgRootsSeen;       // roots of losses already written
+    // (Fix 1575) what did not fire in the world this session: infos open by the story but closed in a talk (its place,
+    // ConditionOwnerNearEntity, a goal measured in the world, AssessTalk refusing), an Important / News info open near
+    // the hero that its person does not begin, the people of open infos who are not there. Written to dialogs.txt
+    void                     dialogTalkCheck(size_t npc, const std::string& owner, const std::string& refused);
+    void                     dialogImportantWatch(uint64_t now);
+    std::string              dialogWhere(const std::string& owner) const;
+    void                     dialogNote(const std::string& key, const std::string& line);
+    std::map<std::string,std::string> dlgTalkSeen;   // owner -> the last infos found closed by the world
+    std::vector<std::string> dlgNotes;
+    std::set<std::string>    dlgNoteKeys;
+    std::map<size_t,std::pair<uint64_t,std::string>> dlgImportantSince;   // person -> since when, which info
+    std::map<size_t,uint64_t> dlgTalkAt;         // person -> when a talk with it began
     uint64_t                 dlgSig = 0, dlgAt = 0;
     // whether the port carries out a command of the infos (kInfoCommandsDone of gamescript.cpp or a bound script)
     bool                     infoCommandDone(const std::string& command) const;

@@ -899,6 +899,11 @@ class World {
     // beaten or killed (an enemy: dead; a friend: down for a while)
     bool           npcDefeated(size_t i) const { return i<npcs.size() && (npcs[i].down() || npcs[i].knocked); }
     bool           npcKilled(size_t i) const { return i<npcs.size() && npcs[i].down(); }
+    // (Fix 1575) out of the world for good (killed, Entity::Decay) - not one only switched off with its sector
+    bool           npcGoneForGood(size_t i) const { return i<npcs.size() && (npcs[i].down() || npcs[i].gone); }
+    // (Fix 1575) alive, switched off with its sector (SetSectorStatus): the story can bring it back
+    bool           npcSectorOff(size_t i) const { return i<npcs.size() && npcs[i].off && !npcs[i].down() && !npcs[i].gone && !npcs[i].sector.empty(); }
+    std::string    npcSectorName(size_t i) const { return i<npcs.size() ? npcs[i].sector : std::string(); }
     // the middle of a town by its name in any spelling (KapDun, Kap_Dun); key: how we name it (kap_dun)
     bool           townCentre(const std::string& name, Float3& p, std::string* key = nullptr) const {
       auto norm = [](const std::string& s) { std::string o; for(char c:s) if(c!='_') o += char(std::tolower(static_cast<unsigned char>(c))); return o; };

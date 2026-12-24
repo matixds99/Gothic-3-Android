@@ -1121,6 +1121,7 @@ StoryWalk::Check StoryWalk::check(const Options& opt, const std::vector<char>& f
     if(auto it = finishers.find(lower(q)); it!=finishers.end())
       for(size_t k=0; k<it->second.size() && k<4; ++k) {
         const size_t j = it->second[k];
+        e.ends.push_back(j);
         ends += (ends.empty() ? "" : "; ") + infoName(j) + " [c" + std::to_string(all[j].cond) + "]: ";
         if(told(j)) { ends += "powiedziana"; continue; }
         if(now.isOpen(j)) { ends += "OTWARTA TERAZ"; continue; }

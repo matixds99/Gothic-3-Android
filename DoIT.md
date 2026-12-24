@@ -611,6 +611,8 @@ Spis sekcji: Walka: śmierć, ogłuszenie, ciosy, wartości · Statusy i ochrony
 - **[nasze]** Fix 1574: tester rozmów (`test dialogs`, strażnik co 2 s, sprawdzenie po wczytaniu) – narzędzie testowe
   portu, gra go nie ma. Liczy na założeniach przejścia fabuły (Fix 1204); „zamknięta na zawsze” według przejść
   `gCQuest_PS::SetStatus` (0x10157840) i warunków `AreConditionsFulfilled`.
+- **[nasze]** Fix 1575: strażnik rozmów ważnych – progi 6 m i 20 s (osoba z otwartą rozmową typu 1/2 obok bohatera,
+  która nie zaczęła rozmowy) to nasze progi testowe; zasięgu `AssessActivePerception` z DLL nie odczytano.
 - **[zgad]** Fix 1207: podniesienie ze świata liczy w `OnReceiveItem` ilość stosu (gra w `InsertStack` podaje 1 – dla
   pojedynczych rzeczy świata to samo); czy podnoszenie idzie przez `InsertStack`, czy `TransferItemsTo` – nieodczytane.
   Zużycie przedmiotu (jedzenie, użycie) nie zmniejsza liczników (to nie przeniesienie – `DeleteItems`/zużycie nie woła
