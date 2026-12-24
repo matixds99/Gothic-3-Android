@@ -10360,6 +10360,8 @@ void World::readGameIni(const std::string& dir, int quality) {
     feedbackFromIni = !ge3.get("Engine.Setup","Render.FeedbackHPThreshold","").empty();
     feedbackHP    = ge3.getF("Engine.Setup","Render.FeedbackHPThreshold",feedbackHP);
     feedbackRed   = ge3.getF("Engine.Setup","Render.FeedbackRedIntensity",feedbackRed);
+    if(!ge3.get("Engine.Setup","AnimationBlending.DefaultFadeTime","").empty())
+      aniFadeIni = ge3.getF("Engine.Setup","AnimationBlending.DefaultFadeTime",-1.f);
     feedbackGreen = ge3.getF("Engine.Setup","Render.FeedbackGreenIntensity",feedbackGreen);
     feedbackGray  = ge3.getF("Engine.Setup","Render.FeedbackGrayIntensity",feedbackGray);
     if(feedbackHP>1.f) feedbackHP *= 0.01f;     // [zgad] a percentage in the file
@@ -14336,7 +14338,15 @@ void World::loadAniBlendingsOnce() {
     for(auto& f:vfs.find("blending")) { data = vfs.read(f); if(!data.empty()) break; }
     }
   if(data.empty()) {
-    if(onLog) onLog("ani blend: no G3_Ani_Blendings.txt in the archives - every motion blends over 0.2 s (the default 0x10426ddc, Fix 1555)");
+    // (Fix 1562) the game has none either (the user's list of probki.py: no file named *blending* in any archive):
+    // eCAnimationAdmin::Initialize logs "Can't open G3_Ani_Blendings.txt" and every motion blends over the
+    // StandardAniFadeTime, 0.2 s from eCAnimationAdmin::Invalidate (0x10020910, 0x10426ddc) - its setter
+    // SetStandardAniFadeTime (0x100214f0) is called by nothing in Engine.dll, Game.dll or Script_Game.dll, so the
+    // AnimationBlending.DefaultFadeTime of ge3.ini (read into eSSetupEngine +0xe0) is only logged here
+    if(onLog) onLog("ani blend: no G3_Ani_Blendings.txt in the archives (the game neither: \"Can't open\") - every motion blends over 0.2 s "
+                    "(StandardAniFadeTime, eCAnimationAdmin::Invalidate 0x10426ddc), a _Begin_ of the fight 0.1 s; ge3.ini "
+                    "AnimationBlending.DefaultFadeTime " + (aniFadeIni<0.f ? std::string("not in the file") : std::to_string(aniFadeIni).substr(0,5) +
+                    " (not handed to the animation admin by the DLLs: not used)") + " (Fix 1555/1562)");
     return;
     }
   const std::string text(data.begin(),data.end());
@@ -14393,7 +14403,10 @@ float World::aniBlendFor(const std::string& from, const std::string& to, bool fi
   float t = in;
   std::string how = "intro of the new";
   if(fight && !from.empty()) {
-    if(to.find("_Begin_")!=std::string::npos) { t = 0.1f; how = "a _Begin_ of the fight: 0.1 s (0x102baeec)"; }
+    // (Fix 1562) the port keeps the names of the motions in small letters: "_begin_" - before, "_Begin_" was never found
+    std::string low = to;
+    std::transform(low.begin(),low.end(),low.begin(),[](unsigned char ch){ return char(std::tolower(ch)); });
+    if(low.find("_begin_")!=std::string::npos) { t = 0.1f; how = "a _Begin_ of the fight: 0.1 s (0x102baeec, Fix 1562)"; }
     else { t = std::min(aniExtroBlending(from),in); how = "min(extro of the old, intro of the new) (sAICombatMoveStart)"; }
     }
   if(onLog && aniBlendLogged<40 && (t!=0.2f || aniBlendLogged<8)) {

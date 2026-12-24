@@ -1241,6 +1241,9 @@ class World {
     // (Fix 1391) ge3.ini [Engine.Setup] Render.RimLightStart, RimLightEnd, RimLightIntensity (defaults of eSSetupEngine,
     // Engine.dll: 0.65 (0x10488730), 2.2 (0x10488818), 1.0 (0x1042612c))
     float rimStart = 0.65f, rimEnd = 2.2f, rimIntensity = 1.f;
+    // (Fix 1562) ge3.ini [Engine.Setup] AnimationBlending.DefaultFadeTime (OnInitializeEngine 0x1000c3e0 -> eSSetupEngine
+    // +0xe0); -1 not in the file. Only logged: nothing in Engine/Game/Script_Game.dll hands it to the animation admin
+    float aniFadeIni = -1.f;
     // (Fix 1410) ge3.ini [Engine.Setup] Render.FeedbackHPThreshold / RedIntensity / GreenIntensity / GrayIntensity (Engine.dll
     // eSSetupEngine +0x188..+0x194 -> eCPostProcessingEffectMain::SetFeedback*Intensity, IP_Feedback.fx). [zgad] when the
     // file lacks them: a quarter of the life (as the user's recording, Fix 1033) and 1.0

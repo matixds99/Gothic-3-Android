@@ -6126,6 +6126,16 @@ wartości portu.
 - `sAICombatMoveStart` (`Game.dll` 0x1016abb0): ruch `_Begin_` przejmuje w 0,1 s (0x102baeec), inny w min(wyjście
   starego, wejście nowego). Poza walką port bierze wejście nowego ruchu.
 - **[zgad]** pierwsza liczba wpisu to wejście, druga wyjście.
+- Fix 1562: lista `probki.py` użytkownika nie zawiera żadnego pliku z „blending” w nazwie, więc w danych gry nie ma
+  `G3_Ani_Blendings.txt`. `Initialize` zapisuje wtedy „Can't open G3_Ani_Blendings.txt !” i mapy zostają puste, więc
+  każdy ruch przechodzi w czasie +0x58.
+  - +0x58 ustawia `Invalidate` (0x10020910) na 0,2 s (0x10426ddc).
+  - Ustawiacz `SetStandardAniFadeTime` (0x100214f0) nie ma wywołań w `Engine.dll`, `Game.dll` ani `Script_Game.dll`.
+  - `ge3.ini` `[Engine.Setup]` `AnimationBlending.DefaultFadeTime` silnik czyta do `eSSetupEngine` +0xe0
+    (`OnInitializeEngine` 0x1000c3e0), ale nic go stamtąd nie przekazuje. `PhysicControllerDistance` (+0xe4, domyślnie
+    2000, 0x104885b4) tak samo. W porcie oba tylko w logu.
+  - Ruch `_Begin_` w `sAICombatMoveStart` dostaje 0,1 s. Port trzyma nazwy małymi literami, więc szuka `_begin_` (przed
+    Fix 1562 warunek nie działał).
 
 ### Ragdoll (Fix 1556)
 

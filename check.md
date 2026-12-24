@@ -29,9 +29,9 @@ Zasady:
     szybkie na oko;
   - Fix 1560: strzał w głowę z łuku: `ranged: … struck X in the head (the bone …_Head…, N cm from the ray: "_Head", the
     blow x 2, Fix 1560)`; strzał w tułów: nazwa innej kości, bez `in the head`;
-  - `G3_Ani_Blendings.txt`: log 24.12 – `no G3_Ani_Blendings.txt in the archives`. Lista plików:
-    `python probki.py BLEND "(?i)blending" --list` (wynik `Download/lista_BLEND.txt`); gra bierze plik przez
-    `eCArchiveManager::GetFile`, może leżeć poza `.pak`.
+  - ~~`G3_Ani_Blendings.txt`: czy jest w danych gry~~ – lista `probki.py` pusta (użytkownik 24.12): gra go nie ma,
+    każdy ruch 0,2 s (Fix 1562). Fix 1562: w walce linie `ani blend: … -> …_begin_…: 0.100 s, a _Begin_ of the fight` i
+    raz `ge3.ini AnimationBlending.DefaultFadeTime …` (wartość z pliku albo „not in the file”).
 
 - ~~Fix 1554–1556 (walka z DLL)~~ – log 24.12: `fight dll: on` działa, sprężyny 20050 / tłumienie 0,001 u wszystkich
   (domyślne silnika), pliku `G3_Ani_Blendings.txt` brak w archiwach; NPC stoją i nie atakują (→ Fix 1557–1558), orkowie
