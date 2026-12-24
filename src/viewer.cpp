@@ -14708,8 +14708,9 @@ void Viewer::paintMenu(Painter& p) {
     };
 
   if(menuArt[0]==nullptr) {
-    centred(fontBig,"Gothic 3",H*0.17f,gold);
-    centred(fontSmall,"Android",H*0.24f,light);
+    // (Fix 1584) without the picture of the game's menu: the name of the port (Gothic 3 is a trademark of THQ Nordic)
+    centred(fontBig,"G3 Android",H*0.17f,gold);
+    centred(fontSmall,"port fanowski Gothic 3",H*0.24f,light);
     }
   // with the game's picture the items stand on its banner, below the title
   float y = menuArt[0]!=nullptr ? H*0.55f : H*0.40f, dy = H*0.082f;
@@ -14739,13 +14740,35 @@ void Viewer::paintMenu(Painter& p) {
       if(settings.test) { item("Konsola",y,ActConsole); y += dy; }
       item("Menu główne",y,ActMainMenu);
       break;
-    case Screen::About:
-      p.setFont(fontSmall);
-      centred(fontSmall,"Nowy silnik dla Gothic 3 na Androida.",H*0.38f,light);
-      centred(fontSmall,"Wymaga oryginalnych plików gry.",H*0.44f,light);
-      centred(fontSmall,"Gra należy do jej twórców i wydawców.",H*0.50f,dim);
-      item("Wróć",H*0.70f,ActBack);
+    case Screen::About: {
+      // (Fix 1585) whose the game is, that the port is not theirs, and the licenses: the LGPL of the Bink decoder
+      // (lib/bink) asks for its copyright notice among the notices the program shows and for a way to its text (the
+      // texts go with the APK in assets/licenses, Fix 1585, and stand in the repository). A line wider than the screen
+      // shrinks; with a large "Skala interfejsu" the lines move closer so that "Wróć" stays on the screen
+      static const char* const lines[] = {
+        "Nowy silnik dla Gothic 3 na Androida.",
+        "Wymaga oryginalnych plików gry z własnej kopii (Steam, GOG).",
+        "Gothic 3 należy do THQ Nordic GmbH, grę stworzyło studio Piranha Bytes.",
+        "Projekt fanowski, niezwiązany z THQ Nordic ani Piranha Bytes.",
+        "Kod portu: licencja MIT. Dekoder filmów Bink: LGPL 2.1 lub nowsza,",
+        "na podstawie FFmpeg (P. Ross, D. Verkamp, K. Shishkov) i OpenGothic.",
+        "Teksty licencji: w APK (assets/licenses) i w kodzie źródłowym:",
+        "github.com/matixds99/Gothic-3-Android",
+        };
+      const int   n   = int(sizeof(lines)/sizeof(lines[0]));
+      const float px  = H*0.034f*uk;
+      const float y0  = H*0.34f;
+      const float gap = std::min(std::max(H*0.045f,px*1.3f),(H*0.84f-y0)/float(n-1));
+      for(int k=0; k<n; ++k) {
+        const float tw  = textW(fontSmall,lines[k]);
+        const float fit = std::min(1.f,std::min(W*0.94f/std::max(tw,1.f),gap/(px*1.15f)));
+        if(fit<1.f) fontSmall.setPixelSize(px*fit);
+        centred(fontSmall,lines[k],y0+gap*float(k),k<2 ? light : dim);
+        if(fit<1.f) fontSmall.setPixelSize(px);
+        }
+      item("Wróć",y0+gap*float(n-1)+H*0.09f,ActBack);
       break;
+      }
     case Screen::Save:
     case Screen::Load: {
       // the slots: when it was saved, the hour in the game, the gold; free ones

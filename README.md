@@ -123,7 +123,8 @@ python tools/g3world.py --meshes meshout --materials mat --images img --out geld
 ## Licencja
 
 Kod źródłowy: [MIT](LICENSE), poza dekoderem filmów Bink w `lib/bink` – ten ma licencję LGPL 2.1 lub nowszą
-([lib/bink/COPYING.LGPLv2.1](lib/bink/COPYING.LGPLv2.1)). Gothic 3 i jego dane należą do THQ Nordic – [NOTICE.md](NOTICE.md).
+([lib/bink/COPYING.LGPLv2.1](lib/bink/COPYING.LGPLv2.1)). Gothic 3 i jego dane należą do THQ Nordic – [NOTICE.md](NOTICE.md)
+(tam też: jak port korzysta z `Script_Game.dll` gracza, nazwa „G3 Android” i ikona aplikacji, licencje w APK).
 
 ## Próbki plików gry na telefonie (Termux)
 

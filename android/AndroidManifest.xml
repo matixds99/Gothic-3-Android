@@ -13,7 +13,9 @@
     </queries>
     <uses-feature android:name="android.hardware.vulkan.level" android:version="0" android:required="true" />
     <uses-feature android:name="android.hardware.vulkan.version" android:version="0x00401000" android:required="true" />
-    <application android:label="Gothic 3" android:icon="@mipmap/ic_launcher" android:roundIcon="@mipmap/ic_launcher_round"
+    <!-- (Fix 1584) the name of the port, not of the game: Gothic 3 is a trademark of THQ Nordic; the icon was generated
+         for this project (NOTICE.md) -->
+    <application android:label="G3 Android" android:icon="@mipmap/ic_launcher" android:roundIcon="@mipmap/ic_launcher_round"
         android:hasCode="true" android:allowBackup="false" android:largeHeap="true"
         android:requestLegacyExternalStorage="true"
         android:theme="@android:style/Theme.Material.NoActionBar.Fullscreen">

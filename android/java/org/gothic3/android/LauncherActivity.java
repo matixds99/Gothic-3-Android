@@ -92,7 +92,8 @@ public final class LauncherActivity extends Activity {
         LinearLayout header = new LinearLayout(this);
         header.setOrientation(LinearLayout.VERTICAL);
         header.setGravity(Gravity.CENTER_VERTICAL);
-        TextView name = text("Gothic 3", 40, CREAM);
+        // (Fix 1584) the name of the port; "Gothic 3" stays only where it names the game (the card on the right)
+        TextView name = text("G3 Android", 40, CREAM);
         name.setTypeface(Typeface.create("serif", Typeface.BOLD));
         name.setShadowLayer(dp(8), 0, dp(2), 0xaa000000);
         header.addView(name);
@@ -101,10 +102,11 @@ public final class LauncherActivity extends Activity {
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(dp(180), dp(2));
         lp.setMargins(0, dp(6), 0, dp(10));
         header.addView(line, lp);
-        TextView ver = text("Android · wersja " + version(), 14, GREY);
+        TextView ver = text("Port fanowski · wersja " + version(), 14, GREY);
         ver.setLetterSpacing(0.05f);
         header.addView(ver);
-        TextView note = text("Wymaga własnej kopii Gothic 3 (Steam, GOG).\nGothic 3 © THQ Nordic, projekt fanowski.", 12, 0xff8a8378);
+        TextView note = text("Wymaga własnej kopii Gothic 3 (Steam, GOG).\nGothic 3 © THQ Nordic GmbH, twórca: Piranha Bytes.\n"
+                + "Projekt fanowski, niezwiązany z THQ Nordic ani Piranha Bytes.", 12, 0xff8a8378);
         note.setPadding(0, dp(18), 0, 0);
         note.setLineSpacing(dp(2), 1f);
         header.addView(note);

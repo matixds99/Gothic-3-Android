@@ -19,11 +19,3 @@ AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
 LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
-
---------------------------------------------------------------------------------
-This license covers only the source code in this repository. It does not cover
-Gothic 3 or any of its game data. See NOTICE.md.
-
-The Bink video decoder in lib/bink is not covered by this license: it is licensed
-under the GNU Lesser General Public License, version 2.1 or later
-(lib/bink/COPYING.LGPLv2.1, lib/bink/README.md).

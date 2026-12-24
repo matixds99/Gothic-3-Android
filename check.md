@@ -224,6 +224,10 @@ Zasady:
   [a] to braki, które skróty twórców dotąd ukrywały. `dialogs.txt` na początku nowej gry: `UTRACONYCH 0`, brak Pyrana
   w utraconych; nagłówek `(Fix 1574-1578)`; w „OTWARTE, ALE OSOBY NIE MA” bez `Auftraggeber`, `Talkmaster`, `FidelCastro`,
   `sh`; przy `Ardea_Spawn_Point` / `G3_Object_Interact_Bed_06` „encja … jest w plikach świata” albo „ani encja”.
+- Fix 1584–1586 (po zbudowaniu APK): pod ikoną „G3 Android”, w launcherze nagłówek „G3 Android” i nota o THQ Nordic;
+  w menu „O projekcie” osiem wierszy mieści się na ekranie także przy największej „Skali interfejsu”, „Wróć” widoczne;
+  APK zawiera licencje (Termux: `unzip -l Download/Gothic3.apk | grep licenses` – cztery pliki). Kafelek portu w
+  launcherze OpenGothic-Android ma nazwę z tamtego repozytorium (nie zmieniana tutaj).
 - Fix 1581–1582: w logu walki zamiast `at 2147483647 cm` prawdziwa odległość; linia `SetPartyLeader: unsupported member
   … (nazwa) or leader … (nazwa)` – kogo skrypt chciał przypisać (do ustalenia, który skrypt to robi).
 

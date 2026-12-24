@@ -114,6 +114,13 @@ endif()
 
 if(ANDROID)
   include("${G3_TEMPEST_DIR}/Engine/cmake/TempestAndroid.cmake")
+  # (Fix 1585) the licenses go with every APK (assets/licenses): the MIT license of the port, NOTICE.md and the LGPL of
+  # the Bink decoder (lib/bink), which asks for a copy of its license with each copy of the program
+  set(G3_APK_ASSETS "${CMAKE_BINARY_DIR}/apk-assets")
+  configure_file(LICENSE                  "${G3_APK_ASSETS}/licenses/LICENSE"                COPYONLY)
+  configure_file(NOTICE.md                "${G3_APK_ASSETS}/licenses/NOTICE.md"              COPYONLY)
+  configure_file(lib/bink/COPYING.LGPLv2.1 "${G3_APK_ASSETS}/licenses/bink-COPYING.LGPLv2.1" COPYONLY)
+  configure_file(lib/bink/README.md       "${G3_APK_ASSETS}/licenses/bink-README.md"         COPYONLY)
   add_android_apk(Gothic3-apk
     PACKAGE_NAME org.gothic3.android
     VERSION_CODE 3
@@ -121,5 +128,6 @@ if(ANDROID)
     CODE gothic3
     MANIFEST android/AndroidManifest.xml
     JAVA_DIRS android/java
-    RESOURCE_DIRS android/res)
+    RESOURCE_DIRS android/res
+    ASSET_DIRS "${G3_APK_ASSETS}")
 endif()
