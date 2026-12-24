@@ -78,6 +78,13 @@ static bool situationInfo(const g3::Info& in) {
   return isHero(in.owner) && (in.cond==14 || in.cond==15 || in.cond==28 || in.cond==29 || in.cond==33);
   }
 
+bool StoryWalk::developersTest(const g3::Info& in) {
+  return in.folder.size()>=11 && lower(in.folder.substr(0,11))=="test_quests";
+  }
+
+// (Fix 1576) not played by the walk: the situation of the world decides it, or a test info of the developers
+static bool notPlayed(const g3::Info& in) { return situationInfo(in) || StoryWalk::developersTest(in); }
+
 StoryWalk::StoryWalk(const Dialogs& d) : D(d) {
   const auto& all = D.all();
   std::map<std::string,size_t> ownerIdx;
@@ -88,14 +95,29 @@ StoryWalk::StoryWalk(const Dialogs& d) : D(d) {
     auto it = ownerIdx.find(o);
     if(it==ownerIdx.end()) { it = ownerIdx.emplace(o,owners.size()).first; owners.push_back(o); ownerInfos.emplace_back(); }
     ownerOf[i] = it->second;
-    ownerInfos[it->second].push_back(i);
+    // (Fix 1576) the test infos of the developers are told by no one: out of the owners' lists, setting nothing below
+    if(!developersTest(in)) ownerInfos[it->second].push_back(i);
     byName.emplace(lower(in.name),i);
     }
+  // (Fix 1577) one talk takes its infos in the order the game offers them: the Important / News infos the person begins
+  // (gEInfoType 1, 2: HasImportantInfo -> StartInfoManager) first, then the choices as gCInfoManager_PS::GetInfoList
+  // (Game.dll 0x101ce2f0) sorts them with SortInfosCbk (0x101cde00) - by the ConditionType (General 3 before Open 5,
+  // Activator 6, Running 7, Delivery 8 ...), then by SortID. Before: by SortID alone, so a Delivery (8) could be told
+  // before the Running (7) infos the menu puts above it (Pyran: the reward chosen in SKALVERAM31015 / 31016 lost when
+  // SKALVERAM3682 came first) [zgad: the player picks the first choice the menu shows]
+  auto first = [&](const g3::Info& in) { return in.type==1 || in.type==2; };
   for(auto& v:ownerInfos)
-    std::stable_sort(v.begin(),v.end(),[&](size_t a, size_t b){ return all[a].sort<all[b].sort; });
+    std::stable_sort(v.begin(),v.end(),[&](size_t a, size_t b){
+      const auto& x = all[a];
+      const auto& y = all[b];
+      if(first(x)!=first(y)) return first(x);
+      if(!first(x) && x.cond!=y.cond) return x.cond<y.cond;
+      return uint32_t(x.sort)<uint32_t(y.sort);
+      });
   // who makes what known, begins and ends which quest
   for(size_t i=0; i<all.size(); ++i) {
     const auto& in = all[i];
+    if(developersTest(in)) continue;
     setters[lower(in.name)].push_back(i);
     const std::string q = lower(in.quest), me = lower(in.owner);
     if(!q.empty() && (in.cond==6 || in.cond==21)) starters[q].push_back(i);
@@ -413,7 +435,7 @@ struct StoryWalk::Sim {
 
   bool isOpen(size_t i) {
     const auto& in = D.all()[i];
-    if(gone(in) || situationInfo(in)) return false;
+    if(gone(in) || notPlayed(in)) return false;
     // the hero is wherever the info is said (its town), talking to its owner
     st.place      = D.townOf(in);
     st.ctxOwner   = in.owner;
@@ -631,7 +653,7 @@ struct StoryWalk::Sim {
     const auto& all = D.all();
     for(size_t i=0; i<all.size(); ++i) {
       const auto& in = all[i];
-      if(taken[i] || B.avoid.count(i) || gone(in) || situationInfo(in)) continue;
+      if(taken[i] || B.avoid.count(i) || gone(in) || notPlayed(in)) continue;
       if(isOpen(i)) { if(!dirty[ownerOf()[i]]) { dirty[ownerOf()[i]] = 1; queue.push_back(ownerOf()[i]); any = true; } continue; }
       for(auto& k:in.knows) {
         if(st.known.count(k) || W.setters.count(lower(k))) continue;
@@ -690,6 +712,9 @@ StoryWalk::Block StoryWalk::whyAt(const Sim& s, size_t i, std::set<size_t>& seen
   // (Fix 1574) told in the game before the walk began ("test story here", the dialog tester): before, "a reason the
   // walk cannot name"
   if(!in.permanent && st.known.count(in.name)) return {'d',"told already in this game"};
+  // (Fix 1576) a test info of the developers: itself not counted ('t'); as the cause of another info the game's own ('b')
+  if(developersTest(in))
+    return {depth==0 ? 't' : 'b',"after the test info of the developers " + in.owner + "/" + in.name + " (Folder " + in.folder + "): no player reaches it"};
   if(s.B.avoid.count(i)) return {'x',"avoided by the branch"};
   if(auto it = s.dead.find(lower(in.owner)); it!=s.dead.end()) return {'c',"person " + in.owner + " " + it->second};
   if(situationInfo(in))
@@ -838,6 +863,7 @@ StoryWalk::Result StoryWalk::run(const Options& opt, const Branch& br) const {
   for(size_t i=0; i<all.size(); ++i) {
     if(R.got[i]) ++R.reached;
     if(situationInfo(all[i])) ++R.situation;
+    else if(developersTest(all[i])) ++R.tests;
     }
   for(auto& q:D.questNames()) {
     const int gs = s.st.status(q);
@@ -854,6 +880,7 @@ StoryWalk::Result StoryWalk::run(const Options& opt, const Branch& br) const {
     R.rootOf[i] = b;
     if(b.cat=='x') { ++R.choice; continue; }
     if(b.cat=='d') { ++R.done; continue; }
+    if(b.cat=='t') continue;
     auto& r = R.roots[std::string("(") + b.cat + ") " + b.text];
     if(r.first++==0) r.second = all[i].owner + "/" + all[i].name;
     }
@@ -903,7 +930,7 @@ std::vector<std::string> StoryWalk::report(const Options& opt, const std::vector
     const std::string h = "STORY " + r.name + ": ";
     out.push_back("== " + r.name + " - " + r.what + " ==");
     out.push_back(h + "rozmowy osiągnięte " + std::to_string(r.reached) + " z " + std::to_string(r.total) + " (sytuacyjne, nie grane: " +
-                  std::to_string(r.situation) + "; zamknięte wyborem gałęzi " + std::to_string(r.choice) + ", po fakcie " +
+                  std::to_string(r.situation) + "; testowe twórców, Test_Quests, pominięte: " + std::to_string(r.tests) + "; zamknięte wyborem gałęzi " + std::to_string(r.choice) + ", po fakcie " +
                   std::to_string(r.done) + "), rundy " + std::to_string(r.rounds) + ", " + std::to_string(int(r.ms)) + " ms");
     out.push_back(h + "zadania ukończone " + std::to_string(r.questsDone.size()) + ", nieudane " + std::to_string(r.questsFailed.size()) +
                   ", nadal aktywne " + std::to_string(r.questsRunning.size()) + "; zakończone przez otrzymanie przedmiotów (OnReceiveItem, Fix 1208): " +
@@ -950,11 +977,12 @@ std::vector<std::string> StoryWalk::report(const Options& opt, const std::vector
   std::vector<char> any(all.size(),0);
   for(auto& r:res) for(size_t i=0; i<all.size() && i<r.got.size(); ++i) if(r.got[i]) any[i] = 1;
   std::map<std::string,std::pair<int,std::string>> roots;
-  size_t never = 0, sit = 0, choice = 0, done = 0;
+  size_t never = 0, sit = 0, choice = 0, done = 0, tests = 0;
   for(size_t i=0; i<all.size(); ++i) {
     if(any[i]) continue;
-    ++never;
     const Block& b = res[0].rootOf[i];
+    if(developersTest(all[i])) { ++tests; continue; }
+    ++never;
     if(situationInfo(all[i])) { ++sit; continue; }
     if(b.cat=='x') { ++choice; continue; }
     if(b.cat=='d') { ++done; continue; }
@@ -962,7 +990,8 @@ std::vector<std::string> StoryWalk::report(const Options& opt, const std::vector
     if(e.first++==0) e.second = all[i].owner + "/" + all[i].name;
     }
   out.push_back("== GDZIE FABUŁA UTYKA: rozmowy nieosiągnięte w żadnej gałęzi " + std::to_string(never) + " (sytuacyjne " +
-                std::to_string(sit) + ", wybór " + std::to_string(choice) + ", po fakcie " + std::to_string(done) + ") ==");
+                std::to_string(sit) + ", wybór " + std::to_string(choice) + ", po fakcie " + std::to_string(done) + "; testowe twórców poza tym: " +
+                std::to_string(tests) + ") ==");
   static const std::pair<char,const char*> cats[] = {{'a',"(a) brak w porcie"},{'b',"(b) tak samo w oryginale (albo skrypt, którego port nie zna)"},
                                                      {'c',"(c) założenie symulacji"}};
   for(auto& [c,title]:cats) {
@@ -1012,8 +1041,16 @@ bool StoryWalk::matters(size_t i, const Dialogs::State& st) const {
 
 bool StoryWalk::closedForGood(size_t i, const Dialogs::State& st, const std::function<bool(const std::string&)>& dead,
                               std::string* why) const {
+  std::string w;
+  if(!closedNow(i,st,dead,&w) || !matters(i,st)) return false;
+  if(why) *why = w;
+  return true;
+  }
+
+bool StoryWalk::closedNow(size_t i, const Dialogs::State& st, const std::function<bool(const std::string&)>& dead,
+                          std::string* why) const {
   const auto& in = D.all()[i];
-  if(situationInfo(in) || (in.cond>=50 && in.cond<=53) || condNever(in.cond)) return false;
+  if(notPlayed(in) || (in.cond>=50 && in.cond<=53) || condNever(in.cond)) return false;
   if(!in.permanent && st.known.count(in.name)) return false;
   std::string w;
   if(dead && !isHero(in.owner) && dead(in.owner)) w = "person " + in.owner + " dead";
@@ -1041,7 +1078,7 @@ bool StoryWalk::closedForGood(size_t i, const Dialogs::State& st, const std::fun
     if(need!=0 && (need&can)==0)
       w = "quest " + in.quest + " " + statusName(gs) + ", condition c" + std::to_string(in.cond) + " asks for another state";
     }
-  if(w.empty() || !matters(i,st)) return false;
+  if(w.empty()) return false;
   if(why) *why = w;
   return true;
   }
@@ -1067,7 +1104,7 @@ StoryWalk::Check StoryWalk::check(const Options& opt, const std::vector<char>& f
     if(fs) ++C.fromStart;
     if(told(i)) { ++C.told; continue; }
     if(R.got[i]) ++C.reachHere;
-    else if(fs && !situationInfo(in) && !(in.cond>=50 && in.cond<=53)) {
+    else if(fs && !notPlayed(in) && !(in.cond>=50 && in.cond<=53)) {
       ++C.lostAll;
       const Block& b = R.rootOf[i];
       const size_t root = b.path.empty() ? i : b.path.front();
@@ -1093,6 +1130,20 @@ StoryWalk::Check StoryWalk::check(const Options& opt, const std::vector<char>& f
       }
     if(now.isOpen(i)) C.openNow.push_back(i);
     }
+  // (Fix 1578) lost only when the state now shuts its root for good (closedNow: its person dead, its quest past the states
+  // its condition asks for, a game event it must not know set for good); the walk from here can miss an info only
+  // because it took another way first (24.12, a new game: the hero's five mana potions opened Pyran's other Activator
+  // SKALVERAM3678, the walk ended Pyran_BringPotions before the reward was chosen - "lost" at the start of the game)
+  {
+    const std::function<bool(const std::string&)> dead = [&](const std::string& o) { return opt.dead.count(lower(o))>0; };
+    std::vector<Lost> keep;
+    for(auto& g:C.lost) {
+      std::string w;
+      if(closedNow(g.root,opt.start,dead,&w)) keep.push_back(std::move(g));
+      else { C.lostAll -= g.infos.size(); C.unsure.push_back(std::move(g)); }
+      }
+    C.lost = std::move(keep);
+  }
   for(auto& g:C.lost) g.chain = g.infos.size()>1 || !g.quests.empty() || matters(g.root,opt.start);
   std::stable_sort(C.lost.begin(),C.lost.end(),[&](const Lost& a, const Lost& b) {
     if(a.chain!=b.chain) return a.chain;

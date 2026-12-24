@@ -215,7 +215,17 @@ Zasady:
 - Fix 1575: po kilku rozmowach w mieście w `dialogs.txt` sekcja „NIE ODPALIŁY SIĘ W TEJ GRZE” i linie `DIALOGS talk` /
   `DIALOGS important` / `DIALOGS absent` – sprawdzić na PC kilka zgłoszonych: czy tam ta rozmowa jest w tym miejscu
   (miejsce z Folder to reguła zgadywana portu) i czy osoba sama zaczyna rozmowę. Czy buntownicy Ardei (sektor wyłączony)
-  nie wychodzą już jako utraceni.
+  nie wychodzą już jako utraceni. (24.12, nowa gra, przed rozmowami: sekcja „OTWARTE, ALE OSOBY NIE MA” działa –
+  osoby testowe twórców i `Ardea_Spawn_Point`, `G3_Object_Interact_Bed_06`; utraconych z Ardei brak; rozmów w świecie
+  jeszcze nie było – reszta czeka)
+- Fix 1576–1580: `test story` od nowej gry i `test dialogs` na początku nowej gry. W `story.txt` w każdej gałęzi
+  `testowe twórców, Test_Quests, pominięte: N` (ok. 490); nie ma już `Mannig_Men4Okara [d] … Running already` (skrót
+  `sh/BPANKRATZ31792`); porównać liczby (rozmowy, zadania ukończone, „GDZIE FABUŁA UTYKA” [a]/[b]) z 24.12 – nowe blokady
+  [a] to braki, które skróty twórców dotąd ukrywały. `dialogs.txt` na początku nowej gry: `UTRACONYCH 0`, brak Pyrana
+  w utraconych; nagłówek `(Fix 1574-1578)`; w „OTWARTE, ALE OSOBY NIE MA” bez `Auftraggeber`, `Talkmaster`, `FidelCastro`,
+  `sh`; przy `Ardea_Spawn_Point` / `G3_Object_Interact_Bed_06` „encja … jest w plikach świata” albo „ani encja”.
+- Fix 1581–1582: w logu walki zamiast `at 2147483647 cm` prawdziwa odległość; linia `SetPartyLeader: unsupported member
+  … (nazwa) or leader … (nazwa)` – kogo skrypt chciał przypisać (do ustalenia, który skrypt to robi).
 
 ## Interakcje i przedmioty
 

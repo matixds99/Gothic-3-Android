@@ -1265,7 +1265,10 @@ void ScriptDll::bindEngine() {
       return;
       }
     if(!isNpc(entityOf(c.self()),n) || (leader!=kNone && leader!=kHero)) {
-      if(host.log) host.log("scriptdll: SetPartyLeader: unsupported member or leader " + hex(leader));
+      // (Fix 1582) both handles with their names: the log of 24.12 had only the leader (0xe0000029, a person)
+      if(host.log) host.log("scriptdll: SetPartyLeader: unsupported member " + hex(entityOf(c.self())) +
+                            (isNpc(entityOf(c.self()),n) && host.name ? " (" + host.name(n) + ")" : std::string(" (no person)")) +
+                            " or leader " + hex(leader) + (isNpc(leader,ln) && host.name ? " (" + host.name(ln) + ")" : std::string()));
       c.ret(0);
       return;
       }

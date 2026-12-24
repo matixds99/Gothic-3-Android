@@ -52,14 +52,15 @@ class StoryWalk {
     // a reason an info was not reached, followed back to its root
     struct Block {
       char        cat = 0;      // 'a' port, 'b' the game itself, 'c' an assumption of the walk, 'x' a choice of the
-                                // branch (not stuck), 'd' done already (told before, its quest over)
+                                // branch (not stuck), 'd' done already (told before, its quest over), 't' (Fix 1576)
+                                // a test info of the developers (Folder Test_Quests/), not a part of the game
       std::string text;
       std::vector<size_t> path; // (Fix 1574) the infos of the chain: the root (where it stops) first, the info asked last
       };
 
     struct Result {
       std::string               name, what;
-      size_t                    reached = 0, total = 0, situation = 0, rounds = 0;
+      size_t                    reached = 0, total = 0, situation = 0, rounds = 0, tests = 0;
       std::vector<char>         got;                       // by info
       std::vector<std::string>  questsDone, questsFailed, questsRunning;
       std::vector<std::string>  stuckQuests;               // "quest: why it does not close"
@@ -107,6 +108,9 @@ class StoryWalk {
       size_t                    fromStart = 0, told = 0, reachHere = 0, lostAll = 0, ignored = 0;
       std::vector<Lost>         lost;            // chains first, then by the name of the root
       std::vector<size_t>       openNow;         // infos open now (wherever their person is), not told
+      // (Fix 1578) infos the walk from here no longer reaches although nothing in the state now closes them for good
+      // (its root can still open - the walk took another way, e.g. an alternative of the same quest first): not lost
+      std::vector<Lost>         unsure;
       std::vector<QuestEnd>     running;
       double                    ms = 0;
       };
@@ -119,10 +123,17 @@ class StoryWalk {
     bool                closedForGood(size_t info, const Dialogs::State& st, const std::function<bool(const std::string&)>& dead,
                                       std::string* why = nullptr) const;
     std::string         infoName(size_t info) const;
+    // (Fix 1578) closedForGood without the test whether its loss takes something else with it
+    bool                closedNow(size_t info, const Dialogs::State& st, const std::function<bool(const std::string&)>& dead,
+                                  std::string* why = nullptr) const;
 
     // the names of the gEInfoCondType values the walk does not play (crimes, guards, the party, lessons, trade): the
     // situation of the world decides them, not the story
     static bool situationCond(uint32_t c);
+    // (Fix 1576) the test infos of the developers: their Folder begins with Test_Quests/ (the persons Auftraggeber,
+    // FidelCastro, Talkmaster of no world file; the shortcuts of sh in Test_Quests/Storyhelper that run, end quests and
+    // give their items at once). No player reaches them; the walk and the dialog tester leave them out
+    static bool developersTest(const g3::Info& in);
 
   private:
     const Dialogs& D;

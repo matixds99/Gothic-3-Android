@@ -3731,7 +3731,9 @@ void World::fightUpdate(float dt, Float3& heroPos, float& heroYaw, HeroFight& hf
     if(best!=was && onLog && best!=combat::kNone)
       onLog("fight: " + n.e.name + " (team " + std::to_string(d.team) + ", level " + std::to_string(d.level) + ", hp " +
             std::to_string(int(n.hp)) + "/" + std::to_string(int(n.hpMax)) + ") goes for " + F.nameOf(best) + " at " +
-            std::to_string(int(bestD)) + " cm");
+            // (Fix 1581) the distance to the foe itself: a foe of the perception (spellFoe, AssessTarget) left bestD unset -
+            // "at 2147483647 cm" in the log of 24.12
+            std::to_string(int(combat::length(cs.view(best).pos-cv(n.pos)))) + " cm");
     const auto sv = cs.view(s.id);
     s.brain->active = best!=combat::kNone;
     // (Fix 1484) a raider with no foe going (back) to its AttackPoint: ContinueRoutine gives ZS_RevolutionAttack again (Fix 1197)

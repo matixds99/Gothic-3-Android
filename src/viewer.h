@@ -578,6 +578,9 @@ class Viewer final : public Tempest::Window {
     // Fix 612: the hero sleeps in a bed (PS_Interact_SleepBed / _SleepGround -> PlayerSleep 0x10076440)
     void                     heroSleep(const World::Focus& f);
     std::string              startupSkills();           // the start skills learned; the ones added now
+    struct StartStack { const char* name; int amount; int hotKey; };
+    static const std::vector<StartStack>&  startupThings();   // InventoryAssureStartupItems: the things of a new game
+    static const std::vector<std::string>& startupLearned();  // and the skills it gives learned
     // JoinPlayerMob / JoinPlayerSlavery / DismissPlayerMob of Script_Game.dll (Fix 618): what happened (the log)
     std::string              partyScript(size_t npc, const std::string& name);
     void                     heroSleepTo(int hourTo, const std::string& why);   // PlayerSleep(hour): lies down first

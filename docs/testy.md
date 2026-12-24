@@ -25,7 +25,12 @@ Trwa sekundy (na komputerze z 4600 sztucznymi rozmowami i 17 gałęziami ok. 0,7
 
 1. Pętla do punktu stałego, osoba po osobie („rozmowa”): otwarte rozmowy tej osoby (warunki jak w grze –
    `Dialogs::open`, czyli `gCInfo_PS::AreConditionsFulfilled` w porcie; miejsce: bohater jest w mieście z `Folder`
-   rozmowy) są „mówione” po kolei (najpierw cel gałęzi, potem `SortID`); po rozmowie `TalkedToPlayer` (koniec `Hello`).
+   rozmowy) są „mówione” po kolei (najpierw cel gałęzi, potem rozmowy ważne – typ 1/2, osoba zaczyna sama – i wybory w
+   kolejności menu gry: `SortInfosCbk` 0x101cde00 – typ warunku, potem `SortID`; Fix 1577, wcześniej sam `SortID`); po
+   rozmowie `TalkedToPlayer` (koniec `Hello`). Rozmowy testowe twórców (folder `Test_Quests/…`: osoby `Auftraggeber`,
+   `FidelCastro`, `Talkmaster`, skróty `sh` z `Test_Quests/Storyhelper`) są pomijane i liczone osobno (Fix 1576: wcześniej
+   przejście mówiło ich 358 – uruchamiały i kończyły zadania, dawały przedmioty zadań i zdarzenia zakończeń od razu).
+   Przejście od nowej gry zaczyna z torbą i umiejętnościami `InventoryAssureStartupItems` (Fix 1579).
    Jednorazowe raz, `Permanent` też tylko raz (drugi raz nic nowego nie daje). End / NothingToSay / Back / StepBack
    liczą się jako osiągnięte, nic nie robią.
 2. Powiedziana rozmowa robi to, co port: `GoldCost` (`gCInfo_PS::Execute`), polecenia zmieniające stan rozmów
@@ -52,7 +57,7 @@ Trwa sekundy (na komputerze z 4600 sztucznymi rozmowami i 17 gałęziami ok. 0,7
 
 ### Wynik (`story.txt`)
 
-Dla każdej gałęzi: rozmowy osiągnięte z wszystkich (osobno: sytuacyjne, zamknięte wyborem gałęzi, po fakcie), zadania
+Dla każdej gałęzi: rozmowy osiągnięte z wszystkich (osobno: sytuacyjne, testowe twórców, zamknięte wyborem gałęzi, po fakcie), zadania
 ukończone/nieudane/aktywne, zakończenia (`EndGame`) i rozdziały (`SetChapter`), liczba założeń według rodzaju, dla gałęzi
 innych niż `all` różnica ukończonych zadań, cel gałęzi nieosiągnięty, **aktywne zadania, które się nie zamykają** (z
 przyczyną: co blokuje rozmowę kończącą). Na końcu **GDZIE FABUŁA UTYKA**: rozmowy nieosiągnięte w żadnej gałęzi, z
@@ -101,6 +106,12 @@ z jednym korzeniem są jedną grupą, razem z zadaniami, których już nie da si
 (Success, Failed, Obsolete, Cancelled, Won), a warunek chce innego; zdarzenie, którego rozmowa nie może znać, ustawione
 i żadna rozmowa go nie czyści.
 
+Grupa jest utracona tylko wtedy, gdy jej korzeń jest zamknięty na zawsze w stanie tej gry (Fix 1578). Gdy przejście stąd
+nie dochodzi do rozmowy, ale nic w stanie gry jej nie zamyka (przejście poszło inną drogą, np. inny Activator tego samego
+zadania), grupa trafia do sekcji „NIEPEWNE” i nie liczy się jako utracona. Przykład z 24.12 (nowa gra): pięć mikstur many
+bohatera otwierało u Pyrana drugi Activator, przejście kończyło `Pyran_BringPotions` przed wyborem nagrody i tester
+zgłaszał nagrodę jako utraconą.
+
 ### Wynik (`Gothic3Android/dialogs.txt`)
 
 - podsumowanie: rozmowy, osiągalne od nowej gry, powiedziane, osiągalne stąd, utracone, otwarte teraz;
@@ -109,6 +120,7 @@ i żadna rozmowa go nie czyści.
   sprawdzić na PC, czy w tym miejscu fabuły jest jeszcze dostępna; jeśli tak, błąd portu), [x] wybór, [c] śmierć albo
   założenie, [a] port, [b] tak samo w grze;
 - pojedyncze utracone (inne zakończenia, powitania);
+- **NIEPEWNE**: przejście z tego stanu ich nie osiąga, ale nic ich nie zamyka (nie utracone; korzeń i przyczyna z przejścia);
 - **ZADANIA AKTYWNE**: czym kończy się teraz każde trwające zadanie (rozmowa oddania otwarta teraz, a jeśli nie – dlaczego;
   liczniki);
 - rozmowy otwarte teraz według osób (gdyby bohater stał przy tej osobie).
@@ -125,7 +137,9 @@ Przejście fabuły widzi tylko warunki rozmów. Co blokuje rozmowę w samym świ
   w ręku), a rozmowy nie zaczęła; w logu `DIALOGS important …` ze stanem osoby (śpi, siedzi, rozmawia z kimś,
   tylko bohater zaczyna). Progi 6 m i 20 s są nasze;
 - **osoby nieobecne**: rozmowy otwarte teraz, których osoby nie ma w świecie, nie żyje albo jest w wyłączonym sektorze
-  (z rozmowami, które go włączają); w logu `DIALOGS absent …`. Przy zadaniach aktywnych: gdzie są osoby, u których się
+  (z rozmowami, które go włączają); w logu `DIALOGS absent …`. Właściciel, który nie jest ani osobą, ani rzeczą z
+  rozmowami, jest szukany jako encja w plikach świata (raz na sesję): „BRAK OSOBY: encja … jest w plikach świata” albo
+  „BRAK W ŚWIECIE … ani encja w plikach świata” (Fix 1580). Rozmowy testowe twórców nie są tu wypisywane. Przy zadaniach aktywnych: gdzie są osoby, u których się
   kończą (miasto, odległość).
 
 ### Ograniczenia

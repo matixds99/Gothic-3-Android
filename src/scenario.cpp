@@ -964,6 +964,16 @@ StoryWalk::Options Viewer::storyOptions(bool here) const {
   else {
     opt.start.day  = 1;
     opt.start.hour = 0;
+    // (Fix 1579) the bag and the skills of a new game (InventoryAssureStartupItems 0x100784a0): before, the walk from the
+    // start had an empty bag, the game state of a new game had them - infos that ask for them (Pyran's SKALVERAM3678: a
+    // mana potion) opened from the state now and not in the walk from the start, so the two walks went different ways
+    for(auto& t:startupThings()) opt.items[lower(t.name)] += t.amount;
+    for(auto& p:startupLearned()) {
+      const std::string n = lower(p);
+      opt.start.known.insert("G3A_Skill_"+n);
+      opt.items[n] = 1;
+      opt.items["it_"+n] = 1;
+      }
     }
   return opt;
   }
@@ -1129,14 +1139,16 @@ void Viewer::dialogTest(const std::string& args, const char* from) {
       default:  return "?";
       }
     };
-  size_t chains = 0, singles = 0;
+  size_t chains = 0, singles = 0, unsure = 0;
   for(auto& g:C.lost) (g.chain ? chains : singles)++;
+  for(auto& g:C.unsure) unsure += g.infos.size();
   std::vector<std::string> lines, logLines;
   const std::string head = "DIALOGS " + std::string(from) + ": rozmów " + std::to_string(all.size()) + ", osiągalnych z nowej gry " +
                            std::to_string(C.fromStart) + ", powiedzianych " + std::to_string(C.told) + ", osiągalnych stąd " +
                            std::to_string(C.reachHere) + ", UTRACONYCH " + std::to_string(C.lostAll) + " (łańcuchy " + std::to_string(chains) +
-                           ", pojedyncze " + std::to_string(singles) + "), otwartych teraz " + std::to_string(C.openNow.size()) +
-                           ", zadań aktywnych " + std::to_string(C.running.size()) + ", " + std::to_string(int(C.ms)) + " ms (Fix 1574)";
+                           ", pojedyncze " + std::to_string(singles) + "), niepewnych " + std::to_string(unsure) + ", otwartych teraz " +
+                           std::to_string(C.openNow.size()) + ", zadań aktywnych " + std::to_string(C.running.size()) + ", " +
+                           std::to_string(int(C.ms)) + " ms (Fix 1574-1578)";
   lines.push_back(head);
   logLines.push_back(head);
   lines.push_back("");
@@ -1181,6 +1193,17 @@ void Viewer::dialogTest(const std::string& args, const char* from) {
       lines.push_back(info(g.root) + " - [" + std::string(1,g.why.cat) + "] " + g.why.text);
       }
     if(singles==0) lines.push_back("brak");
+  }
+  // (Fix 1578) the walk from here does not reach them, yet nothing in the state of the game shuts them: not lost
+  lines.push_back("");
+  lines.push_back("== NIEPEWNE (przejście z tego stanu ich nie osiąga, ale nic w stanie gry ich nie zamyka - zwykle przejście poszło inną drogą; nie utracone) ==");
+  {
+    size_t n = 0;
+    for(auto& g:C.unsure) {
+      if(++n>40) { lines.push_back("... +" + std::to_string(C.unsure.size()-40) + " grup"); break; }
+      lines.push_back(info(g.root) + " i " + std::to_string(g.infos.size()) + " rozmów z nią - przejście: [" + std::string(1,g.why.cat) + "] " + g.why.text);
+      }
+    if(C.unsure.empty()) lines.push_back("brak");
   }
   lines.push_back("");
   lines.push_back("== ZADANIA AKTYWNE: czym kończy się każde z nich teraz ==");
@@ -1227,9 +1250,10 @@ void Viewer::dialogTest(const std::string& args, const char* from) {
     char when[32] = {};
     const std::time_t t = std::time(nullptr);
     std::strftime(when,sizeof(when),"%Y-%m-%d %H:%M",std::localtime(&t));
-    out << "Gothic 3 Android: tester rozmów (Fix 1574), " << when << ", " << from << "\n";
-    out << "Utracona = osiągalna w przejściu od nowej gry, nieosiągalna od stanu tej gry, nie powiedziana. Kategorie: [d] kolejność gry, "
-           "[x] wybór, [c] śmierć / założenie, [a] port, [b] tak samo w grze\n\n";
+    out << "Gothic 3 Android: tester rozmów (Fix 1574-1578), " << when << ", " << from << "\n";
+    out << "Utracona = osiągalna w przejściu od nowej gry, nieosiągalna od stanu tej gry, nie powiedziana, a stan gry zamyka ją na zawsze "
+           "(osoba nie żyje, zadanie w stanie, z którego gra nie wraca). Kategorie: [d] kolejność gry, [x] wybór, [c] śmierć / założenie, "
+           "[a] port, [b] tak samo w grze. Rozmowy testowe twórców (folder Test_Quests) pominięte\n\n";
     for(auto& l:lines) out << l << "\n";
     }
   log("DIALOGS: result -> " + file.string() + (out ? "" : " (cannot write)"));
@@ -1264,7 +1288,13 @@ std::string Viewer::dialogWhere(const std::string& owner) const {
   const int i = world->npcByEntity(owner);
   if(i<0) {
     for(auto& t:world->talkObjectList()) if(lower(t.owner)==lo) return "rzecz świata";
-    return "BRAK W ŚWIECIE (ani osoba, ani rzecz z rozmowami)";
+    // (Fix 1580) an entity of that name in some world file (looked for once, World::entityPos caches it): a thing whose
+    // infos the port has not taken as talks of its own - before: "no such person" for both
+    Float3 p;
+    if(world->entityPos(owner,std::string(),p))
+      return "BRAK OSOBY: encja " + owner + " jest w plikach świata (" + std::to_string(int(p.x)) + "," + std::to_string(int(p.z)) +
+             "), ale port nie bierze jej za rzecz z rozmowami";
+    return "BRAK W ŚWIECIE (ani osoba, ani rzecz z rozmowami, ani encja w plikach świata)";
     }
   if(world->npcGoneForGood(size_t(i))) return "NIE ŻYJE";
   if(world->npcSectorOff(size_t(i))) {
@@ -1298,7 +1328,7 @@ void Viewer::dialogTalkCheck(size_t npc, const std::string& owner, const std::st
   std::string hits;
   size_t n = 0;
   for(auto& in:D.all()) {
-    if(lower(in.owner)!=lo || StoryWalk::situationCond(in.cond) || (in.cond>=50 && in.cond<=53)) continue;
+    if(lower(in.owner)!=lo || StoryWalk::situationCond(in.cond) || StoryWalk::developersTest(in) || (in.cond>=50 && in.cond<=53)) continue;
     if(!in.permanent && talkState.known.count(in.name)) continue;
     sim.place = D.townOf(in);
     if(!D.open(in,sim,items)) continue;

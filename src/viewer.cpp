@@ -6849,11 +6849,26 @@ std::string Viewer::partyScript(size_t npc, const std::string& name) {
   return r;
   }
 
+// the things of InventoryAssureStartupItems (name, amount, hot key - SetStackHotKey, -1 none) and the skills it gives
+// learned; (Fix 1579) also the bag and the skills the story walk from a new game begins with
+const std::vector<Viewer::StartStack>& Viewer::startupThings() {
+  static const std::vector<StartStack> things = {
+    {"It_1H_OrcSlayer_01",1,1}, {"It_Torch_Burning",1,2}, {"It_Bow_Hunting",1,3}, {"Arrow",50,4},
+    {"It_Potion_Health",10,5}, {"It_Gold",123,-1}, {"It_Key_Lockpick",3,-1}, {"It_Potion_Mana",5,-1},
+    {"It_Scroll_Light",1,-1}, {"It_Scroll_Fireball",3,-1}, {"It_Scroll_HealOther",1,-1},
+    };
+  return things;
+  }
+
+const std::vector<std::string>& Viewer::startupLearned() {
+  static const std::vector<std::string> learned = {"Perk_PotionHP","Perk_Bow_1","Perk_Smith_1","Perk_1H_1","Perk_LockPick_1"};
+  return learned;
+  }
+
 std::string Viewer::startupSkills() {
-  static const char* learned[] = {"Perk_PotionHP","Perk_Bow_1","Perk_Smith_1","Perk_1H_1","Perk_LockPick_1"};
   std::string added;
-  for(const char* p:learned) {
-    if(talkState.known.insert("G3A_Skill_"+g3::lowerName(p)).second) added += std::string(" ") + p;
+  for(const std::string& p:startupLearned()) {
+    if(talkState.known.insert("G3A_Skill_"+g3::lowerName(p)).second) added += " " + p;
     if(world!=nullptr)
       if(const auto* sk = world->skillByName(p))
         for(auto& g:sk->guids) talkState.known.insert("G3A_Learned_"+g);
@@ -6864,14 +6879,8 @@ std::string Viewer::startupSkills() {
 void Viewer::giveStartupItems() {
   if(world==nullptr)
     return;
-  struct Stack { const char* name; int amount; int hotKey; };
-  static const Stack things[] = {
-    {"It_1H_OrcSlayer_01",1,1}, {"It_Torch_Burning",1,2}, {"It_Bow_Hunting",1,3}, {"Arrow",50,4},
-    {"It_Potion_Health",10,5}, {"It_Gold",123,-1}, {"It_Key_Lockpick",3,-1}, {"It_Potion_Mana",5,-1},
-    {"It_Scroll_Light",1,-1}, {"It_Scroll_Fireball",3,-1}, {"It_Scroll_HealOther",1,-1},
-    };
   std::string given, missing;
-  for(const auto& s:things) {
+  for(const auto& s:startupThings()) {
     const g3::ItemTemplate* t = g3::lowerName(s.name)=="it_gold" ? nullptr : world->findItemTemplate(s.name);
     if(t==nullptr && g3::lowerName(s.name)!="it_gold") { missing += std::string(" ") + s.name; continue; }
     const std::string name = t!=nullptr ? t->name : std::string(s.name);

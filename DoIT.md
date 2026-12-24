@@ -611,6 +611,11 @@ Spis sekcji: Walka: śmierć, ogłuszenie, ciosy, wartości · Statusy i ochrony
 - **[nasze]** Fix 1574: tester rozmów (`test dialogs`, strażnik co 2 s, sprawdzenie po wczytaniu) – narzędzie testowe
   portu, gra go nie ma. Liczy na założeniach przejścia fabuły (Fix 1204); „zamknięta na zawsze” według przejść
   `gCQuest_PS::SetStatus` (0x10157840) i warunków `AreConditionsFulfilled`.
+- **[zgad]** Fix 1577: przejście fabuły bierze w rozmowie pierwszy wybór z menu (rozmowy ważne, potem `SortInfosCbk`:
+  typ warunku, `SortID`) – gracz może wybrać inaczej; wzajemnie wykluczające się wybory i tak są w osobnych gałęziach.
+- **[nasze]** Fix 1576: rozmowy z folderu `Test_Quests/` uznane za testowe twórców (nazwa folderu z danych; osoby
+  `Auftraggeber`, `FidelCastro`, `Talkmaster` nie stoją w żadnym pliku świata) – przejście i tester ich nie grają.
+- **[nasze]** Fix 1578: „niepewne” w testerze rozmów – nieosiągnięte stąd, ale niezamknięte na zawsze według stanu gry.
 - **[nasze]** Fix 1575: strażnik rozmów ważnych – progi 6 m i 20 s (osoba z otwartą rozmową typu 1/2 obok bohatera,
   która nie zaczęła rozmowy) to nasze progi testowe; zasięgu `AssessActivePerception` z DLL nie odczytano.
 - **[zgad]** Fix 1207: podniesienie ze świata liczy w `OnReceiveItem` ilość stosu (gra w `InsertStack` podaje 1 – dla

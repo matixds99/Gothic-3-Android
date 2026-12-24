@@ -708,6 +708,57 @@ int main() {
     for(auto& e:c2.running) javier |= e.quest=="QH" && e.text.find("Javier/J1 [c8]: OTWARTA TERAZ")!=std::string::npos;
     check(javier,"dialog tester: the open end of a running quest not reported");
   }
+  {
+    // Fix 1576-1578, the report of 24.12 (a new game): the walk told the developers' test infos (Test_Quests/Storyhelper:
+    // RunQuest and items at once), took Pyran's Delivery before the reward the menu shows above it, and the tester called
+    // the reward lost although nothing in the state of the game shuts it
+    auto info = [](const char* name, const char* owner, uint32_t cond, const char* quest = "", int sort = 0) {
+      g3::Info in; in.name = name; in.owner = owner; in.cond = cond; in.type = 3; in.quest = quest; in.sort = sort; return in;
+      };
+    auto line = [](const char* cmd, const char* id) { g3::InfoLine l; l.command = cmd; l.id1 = id; return l; };
+    std::vector<g3::Info> v;
+    auto pa = info("PA","Pyran",6,"QP",5); pa.items = {"It_Potion_Mana"}; pa.itemAmounts = {1}; v.push_back(pa);
+    v.push_back(info("PB","Pyran",6,"QP",6));
+    auto pr = info("PR","Pyran",7,"QP",0); pr.lines.push_back(line("SetGameEvent","GoS")); v.push_back(pr);
+    auto ps = info("PS","Pyran",7,"QP",2); ps.parent = "PR"; ps.lines.push_back(line("SetGameEvent","Scroll")); v.push_back(ps);
+    auto pg = info("PG","Pyran",7,"QP",3); pg.parent = "PR"; pg.lines.push_back(line("SetGameEvent","Gold")); v.push_back(pg);
+    auto pd = info("PD","Pyran",8,"QP",1); pd.knows = {"GoS"}; v.push_back(pd);
+    auto ps2 = info("PS2","Pyran",3,"QP",7); ps2.parent = "PD"; ps2.knows = {"Scroll"}; v.push_back(ps2);
+    auto pg2 = info("PG2","Pyran",3,"QP",8); pg2.parent = "PD"; pg2.knows = {"Gold"}; v.push_back(pg2);
+    // a test shortcut of the developers and an info after it
+    auto t1 = info("T1","sh",3); t1.folder = "Test_Quests/Storyhelper/"; t1.lines.push_back(line("RunQuest","QT")); v.push_back(t1);
+    v.push_back(info("T2","Tom",8,"QT"));
+    auto t3 = info("T3","Tom",3); t3.parent = "T1"; v.push_back(t3);
+    // an info the hero may not hold a mana potion for (ConditionItemAmounts 0)
+    auto nm = info("NM","Nora",3); nm.items = {"It_Potion_Mana"}; nm.itemAmounts = {0}; v.push_back(nm);
+    Dialogs d;
+    d.loadQuest("[Quest]\nName=QP\nType=0\nDestinationEntity=Pyran\nDeliveryEntities=It_Potion_Mana\nDeliveryAmounts=1\n");
+    d.loadQuest("[Quest]\nName=QT\nType=1\nDeliveryEntities=Tom\n");
+    d.load(v);
+    StoryWalk walk(d);
+    auto idx = [&](const char* n) { for(size_t i=0; i<d.all().size(); ++i) if(d.all()[i].name==n) return i; return size_t(0); };
+    StoryWalk::Options potions;
+    potions.items["it_potion_mana"] = 5;
+    const auto r = walk.run(potions,walk.branchAll());
+    check(r.got[idx("PS")] && r.got[idx("PG")] && r.got[idx("PS2")] && r.got[idx("PG2")],
+          "Fix 1577: the walk told Pyran's Delivery (c8) before the rewards of Running (c7) the menu shows above it");
+    check(!r.got[idx("T1")] && r.tests==1,"Fix 1576: the walk told a test info of the developers (Test_Quests)");
+    check(std::find(r.questsRunning.begin(),r.questsRunning.end(),"QT")==r.questsRunning.end() && !r.got[idx("T2")],
+          "Fix 1576: a quest begun only by a test info ran in the walk");
+    check(!r.got[idx("T3")] && r.rootOf[idx("T3")].cat=='b',"Fix 1576: an info after a test info not the game's own cause (b)");
+    check(!r.got[idx("NM")],"the hero holding a mana potion opened an info that asks for none");
+    // the walk from the start with an empty bag reaches NM; from a state with the potions it does not, yet nothing shuts
+    // it for good: not lost (Fix 1578)
+    StoryWalk::Options empty;
+    const auto fromStart = walk.run(empty,walk.branchAll()).got;
+    check(fromStart[idx("NM")],"the walk with an empty bag did not reach NM");
+    const auto c = walk.check(potions,fromStart);
+    bool lostNm = false, unsureNm = false;
+    for(auto& g:c.lost)   lostNm   |= g.root==idx("NM");
+    for(auto& g:c.unsure) unsureNm |= g.root==idx("NM");
+    check(!lostNm && unsureNm,"Fix 1578: an info the walk took another way around called lost");
+    check(std::find(c.openNow.begin(),c.openNow.end(),idx("T1"))==c.openNow.end(),"Fix 1576: a test info listed as open now");
+  }
 
   int level = 1, xp = 0, lp = 0;
   check(g3::rules::awardXp(level,xp,lp,1499,false)==0 && level==1 && lp==0, "early level up");
