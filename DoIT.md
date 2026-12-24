@@ -1321,6 +1321,10 @@ podniesione przedmioty, sektory historii). Zgadywane: `QuickSlot` 1..9 → miejs
 - **[zgad]** Fix 1485: `FUN_1000a070` dla orków najazdu – gracz liczony jako jedna z postaci `GetNPCs`, wybór co 0,5 s (czas nieodczytany), wynik `GetAttitude` trzymany 2 s; **[brak]** gałąź łuczników (`FUN_10003240` == 1) i pływanie/nurkowanie celu. Bez skryptów: wrogiem bohater i strona obrońców.
 - **[nasze]** Fix 1487: zmiana broni NPC (biała ↔ łuk/kusza) natychmiast, bez ruchów chowania i dobywania; sprawdzana co 0,5 s w walce (gra: na początku `ZS_Attack` i w jego wywołaniach). **[brak]** łuki z ekwipunku encji (`e.inventory`) – tylko zestawy skarbów; gałąź magów `FUN_1004a030` (klasa 1) i lodowego golema bez zmian.
 - **[nasze]** Fix 1488: cel wybierany sam przy dobytym łuku/kuszy (ocena przycisku namierzania; `PSFocus` gry w trybie kamery 2 nieodczytany) i krótkie stuknięcie strzału = pełny naciąg i strzał (ułatwienie dotykowe; na PC trzeba trzymać).
+- **[nasze]** Fix 1597: podczas najazdu na Ardeę sojusznik powalony przez bohatera nie zapamiętuje ataku (gra: `Defeat`
+  0x10027510 → `MemorizePlayerCrime(…, 2)`), skrypty DLL też nie zapisują mu przewinienia; XP za pierwsze powalenie
+  zostaje. Fix 1598: naprawa rozmów przebacza atak / szkodę w zwierzętach osobom, których rozmów fabuła potrzebuje (gra
+  zapomina to tylko przez `MagicCharm`, `ChangeEnclaveStatus` 0 albo `Respawn`).
 - **[nasze]** Fix 1489: mieszkańcy Ardei nie bronią się przed przypadkowym ciosem bohatera podczas najazdu (gra: `AssessAgressor`). Fix 1490: wybór celu orków wręcz „wolny w 10 m, inaczej najbliższy” zamiast `FUN_10001880`/`FUN_10008b30` (życzenie użytkownika).
 - **[zgad]** Fix 1491: ork bez własnego punktu `AttackPoint` dostaje najbliższy wolny punkt 108 z plików miasta; skąd nawigacja gry bierze punkt docelowy orków najazdu – nieodczytane (ich punkty rutyny w logu puste).
 - **[zgad]** Fix 1492: NPC strzela tylko nakładką „fwd” (bez odmian up/down wg kąta do celu, które ma bohater); wygaszanie 0,1 s nasze.

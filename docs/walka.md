@@ -5396,7 +5396,11 @@ Port: `World::plunderOf`; stan Unique `World::uniqueTaken` („<zestaw>|<GUID>�
   `DefeatedByPlayer` false – jedno XP za osobę.
 - Port: Fix 1129 – XP przy pierwszym ogłuszeniu (`combat::killReward`, ten sam wzór), zabicie pokonanego bez XP; flaga
   `defeatedbyplayer.<encja>` w stanie rozmów (zapisywana), `Respawn` (0x100ac3c0) czyści ją z `LastPlayerCrime`.
-  Fix 1130 – `LastPlayerCrime` 2 pokonanego; **[zgad]** powód 17/18 brany z pokonanego, nie z bohatera.
+  Fix 1130 – `LastPlayerCrime` 2 pokonanego; **[zgad]** powód 17/18 brany z pokonanego, nie z bohatera. Fix 1597
+  **[nasze]**: podczas najazdu na Ardeę sojusznik bohatera (`World::raidFriendOfHero`) nie zapamiętuje ataku – ani z
+  `Defeat`, ani z `MemorizePlayerCrime` skryptów. `LastPlayerCrime` zapisują w `Script_Game.dll`: 0x10037080
+  (`MemorizePlayerCrime`, tylko w górę), a zerują: 0x10056770 (`MagicCharm`), 0x100602d0 (`ChangeEnclaveStatus` 0),
+  0x100ac3c0 (`Respawn`); `Game.dll` ma tylko akcesory.
   Log: `Defeat (0x10027510): … DefeatedByPlayer, GiveXP N`, `OnEnemyKilled …: DefeatedByPlayer already - no XP`,
   `Defeat (0x10027510): MemorizePlayerCrime(the hero, …, 2 Attack)`.
 - `StartSayDefeatComment` (0x10051040, z `AssessDefeat` 0x10029fb0) działa w interpreterze: komentarz według

@@ -10572,7 +10572,15 @@ void Viewer::scriptSelfTest() {
         scriptDll->callFunction("IsGuard",ScriptDll::npcHandle(size_t(v)),ScriptDll::kNone,0,guard);
         scriptDll->callFunction("IsBoss", ScriptDll::npcHandle(size_t(v)),ScriptDll::kNone,0,boss);
         }
-      if(guard==0 && boss==0 && reason!=17 && reason!=18) {
+      // (Fix 1597, ours - the user's wish, like Fix 1489) during the raid on Ardea a friend of the hero beaten by him keeps
+      // no Attack: the game would (MemorizePlayerCrime above), and a person beaten there by a stray blow would refuse every
+      // talk afterwards (HasCrimeRefuse) - Hamlar on 23.12, with his FILLER864 and with it Hamlar_gotoReddock and Javier's
+      // report. DefeatedByPlayer (the XP given once) stays
+      if(world->raidFriendOfHero(size_t(v))) {
+        if(world->onLog) world->onLog("Defeat (0x10027510): " + world->npcEntity(size_t(v)) + " beaten by the hero during the raid on Ardea - "
+                                      "no MemorizePlayerCrime, nobody keeps it (Fix 1597, ours)");
+        }
+      else if(guard==0 && boss==0 && reason!=17 && reason!=18) {
         int& lc = talkState.nums["lastcrime."+g3::lowerName(world->npcEntity(size_t(v)))];
         const int was = lc;
         lc = std::max(lc,2);
@@ -10910,7 +10918,15 @@ void Viewer::scriptSelfTest() {
     auto it = talkState.nums.find("crime."+townKey(e)+"."+std::to_string(type));
     return it==talkState.nums.end() ? 0 : it->second;
     };
-  host.setLastCrime  = [this](size_t n, int v) { talkState.nums["lastcrime."+g3::lowerName(world->npcEntity(n))] = v; };
+  host.setLastCrime  = [this](size_t n, int v) {
+    // (Fix 1597, ours) during the raid on Ardea the hero's friends keep no crime of his (MemorizePlayerCrime of the scripts)
+    if(v!=0 && world->raidFriendOfHero(n)) {
+      if(world->onLog) world->onLog("scriptdll: LastPlayerCrime " + std::to_string(v) + " of " + world->npcEntity(n) +
+                                    " not kept - the raid on Ardea (Fix 1597, ours)");
+      return;
+      }
+    talkState.nums["lastcrime."+g3::lowerName(world->npcEntity(n))] = v;
+    };
   host.setEnclaveKnownCrime = [this,townKey](const std::string& e, int v) { const std::string k = townKey(e); if(!k.empty()) talkState.nums["knowncrime."+k] = v; };
   host.setEnclaveCrimeCount = [this,townKey](const std::string& e, int type, int v) {
     const std::string k = townKey(e);

@@ -241,10 +241,15 @@ Zasady:
   `Hamlar/FILLER864 [c19 Gorn_ShowReddock]`, wraca 4 z 4 rozmów łańcucha (FILLER936, FILLER937, FILLER939), zadanie
   `Hamlar_gotoReddock`, kopia gry zapisana, utraconych 6 → 2 (zostawione dwie pojedyncze: Riordian/FILLER408,
   Treslott/BPANKRATZ31769). W łańcuchu brak meldunku Javiera FILLER938 – Fix 1596. Dalej do sprawdzenia w grze niżej.
-- Fix 1596: na tym samym zapisie (albo kopii `fix dialogs restore`) `fix dialogs check`: przy Hamlarze linia
-  `zakończenie zadania: Javier/FILLER938 [c8 Hamlar_gotoReddock] - …` – „po odblokowaniu osiągalna” albo przyczyna.
-  W grze: rozmowa z Hamlarem, zadanie `Hamlar_gotoReddock`, meldunek u Javiera; odblokowanie zostaje po zapisie i
-  wczytaniu.
+- ~~Fix 1596: `zakończenie zadania: Javier/FILLER938 …`~~ – 24.12 (log 6a693f1d): „po odblokowaniu osiągalna; osoba:
+  Javier (reddock, 47 m)”. W grze Hamlar mimo otwartej FILLER864 („infos open yes”) odmawiał rozmowy: `LastPlayerCrime 2`
+  (HasCrimeRefuse) od powalenia go w walce o Ardeę 23.12 (log 053229d1) – Fix 1597–1599. Brak Javiera w łańcuchu: przejście
+  od tego stanu zakłada zabicie Javiera w `Kan_KillKingAndAllRebells` (c), więc jego rozmowa trafiła do „niepewnych”.
+- Fix 1598–1599: na tym samym zapisie `test dialogs` – w „OTWARTE, ALE OSOBA ODMAWIA ROZMOWY” Hamlar (atak, LastPlayerCrime
+  2); potem „Naprawa rozmów” – w `dialogfix.txt` „PRZEBACZONE Hamlar … atak”, w logu Hamlar `GetPlayerCrime … = 0`, rozmowa
+  z nim zaczyna się, FILLER864 → `Hamlar_gotoReddock` → meldunek u Javiera. Po zapisie i wczytaniu Hamlar dalej rozmawia.
+- Fix 1597: nowa gra, walka o Ardeę – przypadkowe powalenie sojusznika (np. Hamlara): w logu `Defeat (0x10027510): Hamlar
+  beaten by the hero during the raid on Ardea - no MemorizePlayerCrime`, po walce rozmawia normalnie.
 - Fix 1595: lista „Wczytaj grę” i „Zapisz grę”: najnowszy zapis na górze, szybkie zapisy wymieszane według daty, puste
   na końcu; wczytanie i usunięcie biorą ten zapis, który jest zaznaczony.
 - ~~(Fix 1593–1594, plan pierwszego testu) Najpierw `fix dialogs

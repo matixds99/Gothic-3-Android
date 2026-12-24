@@ -1245,6 +1245,24 @@ void Viewer::dialogTest(const std::string& args, const char* from) {
     lines.push_back("== OTWARTE, ALE OSOBY NIE MA (brak w świecie, nie żyje, sektor wyłączony) ==");
     for(auto& l:absent) { lines.push_back(l); if(!watch) logLines.push_back("DIALOGS absent " + l); }
     if(absent.empty()) lines.push_back("brak");
+    // (Fix 1599) open, but the person refuses every talk: HasCrimeRefuse (0x100bd1e0) - a Personal one (gENPCType 0) that
+    // keeps a crime of the hero (LastPlayerCrime). Hamlar on 24.12: FILLER864 open after the fixer, GetLost all the same
+    static const char* crimeName[] = {"-","szkoda w zwierzętach","atak","kradzież","zabójstwo"};
+    lines.push_back("");
+    lines.push_back("== OTWARTE, ALE OSOBA ODMAWIA ROZMOWY (pamięta przewinienie bohatera: LastPlayerCrime; atak i szkodę w zwierzętach przebacza Naprawa rozmów) ==");
+    size_t refusing = 0;
+    for(auto& [o,v]:byOwner) {
+      auto lc = talkState.nums.find("lastcrime."+g3::lowerName(o));
+      if(lc==talkState.nums.end() || lc->second==0) continue;
+      const int n = world->npcByEntity(o);
+      if(n<0 || world->npcType(size_t(n))!=0) continue;
+      std::string l = o + " (" + crimeName[std::clamp(lc->second,0,4)] + ", LastPlayerCrime " + std::to_string(lc->second) + "):";
+      for(auto& x:v) l += " " + x;
+      lines.push_back(l);
+      if(!watch) logLines.push_back("DIALOGS refuses " + l + " (Fix 1599)");
+      ++refusing;
+      }
+    if(refusing==0) lines.push_back("brak");
   }
   lines.push_back("");
   lines.push_back("== NIE ODPALIŁY SIĘ W TEJ GRZE (od wczytania; otwarte według fabuły, zamknięte w rozmowie; osoba sama nie zaczęła) ==");
@@ -1307,8 +1325,20 @@ void Viewer::dialogFix(const std::string& args, const char* from) {
       if(it->rfind("G3A_Unlocked_",0)==0) { log("DIALOGFIX undo: " + it->substr(13) + " locked again"); it = talkState.known.erase(it); ++n; }
       else ++it;
       }
+    // (Fix 1598) the crimes forgiven come back
+    size_t back = 0;
+    for(auto it = talkState.nums.begin(); it!=talkState.nums.end();) {
+      if(it->first.rfind("dlgfix.forgiven.",0)==0) {
+        const std::string lo = it->first.substr(16);
+        talkState.nums["lastcrime."+lo] = it->second;
+        log("DIALOGFIX undo: " + lo + " keeps LastPlayerCrime " + std::to_string(it->second) + " again");
+        it = talkState.nums.erase(it);
+        ++back;
+        }
+      else ++it;
+      }
     dlgSig = 0;
-    say("cofnięto odblokowania: " + std::to_string(n) + (n ? " - zapisz grę, żeby to zostało" : ""),2);
+    say("cofnięto odblokowania: " + std::to_string(n) + ", przebaczenia: " + std::to_string(back) + (n+back ? " - zapisz grę, żeby to zostało" : ""),2);
     return;
     }
   if(mode=="restore") {
@@ -1330,20 +1360,70 @@ void Viewer::dialogFix(const std::string& args, const char* from) {
     };
   size_t toFix = 0;
   for(auto& r:reps) toFix += r.fix;
+  // (Fix 1598) the people the story needs who refuse every talk: AssessTalk (0x10030d50) -> HasCrimeRefuse (0x100bd1e0), a
+  // Personal one (gENPCType 0) keeping a crime of the hero (LastPlayerCrime). Hamlar, beaten by a stray blow in the raid on
+  // Ardea (23.12), said GetLost / LeaveMeAlone with his unlocked FILLER864 open. The game forgets it by MagicCharm
+  // (0x10056770, the one charmed in a fight), ChangeEnclaveStatus 0 (0x100602d0) or Respawn (0x100ac3c0); the fixer sets
+  // LastPlayerCrime 0 [nasze] - for Livestock (1) and Attack (2) only: a theft (3) or a murder (4) stays
+  struct Grudge { std::string owner; int crime = 0; std::vector<size_t> infos; };
+  std::map<std::string,Grudge> grudges;
+  auto consider = [&](size_t i) {
+    if(i>=all.size()) return;
+    const std::string owner = all[i].owner, lo = g3::lowerName(owner);
+    auto lc = talkState.nums.find("lastcrime."+lo);
+    if(lc==talkState.nums.end() || lc->second==0) return;
+    const int n = world->npcByEntity(owner);
+    if(n<0 || world->npcType(size_t(n))!=0) return;
+    auto& g = grudges[lo];
+    g.owner = owner;
+    g.crime = lc->second;
+    if(std::find(g.infos.begin(),g.infos.end(),i)==g.infos.end()) g.infos.push_back(i);
+    };
+  for(auto& r:reps) {
+    if(!r.fix) continue;
+    consider(r.root);
+    for(size_t i:r.infos) consider(i);
+    for(auto& e:r.ends) consider(e.info);
+    }
+  for(size_t i=0; i<all.size(); ++i) if(talkState.known.count(Dialogs::unlockKey(all[i].name))) consider(i);
+  for(size_t i:C.openNow) if(!all[i].quest.empty()) consider(i);
+  size_t toForgive = 0;
+  for(auto& [lo,g]:grudges) toForgive += g.crime==1 || g.crime==2;
   std::string backup;
-  bool unlocked = false;
-  if(apply && toFix>0) {
-    // the game as it was, before anything is changed (the unlocks only add known names: "fix dialogs undo" takes them back)
+  bool unlocked = false, forgiven = false;
+  if(apply && toFix+toForgive>0) {
+    // the game as it was, before anything is changed ("fix dialogs undo" takes the unlocks and the pardons back)
     if(saveGame(kFixSlot)) backup = slotFile(kFixSlot);
-    else log("DIALOGFIX: the copy " + slotFile(kFixSlot) + " could not be written - unlocked all the same (undo: fix dialogs undo)");
-    for(auto& r:reps) if(r.fix) talkState.known.insert(Dialogs::unlockKey(all[r.root].name));
-    unlocked = true;
+    else log("DIALOGFIX: the copy " + slotFile(kFixSlot) + " could not be written - changed all the same (undo: fix dialogs undo)");
+    for(auto& r:reps) if(r.fix) { talkState.known.insert(Dialogs::unlockKey(all[r.root].name)); unlocked = true; }
+    for(auto& [lo,g]:grudges) {
+      if(g.crime!=1 && g.crime!=2) continue;
+      talkState.nums["dlgfix.forgiven."+lo] = g.crime;
+      talkState.nums.erase("lastcrime."+lo);
+      forgiven = true;
+      }
     dlgSig = 0;
     }
   std::vector<std::string> lines;
   lines.push_back(std::string("DIALOGFIX ") + from + ": utraconych grup " + std::to_string(reps.size()) + ", do odblokowania " +
-                  std::to_string(toFix) + (apply ? (unlocked ? ", ODBLOKOWANE" : "") : " (tylko lista: fix dialogs check)") +
+                  std::to_string(toFix) + ", do przebaczenia " + std::to_string(toForgive) +
+                  (apply ? (unlocked || forgiven ? ", ZROBIONE" : "") : " (tylko lista: fix dialogs check)") +
                   (backup.empty() ? std::string() : ", kopia gry: " + backup));
+  // (Fix 1598) who refused to talk and is forgiven now
+  {
+    static const char* crimeName[] = {"brak","szkoda w zwierzętach (Livestock)","atak (Attack)","kradzież (Theft)","zabójstwo (Murder)"};
+    lines.push_back("");
+    lines.push_back("== ODMAWIAJĄ ROZMOWY, A FABUŁA ICH POTRZEBUJE (przewinienie bohatera: LastPlayerCrime, HasCrimeRefuse) ==");
+    for(auto& [lo,g]:grudges) {
+      const bool ok = g.crime==1 || g.crime==2;
+      std::string l = (ok ? (forgiven ? "PRZEBACZONE " : "DO PRZEBACZENIA ") : "ZOSTAWIONE ") + g.owner + " (" + dialogWhere(g.owner) + "): " +
+                      (g.crime>=0 && g.crime<=4 ? crimeName[g.crime] : "?") + (ok ? "" : " - nie przebaczane") + "; jego rozmowy:";
+      size_t n = 0;
+      for(size_t i:g.infos) { if(++n>6) { l += " ..."; break; } l += " " + info(i); }
+      lines.push_back(l);
+      }
+    if(grudges.empty()) lines.push_back("brak");
+  }
   lines.push_back("");
   lines.push_back("== ODBLOKOWANE: rozmowa wraca, porozmawiaj z tą osobą ==");
   for(auto& r:reps) {
@@ -1385,7 +1465,7 @@ void Viewer::dialogFix(const std::string& args, const char* from) {
       }
     if(n==0) lines.push_back("brak");
   }
-  if(unlocked) {
+  if(unlocked || forgiven) {
     // the tester again, with the unlocks: what is still lost
     const auto C2 = W.check(storyOptions(true),dlgStart);
     lines.push_back("");
@@ -1402,14 +1482,22 @@ void Viewer::dialogFix(const std::string& args, const char* from) {
     std::strftime(when,sizeof(when),"%Y-%m-%d %H:%M",std::localtime(&t));
     out << "Gothic 3 Android: naprawa rozmów (Fix 1593), " << when << ", " << from << "\n";
     out << "Odblokowuje rozmowy utracone tylko dlatego, że zadanie poszło dalej, zanim bohater o nie zapytał (warunki Open, "
-           "Activator, Ready, Running). Nie rusza wyborów, zmarłych ani zadań nieudanych. To nasz dodatek, nie zasada gry.\n\n";
+           "Activator, Ready, Running). Nie rusza wyborów, zmarłych ani zadań nieudanych. Przebacza atak albo szkodę w zwierzętach "
+           "osobom, których rozmów fabuła potrzebuje, a które przez to odmawiają rozmowy (nie kradzież ani zabójstwo; Fix 1598). "
+           "To nasz dodatek, nie zasada gry.\n\n";
     for(auto& l:lines) out << l << "\n";
     }
   log("DIALOGFIX: result -> " + file.string() + (out ? "" : " (cannot write)"));
   std::string firstOwner;
   for(auto& r:reps) if(r.fix) { firstOwner = all[r.root].owner; break; }
-  if(unlocked) say("odblokowano " + std::to_string(toFix) + " (" + firstOwner + (toFix>1 ? " i inne" : "") + ") - zapisz grę; dialogfix.txt",2);
-  else if(toFix>0) say("do odblokowania " + std::to_string(toFix) + " (fix dialogs, żeby odblokować) - dialogfix.txt",2);
+  std::string firstForgiven;
+  for(auto& [lo,g]:grudges) if(g.crime==1 || g.crime==2) { firstForgiven = g.owner; break; }
+  if(unlocked || forgiven)
+    say((unlocked ? "odblokowano " + std::to_string(toFix) + " (" + firstOwner + (toFix>1 ? " i inne" : "") + ")" : std::string()) +
+        (unlocked && forgiven ? ", " : "") + (forgiven ? "przebaczono " + std::to_string(toForgive) + " (" + firstForgiven + ")" : std::string()) +
+        " - zapisz grę; dialogfix.txt",2);
+  else if(toFix+toForgive>0) say("do odblokowania " + std::to_string(toFix) + ", do przebaczenia " + std::to_string(toForgive) +
+                                 " (fix dialogs, żeby to zrobić) - dialogfix.txt",2);
   else say("nic do odblokowania (utraconych grup " + std::to_string(reps.size()) + ": wybory, śmierć, porażki albo pojedyncze) - dialogfix.txt",2);
   }
 

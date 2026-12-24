@@ -144,7 +144,8 @@ Przejście fabuły widzi tylko warunki rozmów. Co blokuje rozmowę w samym świ
   rozmowami, jest szukany jako encja w plikach świata (raz na sesję): „BRAK OSOBY: encja … jest w plikach świata” albo
   „BRAK W ŚWIECIE … ani encja w plikach świata” (Fix 1580); gdy jakaś rozmowa tworzy go poleceniem `Spawn` (szablon
   ID1), „pojawia się dopiero przez Spawn w rozmowie …” z informacją, czy ta rozmowa już była (Fix 1591). Rozmowy testowe twórców nie są tu wypisywane. Przy zadaniach aktywnych: gdzie są osoby, u których się
-  kończą (miasto, odległość).
+  kończą (miasto, odległość). Osoby z otwartymi rozmowami, które odmawiają rozmowy, bo pamiętają przewinienie bohatera
+  (`LastPlayerCrime`), są w „OTWARTE, ALE OSOBA ODMAWIA ROZMOWY” (Fix 1599).
 
 ### Ograniczenia
 
@@ -177,6 +178,11 @@ Z utraconych łańcuchów testera rozmów tylko te, których pierwsza rozmowa (k
 - jej osoba żyje, nie zna zdarzenia, którego rozmowa nie może znać (wybór), i ta sama osoba nie powiedziała już innej
   odpowiedzi na to samo pytanie (to samo zadanie, warunek i rodzic – dwie drogi albo dwie nagrody),
 - a przejście fabuły ze wszystkimi odblokowaniami do niej dochodzi.
+
+Przebacza (Fix 1598) osobom, których rozmów fabuła potrzebuje (rozmowy odblokowanych łańcuchów, odblokowane wcześniej,
+otwarte teraz rozmowy zadań), a które odmawiają każdej rozmowy, bo pamiętają przewinienie bohatera (`LastPlayerCrime`:
+`AssessTalk` → `HasCrimeRefuse`): atak albo szkodę w zwierzętach – nie kradzież ani zabójstwo. Tak było z Hamlarem,
+powalonym przypadkowym ciosem w walce o Ardeę.
 
 Nie odblokowuje: innych zakończeń i porażek zadania (Delivery, Success, Failed, Cancelled, Lost, Won), rozmów zadań
 nieudanych, anulowanych i przedawnionych, rozmów zmarłych, rozmów pojedynczych (nic od nich nie zależy). Lista z
