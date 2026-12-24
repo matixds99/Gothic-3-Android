@@ -67,8 +67,6 @@ class CombatSystem {
     // the caller sets it with setTarget
     void      setAutoTarget(bool on) { autoTarget_ = on; }
     bool      hasToken(FighterId id) const;
-    // (Fix 1551) a fighter whose scripts drive it (Interpreter DLL): it strikes without waiting for a token
-    void      setTokenFree(FighterId id, bool on);
     void      setTarget(FighterId id, FighterId target);
     void      setData(FighterId id, const FighterData& d);      // its values changed (level, team...): resources kept
     void      setResources(FighterId id, float hp, float hpMax, float sp, float spMax);
@@ -121,8 +119,6 @@ class CombatSystem {
     // (Fix 1442) its weapon and data (the trail of its blade: eCStrip_PS of the weapon in the hand); nullptr: no fighter
     const WeaponData*  weaponOf(FighterId id) const { const auto* f = find(id); return f ? &f->weapon : nullptr; }
     const FighterData* dataOf(FighterId id) const   { const auto* f = find(id); return f ? &f->data : nullptr; }
-    // (Fix 1559) the blade of its weapon as last swept (hilt -> tip, world cm): ZS_RagDollDead pushes along it
-    const WeaponBlade* bladeOf(FighterId id) const  { const auto* f = find(id); return f ? &f->blade : nullptr; }
     HudCombatState   hud() const;
     void             publish(IHudCombatState& hud) const { hud.update(this->hud()); }
     bool             fightingPlayer() const;     // someone near is in a fight with the hero
@@ -142,7 +138,6 @@ class CombatSystem {
       float            t = 0;              // in the state (s)
       float            dur = 0;            // of the motion of the state (s; 0: open, the parade)
       Action           action = Action::None;
-      bool             tokenFree = false;  // (Fix 1551) no token needed (its scripts decide when it strikes)
       int              combo = 0;           // the side of the blow playing: 0 Fwd, 1 Left, 2 Right (QuickAttack 0 R, 1 L)
       int              hitDir = 0;          // gEHitDirection of its routine (QuickAttack takes turns by it)
       float            blowT = 0;           // since its blow began (the state time of OnAI_*), s

@@ -23,19 +23,23 @@ void Memory::map(uint32_t addr, uint32_t size) {
       }
   }
 
-uint16_t Memory::r16Split(uint32_t a) const {
+uint16_t Memory::r16(uint32_t a) const {
+  if((a&(kPageSize-1))<=kPageSize-2) { uint16_t v; std::memcpy(&v,at(a),2); return v; }
   return uint16_t(r8(a) | (r8(a+1)<<8));
   }
 
-uint32_t Memory::r32Split(uint32_t a) const {
+uint32_t Memory::r32(uint32_t a) const {
+  if((a&(kPageSize-1))<=kPageSize-4) { uint32_t v; std::memcpy(&v,at(a),4); return v; }
   return uint32_t(r16(a)) | (uint32_t(r16(a+2))<<16);
   }
 
-void Memory::w16Split(uint32_t a, uint16_t v) {
+void Memory::w16(uint32_t a, uint16_t v) {
+  if((a&(kPageSize-1))<=kPageSize-2) { std::memcpy(at(a),&v,2); return; }
   w8(a,uint8_t(v)); w8(a+1,uint8_t(v>>8));
   }
 
-void Memory::w32Split(uint32_t a, uint32_t v) {
+void Memory::w32(uint32_t a, uint32_t v) {
+  if((a&(kPageSize-1))<=kPageSize-4) { std::memcpy(at(a),&v,4); return; }
   w16(a,uint16_t(v)); w16(a+2,uint16_t(v>>16));
   }
 
@@ -44,23 +48,14 @@ double Memory::rd(uint32_t a) const { uint64_t u = r64(a); double d; std::memcpy
 void   Memory::wf(uint32_t a, float v)  { uint32_t u; std::memcpy(&u,&v,4); w32(a,u); }
 void   Memory::wd(uint32_t a, double v) { uint64_t u; std::memcpy(&u,&v,8); w64(a,u); }
 
-// (Fix 1531) by whole pieces of a page (the objects the host fills: an Entity of 0xa8 bytes ...), not byte by byte
 void Memory::read(void* dst, uint32_t a, uint32_t n) const {
   auto d = static_cast<uint8_t*>(dst);
-  while(n>0) {
-    const uint32_t k = std::min(n,kPageSize-(a&(kPageSize-1)));
-    std::memcpy(d,at(a),k);
-    d += k; a += k; n -= k;
-    }
+  for(uint32_t i=0; i<n; ++i) d[i] = r8(a+i);
   }
 
 void Memory::write(uint32_t a, const void* src, uint32_t n) {
   auto s = static_cast<const uint8_t*>(src);
-  while(n>0) {
-    const uint32_t k = std::min(n,kPageSize-(a&(kPageSize-1)));
-    std::memcpy(at(a),s,k);
-    s += k; a += k; n -= k;
-    }
+  for(uint32_t i=0; i<n; ++i) w8(a+i,s[i]);
   }
 
 std::string Memory::cstr(uint32_t a, size_t max) const {
@@ -328,8 +323,6 @@ int Machine::argBytesOf(const std::string& name, bool& calleeCleans, bool& isDat
 // loading
 
 Machine::Machine() {
-  tick0  = ticks();
-  clock0 = std::chrono::steady_clock::now();
   // the stack: 1 MiB below 0x7F000000; the TIB (fs:) above it; the heap from 0x20000000
   mem.map(0x7EF00000,0x00100000);
   r[ESP] = 0x7EFFFF00;
@@ -342,15 +335,6 @@ Machine::Machine() {
   mem.w32(fsBase+0x30,fsBase+0x800);                         // PEB (zeroed)
   heapTop = 0x20000000;
   heapEnd = 0x20000000;
-  }
-
-// (Fix 1531) the rate of ticks() measured against steady_clock over the life of the machine (it is made when the
-// DLL loads, seconds before the first profile is read); within the first millisecond 1000 ticks a microsecond
-uint64_t Machine::ticksToUs(uint64_t t) const {
-  const uint64_t dt = ticks()-tick0;
-  const auto us = std::chrono::duration_cast<std::chrono::microseconds>(std::chrono::steady_clock::now()-clock0).count();
-  if(us<1000 || dt==0) return t/1000;
-  return uint64_t(double(t)*double(us)/double(dt));
   }
 
 uint32_t Machine::alloc(uint32_t size, uint32_t align) {
@@ -547,13 +531,11 @@ void Machine::callImport(size_t idx) {
   argBytesNow = -1;
   uint32_t retAddr = mem.r32(r[ESP]);
   if(im.fn) {
-    const uint64_t t0 = ticks();
+    const auto t0 = std::chrono::steady_clock::now();
     im.fn(*this);
-    im.hostTicks += ticks()-t0;
+    im.hostUs += uint64_t(std::chrono::duration_cast<std::chrono::microseconds>(std::chrono::steady_clock::now()-t0).count());
     } else {
-    const bool first = missing[im.name]++==0;
-    if(missLog.size()<4096) missLog.push_back(im.name);
-    if(first && log)
+    if(missing[im.name]++==0 && log)
       log("x86: import without a host function: "+im.dll+"!"+im.name);
     // a class returned by value: the caller's storage (first argument) comes back, left as the caller made it
     // (zeroed: an empty string, Entity::None, a zero vector; 4 bytes when its size is not known)
@@ -572,9 +554,7 @@ void Machine::callImport(size_t idx) {
   r[ESP] += 4;
   if(im.calleeCleans) {
     if(bytes<0) {
-      const bool first = missing["?args "+im.name]++==0;
-      if(missLog.size()<4096) missLog.push_back("?args "+im.name);
-      if(log && first)
+      if(log && missing["?args "+im.name]++==0)
         log("x86: stack size not known for "+im.name);
       bytes = 0;
       }

@@ -59,8 +59,6 @@ class ScriptDll {
     static constexpr uint32_t kMover = 0x87000001u;
     // a stack k (0..255) a person carries (PSInventory::GetTemplateItem of a person: its template, for IsMissionItem)
     static uint32_t npcStackHandle(size_t npc, int k) { return 0xA1000000u | (uint32_t(npc+1)<<8) | uint32_t(k&0xff); }
-    // (Fix 1549) a stack of the inventory a unit keeps for its person: the item of GetTemplateItem / GetItemFromSlot
-    static uint32_t unitStackHandle(size_t npc, int k) { return 0xB6000000u | ((uint32_t(npc+1)&0xffffu)<<8) | uint32_t(k&0xff); }
     static uint32_t weaponOwner(uint32_t w) {
       if(w==kHeroWeapon) return kHero;
       return (w&0xFF000000u)==0xB0000000u && (w&0x00FFFFFFu)!=0 ? (0xE0000000u | (w&0x00FFFFFFu)) : kNone;
@@ -190,11 +188,6 @@ class ScriptDll {
       std::function<bool(size_t, const std::string&)>       hasStatus;   // PSNpc::Is<...>
       std::function<float()>                  heroYaw;
       std::function<bool(V3, V3)>             freeLos;
-      // (Fix 1563) gCNavigationMap::CanEvade (Game.dll 0x10132650) for Entity::CanEvade: the one stepping (a person, -1 the
-      // hero), from where to the point of GetEvadeDestination; why: what stopped it
-      std::function<bool(long, V3, V3, std::string&)> canEvade;
-      // (Fix 1565) ge3.ini [Game] AIMode (eSSetupEngine +0x1eb, OnInitializeEngine 0x1000c3e0): the extended A.I.
-      std::function<bool()>                   extendedAi;
       std::function<long(V3)>                 ownerZoneAt;    // GetIndoorOwnerZone: Type 1 only
       std::function<long(V3)>                 zoneAt;         // GetZone: an owned zone of any Type (Fix 622)
       std::function<int(size_t)>              zoneType;       // gCAIZone_PS Type of an owned zone
@@ -298,12 +291,6 @@ class ScriptDll {
       std::function<void(size_t, int)>        setPartyType;
       std::function<void(size_t, bool)>       setWaiting;
       std::function<void(const std::string&, uint32_t)> effectOn;
-      // (Fix 1533) the other effect functions of the scripts: EffectSystem::StartEffect at a pose alone (its position),
-      // EffectSystem::ExistsEffect (the effect map has the name), PSEffect of an entity (Game.dll gCEffect_PS): how 1
-      // StartEffect, 2 StartRuntimeEffect, 0 StopEffect, -2 StopRuntimeEffect (World::scriptEffect); true: done
-      std::function<void(const std::string&, V3)> effectAt;
-      std::function<bool(const std::string&)>     effectExists;
-      std::function<bool(uint32_t, const std::string&, int)> entityEffect;
       std::function<bool()>                   spellActive;
       std::function<std::string()>            spellTargetEffect;
       std::function<bool(int&, int&, std::string&)> lockInfo;
@@ -319,32 +306,6 @@ class ScriptDll {
       std::function<void(V3, float)>          hoverItem;
       std::function<bool(V3, V3)>             canGoto;
       std::function<float()>                  processingRange;
-      // (Fix 1542) the motions the scripts ask for: the motion file of a name of theirs (as GetAni makes it, the
-      // variation and the "None" of the left hand tried as sAIPlayAniStart 0x1016a360 does): its length in s, -1 none;
-      // the file found. (Fix 1540) the motion the port shows on a person now (its file, "" none)
-      std::function<float(const std::string&, std::string&)> motionFile;
-      std::function<std::string(size_t)>      npcMotion;
-      // (Fix 1541) the actor of a person (the first word of its motions: "Hero" for the people)
-      std::function<std::string(size_t)>      npcActor;
-      // (Fix 1548) the point of a person's routine (the working point, GetCurrentDestinationPoint): the gEUseType of the
-      // thing standing there (-1 none: 0); whether the port's person stands at its place (the walk of a unit ends)
-      std::function<int(size_t)>              npcPointUse;
-      std::function<bool(size_t)>             npcAtPlace;
-      // (Fix 1549) what a person carries (gCInventory_PS of its entity in the world file: the stacks of its inventory,
-      // then the ones in its slots - gESlot 1 RightHand, 2 LeftHand ...): template name, amount, slot
-      struct NpcItem { std::string name; int amount = 1; int slot = 0; };
-      std::function<std::vector<NpcItem>(size_t)> npcItems;
-      // (Fix 1549) an item template by its name (It_Cup ...): its gEUseType and gEItemCategory; false: no such template
-      std::function<bool(const std::string&, int&, int&)> itemInfo;
-      // (Fix 1551) the port carries out the fight of this person as its unit's scripts say (Interpreter DLL on, in a fight)
-      std::function<bool(size_t)> fightDriven;
-      // (Fix 1551) PSNpc::CanHit(ms) of its fighter in the port's fight: 1 / 0, -1 not in it
-      std::function<int(size_t, uint32_t)> canHit;
-      // (Fix 1551) of its fighter in the port's fight: the stamina (2 StaminaPoints, 3 StaminaPointsMax; -1 none), gEPose
-      // of the motion playing (1 P0 .. 4 P3, -1 none), PSNpc::SetLastHit (the clock of CanHit)
-      std::function<int(size_t, int)>  npcStamina;
-      std::function<int(size_t)>       npcPose;
-      std::function<void(size_t)>      setLastHit;
       };
 
     // Script_Game.dll: false when it cannot be loaded (the log says why)
@@ -394,7 +355,6 @@ class ScriptDll {
     // and the script ran its SetTask again and again (Hamlar's ZS_Talk 378 times in a row, then SIGSEGV)
     bool     inCall = false;
     uint64_t nestedCalls = 0;
-    int      callDepth = 0;                // (Fix 1532) calls of callAddress running (the outermost one clears m.missLog)
     std::vector<std::string> did;          // what the last call changed (or would have, dry)
 
     // every script function once, dry, on these people: which engine functions they need that we do not have,
@@ -409,129 +369,10 @@ class ScriptDll {
     // For the cases the decompilation does not show (IS_Running_ProcessInfo 56 Spawn); empty when not found
     std::string switchCaseCalls(const std::string& function, int caseNo) const;
 
-    // (Fix 1534) a script of another kind than Function (a state, an AI command, a callback) once from its start, dry:
-    // what it does before it waits for the engine (its stack entry anew; the stack of the processing unit is not kept
-    // between calls - gCScriptProcessingUnit::ProcessScript of Game.dll is not the port's yet)
-    bool     stepOnce(const std::string& name, uint32_t self, uint32_t other, int& result);
-    // (Fix 1535) the properties of an entity as the scripts see them: each one the DLL imports a getter of
-    // (??BProperty<Name>@<Class>@@QBE...), its value as our host function gives it (a number, a bool, an enum, a float,
-    // a text, an entity), whether the DLL imports its setter too; the names holding filter (case ignored; empty: all).
-    // Read dry. A getter without a host function of ours: no value ("-")
-    struct PropView { std::string name, cls, value; bool bound = false, settable = false; };
-    std::vector<PropView> props(uint32_t handle, const std::string& filter);
-    std::vector<std::string> propNames(bool settableOnly) const;   // "Name" of each, once, sorted
-    // (Fix 1535) a property set as a script sets it: the DLL's import of its setter (??4Property<Name>@<Class>@@...) run
-    // with the value (a number, true / false, a text) - our host function, or the store of Fix 997; dry as the machine
-    // is (the caller decides). name: "Name" or "Class.Name" (case ignored). False: why says
-    bool     setProp(uint32_t handle, const std::string& name, const std::string& value, std::string& why);
-    // (Fix 1536) the values the scripts wrote on people (Fix 997's store) for the save: (entity, "Prop@Class", value),
-    // the entity a person's handle or the hero; put back as they come (a loaded game)
-    struct StoredProp { uint32_t entity = 0; std::string key; uint32_t value = 0; };
-    std::vector<StoredProp> storedOfPeople() const;
-    void     restoreStored(const std::vector<StoredProp>& v);
-
-    // ---- (Fix 1537-1544) the processing unit of the scripts of a person: Game.dll gCScriptProcessingUnit ----
-    // The states (ZS_*) and the AI commands (_AI_*) of a person run as the game runs them: its stack of the scripts
-    // (bTObjStack<gScriptRunTimeSingleState>, entries of 0x18 bytes), ProcessScript once a frame (0x1016f120), the
-    // instructions the commands wait on (sAIWaitInstr 0x10169280, sAIGotoInstr 0x10169310, sAIOutputInstr 0x101693e0,
-    // sAIPlayAniInstr 0x10169560 ...), the task (AISetTask 0x1016ee60), the state (SetCurrentAIState 0x1016f5b0), the
-    // local and task callbacks. It runs dry (the shadow: nothing of the world changes); the log says what the scripts do
-    // next to what the port does. Live (unitsLive): the motions its scripts play are shown on the person
-    struct UnitInstr {
-      int      kind = 0;                 // 0 none, 1 Wait, 2 Goto, 3 Output, 4 PlayAni, 5 CombatMove, 6 PrepareAim, 7 PlayAim, 8 HUDWait
-      float    elapsed = 0, limit = 0;   // ms (+0x98, +0x9c of the unit)
-      uint32_t entity = 0, target = 0;
-      V3       pos;
-      bool     hasPos = false;
-      int      walkMode = 0, gotoMode = 0;
-      std::string ani, file, key;        // PlayAni: the name the script gave, the motion file found; Output: the key
-      float    aniLen = 0;               // s: the length of the motion found
-      bool     loop = false, overlay = false, begin = false, beginDone = false;
-      int      seconds = 0;
-      // (Fix 1551) CombatMove {+0 self, +4 target, +8 gEAction, +0xc bCString phase, +0x10 float speed}; the instruction
-      // carried out by the port's fight (ext): done when the port says so (extDone); start: where the person stood
-      int      action = 0;
-      std::string phase;
-      bool     ext = false, extDone = false;
-      V3       start;
-      uint32_t serial = 0;               // the instructions of the unit counted (a new one: a new number)
-      };
-    struct Unit {
-      uint32_t entity = 0;               // the person (its handle)
-      size_t   npc = 0;
-      uint32_t obj = 0;                  // the unit in the memory of the machine: +4 entries, +8 count, +0xc capacity
-      std::string task, lastTask, taskCallback, portTask, state;
-      float    taskMs = 0, stateMs = 0, taskCbMs = 0, divergeMs = 0, aliveMs = 0;
-      UnitInstr instr;
-      std::unordered_map<std::string,uint32_t> props;   // "Prop@Class" -> what its scripts wrote (dry too)
-      uint32_t target = 0;               // PSNpc::SetCurrentTarget of its scripts (kept between frames)
-      std::string ani;                   // the motion file its scripts play now (PlayAni, StartPlayAni), "" none
-      bool     aniLoop = false;
-      uint64_t frames = 0, steps = 0, instrs = 0, anis = 0, anisFound = 0;
-      int      logged = 0;
-      std::set<std::string> said;        // lines written once
-      std::map<std::string,int> stateCounts;   // the states entered (the summary)
-      float    summaryMs = 0;
-      bool     fault = false;
-      // (Fix 1549) its inventory (gCInventory_PS stacks): from the world file, changed by its scripts (dry: the port's
-      // person keeps its own); the hands are the stacks in the slots 2 (LeftHand) and 1 (RightHand)
-      struct Stack { std::string name; uint32_t quality = 0; int amount = 1, slot = 0, home = 0, useType = 0, category = 0; };
-      std::vector<Stack> inv;
-      std::string hands;                 // "left|right" last logged
-      uint32_t serials = 0;              // (Fix 1551) the instructions begun
-      };
-    // one frame of a person's unit (made on the first, with the port's task portTask: the state ZS_* without its part);
-    // false: no unit (no such state in the DLL, the unit stopped on a fault)
-    bool     unitStep(size_t npc, float dt, const std::string& portTask);
-    void     unitDrop(uint32_t entity, const std::string& why);
-    void     unitsClear(const std::string& why);
-    std::vector<uint32_t> unitEntities() const;
-    const Unit* unitOf(uint32_t entity) const { auto it = units.find(entity); return it==units.end() ? nullptr : &it->second; }
-    std::string unitDescribe(uint32_t entity) const;    // its task, state, stack, instruction, motion (console)
-    bool     unitsLive = false;          // (Fix 1544) the motions of its scripts shown on the person
-    bool     unitsFight = false;         // (Fix 1551) the fight of the units' people carried out by the port as their scripts say
-    int      losKneeLogged = 0, evadeLogged = 0;   // (Fix 1563) lines of IsFreeLOSKneeHeight / CanEvade in the log
-    // (Fix 1551) the instruction a unit waits on, carried out by the port (a blow, a walk of the fight), is over
-    bool     unitFinish(uint32_t entity, const std::string& why);
-    int      unitLogCap = 60;            // lines a unit writes (then only the summary)
-    std::string unitWatch;               // (Fix 1540) a person whose unit logs without the cap ("" none)
-
     x86::Machine m;
 
   private:
     void     bindEngine();
-    void     bindUnit();                 // (Fix 1537) the functions of the unit (src/script_unit.cpp), after bindEngine
-    std::map<uint32_t,Unit> units;
-    std::set<std::string>   unitNoState;      // the port's states that are none of the DLL's (said once)
-    std::unordered_map<std::string,std::pair<int,int>> itemInfoCache;   // (Fix 1549) template -> useType, category (-1: none)
-    bool     unitItem(const std::string& name, int& useType, int& category);
-    int      unitInvFind(const Unit& u, const std::string& name, int after, bool skipWorn, int quality = -1) const;
-    int      unitInvSlot(const Unit& u, int slot) const;
-    void     unitInvLink(Unit& u, int stack, int slot);
-    int      unitInvCreate(Unit& u, const std::string& name, uint32_t quality, int amount);
-    void     unitHands(Unit& u, const std::string& why);
-    Unit*    unitNow = nullptr;          // the unit whose scripts run now
-    int      unitLinesMin = 0;           // lines of the units in this minute (a limit for the log)
-    uint64_t unitLinesSuppressed = 0;
-    float    unitMinuteMs = 0;
-    Unit*    unitOfObj(uint32_t obj);    // the unit at an address (the this of the functions of the processing unit)
-    bool     unitMine(uint32_t entity) const { return unitNow && unitNow->entity==entity; }
-    void     unitLog(Unit& u, const std::string& line, const std::string& once = std::string());
-    uint32_t unitTop(const Unit& u) const;
-    void     unitInitEntries(uint32_t at, uint32_t n);
-    void     unitDestroyEntry(uint32_t e);
-    void     unitSetState(Unit& u, const std::string& name);
-    void     unitSetTask(Unit& u, const std::string& name, const std::string& why);
-    void     unitPop(uint32_t stack);
-    bool     unitRun(Unit& u, const std::string& name, bool state);
-    void     unitCallback(Unit& u, const std::string& name, const char* what);
-    void     unitTaskCallback(Unit& u, float ms);
-    void     unitLocalCallback(Unit& u);
-    bool     unitPoll(Unit& u, bool abort);           // the instruction waited on: true when it is done
-    bool     unitInstrStart(int kind, uint32_t args, uint32_t unit, bool abort);
-    void     unitDetectRoutine(Unit& u, bool emptyStack);
-    uint32_t unitTargetOf(uint32_t h);
-    std::string aniName(uint32_t h, int action, int phase, int useL, int useR, bool overlay, const std::string& dir);
     void     scanScripts();
     void     fillEntity(uint32_t addr, uint32_t handle);
     bool     weaponOf(uint32_t owner, WeaponInfo& w) const;
@@ -563,8 +404,6 @@ class ScriptDll {
     std::unordered_map<std::string,uint32_t> scripts;      // name -> address
     std::unordered_map<std::string,uint32_t> registrar;    // name -> its registrar
     uint32_t stateStack = 0;                               // a state stack of one empty entry (dry runs)
-    uint32_t propCell = 0, propRet = 0, propVal = 0;
-    std::unordered_map<std::string,bool> genericSetters;   // (Fix 1535) the setters only Fix 997's store binds: true when it keeps the value        // (Fix 1535) this, a result, an argument of props / setProp
     uint32_t callAs(const std::string& name, uint64_t maxSteps);
     // ---- Fix 1212: other builds of the DLL ----
     void     checkVersion();                               // the scripts against the index, the helpers, the constants; the log line

@@ -1507,12 +1507,6 @@ std::vector<g3::NpcEntry> g3::loadNpcEntities(const std::vector<uint8_t>& d, boo
             int32_t v = 0; std::memcpy(&v,prop.data,4);
             (prop.name=="XP" ? e.xp : prop.name=="LPAttribs" ? e.lpAttribs : e.lpPerks) = v;
             }
-          // (Fix 1556) the springs of the joints of its ragdoll (eCVisualAnimation_PS)
-          else if(prop.name=="BoneJointSpringEnabled" && prop.type=="bool" && prop.size==1) e.jointSpringOn = prop.data[0]!=0 ? 1 : 0;
-          else if((prop.name=="BoneJointSpring" || prop.name=="BoneJointSpringDamping") && prop.type=="float" && prop.size==4) {
-            float v = 0; std::memcpy(&v,prop.data,4);
-            (prop.name=="BoneJointSpring" ? e.jointSpring : e.jointSpringDamping) = v;
-            }
           else if((prop.name=="CurrentState" || prop.name=="LastTask") && prop.type=="bCString") {
             uint16_t id = 0;
             if(prop.u16(id) && id<S.size()) {

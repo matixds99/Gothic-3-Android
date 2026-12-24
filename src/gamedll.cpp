@@ -579,14 +579,12 @@ uint32_t ScriptDll::callAs(const std::string& name, uint64_t maxSteps) {
 // test a wrapper for 0 to ask whether the entity is a projectile (+0x70), a town (+0x84), an item (+0x28) ...
 //   people and the hero: ScriptRoutine +4, VisualAnimation +8, 14 +0xc, Focus +0x18, Interaction +0x1c, Inventory
 //     +0x24, Navigation +0x30, NPC +0x34, PlayerMemory +0x38, RigidBody +0x3c, CharacterControl +0x40, 21 +0x44,
-//     Damage +0x48, DamageReceiver +0x4c, Dialog +0x54, Party +0x58, Effect +0x90, EventFilter +0xa0, 108 +0xa4 (which
-//     of these a person of the game has is a guess for 14, 21, Damage, EventFilter and 108: kept as before, all on;
-//     Effect (Fix 1533) because the scripts use it on people: Kill / Defeat on the victim, ZS_Freeze, _AI_Parade,
-//     ZS_Attack_Shoot on self; no script tests +0x90 for 0)
+//     Damage +0x48, DamageReceiver +0x4c, Dialog +0x54, Party +0x58, EventFilter +0xa0, 108 +0xa4 (which of these a
+//     person of the game has is a guess for 14, 21, Damage, EventFilter and 108: kept as before, all on)
 //   a weapon in the hand: Interaction, Item, Damage; the item taken: Interaction, Item; an owned room: AIZone +0x8c
 //   the world, the towns, the points of the people: all (as before)
 void ScriptDll::fillEntity(uint32_t addr, uint32_t handle) {
-  static const uint32_t person[] = {4,8,0xc,0x18,0x1c,0x24,0x30,0x34,0x38,0x3c,0x40,0x44,0x48,0x4c,0x54,0x58,0x90,0xa0,0xa4};
+  static const uint32_t person[] = {4,8,0xc,0x18,0x1c,0x24,0x30,0x34,0x38,0x3c,0x40,0x44,0x48,0x4c,0x54,0x58,0xa0,0xa4};
   static const uint32_t weapon[] = {0x1c,0x28,0x48};
   static const uint32_t item[]   = {0x1c,0x28,0x3c};   // Interaction, Item, RigidBody (Telekinesis: HoverTo)
   static const uint32_t zone[]   = {0x8c};
@@ -594,40 +592,27 @@ void ScriptDll::fillEntity(uint32_t addr, uint32_t handle) {
   static const uint32_t spell[]  = {0x1c,0x94};          // the spell being cast: Interaction, Magic
   static const uint32_t lock[]   = {0x1c,0x2c};          // a locked chest: Interaction, Lock
   static const uint32_t mover[]  = {0x1c,0x9c};          // Fix 1149: a door: Interaction, Mover (MagicTelekinesis reads +0x9c)
-  // (Fix 1547) a point of a routine (the working point, GetCurrentDestinationPoint): Interaction only. _AI_Goto_Ext
-  // (0x10042220) asks the goal's +0x28 (PSItem) and +0x30 (PSNavigation): an item is used (PSInteraction::SetUser), a
-  // person walked to, a point is reached (IsOnDestination, EnableCollisionWith) - with every word set a point was an
-  // item and a person, IsOnDestination was cleared after each walk and ZS_Guard walked to its point again and again.
-  // [guess: the property sets of the points other than Interaction, which FUN_100a9440 reads the UseType of]
-  static const uint32_t point[]  = {0x1c};
   size_t n;
   const uint32_t* sets = nullptr; size_t count = 0;
   if(handle==kHero || isNpc(handle,n))           { sets = person; count = std::size(person); }
   else if((handle&0xFF000000u)==0xB0000000u)     { sets = weapon; count = std::size(weapon); }
-  else if(handle==kItem || (handle&0xFF000000u)==0xB2000000u || (handle&0xFF000000u)==0xB3000000u ||
-          (handle&0xFF000000u)==0xB6000000u) { sets = item; count = std::size(item); }   // (Fix 1549) 0xB6: a stack of a unit
+  else if(handle==kItem || (handle&0xFF000000u)==0xB2000000u || (handle&0xFF000000u)==0xB3000000u) { sets = item; count = std::size(item); }
   else if((handle&0xFF000000u)==0x90000000u)     { sets = zone;   count = std::size(zone); }
   else if((handle&0xFF000000u)==0x84000000u)     { sets = area;   count = std::size(area); }
   else if(handle==kSpell)                        { sets = spell;  count = std::size(spell); }
   else if(handle==kLock)                         { sets = lock;   count = std::size(lock); }
   else if(handle==kMover)                        { sets = mover;  count = std::size(mover); }
-  else if((handle&0xFF000000u)==0xD1000000u)     { sets = point;  count = std::size(point); }
-  // (Fix 1531) made whole here and written at once: the scripts make an Entity for nearly every call of the engine
-  // (dozens a script), and 43-60 writes of 4 bytes for each took about as long as all of the instructions run
-  uint32_t words[0xa8/4];
   if(sets==nullptr || handle==kNone) {
-    for(auto& w:words) w = handle;
-    m.mem.write(addr,words,sizeof(words));
+    for(uint32_t k=0; k<0xa8; k+=4) m.mem.w32(addr+k,handle);
     return;
     }
-  for(auto& w:words) w = 0;
-  words[0] = handle;
-  for(size_t k=0; k<count; ++k) words[sets[k]/4] = handle;
+  for(uint32_t k=0; k<0xa8; k+=4) m.mem.w32(addr+k,0);
+  m.mem.w32(addr,handle);
+  for(size_t k=0; k<count; ++k) m.mem.w32(addr+sets[k],handle);
   // Fix 866: gCPlayerMemory_PS (property set type 0x3c, Entity +0x38 - Script.dll Entity::AttachTo 0x10013e80) is the
   // player's only: the scripts of the attributes (GetHitPointsMax 0x10035660 ...) look at that pointer and take the
   // branch of a person (its level, PSDamageReceiver) when it is 0
-  if(handle!=kHero && sets==person) words[0x38/4] = 0;
-  m.mem.write(addr,words,sizeof(words));
+  if(handle!=kHero && sets==person) m.mem.w32(addr+0x38,0);
   }
 
 bool ScriptDll::weaponOf(uint32_t owner, WeaponInfo& w) const {
@@ -1334,18 +1319,6 @@ void ScriptDll::bindEngine() {
     freeStr(c.self()); newStr(c.self(),t); c.ret(c.self());
     });
   M.bind("?IsValid@Template@@QBE_NXZ", [this](Machine& c) { c.ret(!str(c.self()).empty()); });
-  // (Fix 1549) Template -> bCPropertyID (its GUID: here the Template itself, its name) and Template == bCPropertyID:
-  // _AI_HoldItems (0x10045fd1) asks whether the two hands take the same template
-  // (Fix 1549) the copy of a Template (_AI_Enjoy 0x1003ed84 hands its two templates on): before without a function, the
-  // copy kept nothing and _AI_HoldItems was asked for no item
-  M.bind("??0Template@@QAE@ABV0@@Z", [=,this](Machine& c) {
-    const std::string t = c.arg(0) ? str(c.arg(0)) : std::string();
-    for(uint32_t k=0; k<0x14; k+=4) m.mem.w32(c.self()+k,0);
-    newStr(c.self(),t);
-    c.ret(c.self());
-    });
-  M.bind("??BTemplate@@QAEAAVbCPropertyID@@XZ", [](Machine& c) { c.ret(c.self()); });
-  M.bind("??8Template@@QBE_NABVbCPropertyID@@@Z", [this](Machine& c) { c.ret(c.arg(0)!=0 && lower(str(c.self()))==lower(str(c.arg(0)))); });
   M.bind("?AssureItems@PSInventory@@QAEHABVTemplate@@KH@Z", [this](Machine& c) {
     size_t n;
     const std::string item = str(c.arg(0));
@@ -1382,18 +1355,12 @@ void ScriptDll::bindEngine() {
   // the application object: the scripts call its virtual functions (ContinueRoutine: entry 155, 0x26c, which in the
   // vtable of eCApplication in Engine.dll is a stub giving false). Here every entry points at "xor eax,eax; ret":
   // false / 0 / null for all of them (right for the ones without arguments; a guess for the others)
-  // (Fix 1545) but 0x270, gCGameApp::IsGameRunning (the vtable of gCGameApp in Game.dll at 0x102bea4c: +0x26c the
-  // import IsEditorRunning, +0x270 0x10013d40): true while a game runs - ContinueRoutine (0x100a5ea0) calls _abort when
-  // it is false (and when IsEditorRunning is true), ProcessScript (0x1016f120) runs no script without it
   M.bind("?GetInstance@eCApplication@@SGAAV1@XZ", [this](Machine& c) {
     if(app==0) {
       const uint32_t stub = m.alloc(16,16);
       m.mem.w8(stub,0x33); m.mem.w8(stub+1,0xC0); m.mem.w8(stub+2,0xC3);
-      const uint32_t yes = m.alloc(16,16);
-      m.mem.w8(yes,0xB8); m.mem.w32(yes+1,1); m.mem.w8(yes+5,0xC3);     // mov eax,1; ret
       const uint32_t vt = m.alloc(0x800,16);
       for(uint32_t k=0; k<0x800; k+=4) m.mem.w32(vt+k,stub);
-      m.mem.w32(vt+0x270,yes);
       app = m.alloc(0x400,16);
       m.mem.w32(app,vt);
       }
@@ -1504,12 +1471,6 @@ void ScriptDll::bindEngine() {
   M.bind("?GetMembers@PSParty@@QBE?AV?$bTValArray@PAVeCEntity@@@@_N@Z", [this](Machine& c) {
     std::vector<uint32_t> hs;
     size_t ln = 0;
-    // (Fix 1546) GetMembers(true) with the person itself first: ContinueRoutine (0x100a62a2 pushes 1) gives the task of
-    // the day (FUN_100a9440) to each of the list but the player - without the person itself no one in routine got one.
-    // The callers with true: AssessTalk, ContinueRoutine, SelectRoutineDestination, OnProcessRoutine; with false the
-    // party of the hero (the music, IS_Running_NoParty, CanJoinPlayerParty ...). [guess: what the flag means, Script.dll
-    // not read] Only in a unit of the scripts (src/script_unit.cpp) for now; the live calls (AssessTalk) as before
-    if((c.arg(1)&0xff)!=0 && unitMine(entityOf(c.self()))) hs.push_back(entityOf(c.self()));
     if(entityOf(c.self())==kHero && host.partyMembers)
       for(size_t n:host.partyMembers()) hs.push_back(npcHandle(n));
     else if(isNpc(entityOf(c.self()),ln) && host.npcLeader && host.npcCount)
@@ -1942,9 +1903,6 @@ void ScriptDll::bindEngine() {
     const uint32_t h = self(c);
     WeaponInfo w;
     if(h==kItem) { c.ret(uint32_t(item.useType)); return; }
-    // (Fix 1548) the point of a routine: the UseType of the thing at the person's place (an anvil, a bench ...):
-    // ContinueRoutine's FUN_100a9440 gives the task of the day by it (ZS_Smith, ZS_HangAround_Bench ...)
-    if((h&0xFF000000u)==0xD1000000u) { c.ret(host.npcPointUse ? uint32_t(std::max(host.npcPointUse((h&0x00FFFFFFu)-1),0)) : 0u); return; }
     if((h&0xFF000000u)==0xB2000000u) { c.ret(host.heroSlot && host.heroSlot(int(h&0xff),w) ? uint32_t(std::max(w.useType,0)) : 0u); return; }
     if((h&0xFF000000u)==0xB3000000u) { HeroStack s; c.ret(host.heroStack && host.heroStack(int(h&0xffffff),s) ? uint32_t(std::max(s.useType,0)) : 0u); return; }
     c.ret((h&0xFF000000u)==0xB0000000u && weaponOf(weaponOwner(h),w) ? uint32_t(w.useType) : 0u);
@@ -2037,10 +1995,6 @@ void ScriptDll::bindEngine() {
     static uint32_t setup = 0;
     if(setup==0) setup = m.alloc(0x800,16);
     m.mem.w8(setup+0x1ea,host.altBalance && host.altBalance() ? 1 : 0);
-    // (Fix 1565) byte 0x1eb: [Game] AIMode, the extended A.I. - GetAttackRange (FUN_1004e940: the range by species, else
-    // 200 / 300), the number of attackers on the hero (FUN_10008b30), FAI_Active. With the option Interpreter DLL as the
-    // port's fight has it (World::aiModeCP); off: 0 as before
-    m.mem.w8(setup+0x1eb,unitsFight && host.extendedAi && host.extendedAi() ? 1 : 0);
     c.ret(setup);
     });
 
@@ -2072,7 +2026,7 @@ void ScriptDll::bindEngine() {
   // in a slot has its gESlot (+0x38), quick slot key 1..9, 0 (+0x44). What the port does not keep for a person is counted missing.
   auto heroStk = [this](Machine& c, int idx, HeroStack& s) {
     if(entityOf(c.self())==kHero && host.heroStack && idx>=0 && host.heroStack(idx,s)) return true;
-    if(entityOf(c.self())!=kHero || !host.heroStack) m.noteMissing("PSInventory stack of a person");
+    if(entityOf(c.self())!=kHero || !host.heroStack) ++m.missing["PSInventory stack of a person"];
     return false;
     };
   M.bind("?GetAmount@PSInventory@@QBEHH@Z", [heroStk](Machine& c) { HeroStack s; c.ret(heroStk(c,int(c.arg(0)),s) ? uint32_t(s.count) : 0u); });
@@ -2092,7 +2046,7 @@ void ScriptDll::bindEngine() {
   // FindStackIndex(Template, after, skipWorn): the first stack of the template after the index (-1: from the start); with the flag the
   // stacks in a slot are passed over (0x10006c20)
   M.bind("?FindStackIndex@PSInventory@@QBEHABVTemplate@@H_N@Z", [this,self](Machine& c) {
-    if(self(c)!=kHero || !host.heroStack) { m.noteMissing("PSInventory stack of a person"); c.ret(0xFFFFFFFFu); return; }
+    if(self(c)!=kHero || !host.heroStack) { ++m.missing["PSInventory stack of a person"]; c.ret(0xFFFFFFFFu); return; }
     auto bare = [](std::string t) { t = std::string(t); for(auto& ch:t) ch = char(std::tolower((unsigned char)ch)); if(t.rfind("it_",0)==0) t = t.substr(3); return t; };
     const std::string want = bare(str(c.arg(0)));
     const bool skipWorn = (c.arg(2)&0xff)!=0;
@@ -2109,31 +2063,31 @@ void ScriptDll::bindEngine() {
   //  deletes it. Only for the hero and only while a script acts (a dry run notes what it would do)
   M.bind("?DeleteItems@PSInventory@@QAE_NHH@Z", [this,self](Machine& c) {
     const int idx = int(c.arg(0)), n = int(c.arg(1));
-    if(self(c)!=kHero || !host.heroDeleteItems) { m.noteMissing("PSInventory stack of a person"); c.ret(0); return; }
+    if(self(c)!=kHero || !host.heroDeleteItems) { ++m.missing["PSInventory stack of a person"]; c.ret(0); return; }
     change("DeleteItems stack " + std::to_string(idx) + " x" + std::to_string(n));
     c.ret(host.heroDeleteItems(idx,n,!dry));
     });
   M.bind("?DeleteStack@PSInventory@@QAE_NH@Z", [this,self](Machine& c) {
     const int idx = int(c.arg(0));
-    if(self(c)!=kHero || !host.heroSetAmount) { m.noteMissing("PSInventory stack of a person"); c.ret(0); return; }
+    if(self(c)!=kHero || !host.heroSetAmount) { ++m.missing["PSInventory stack of a person"]; c.ret(0); return; }
     change("DeleteStack " + std::to_string(idx));
     c.ret(host.heroSetAmount(idx,0,!dry));
     });
   M.bind("?SetAmount@PSInventory@@QAE_NHK@Z", [this,self](Machine& c) {
     const int idx = int(c.arg(0)), n = int(c.arg(1));
-    if(self(c)!=kHero || !host.heroSetAmount) { m.noteMissing("PSInventory stack of a person"); c.ret(0); return; }
+    if(self(c)!=kHero || !host.heroSetAmount) { ++m.missing["PSInventory stack of a person"]; c.ret(0); return; }
     change("SetAmount stack " + std::to_string(idx) + " = " + std::to_string(n));
     c.ret(host.heroSetAmount(idx,n,!dry));
     });
   M.bind("?CreateItems@PSInventory@@QAEHABVTemplate@@KH@Z", [this,self](Machine& c) {
     const std::string tmpl = str(c.arg(0));
     const int n = int(c.arg(2));
-    if(self(c)!=kHero || !host.heroCreateItems) { m.noteMissing("PSInventory stack of a person"); c.ret(0xFFFFFFFFu); return; }
+    if(self(c)!=kHero || !host.heroCreateItems) { ++m.missing["PSInventory stack of a person"]; c.ret(0xFFFFFFFFu); return; }
     change("CreateItems " + tmpl + " x" + std::to_string(n));
     c.ret(uint32_t(host.heroCreateItems(tmpl,c.arg(1),n,!dry)));
     });
   M.bind("?FindStackIndexByQuickSlot@PSInventory@@QBEHH@Z", [this,self](Machine& c) {
-    if(self(c)!=kHero || !host.heroStack) { m.noteMissing("PSInventory stack of a person"); c.ret(0xFFFFFFFFu); return; }
+    if(self(c)!=kHero || !host.heroStack) { ++m.missing["PSInventory stack of a person"]; c.ret(0xFFFFFFFFu); return; }
     HeroStack s;
     const int key = int(c.arg(0));
     if(key>=0)
@@ -2316,82 +2270,6 @@ void ScriptDll::bindEngine() {
     if(!eye(self(c),a) || !eye(entityOf(c.arg(0)),b)) { c.ret(0); return; }
     c.ret(!host.freeLos || host.freeLos(a,b));
     });
-  // (Fix 1563) IsFreeLOSKneeHeight (Script.dll 0x10018e40): a ray (TraceRayFirstHit, mask 9, both entities ignored) from
-  // its place to the other's, both raised by its StepHeight (gCCharacterMovement_PS +0x1c) + DAT_10036b80 (none:
-  // DAT_10036b78). FUN_1004e8d0 of SelectCombatMove asks it from 200 cm on (0x10107418; nearer IsFreeLOS): without it the
-  // fighters of the scripts never saw their foe at the ring the port's fight walks them to (about 205 cm) - they went,
-  // backed off and waited, never striking (the raid of Ardea). The height: 50 cm, as the port's fight (GUESSED: the two
-  // constants of Script.dll are not read - its file is needed); the port's ray meets only the static world
-  M.bind("?IsFreeLOSKneeHeight@Entity@@QBE_NABV1@@Z", [this,self](Machine& c) {
-    const uint32_t ha = self(c), hb = entityOf(c.arg(0));
-    V3 a, b;
-    // (the option Interpreter DLL off: 0, as when it was not ours)
-    if(!unitsFight || ha==kNone || hb==kNone || !posOf(ha,a) || !posOf(hb,b)) { c.ret(0); return; }
-    a.y += 50.f; b.y += 50.f;
-    const bool free = !host.freeLos || host.freeLos(a,b);
-    if(host.log && losKneeLogged<12) {
-      ++losKneeLogged;
-      host.log("dll: IsFreeLOSKneeHeight " + who(ha) + " -> " + who(hb) + ": " + (free ? "free" : "blocked") + ", " +
-               std::to_string(int(std::hypot(b.x-a.x,b.z-a.z))) + " cm, the ray 50 cm above the feet (Script.dll 0x10018e40, Fix 1563)");
-      }
-    c.ret(free ? 1 : 0);
-    });
-  // (Fix 1563) CanEvade (Script.dll 0x10018820): GetEvadeDestination (0x10018870) - the direction to the other flat and
-  // normalized (none: its own forward), by gEDirection 1 to it, 2 away, 3 / 4 aside (x (0,1,0) / (0,-1,0)), 5 / 6 aside
-  // and on, 7 / 8 aside and back (normalized), times DAT_10034274 from its place (100 cm GUESSED: the constant of
-  // Script.dll is not read, its file is needed) - then gCNavigationAdmin::CanEvade -> gCNavigationMap::CanEvade
-  // (Game.dll 0x10132650; World::canEvade)
-  M.bind("?CanEvade@Entity@@QBE_NABV1@W4gEDirection@@@Z", [this,self](Machine& c) {
-    const uint32_t ha = self(c), hb = entityOf(c.arg(0));
-    const int dir = int(c.arg(1));
-    V3 a, b;
-    if(!unitsFight || ha==kNone || hb==kNone || !posOf(ha,a) || !posOf(hb,b)) { c.ret(0); return; }
-    float dx = b.x-a.x, dz = b.z-a.z, l = std::hypot(dx,dz);
-    size_t n;
-    if(l>0.f) { dx /= l; dz /= l; }
-    else {
-      float yaw = 0;
-      if(isNpc(ha,n) && host.npcYaw) yaw = host.npcYaw(n);
-      else if(ha==kHero && host.heroYaw) yaw = host.heroYaw();
-      dx = std::sin(yaw); dz = std::cos(yaw);
-      }
-    // d x (0,1,0) = (-dz, 0, dx); d x (0,-1,0) = (dz, 0, -dx)
-    float vx = 0, vz = 0;
-    switch(dir) {
-      case 1: vx = dx;  vz = dz;  break;
-      case 2: vx = -dx; vz = -dz; break;
-      case 3: vx = -dz; vz = dx;  break;
-      case 4: vx = dz;  vz = -dx; break;
-      case 5: vx = -dz+dx; vz = dx+dz;  break;
-      case 6: vx = dz+dx;  vz = -dx+dz; break;
-      case 7: vx = -dz-dx; vz = dx-dz;  break;
-      case 8: vx = dz-dx;  vz = -dx-dz; break;
-      default: break;
-      }
-    const float vl = std::hypot(vx,vz);
-    if(vl<1e-4f) { c.ret(0); return; }
-    const V3 to{a.x+vx/vl*100.f,a.y,a.z+vz/vl*100.f};
-    std::string why;
-    const long me = isNpc(ha,n) ? long(n) : -1;
-    const bool ok = host.canEvade ? host.canEvade(me,a,to,why) : true;
-    if(host.log && evadeLogged<16) {
-      ++evadeLogged;
-      host.log("dll: CanEvade " + who(ha) + " (gEDirection " + std::to_string(dir) + " from " + who(hb) + "): " + (ok ? "yes" : "no") +
-               (why.empty() ? std::string() : " - " + why) + " (Script.dll 0x10018820, Fix 1563)");
-      }
-    c.ret(ok ? 1 : 0);
-    });
-  // (Fix 1563) PSNavigation::GetGotoStatus (Script.dll 0x10009e20 -> gCNavigation_PS +0x21c): 1 while its unit walks
-  // (sAIGotoInstr), else 0 (no goal / reached). The 6 (the goal taken: ZS_WaitForFreeDestination) and 0xf (ZS_Deadlock) of
-  // the engine's navigation the port does not make; no navigation (not a person): 0xc
-  M.bind("?GetGotoStatus@PSNavigation@@QBE?AW4gEGotoStatus@@XZ", [this,self](Machine& c) {
-    const uint32_t h = self(c);
-    size_t n;
-    if(!unitsFight) { c.ret(0); return; }
-    if(h!=kHero && !isNpc(h,n)) { c.ret(0xc); return; }
-    const Unit* u = unitOf(h);
-    c.ret(u!=nullptr && u->instr.kind==2 ? 1 : 0);
-    });
 
   // --- the owned rooms (gCAIZone_PS of the navigation zones; World::ownerZones) ---
   auto zoneOf = [this](uint32_t h) -> uint32_t {
@@ -2503,10 +2381,7 @@ void ScriptDll::bindEngine() {
                            {"??BPropertyStaminaPointsMax@PSDamageReceiver@@QBEJXZ",3}})
     M.bind(name,[this,name,which](Machine& c) {
       const uint32_t h = entityOf(c.self());
-      // (Fix 1551) a person in the port's fight: the stamina of its fighter
-      size_t n;
-      if(isNpc(h,n) && host.npcStamina) { const int v = host.npcStamina(n,which); if(v>=0) { c.ret(uint32_t(v)); return; } }
-      if(h!=kHero || !host.stat) { m.noteMissing(std::string(name)); c.ret(0); return; }
+      if(h!=kHero || !host.stat) { ++m.missing[std::string(name)]; c.ret(0); return; }
       c.ret(uint32_t(std::max(host.stat(h,which),0)));
       });
   // PSPlayerMemory IsConsumingItem (0x1001e... Script.dll): the scripts of the food and potions write it (true while the hero eats or
@@ -2622,47 +2497,6 @@ void ScriptDll::bindEngine() {
     };
   M.bind("?StartEffect@EffectSystem@@SG?AVEffect@@ABVbCString@@ABVEntity@@@Z", [startEffect](Machine& c) { startEffect(c,c.arg(2)); });
   M.bind("?StartEffect@EffectSystem@@SG?AVEffect@@ABVbCString@@ABVbCMatrix@@ABVEntity@@@Z", [startEffect](Machine& c) { startEffect(c,c.arg(3)); });
-  // (Fix 1533) EffectSystem::StartEffect at a pose alone (no entity; bCMatrix: its position the 4th row, +0x30): 28 of
-  // the scripts - GiveXP eff_event_levelup_01, AssessHit the hits of the weapons, PipiStumble eff_creature_<kind>,
-  // _AI_Unlock eff_ani_chest_unlock_01, _AI_HoldInventoryItems eff_ani_fight_draw_* / undraw_*, OnItemTouchesLevel
-  // eff_col_arrow_<material>_01, the spells' CAST_FAIL ... (the host checks the place: a pose of an engine function the
-  // port lacks comes as zero)
-  M.bind("?StartEffect@EffectSystem@@SG?AVEffect@@ABVbCString@@ABVbCMatrix@@@Z", [this](Machine& c) {
-    const std::string name = str(c.arg(1));
-    const uint32_t mx = c.arg(2);
-    const V3 p{m.mem.rf(mx+0x30),m.mem.rf(mx+0x34),m.mem.rf(mx+0x38)};
-    change("StartEffect " + name + " at " + num(p.x) + "," + num(p.y) + "," + num(p.z));
-    if(!dry && host.effectAt && !name.empty()) host.effectAt(name,p);
-    c.ret(c.arg(0));
-    });
-  M.bind("?ExistsEffect@EffectSystem@@SG_NABVbCString@@@Z", [this](Machine& c) {
-    c.ret(host.effectExists && host.effectExists(str(c.arg(0))));
-    });
-  // (Fix 1533) PSEffect of an entity (Game.dll gCEffect_PS): StartEffect(name, bool) its one effect (0x100614e0: always
-  // true; another name stops the one before), StopEffect(bool) that one, StartRuntimeEffect(name) one more by name
-  // (0x10061320: true when the name is not empty), StopRuntimeEffect(name, bool) that one (0x100613e0: false when it
-  // is not running). The scripts: ZS_Freeze eff_magic_icespell_target_01, AssessHit eff_magic_firespell_target_01,
-  // _AI_Parade eff_magic_parade_shield_01, OnEnterMagicBarrier eff_magic_barriere, MagicSoulTravel its screen effect,
-  // Kill / Defeat / ResetAll / the evading states StopEffect ... A dry call (or a host without effects): as if done
-  auto psEffect = [this](Machine& c, const char* what, const std::string& name, int how) {
-    const uint32_t h = entityOf(c.self());
-    change(std::string(what) + (name.empty() ? std::string() : " " + name) + " on " + who(h));
-    if(dry || !host.entityEffect) return true;
-    return host.entityEffect(h,name,how);
-    };
-  M.bind("?StartEffect@PSEffect@@QAE_NABVbCString@@_N@Z", [this,psEffect](Machine& c) {
-    psEffect(c,"PSEffect::StartEffect",str(c.arg(0)),1);
-    c.ret(1);
-    });
-  M.bind("?StopEffect@PSEffect@@QAEX_N@Z", [psEffect](Machine& c) { psEffect(c,"PSEffect::StopEffect","",0); });
-  M.bind("?StartRuntimeEffect@PSEffect@@QAE_NABVbCString@@@Z", [this,psEffect](Machine& c) {
-    const std::string n = str(c.arg(0));
-    psEffect(c,"PSEffect::StartRuntimeEffect",n,2);
-    c.ret(!n.empty());
-    });
-  M.bind("?StopRuntimeEffect@PSEffect@@QAE_NABVbCString@@_N@Z", [this,psEffect](Machine& c) {
-    c.ret(psEffect(c,"PSEffect::StopRuntimeEffect",str(c.arg(0)),-2) ? 1u : 0u);
-    });
   // the party of the hero: who is in it and of which kind (gEPartyMemberType)
   M.bind("??BPropertyPartyMemberType@PSParty@@QBE?AW4gEPartyMemberType@@XZ", [this,npcOf](Machine& c) {
     size_t n;
@@ -2775,7 +2609,6 @@ void ScriptDll::bindEngine() {
       const bool isBool = ab!=std::string::npos && nm.compare(ab+2,2,"_N")==0;
       const bool isVal = ab!=std::string::npos && (nm[ab+2]=='M' || nm[ab+2]=='K' || nm[ab+2]=='J' || nm[ab+2]=='H' || nm[ab+2]=='I' || nm.compare(ab+2,2,"W4")==0 || isBool);
       if(isVal) written.insert(key);
-      genericSetters[nm] = isVal;
       M.bind(nm,[this,what,key,isVal,isBool](Machine& c) {
         const uint32_t v = isBool ? uint32_t(m.mem.r8(c.arg(0))) : m.mem.r32(c.arg(0));
         change(what + " = " + std::to_string(v) + " on " + who(entityOf(c.self())));
@@ -2789,10 +2622,7 @@ void ScriptDll::bindEngine() {
       const size_t q = nm.find("QBE");
       if(q==std::string::npos) continue;
       const bool isF = nm[q+3]=='M';
-      // (Fix 1539) an enum comes back by value as "?AW4<name>@@" (QBE?AW4gEHitDirection@@XZ): before only "W4" was looked
-      // for, which no getter has - the enums the scripts write (PSRoutine HitDirection ...) read back 0 / missing
-      const bool isI = nm[q+3]=='K' || nm[q+3]=='J' || nm[q+3]=='H' || nm[q+3]=='I' || nm.compare(q+3,2,"_N")==0 || nm.compare(q+3,2,"W4")==0 ||
-                       nm.compare(q+3,4,"?AW4")==0;
+      const bool isI = nm[q+3]=='K' || nm[q+3]=='J' || nm[q+3]=='H' || nm[q+3]=='I' || nm.compare(q+3,2,"_N")==0 || nm.compare(q+3,2,"W4")==0;
       if(!isF && !isI) continue;
       M.bind(nm,[this,key,isF](Machine& c) {
         const auto it = storedProps.find(key + "#" + std::to_string(entityOf(c.self())));
@@ -2802,8 +2632,6 @@ void ScriptDll::bindEngine() {
         });
       }
     }
-  // (Fix 1537) the processing unit of the scripts (src/script_unit.cpp): its functions over the ones above
-  bindUnit();
   }
 
 int ScriptDll::constantWidth(uint32_t addr) const {
@@ -2909,17 +2737,11 @@ bool ScriptDll::callAddress(uint32_t addr, const std::string& name, uint32_t sel
   otherNow = other;
   const uint64_t s0 = m.steps;
   missingInCall.clear();
-  // (Fix 1532) the engine functions missing in this call: the names the machine noted since it began (a call within
-  // it adds to the same list; the outermost call starts it anew)
-  if(callDepth==0) m.missLog.clear();
-  ++callDepth;
-  struct Depth { int& d; ~Depth() { --d; } } depth{callDepth};
-  const size_t miss0 = m.missLog.size();
+  const auto missing0 = m.missing;
   auto missedNow = [&]() {
-    for(size_t k=miss0; k<m.missLog.size(); ++k) {
-      const std::string& imp = m.missLog[k];
-      if((" " + missingInCall + " ").find(" " + imp + " ")==std::string::npos)
-        missingInCall += (missingInCall.empty() ? "" : " ") + imp;
+    for(auto& [imp,cnt]:m.missing) {
+      auto b = missing0.find(imp);
+      if(b==missing0.end() || b->second<cnt) missingInCall += (missingInCall.empty() ? "" : " ") + imp;
       }
     };
   try {
@@ -3017,196 +2839,6 @@ void ScriptDll::coverageReport(const std::vector<size_t>& people) {
     if(shown>=120) break;
     }
   if(!line.empty()) host.log("scriptdll: coverage: needed by scripts:" + line);
-  }
-
-namespace {
-// (Fix 1535) the parts of the name of an import of a property: ??BProperty<Name>@<Class>@@<rest> (a getter) or
-// ??4Property<Name>@<Class>@@<rest> (a setter)
-bool propertyImport(const std::string& imp, bool& setter, std::string& name, std::string& cls, std::string& rest) {
-  if(imp.rfind("??BProperty",0)==0) setter = false;
-  else if(imp.rfind("??4Property",0)==0) setter = true;
-  else return false;
-  const size_t at = imp.find('@',11);
-  if(at==std::string::npos) return false;
-  const size_t at2 = imp.find("@@",at+1);
-  if(at2==std::string::npos) return false;
-  name = imp.substr(11,at-11);
-  cls  = imp.substr(at+1,at2-at-1);
-  rest = imp.substr(at2+2);
-  return !name.empty() && !cls.empty();
-  }
-}
-
-bool ScriptDll::stepOnce(const std::string& name, uint32_t self, uint32_t other, int& result) {
-  result = 0;
-  did.clear(); targetsSet.clear(); altTargetsSet.clear(); aiModeSet.clear(); missingInCall.clear();
-  if(!ok || inCall || function(name)==0) return false;
-  const bool wasDry = dry;
-  dry = true;
-  if(callDepth==0) m.missLog.clear();
-  const size_t miss0 = m.missLog.size();
-  selfNow = self; otherNow = other;
-  if(stateStack) for(uint32_t k=0; k<0x18; k+=4) m.mem.w32(stateStack+0x40+k,0);   // its entry anew: position 0
-  bool done = true;
-  try {
-    inCall = true;
-    struct Out { bool& f; ~Out() { f = false; } } out{inCall};
-    result = int(callAs(name,2'000'000));
-    }
-  catch(const x86::Fault& f) {
-    done = false;
-    if(host.log) host.log("scriptdll: " + name + " (one step, dry) stopped at " + hex(m.insnAt) + " (" + hex(f.addr) + "): " + f.what);
-    }
-  for(size_t k=miss0; k<m.missLog.size(); ++k)
-    if((" " + missingInCall + " ").find(" " + m.missLog[k] + " ")==std::string::npos)
-      missingInCall += (missingInCall.empty() ? "" : " ") + m.missLog[k];
-  dry = wasDry;
-  return done;
-  }
-
-std::vector<ScriptDll::PropView> ScriptDll::props(uint32_t handle, const std::string& filter) {
-  std::vector<PropView> out;
-  if(!ok || inCall) return out;
-  if(propCell==0) { propCell = m.alloc(16,16); propRet = m.alloc(0xb0,16); propVal = m.alloc(16,16); }
-  std::set<std::string> setters;
-  for(auto& i:m.importList()) {
-    bool s; std::string n, c, r;
-    if(propertyImport(i.name,s,n,c,r) && s) setters.insert(lower(c + "." + n));
-    }
-  const std::string f = lower(filter);
-  const bool wasDry = dry;
-  dry = true;
-  for(auto& i:m.importList()) {
-    bool s; std::string n, c, r;
-    if(!propertyImport(i.name,s,n,c,r) || s) continue;
-    if(!f.empty() && lower(n).find(f)==std::string::npos && lower(c).find(f)==std::string::npos) continue;
-    PropView v;
-    v.name = n; v.cls = c; v.bound = bool(i.fn); v.settable = setters.count(lower(c + "." + n))>0;
-    if(!i.fn) { v.value = "-"; out.push_back(v); continue; }
-    // the result by the type its name gives (QBE<type>XZ): a float in st(0), a bool / an int / an enum in eax, a
-    // bCString or an Entity into the storage of the caller
-    const std::string t = r.rfind("QBE",0)==0 ? r.substr(3) : r;
-    m.mem.w32(propCell,handle);
-    try {
-      if(t.rfind("?AVbCString@@",0)==0) {
-        m.mem.w32(propRet,0);
-        m.call(i.thunk,{propRet},propCell,100000);
-        v.value = "\"" + str(propRet) + "\"";
-        freeText(m.mem.r32(propRet));
-        m.mem.w32(propRet,0);
-        }
-      else if(t.rfind("?AVEntity@@",0)==0) {
-        fillEntity(propRet,kNone);
-        m.call(i.thunk,{propRet},propCell,100000);
-        v.value = who(entityOf(propRet));
-        }
-      else if(!t.empty() && t[0]=='M') {
-        m.call(i.thunk,{},propCell,100000);
-        char b[32]; std::snprintf(b,sizeof(b),"%.4g",m.popF());
-        v.value = b;
-        }
-      else if(t.rfind("_N",0)==0)
-        v.value = (m.call(i.thunk,{},propCell,100000)&0xffu) ? "true" : "false";
-      else if(!t.empty() && (t[0]=='K' || t[0]=='J' || t[0]=='H' || t[0]=='I' || t.rfind("?AW4",0)==0)) {
-        const uint32_t x = m.call(i.thunk,{},propCell,100000);
-        v.value = (t[0]=='K' || t[0]=='I') ? std::to_string(x) : std::to_string(int32_t(x));
-        }
-      else v.value = "?";                                  // another type (a vector ...): not shown
-      }
-    catch(const x86::Fault& e) { v.value = std::string("(stopped: ") + e.what + ")"; }
-    out.push_back(v);
-    }
-  dry = wasDry;
-  std::sort(out.begin(),out.end(),[](const PropView& a, const PropView& b) { return a.cls!=b.cls ? a.cls<b.cls : a.name<b.name; });
-  return out;
-  }
-
-std::vector<std::string> ScriptDll::propNames(bool settableOnly) const {
-  std::set<std::string> s;
-  for(auto& i:m.importList()) {
-    bool st; std::string n, c, r;
-    if(propertyImport(i.name,st,n,c,r) && (!settableOnly || st)) s.insert(n);
-    }
-  return {s.begin(),s.end()};
-  }
-
-bool ScriptDll::setProp(uint32_t handle, const std::string& nameIn, const std::string& value, std::string& why) {
-  if(!ok) { why = "Script_Game.dll not loaded"; return false; }
-  if(inCall) { why = "a script is running"; return false; }
-  if(propCell==0) { propCell = m.alloc(16,16); propRet = m.alloc(0xb0,16); propVal = m.alloc(16,16); }
-  std::string want = lower(nameIn), wantCls;
-  if(const size_t d = want.find('.'); d!=std::string::npos) { wantCls = want.substr(0,d); want = want.substr(d+1); }
-  else if(const size_t a = want.find('@'); a!=std::string::npos) { wantCls = want.substr(a+1); want = want.substr(0,a); }
-  const x86::Import* found = nullptr;
-  std::string cls, pname, type, others;
-  for(auto& i:m.importList()) {
-    bool s; std::string n, c, r;
-    if(!propertyImport(i.name,s,n,c,r) || !s || lower(n)!=want || (!wantCls.empty() && lower(c)!=wantCls)) continue;
-    if(found) { others += " " + c; continue; }
-    found = &i; cls = c; pname = n;
-    const size_t ab = r.find("@AB");
-    type = ab==std::string::npos ? std::string() : r.substr(ab+3);
-    }
-  if(found==nullptr) { why = "the DLL imports no setter of " + nameIn + " (the scripts never write it)"; return false; }
-  // the value by the type of the argument (AB<type>): M a float, K / J / H / I an int, _N a bool, W4 an enum,
-  // VbCString a text
-  uint32_t bits = 0;
-  bool text = false;
-  char* e = nullptr;
-  if(type.rfind("M",0)==0) {
-    const float f = std::strtof(value.c_str(),&e);
-    if(e==value.c_str()) { why = value + " is not a number"; return false; }
-    std::memcpy(&bits,&f,4);
-    }
-  else if(type.rfind("_N",0)==0) {
-    const std::string l = lower(value);
-    if(l=="true" || l=="1" || l=="tak") bits = 1;
-    else if(l=="false" || l=="0" || l=="nie") bits = 0;
-    else { why = value + " is not true / false"; return false; }
-    }
-  else if(type.rfind("VbCString@@",0)==0) text = true;
-  else if(!type.empty() && (type[0]=='K' || type[0]=='J' || type[0]=='H' || type[0]=='I' || type.rfind("W4",0)==0)) {
-    const long x = std::strtol(value.c_str(),&e,10);
-    if(e==value.c_str()) { why = value + " is not a whole number"; return false; }
-    bits = uint32_t(x);
-    }
-  else { why = cls + "." + pname + ": a property of a type not set here (" + type + ")"; return false; }
-  m.mem.w32(propCell,handle);
-  m.mem.w32(propVal,text ? newText(value) : bits);
-  did.clear();
-  bool done = true;
-  try { m.call(found->thunk,{propVal},propCell,100000); }
-  catch(const x86::Fault& f) { why = std::string("stopped: ") + f.what; done = false; }
-  if(text) freeText(m.mem.r32(propVal));
-  if(done) {
-    // what the setter is in the port: a host function of its own (the world changes as when a script sets it), the
-    // store of Fix 997 (kept for the scripts' getter, the port has no such value) or nothing kept (a text, a vector)
-    const auto gs = genericSetters.find(found->name);
-    why = cls + (!found->fn ? " (no host function: only counted)" :
-                 gs==genericSetters.end() ? " (a setter of the port: the game changes as when a script sets it)" :
-                 gs->second ? " (kept for the scripts: the port has no such value of its own, Fix 997)" :
-                 " (written down only: the port keeps no such value)") + (others.empty() ? "" : "; the same name also in" + others);
-    }
-  return done;
-  }
-
-std::vector<ScriptDll::StoredProp> ScriptDll::storedOfPeople() const {
-  std::vector<StoredProp> out;
-  for(auto& [k,v]:storedProps) {
-    const size_t h = k.rfind('#');
-    if(h==std::string::npos) continue;
-    const uint32_t ent = uint32_t(std::strtoul(k.c_str()+h+1,nullptr,10));
-    size_t n;
-    if(ent!=kHero && !isNpc(ent,n)) continue;
-    out.push_back({ent,k.substr(0,h),v});
-    }
-  std::sort(out.begin(),out.end(),[](const StoredProp& a, const StoredProp& b) { return a.entity!=b.entity ? a.entity<b.entity : a.key<b.key; });
-  return out;
-  }
-
-void ScriptDll::restoreStored(const std::vector<StoredProp>& v) {
-  for(auto& s:v)
-    if(!s.key.empty()) storedProps[s.key + "#" + std::to_string(s.entity)] = s.value;
   }
 
 void ScriptDll::traceFunction(const std::string& name, uint32_t self, uint32_t other, int param) {

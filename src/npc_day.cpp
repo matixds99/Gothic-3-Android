@@ -778,11 +778,9 @@ void World::workTools(const std::string& task, const std::string& sub, const cha
 void World::npcTools(Npc& n) {
   // Fix 827: the states of the routine hold their own items (_AI_HoldItems, _AI_Enjoy: also standing, no motion)
   const bool rtn = n.rtnOn && n.rtnStage==2 && !n.rtnItemsHidden && (!n.rtnItemL.empty() || !n.rtnItemR.empty());   // (Fix 1332) not while it sits down
-  // (Fix 1549) live: while the motion of its unit of the scripts shows, the items its scripts put in its hands
-  const bool scr = n.scriptMotion>0 && n.walk==2;
-  const bool work = n.walk!=1 && (n.action>0 || rtn || scr) && !n.weaponInHand() && !n.down() && !n.knocked && n.fight==0 &&
+  const bool work = n.walk!=1 && (n.action>0 || rtn) && !n.weaponInHand() && !n.down() && !n.knocked && n.fight==0 &&
                     int(&n-npcs.data())!=talkNpc && n.flee==0 && n.zone==0;
-  const std::string sub = scr ? "script|" + n.scriptItemL + "|" + n.scriptItemR : rtn ? n.rtnItemL + "|" + n.rtnItemR : n.taskSub + "|" + n.followItem;
+  const std::string sub = rtn ? n.rtnItemL + "|" + n.rtnItemR : n.taskSub + "|" + n.followItem;
   if(work==n.toolOn && (!work || (n.task==n.toolTask && sub==n.toolSub)))
     return;
   n.toolOn = work; n.toolTask = n.task; n.toolSub = sub;
@@ -791,10 +789,9 @@ void World::npcTools(Npc& n) {
     return;
   const char* l = nullptr;
   const char* r = nullptr;
-  if(scr) { l = n.scriptItemL.empty() ? nullptr : n.scriptItemL.c_str(); r = n.scriptItemR.empty() ? nullptr : n.scriptItemR.c_str(); }
-  else if(rtn) { l = n.rtnItemL.empty() ? nullptr : n.rtnItemL.c_str(); r = n.rtnItemR.empty() ? nullptr : n.rtnItemR.c_str(); }
+  if(rtn) { l = n.rtnItemL.empty() ? nullptr : n.rtnItemL.c_str(); r = n.rtnItemR.empty() ? nullptr : n.rtnItemR.c_str(); }
   else if(!n.rtnOn) workTools(n.task,n.taskSub,l,r);
-  if(!scr && !rtn && n.followHold && !n.followItem.empty() && l==nullptr && r==nullptr) r = n.followItem.c_str();   // (Fix 1322) _AI_Enjoy
+  if(!rtn && n.followHold && !n.followItem.empty() && l==nullptr && r==nullptr) r = n.followItem.c_str();   // (Fix 1322) _AI_Enjoy
   if(l==nullptr && r==nullptr)
     return;
   std::string why;
@@ -813,7 +810,7 @@ void World::npcTools(Npc& n) {
   n.toolL = get(l);
   n.toolR = get(r);
   if(onLog)
-    onLog("tools: " + n.e.name + " " + n.task + (n.taskSub.empty() ? "" : "_" + n.taskSub) + (scr ? " (its scripts, Fix 1549)" : "") + " holds" +
+    onLog("tools: " + n.e.name + " " + n.task + (n.taskSub.empty() ? "" : "_" + n.taskSub) + " holds" +
           (l ? std::string(" left ") + l + (n.toolL ? "" : " (none)") : "") + (r ? std::string(" right ") + r + (n.toolR ? "" : " (none)") : "") +
           (why.empty() ? "" : ";" + why));
   }
@@ -1089,125 +1086,6 @@ bool World::setTask(size_t i, const std::string& zs, const std::string& from) {
     onLog("task: " + n.e.name + " " + st + (n.taskSub.empty() ? "" : " (" + n.taskSub + ")") +
           (p ? " -> its point " + std::to_string(pk) + " (use " + std::to_string(p->use) + ")" : " where it stands") +
           ", motion " + std::to_string(n.action) + " (from " + (from.empty() ? std::string("script") : from) + ")");
-  return true;
-  }
-
-int World::useTypeNear(const Float3& at, float radius, std::string* what) const {
-  float best = radius*radius;
-  int use = -1;
-  auto look = [&](const Float3& p, int u, const std::string& name) {
-    if(std::fabs(p.y-at.y)>300.f) return;
-    const float dx = p.x-at.x, dz = p.z-at.z, d = dx*dx+dz*dz;
-    if(d<best) { best = d; use = u; if(what) *what = name; }
-    };
-  for(const auto& [k,c]:cells) {
-    if(!c.loaded) continue;
-    for(const auto& v:{&c.anvils,&c.bookstands,&c.beds,&c.uses})
-      for(const auto& st:*v) look(st.pos,st.use,st.mesh.empty() ? st.id : st.mesh);
-    }
-  for(const auto& st:seats) look(st.pos,st.use,st.name);
-  return use;
-  }
-
-float World::scriptMotionFile(const std::string& name, std::string& file) {
-  const std::string key = g3::lowerName(name);
-  if(auto it = scriptMotionFiles.find(key); it!=scriptMotionFiles.end()) { file = it->second.second; return it->second.first; }
-  auto lookup = [&](const std::string& pre) {
-    for(auto& f:vfs.findPrefix(pre)) if(f.starts_with(pre) && f.ends_with(".xmot")) return f;
-    return std::string();
-    };
-  // the name ends with the number of its variation ("_00_"): the first file of it ([guess] which variation the game's
-  // sAIPlayAniStart takes when there are several is not read: the first)
-  std::string f = lookup(key);
-  if(f.empty()) {
-    // the left hand (word 2) None: sAIPlayAniStart (0x1016a360) asks for the motion again without the thing in that hand
-    std::vector<std::string> w;
-    size_t a = 0;
-    for(size_t b; (b = key.find('_',a))!=std::string::npos; a = b+1) w.push_back(key.substr(a,b-a));
-    w.push_back(key.substr(a));
-    if(w.size()>3 && w[2]!="none") {
-      w[2] = "none";
-      std::string k2;
-      for(size_t i=0; i<w.size(); ++i) k2 += (i ? "_" : "") + w[i];
-      f = lookup(k2);
-      }
-    }
-  float len = -1.f;
-  if(!f.empty()) {
-    const auto data = vfs.read(f);
-    if(!data.empty()) {
-      const auto m = g3::loadMotion(data);
-      if(!m.tracks.empty()) len = std::max(m.duration,0.05f);
-      }
-    if(len<0.f) f.clear();
-    }
-  scriptMotionFiles[key] = {len,f};
-  file = f;
-  return len;
-  }
-
-std::string World::npcMotionName(size_t i) const {
-  if(i>=npcs.size() || !npcs[i].ch || npcs[i].ch->motions==nullptr) return std::string();
-  const auto& c = *npcs[i].ch;
-  return c.cur>=0 && size_t(c.cur)<c.motions->size() ? (*c.motions)[size_t(c.cur)]->name : std::string();
-  }
-
-bool World::setScriptMotion(size_t i, const std::string& file, bool loop) {
-  if(i>=npcs.size()) return false;
-  auto& n = npcs[i];
-  if(file.empty()) { n.scriptMotion = -1; return true; }
-  int idx = -1;
-  if(auto it = scriptMotionIdx.find(file); it!=scriptMotionIdx.end()) idx = it->second;
-  else {
-    // [ours] at most 300 motions of the scripts kept (each loaded once, at the end of the people's motions)
-    if(scriptMotionIdx.size()>=300) {
-      if(onLog && !scriptMotionCapLogged) onLog("shadow live: 300 motions of the scripts loaded, no more (" + file + " not shown, Fix 1544)");
-      scriptMotionCapLogged = true;
-      return false;
-      }
-    const auto data = vfs.read(file);
-    auto m = std::make_unique<g3::Motion>(data.empty() ? g3::Motion() : g3::loadMotion(data));
-    if(m->tracks.empty()) { scriptMotionIdx[file] = -1; return false; }
-    m->name = g3::lowerName(file);
-    m->move = g3::motionMoveOf(file);
-    m->side = g3::motionSideOf(file);
-    if(m->duration<=0) m->duration = 0.05f;
-    idx = int(npcMotions.size());
-    npcMotions.push_back(std::move(m));
-    scriptMotionIdx[file] = idx;
-    }
-  if(idx<0) return false;
-  n.scriptMotion = idx;
-  n.scriptLoop = loop;
-  return true;
-  }
-
-void World::clearScriptMotions() {
-  for(auto& n:npcs) { n.scriptMotion = -1; n.scriptItemL.clear(); n.scriptItemR.clear(); }
-  }
-
-void World::setScriptItems(size_t i, const std::string& left, const std::string& right) {
-  if(i>=npcs.size()) return;
-  npcs[i].scriptItemL = left;
-  npcs[i].scriptItemR = right;
-  }
-
-int World::scriptMotionsShown() const {
-  int k = 0;
-  for(const auto& n:npcs) if(n.scriptMotion>=0) ++k;
-  return k;
-  }
-
-// the motions added to the people's (npcMotions) after a person was built: bound to its skeleton too (from the cache
-// of its layout when another person bound them first) - false when they are not its motions
-bool World::bindNewMotions(NpcChar& c) {
-  if(c.motions==nullptr) return false;
-  if(c.bound.size()>=c.motions->size()) return true;
-  const uint64_t key = c.skeleton.layoutHash() ^ (uint64_t(reinterpret_cast<uintptr_t>(c.motions))*0x9E3779B97F4A7C15ull);
-  auto it = boundCache.find(key);
-  for(size_t k=c.bound.size(); k<c.motions->size(); ++k)
-    c.bound.push_back(it!=boundCache.end() && k<it->second.size() ? it->second[k] : c.skeleton.bind(*(*c.motions)[k]));
-  if(it!=boundCache.end() && it->second.size()<c.bound.size()) it->second = c.bound;
   return true;
   }
 

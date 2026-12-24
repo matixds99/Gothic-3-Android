@@ -11,7 +11,7 @@ Zasady:
 
 ## Postacie i walka
 
-- Fix 1563–1567 (walka ze skryptów, przełącznik „Interpreter DLL” włączony): nowa gra, napad orków w Ardei, nie dotykać
+- ~~Fix 1563–1567~~ (usunięte z gry w Fix 1568, test nieaktualny) (walka ze skryptów, przełącznik „Interpreter DLL” włączony): nowa gra, napad orków w Ardei, nie dotykać
   ekranu przez pierwsze 20 s. Na oko: Gorn, Milten, Diego i orkowie ruszają do siebie i walczą od razu, nikt nie stoi
   naprzeciw przeciwnika; orkowie z toporami. Sprawdzić w logu:
   - Fix 1563: `dll: IsFreeLOSKneeHeight X -> Y: free, N cm` (większość `free`, `blocked` tylko za przeszkodą) i
@@ -25,11 +25,11 @@ Zasady:
   - Fix 1567: `holds … right It_Axe_Orc_01` (albo inna broń orka z `_Orc` w nazwie) zamiast `right Fist`; podać, jeśli
     któryś ork dalej ma `Fist`, razem z linią `npc …: weapon set …` tego orka.
 
-- Fix 1557–1561 – log 24.12 (nowa gra, Ardea): jednostki walki trzymane (25 × `driven by its scripts`, 46 ciosów ze
+- ~~Fix 1557–1561~~ (usunięte z gry w Fix 1568, test nieaktualny) – log 24.12 (nowa gra, Ardea): jednostki walki trzymane (25 × `driven by its scripts`, 46 ciosów ze
   skryptów, `ZS_Attack_End` raz), ale NPC stały ok. 10 s (→ Fix 1563–1565), orkowie z pięściami – Fix 1558 nie działał
   (→ Fix 1567); `reaction carries … at one speed` jest (Fix 1561), strzał w głowę jest (Fix 1560, bełt w Miltena); linii
   `ragdoll dll` brak (nikt nie zginął) – punkty Fix 1559 i ocena odrzutu czekają na kolejny log. Pierwotny opis testu:
-- Fix 1557–1561 (walka z DLL, przełącznik „Interpreter DLL” włączony): ta sama walka (orkowie w Ardei, kilku naraz, łuk na
+- ~~Fix 1557–1561~~ (usunięte z gry w Fix 1568, test nieaktualny) (walka z DLL, przełącznik „Interpreter DLL” włączony): ta sama walka (orkowie w Ardei, kilku naraz, łuk na
   koniec). Sprawdzić w logu:
   - Fix 1557: `dll fight: X driven by its scripts` pojawia się raz na postać na całą walkę, a nie co kilka klatek; mniej
     linii `no longer driven … not among the 6 nearest`; dużo linii `action N started` (ciosy ze skryptów); po końcu walki
@@ -54,7 +54,7 @@ Zasady:
 - ~~Fix 1554–1556 (walka z DLL)~~ – log 24.12: `fight dll: on` działa, sprężyny 20050 / tłumienie 0,001 u wszystkich
   (domyślne silnika), pliku `G3_Ani_Blendings.txt` brak w archiwach; NPC stoją i nie atakują (→ Fix 1557–1558), orkowie
   odlatują za daleko po ciosie (→ Fix 1561), ragdolle lecą w powietrze (→ Fix 1559). Pierwotny opis testu:
-- Fix 1554–1556 (walka z DLL, przełącznik „Interpreter DLL” włączony): walka jednym mieczem jednoręcznym z kilkoma
+- ~~Fix 1554–1556~~ (usunięte z gry w Fix 1568, test nieaktualny) (walka z DLL, przełącznik „Interpreter DLL” włączony): walka jednym mieczem jednoręcznym z kilkoma
   przeciwnikami (np. orkowie w Ardei albo bandyci). Sprawdzić w logu:
   - `fight dll: on - hitstop 0 …` raz po wczytaniu (przy wyłączeniu przełącznika `fight dll: off …`);
   - przy ciosach brak linii `blade … bones` (trafienia w kości wyłączone) i brak `only reels … Fix 1498` (NPC może usiąść
@@ -230,28 +230,28 @@ Zasady:
 
 ## Interpreter DLL
 
-- Fix 1531–1532: szybszy interpreter, zachowanie bez zmian (raport `x86check` taki sam jak przed). W logu `profile: slow part` mniej czasu skryptów; brakujące funkcje silnika w liniach skryptów jak dotąd.
-- Fix 1533: efekty ze skryptów – linie `scriptfx:` (czary: `MagicSoulTravel`, bariera magiczna, `ReturnToBody`). Sprawdzić, czy efekt nie pokazuje się podwójnie (efekt portu i efekt skryptu) i czy znika (`StopEffect` / `StopRuntimeEffect`). Linia `scriptfx: StartEffect … no place` to miejsce odrzucone (zero albo dalej niż 100 m).
-- Fix 1534: konsola `dll AssessTalk Hamlar` (na sucho) i `dll ZS_Smith Keldron` (pierwszy krok stanu): wynik, `zmienia:`, `bez funkcji silnika`; linia `dll: … (Fix 1534)`. Czas na telefonie (µs) do porównania z kontenerem (AssessTalk ok. 17 µs).
-- Fix 1535: `prop hero`, `prop Hamlar crime`, potem `prop Hamlar LastPlayerCrime 0` – czy Hamlar potem rozmawia; linie `prop: … (Fix 1535)`.
-- Fix 1536: przeszukać ciało (`Ransacked`), zapisać, wczytać – w logu `values the scripts wrote on people restored from the save … (Fix 1536)`, a ciało dalej przeszukane według skryptów.
-- Fix 1537–1548 (jednostka skryptów w cieniu): podejść w Vengardzie albo Ardei do ludzi w rutynie i pobyć 1–2 min. W logu linie `shadow:`:
+- ~~Fix 1531–1532~~ (usunięte z gry w Fix 1568, test nieaktualny): szybszy interpreter, zachowanie bez zmian (raport `x86check` taki sam jak przed). W logu `profile: slow part` mniej czasu skryptów; brakujące funkcje silnika w liniach skryptów jak dotąd.
+- ~~Fix 1533~~ (usunięte z gry w Fix 1568, test nieaktualny): efekty ze skryptów – linie `scriptfx:` (czary: `MagicSoulTravel`, bariera magiczna, `ReturnToBody`). Sprawdzić, czy efekt nie pokazuje się podwójnie (efekt portu i efekt skryptu) i czy znika (`StopEffect` / `StopRuntimeEffect`). Linia `scriptfx: StartEffect … no place` to miejsce odrzucone (zero albo dalej niż 100 m).
+- ~~Fix 1534~~ (usunięte z gry w Fix 1568, test nieaktualny): konsola `dll AssessTalk Hamlar` (na sucho) i `dll ZS_Smith Keldron` (pierwszy krok stanu): wynik, `zmienia:`, `bez funkcji silnika`; linia `dll: … (Fix 1534)`. Czas na telefonie (µs) do porównania z kontenerem (AssessTalk ok. 17 µs).
+- ~~Fix 1535~~ (usunięte z gry w Fix 1568, test nieaktualny): `prop hero`, `prop Hamlar crime`, potem `prop Hamlar LastPlayerCrime 0` – czy Hamlar potem rozmawia; linie `prop: … (Fix 1535)`.
+- ~~Fix 1536~~ (usunięte z gry w Fix 1568, test nieaktualny): przeszukać ciało (`Ransacked`), zapisać, wczytać – w logu `values the scripts wrote on people restored from the save … (Fix 1536)`, a ciało dalej przeszukane według skryptów.
+- ~~Fix 1537–1548~~ (usunięte z gry w Fix 1568, test nieaktualny) (jednostka skryptów w cieniu): podejść w Vengardzie albo Ardei do ludzi w rutynie i pobyć 1–2 min. W logu linie `shadow:`:
   - `state ZS_…` / `task …`: czy stany z DLL pasują do tego, co postać robi w porcie (kowal: `ZS_Smith_Anvil`, strażnik: `ZS_Guard_Loop`, śpiący: `ZS_Sleep_Bed` / `ZS_Sleep_Loop`);
   - `plays Hero_… -> <plik> (N ms…)` albo `plays …: no such motion in the game's files`: czy ruchy ze skryptów mają pliki w grze;
   - `ContinueRoutine set no task`, `no unit: its state …`, `not ours yet`, `the goal of the walk … (the longest wait, ours)`, `lines of the units not written` – rzeczy do poprawy;
   - co minutę `shadow: N units …, x86 instructions, ms`: koszt na telefonie (w kontenerze 0,03–0,09 s procesora na minutę gry jednej postaci);
   - w podsumowaniu stos każdej jednostki: czy nie rośnie bez końca (poza łańcuchem `_AI_LoopAction`, który zwija się po czasie komendy).
-- Fix 1540: konsola `shadow` (lista jednostek), `shadow Keldron` (stan, stos, czasy, co czeka), `shadow off` / `shadow on`.
-- Fix 1544: konsola `shadow live on` przy kowalu / strażniku / śpiącym: czy ruch ze skryptu (np. `Anvil_Loop`) wygląda dobrze na postaci, nie skacze między ruchem portu a ruchem skryptu, nie zostaje po odejściu (`shadow live off` wraca do ruchów portu). Linia `shadow live: 300 motions…` – osiągnięty limit plików.
-- Fix 1545: `dll ContinueRoutine Keldron` – dochodzi do końca (wcześniej zatrzymany przez `abort`). Na sucho poza jednostką zadania nie ustawia (lista `GetMembers(true)` bez samej postaci, Fix 1546 tylko w jednostce).
-- Fix 1549–1550 (przedmioty w rękach, przełącznik): w „Testy i logi” sprawdzić „Interpreter DLL (postacie)” (domyślnie „animacje i przedmioty”; po wczytaniu DLL w logu `dll units: the shadow and the motions and items …`). Przy ludziach w rutynie (`ZS_HangAround`, kowal, ognisko) w logu:
+- ~~Fix 1540~~ (usunięte z gry w Fix 1568, test nieaktualny): konsola `shadow` (lista jednostek), `shadow Keldron` (stan, stos, czasy, co czeka), `shadow off` / `shadow on`.
+- ~~Fix 1544~~ (usunięte z gry w Fix 1568, test nieaktualny): konsola `shadow live on` przy kowalu / strażniku / śpiącym: czy ruch ze skryptu (np. `Anvil_Loop`) wygląda dobrze na postaci, nie skacze między ruchem portu a ruchem skryptu, nie zostaje po odejściu (`shadow live off` wraca do ruchów portu). Linia `shadow live: 300 motions…` – osiągnięty limit plików.
+- ~~Fix 1545~~ (usunięte z gry w Fix 1568, test nieaktualny): `dll ContinueRoutine Keldron` – dochodzi do końca (wcześniej zatrzymany przez `abort`). Na sucho poza jednostką zadania nie ustawia (lista `GetMembers(true)` bez samej postaci, Fix 1546 tylko w jednostce).
+- ~~Fix 1549–1550~~ (usunięte z gry w Fix 1568, test nieaktualny) (przedmioty w rękach, przełącznik): w „Testy i logi” sprawdzić „Interpreter DLL (postacie)” (domyślnie „animacje i przedmioty”; po wczytaniu DLL w logu `dll units: the shadow and the motions and items …`). Przy ludziach w rutynie (`ZS_HangAround`, kowal, ognisko) w logu:
   - `shadow: … holds left X (…), right Y (… Fix 1549)`: przedmiot w ręce ze skryptów (np. `It_FakeBread`, `It_FakeCup_Clay`, młot kowala);
   - `plays Hero_Stand_None_Bread_P0_HoldRight_Begin…` / `…_Use_Begin…` z plikiem gry (wcześniej brak plików dla `None_None`);
   - `tools: … (its scripts, Fix 1549)`: przedmiot widoczny w ręce postaci – czy w tej ręce, co trzeba, i czy znika po `HoldRight_End`;
   - czy ruch i przedmiot nie migają, gdy postać zaczyna iść (wtedy wraca ruch portu);
   - „cień (tylko log)” – postacie jak przed Fix 1544, log `shadow:` nadal; „wyłączony” – brak linii `shadow:` i koszt w podsumowaniu 0.
-- Fix 1553 (przełącznik obejmuje całą nową pracę z DLL): z „Interpreter DLL” wyłączonym rzucić czar albo zrobić coś, co w logu dawało `scriptfx: …` – teraz `the option Interpreter DLL is off - not started (Fix 1553)`; wyłączenie w trakcie gry: `scriptfx: N effects of the scripts on entities stopped (the option Interpreter DLL off …)`; konsola `dll AssessTalk hero <postać> live` – „tylko na sucho”, `prop hero <właściwość> <wartość>` – „tylko odczyt”. Percepcja, straże i przestępstwa działają jak przy włączonym.
-- Fix 1551–1552 (walka ze skryptów, przełącznik wł./wył.): w „Testy i logi” „Interpreter DLL” (od Fix 1553 ta nazwa) ma tylko „wyłączony” / „włączony”; po wczytaniu DLL `dll units: on: … and their fight (…, Fix 1552)`. Walka wręcz z człowiekiem (np. strażnik, bandyta), w logu:
+- ~~Fix 1553~~ (usunięte z gry w Fix 1568, test nieaktualny) (przełącznik obejmuje całą nową pracę z DLL): z „Interpreter DLL” wyłączonym rzucić czar albo zrobić coś, co w logu dawało `scriptfx: …` – teraz `the option Interpreter DLL is off - not started (Fix 1553)`; wyłączenie w trakcie gry: `scriptfx: N effects of the scripts on entities stopped (the option Interpreter DLL off …)`; konsola `dll AssessTalk hero <postać> live` – „tylko na sucho”, `prop hero <właściwość> <wartość>` – „tylko odczyt”. Percepcja, straże i przestępstwa działają jak przy włączonym.
+- ~~Fix 1551–1552~~ (usunięte z gry w Fix 1568, test nieaktualny) (walka ze skryptów, przełącznik wł./wył.): w „Testy i logi” „Interpreter DLL” (od Fix 1553 ta nazwa) ma tylko „wyłączony” / „włączony”; po wczytaniu DLL `dll units: on: … and their fight (…, Fix 1552)`. Walka wręcz z człowiekiem (np. strażnik, bandyta), w logu:
   - `dll fight: X driven by its scripts: ZS_Attack in its unit (Fix 1551)` przy wejściu w walkę;
   - `shadow: X fights: Attack / PowerAttack / QuickAttackL / Parade … the port's fighter carries it out` i `fight: X ZS_Attack of its scripts: action N started` – czy ciosy idą, czy nie za często / za rzadko w porównaniu z PC (nagranie z Winlatora);
   - `the port: its fighter's move N over` po każdym ciosie; `not over in the port after 5 s` – ruch nie wystartował (do poprawy);

@@ -982,88 +982,19 @@ Spis sekcji: Walka: śmierć, ogłuszenie, ciosy, wartości · Statusy i ochrony
   `float` −1, a jako `double` wychodzi ok. 5,5·10⁻⁵, co mieści się w zakresie [−1,5; 3600]. Port bierze więc
   5,5·10⁻⁵ zamiast −1 (`MagicSoulTravel` przekazuje `float` do `StartTransform`). Fix 1212 nie zmienia zachowania 1.75 –
   do poprawy osobno.
-- **[częściowo] Interpreter – importy silnika (Fix 865–868, 997, 1533):** `x86check` (874 funkcje skryptów na sucho) pokazuje
-  111 brakujących funkcji silnika (Fix 1533: efekty; wcześniej 114, 127; starsze liczby 142/187 są nieaktualne); w całej tabeli
-  importów `Script_Game.dll` (943) bez funkcji hosta zostaje 456 (`x86check DLL --unbound`; większość to konstruktory
+- **[częściowo] Interpreter – importy silnika (Fix 865–868, 997):** `x86check` (874 funkcje skryptów na sucho) pokazuje
+  114 brakujących funkcji silnika (Fix 997; wcześniej 127; starsze liczby 142/187 są nieaktualne); w całej tabeli
+  importów `Script_Game.dll` (943) bez funkcji hosta zostaje 466 (`x86check DLL --unbound`; większość to konstruktory
   `bCObjectRefBase`, stany `ZS_*` / `PS_*` liczone natywnie w porcie i telemetria). Od Fix 997 wartość, którą skrypt zapisał do
   właściwości piszącej tylko skryptami (`PSNpc Ransacked`, `DefeatedByPlayer`, `ManaUsed`, `LastDistToTarget`,
   `PSRoutine StatePosition` / `TaskPosition` / `CommandTime`, `PSNavigation IsOnDestination`, `PSDamage DamageAmount` /
   `DamageHitMultiplier`, `PSPlayerMemory BookOf*` / `TalkedTo*` / `LPAttribs` ...), jest czytana z powrotem przez getter
-  (na encję; 0 przed zapisem; przebieg na sucho nic nie zapisuje; od Fix 1536 w zapisie gry, `sprop=`). Nadal bez semantyki (potrzebny stan silnika, nie
-  zgadujemy): `PSRoutine::GetStateTime` / `GetTaskTime` i `gCScriptAdmin::RunScriptFunction` poza jednostką skryptów
-  (w jednostce od Fix 1537),
+  (na encję; 0 przed zapisem; przebieg na sucho nic nie zapisuje). Nadal bez semantyki (potrzebny stan silnika, nie
+  zgadujemy): `PSRoutine::GetStateTime` / `GetTaskTime` (rosnący czas stanu), `gCScriptAdmin::RunScriptFunction`,
   `Entity::Spawn` / `FindSpawnPose` / `PSInteraction::SetOwner` (przywołania liczy port sam), `PSNavigation::GetGotoStatus` /
   `StopAIGoto` / `SetCurrentDestinationPoint`, `PSCharacterControl::IsPressed` / `PressedKey` (klawisze), `PSInventory`
   zestawy skarbu / `HoldStacks` / `EquipStackToSlot`, `PSItem::IsRobe` / `GetGoldValue`, `PSMagic` właściwości szablonu czaru,
   `PSQuestManager::OnNPCKilled` / `RunQuest`, `bCUnicodeString` (konstruktory, `Format`, sklejanie).
-- **[częściowo] Stany `ZS_*` / `PS_*`, polecenia `_AI_*` i callbacki z DLL (Fix 1534, 1537–1548):** jednostka przetwarzania
-  skryptów jest (`src/script_unit.cpp`, opis w `docs/walka.md`, „Jednostka skryptów”), ale tylko **w cieniu**: na sucho obok
-  stanów C++ portu, dla 6 najbliższych ludzi w rutynie. Na żywo ruchy i przedmioty w rękach (Fix 1549–1550, ustawienie
-  „Interpreter DLL” (Fix 1553; dawniej „Interpreter DLL (postacie)”) w „Testy i logi”, domyślnie włączone).
-  Plan dalszych etapów w `Future.md`.
-- **[nasze/zgad] Jednostka skryptów (Fix 1537–1550):**
-  - **[nasze]** dojście (`sAIGotoInstr`): koniec, gdy postać portu stoi do 150 cm od celu albo na swoim miejscu, najpóźniej
-    po 60 s (w grze: nawigacja silnika ustawia `IsOnDestination`);
-  - **[nasze]** cień dla 6 najbliższych ludzi do 25 m (AIMode 0, żywi, nie w rozmowie, nie w drużynie);
-  - **[nasze]** gdy skrypty trzymają inne zadanie niż port przez 30 s, jednostka wraca do zadania portu; gdy `ContinueRoutine`
-    przy pustym stosie nie ustawi zadania – zadanie portu;
-  - **[nasze]** live: ruch skryptu tylko na postaci stojącej na miejscu (`walk` 2), poza walką i rozmową; najwyżej 300
-    wczytanych plików ruchów;
-  - **[zgad]** nazwa ruchu: poza `P0`, kierunek `Fwd`; plik: pierwszy wariant o tej nazwie (przedmioty w rękach od Fix
-    1549 z ekwipunku jednostki);
-  - **[zgad]** ekwipunek jednostki (Fix 1549): z pliku świata, na sucho (ekwipunek portu bez zmian, przedmioty ze skryptów
-    istnieją tylko w jednostce); stos z ręki wraca do slotu z pliku świata (w grze `GetLeft/RightEquipSlot`,
-    nieodczytane); `AssureItemsEx` bez dwóch ostatnich argumentów; `MergeStacks` / `SortStacks` / `ArrangeStacks` nic
-    nie robią; `IsRenderingEnabled` postaci jednostek = prawda;
-  - **[nasze]** live domyślnie włączony (Fix 1550, prośba użytkownika; od Fix 1552 przełącznik tylko wł./wył.; od Fix 1553
-    obejmuje też efekty ze skryptów i konsolowe `dll live` / zapis `prop` – plan w `x86.md`), przedmioty skryptów mają pierwszeństwo przed
-    narzędziami planu dnia, gdy postać stoi na miejscu z ruchem skryptu;
-  - **[zgad]** `StartPlayAni`: kolejność argumentów z nazwy importu, pętla = nie;
-  - **[zgad]** `PSParty::GetMembers(true)` w jednostce: najpierw sama postać (`Script.dll` nieodczytany);
-  - **[zgad]** punkt rutyny ma tylko zestaw `Interaction` (inne zestawy właściwości punktów nieodczytane);
-  - ~~**[brak]** `sAICombatMoveInstr` kończy się od razu~~ (Fix 1551: w walce wykonuje go wojownik portu, w cieniu czeka
-    długość ruchu);
-  - **[zgad]** walka ze skryptów (Fix 1551): koniec ruchu, gdy wojownik wraca do Idle, odrzucony po 0,5 s, najwyżej 5 s;
-    dojście w bok / w tył zaliczone po 90 cm, 3 s albo zablokowaniu (tolerancja `GetGoalReached` nieodczytana); rodzaje
-    celu 5/6 jak 3/4 (bez przesunięcia); `ZS_Attack_End` kończy walkę portu dopiero po 2 s w `ZS_Attack`; `CanHit` bez
-    walki portu = prawda; `GetPrimaryPoseExt` = poza ruchu wojownika; `GetVelocity` = 0; SprintAttack (9) jako
-    PowerAttack;
-  - **[nasze]** walczący (Fix 1551) mają pierwszeństwo w 6 jednostkach; prowadzony przez skrypty nie czeka na żeton ataku
-    portu; łucznicy i magowie walczą mózgiem portu;
-  - **[brak]** `sAIPrepareAimInstr`, `sAIPlayAimInstr`, `sAIHUDWaitInstr` kończą się od razu; druga
-    encja `PlayAni` pomijana; skala czasu +0x168 = 1; `other` jednostki = brak; `sAIOutputInstr` nic nie mówi.
-- **Walka z DLL (Fix 1554–1561, przełącznik „Interpreter DLL”):**
-  - **[zgad]** `G3_Ani_Blendings.txt`: pierwsza liczba wpisu to wejście, druga wyjście (kolejność wypełniania dwóch map
-    `eCAnimationAdmin`, nie sprawdzona na pliku); przejście ruchu NPC w walce, gdy NPC walczy w porcie (`fid` / `fight`);
-  - **[zgad]** pchnięcie ragdolla (Fix 1559): siła `AddForceAtPos` działa przez jeden krok 1/60 s (`PhysicFPS` 60 – domyślne
-    konsoli, wartość świata nieodczytana); masa `TotalMass` szablonu rozłożona po równo na węzły szkieletu (masy ciał
-    PhysX nieodczytane); węzły bez ciała PhysX odgadnięte z nazw (`Slot`, `_End`, palce, twarz); miejsce i kierunek
-    broni z ostrza portu (rękojeść → czubek, oś Z broni); impuls ziemi pod stopami i tarcie tylko w punktach styku
-    (`[nasze]`, w grze robi to PhysX); typ użycia kuszy 6 z kolejności nazw `gEUseType`;
-  - **[zgad]** sprężyny stawów 20050 (Fix 1559): kończyny trzymane w pozie ruchu upadku (cel napędu stawu = poza z
-    animacji), udział na krok z ω₀ = √(k / I), I węzła = masa × (30 cm)²; jak gra przenosi `BoneJointSpring` na stawy
-    PhysX i czy celem jest poza animacji – nieodczytane; wyłączone sprężyny = bezwładne ciało;
-  - **[zgad]** trafiona kość pocisku (Fix 1560): węzeł szkieletu najbliższy torowi pocisku (w grze kształt zderzenia
-    kości, `GetTouchingBone`); wielkość liter jak w grze (`Contains(…, 0)`);
-  - **[nasze]** jednostki walki (Fix 1557): wybrana jednostka zostaje, dopóki postać jest wśród 10 najbliższych walczących
-    i do 1,5 s bez wroga portu; `ZS_Attack` od nowa po 1 s w `ZS_Attack_End`, gdy port ma dla niej wroga;
-  - **[zgad]** broń ze skarbów w ekwipunku jednostki (Fix 1558): gra wkłada ją `AssureItems` przy pojawieniu się postaci;
-    port dokłada broń wręcz i dystansową z zestawu, jeśli ekwipunek z pliku świata jej nie ma; nazwy przedmiotów
-    jednostki z pisownią z archiwum (Fix 1567), bo `FUN_1000c1b0` szuka w nich `_Orc` z dokładnymi literami;
-  - **[zgad]** `IsFreeLOSKneeHeight` (Fix 1563): promień walki portu 50 cm nad stopami obu postaci; w grze `StepHeight`
-    ruchu postaci + stała `Script.dll` 0x10036b80 (bez ruchu 0x10036b78), pliku `Script.dll` brak;
-  - **[zgad]** `CanEvade` (Fix 1563): punkt uniku 100 cm od postaci (w grze × `DAT_10034274` z `Script.dll`,
-    nieodczytane); `gCNavigationMap::CanEvade` przez `CanGoto` portu, promień ściany 50 cm nad
-    ziemią i ziemię w punkcie (zamiast ujemnych stref i kół zderzeń stref nawigacji), koła `GetDCCRadius` postaci
-    (ork, człowiek 60, trol 120, zwierzęta 20) i bohatera 60 cm, różnica wysokości do 200 cm;
-  - **[zgad]** `GetGotoStatus` (Fix 1563): 1, gdy jednostka idzie (`sAIGotoInstr`), inaczej 0; reszty `gEGotoStatus`
-    port nie liczy;
-  - **[zgad]** `PSRoutine.Action` innej postaci (Fix 1564): ostatni ruch walki portu (`Brain::lastMove`), bohater: blok
-    16, zamach / cios / powrót według `combat::gameAction`; `CombatState` postaci bez jednostki: „walczy z bohaterem”;
-  - **[zgad]** `IsStackMerchandise` stosu jednostki (Fix 1567): 0.
-- **[nasze] Efekty ze skryptów (Fix 1533):** miejsce zerowe albo dalej niż 100 m od bohatera odrzucane (brakująca funkcja
-  silnika daje śmieciową pozycję); w grze bez takiego progu. **[zgad]** pole `Effect` (+0x90) encji każdej postaci (skrypty
-  wołają na postaciach `PSEffect`; czy szablon każdej postaci gry ma `gCEffect_PS` – nie sprawdzone w `.pak`).
 - **[zgad] Tryb ruchu (Fix 867):** port zna tylko tryby bohatera: spadanie 13, pływanie 7, brodzenie 10, skradanie 2;
   na lądzie zwraca 0 (wartości chodu i biegu w `gECharMovementMode` nieodczytane), u ludzi zawsze 0.
 - **[zgad] Modyfikator atrybutów (Fix 865):** `GetModifier` atrybutu = suma ModAttrib noszonej biżuterii (port wlicza je

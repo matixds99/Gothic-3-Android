@@ -9,7 +9,6 @@
 #include <Tempest/Utf8Iterator>
 
 #include <algorithm>
-#include <chrono>
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
@@ -57,9 +56,6 @@ const ConCommand kCommands[] = {
   {"script", "<Funkcja> [argumenty]", "funkcja skryptu gry po nazwie (Kill, AddStrength, _AI_Goto_Ext, Attack...)"},
   {"scripts","[początek] [all]",      "funkcje skryptu: zrobione (all: także te z DLL, jeszcze nie zrobione)"},
   {"later",  "<ms> <Funkcja> [arg]",  "funkcja skryptu gry po czasie (jak opóźnione wywołania NB)"},
-  {"dll",    "<Funkcja> [postać] [druga] [liczba] [live]", "funkcja Script_Game.dll uruchomiona teraz przez interpreter x86: na sucho (co by zmieniła), live: zmienia grę; stan ZS_* / _AI_*: jego pierwszy krok (Fix 1534)"},
-  {"prop",   "<postać|hero> [filtr] | <Właściwość> <wartość>", "właściwości postaci tak, jak czytają je skrypty; z wartością: ustawia ją tak, jak skrypt, od razu w grze (Fix 1535)"},
-  {"shadow", "[on|off] | live on|off | <postać>", "jednostki skryptów w cieniu (stany ZS_*, polecenia _AI_*, animacje ze skryptów najbliższych ludzi; linie shadow: w logu); live: ich animacje na postaciach; postać: jej jednostka teraz (Fix 1540, 1544)"},
   {"test",   "[scenarios|raid|calm|quicksave|rune|campfire|perception|dual] [postać] | story [here]", "testy scenariuszy na kopii gry (scenarios.txt); story: przejście fabuły bez grania (story.txt)"},
   {"clear",  "",                      "czyści konsolę"},
 };
@@ -138,25 +134,6 @@ std::vector<std::string> Viewer::conSuggestions() const {
         }
       pool.push_back("player");
       }
-    else if(cmd=="dll" && arg==1)
-      pool = script.names(cur,false,24);
-    else if((cmd=="dll" && arg>=2) || (cmd=="prop" && arg==1)) {
-      pool = {"hero"};
-      if(cmd=="dll") { pool.push_back("live"); pool.push_back("none"); }
-      if(cur.size()>=2)
-        for(size_t i=0; i<world->npcCount(); ++i) pool.push_back(world->npcEntity(i));
-      }
-    else if(cmd=="prop" && arg==2 && scriptDll)
-      pool = scriptDll->propNames(false);
-    else if(cmd=="prop" && arg==3)
-      pool = {"0","1","true","false"};
-    else if(cmd=="shadow" && arg==1) {
-      pool = {"on","off","live"};
-      if(cur.size()>=2 && scriptDll)
-        for(uint32_t h:scriptDll->unitEntities()) { size_t n; if(ScriptDll::isNpc(h,n) && n<world->npcCount()) pool.push_back(world->npcEntity(n)); }
-      }
-    else if(cmd=="shadow" && arg==2 && lower(w[1])=="live")
-      pool = {"on","off"};
     else if(cmd=="test" && arg==1)
       pool = {"scenarios","raid","calm","quicksave","rune","campfire","perception","dual","story"};
     else if(cmd=="test" && arg==2 && lower(w[1])=="story")
@@ -404,159 +381,6 @@ void Viewer::conExec(const std::string& line) {
     for(size_t i=3; i<w.size(); ++i) sc.args.push_back(w[i]);
     script.callLater(sc,uint64_t(ms));
     conPrint(sc.name + " za " + std::to_string(ms) + " ms (" + std::to_string(script.pending()) + " w kolejce)",2);
-    }
-  else if(cmd=="dll" || cmd=="prop") {
-    if(!scriptDll || !scriptDll->loaded()) { conPrint(cmd + ": Script_Game.dll nie wczytany",3); return; }
-    // an entity of the scripts by its word: the hero, none, a person (its entity or its name in the game)
-    auto entityOf = [&](const std::string& word, uint32_t& h) {
-      const std::string l = lower(word);
-      if(l=="hero" || l=="player" || l=="pc_hero") { h = ScriptDll::kHero; return true; }
-      if(l=="none") { h = ScriptDll::kNone; return true; }
-      const int n = findNpc(word);
-      if(n<0) return false;
-      h = ScriptDll::npcHandle(size_t(n));
-      return true;
-      };
-    auto nameOf = [&](uint32_t h) {
-      size_t n;
-      if(h==ScriptDll::kHero) return std::string("hero");
-      if(ScriptDll::isNpc(h,n) && n<world->npcCount()) return world->npcEntity(n);
-      return std::string("none");
-      };
-    if(cmd=="dll") {
-      // (Fix 1534) a function of Script_Game.dll run now by the x86 interpreter on the world as it is: dry unless "live"
-      // (the engine functions that change the world then only say what they would do); a state or an AI command: its
-      // first step from its start, dry (the processing unit that resumes it is not the port's yet)
-      const std::string name = arg(1);
-      if(name.empty()) { conPrint("dll: podaj funkcję (np. dll AssessTalk hero Hamlar)",3); return; }
-      if(scriptDll->function(name)==0) { conPrint("dll: " + name + ": nie ma takiej funkcji w Script_Game.dll",3); return; }
-      bool live = false;
-      int param = 0;
-      std::vector<uint32_t> ents;
-      for(size_t i=2; i<w.size(); ++i) {
-        const std::string a = lower(w[i]);
-        if(a=="live" || a=="!") { live = true; continue; }
-        char* e = nullptr;
-        const long v = std::strtol(w[i].c_str(),&e,10);
-        if(e!=w[i].c_str() && *e==0) { param = int(v); continue; }
-        uint32_t h = 0;
-        if(!entityOf(w[i],h)) { conPrint("dll: nie ma postaci " + w[i],3); return; }
-        ents.push_back(h);
-        }
-      // (Fix 1553) changing the game from the interpreter (Fix 1534) only with the option Interpreter DLL on: else dry
-      if(live && settings.dllUnits==0) { conPrint("dll: Interpreter DLL wyłączony (Testy i logi) – tylko na sucho",3); live = false; }
-      const uint32_t self  = ents.size()>0 ? ents[0] : ScriptDll::kHero;
-      const uint32_t other = ents.size()>1 ? ents[1] : ents.size()==1 ? ScriptDll::kHero : ScriptDll::kNone;
-      const auto kind = scriptDll->kindOf(name);
-      const bool fn = kind==ScriptDll::Kind::Function || kind==ScriptDll::Kind::Other;
-      const uint64_t s0 = scriptDll->m.steps;
-      const auto t0 = std::chrono::steady_clock::now();
-      int r = 0;
-      bool ok = false;
-      if(fn) {
-        const bool dryWas = scriptDll->dry;
-        scriptDll->dry = !live;
-        scriptActs = live;
-        ok = scriptDll->callFunction(name,self,other,param,r);
-        scriptActs = false;
-        scriptDll->dry = dryWas;
-        }
-      else {
-        ok = scriptDll->stepOnce(name,self,other,r);
-        r &= 0xff;                                       // a state, an AI command: a bool in al
-        }
-      const auto us = std::chrono::duration_cast<std::chrono::microseconds>(std::chrono::steady_clock::now()-t0).count();
-      std::string did;
-      for(auto& d:scriptDll->did) did += (did.empty() ? "" : "; ") + d;
-      const std::string how = fn ? (live ? "na żywo" : "na sucho") : std::string("pierwszy krok, na sucho") + (live ? " (live tylko dla funkcji)" : "");
-      conPrint("dll " + name + " (" + nameOf(self) + " -> " + nameOf(other) + (param ? ", " + std::to_string(param) : std::string()) + ") = " +
-               std::to_string(r) + (ok ? "" : ", zatrzymana") + ", " + how + ", " + std::to_string(scriptDll->m.steps-s0) + " instrukcji, " +
-               std::to_string(us) + " us",ok ? 2 : 3);
-      if(!did.empty()) conPrint("  zmienia: " + did.substr(0,700),0);
-      if(!scriptDll->missingInCall.empty()) conPrint("  bez funkcji silnika w porcie: " + scriptDll->missingInCall.substr(0,500),0);
-      if(world->onLog)
-        world->onLog("dll: " + name + " (" + nameOf(self) + " -> " + nameOf(other) + ", " + std::to_string(param) + ") = " + std::to_string(r) +
-                     (ok ? "" : ", stopped") + ", " + (fn ? (live ? "live" : "dry") : "first step, dry") + ", " + std::to_string(scriptDll->m.steps-s0) +
-                     " instructions, " + std::to_string(us) + " us; did: " + (did.empty() ? std::string("nothing") : did) + "; missing: " +
-                     (scriptDll->missingInCall.empty() ? std::string("none") : scriptDll->missingInCall) + " (Fix 1534)");
-      return;
-      }
-    // (Fix 1535) prop <who> [filter]: the properties of an entity as the scripts read them (the getters the DLL imports,
-    // our host functions); prop <who> <Property> <value>: set as a script sets it (the setter the DLL imports): into
-    // the game at once
-    uint32_t h = 0;
-    if(arg(1).empty() || !entityOf(arg(1),h)) { conPrint("prop: podaj postać (hero albo jej nazwa), potem filtr albo właściwość i wartość",3); return; }
-    if(w.size()>=4 && settings.dllUnits==0) { conPrint("prop: Interpreter DLL wyłączony (Testy i logi) – zapis właściwości niedostępny, tylko odczyt",3); return; }
-    if(w.size()>=4) {
-      std::string before;
-      for(auto& p:scriptDll->props(h,arg(2))) if(lower(p.name)==lower(arg(2)) || lower(p.cls+"."+p.name)==lower(arg(2))) { before = p.value; break; }
-      std::string why;
-      const bool dryWas = scriptDll->dry;
-      scriptDll->dry = false;
-      scriptActs = true;
-      const bool ok = scriptDll->setProp(h,arg(2),arg(3),why);
-      scriptActs = false;
-      scriptDll->dry = dryWas;
-      std::string after;
-      for(auto& p:scriptDll->props(h,arg(2))) if(lower(p.name)==lower(arg(2)) || lower(p.cls+"."+p.name)==lower(arg(2))) { after = p.value; break; }
-      std::string did;
-      for(auto& d:scriptDll->did) did += (did.empty() ? "" : "; ") + d;
-      conPrint("prop " + nameOf(h) + " " + arg(2) + (ok ? ": " + (before.empty() ? std::string("?") : before) + " -> " + (after.empty() ? arg(3) : after) + " (" + why + ")" :
-               ": " + why),ok ? 2 : 3);
-      if(ok && !did.empty()) conPrint("  zmienia: " + did.substr(0,500),0);
-      if(world->onLog)
-        world->onLog("prop: " + nameOf(h) + " " + arg(2) + " = " + arg(3) + (ok ? ", set through the DLL's setter (" + why + "): " + before + " -> " + after +
-                     "; did: " + (did.empty() ? std::string("nothing") : did) : ", not set: " + why) + " (Fix 1535)");
-      return;
-      }
-    const auto list = scriptDll->props(h,arg(2));
-    std::string all;
-    for(auto& p:list) {
-      conPrint("  " + p.cls + "." + p.name + " = " + p.value + (p.settable ? "" : "  (tylko odczyt)") + (p.bound ? "" : "  (brak w porcie)"),0);
-      all += " " + p.cls + "." + p.name + "=" + p.value;
-      }
-    conPrint("prop " + nameOf(h) + (arg(2).empty() ? std::string() : " '" + arg(2) + "'") + ": " + std::to_string(list.size()) +
-             " właściwości (tak jak czytają je skrypty; ustawienie: prop " + nameOf(h) + " <Właściwość> <wartość>)",list.empty() ? 3 : 2);
-    if(world->onLog) world->onLog("prop: " + nameOf(h) + " (" + arg(2) + "):" + all + " (Fix 1535)");
-    }
-  else if(cmd=="shadow") {
-    // (Fix 1540) the units of the scripts in the shadow (src/script_unit.cpp): on / off; live on / off (Fix 1544: the
-    // motions of their scripts shown on the people); a person: its unit now, and all of its lines in the log from now
-    if(!scriptDll || !scriptDll->loaded()) { conPrint("shadow: Script_Game.dll nie wczytany",3); return; }
-    const std::string a = lower(arg(1)), b = lower(arg(2));
-    // (Fix 1552) the console changes the option "Interpreter DLL" of Testy i logi (on / off)
-    if(a=="on" || a=="off") {
-      settings.dllUnits = a=="on" ? 1 : 0;
-      applyDllUnits("console");
-      saveSettings();
-      conPrint(std::string("shadow: jednostki skryptów ") + (shadowOn ? "włączone (na sucho" + std::string(scriptDll->unitsLive ? ", animacje na postaciach)" : ")") : "wyłączone"),2);
-      if(world->onLog) world->onLog(std::string("shadow: the units of the scripts ") + (shadowOn ? "on" : "off") + " (console, Fix 1540)");
-      return;
-      }
-    if(a=="live") {
-      // "shadow live" alone switches it. (Fix 1552) for this session only, a diagnosis: the option stays on / off
-      const bool want = b=="on" ? true : b=="off" ? false : !scriptDll->unitsLive;
-      scriptDll->unitsLive = want && shadowOn;
-      if(!scriptDll->unitsLive) { world->clearScriptMotions(); shadowShown.clear(); }
-      conPrint(std::string("shadow live: ") + (scriptDll->unitsLive ? "animacje jednostek skryptów na postaciach przy ich miejscach" : "wyłączone (postacie jak w porcie)") +
-               (shadowOn ? "" : "; cień wyłączony: shadow on"),2);
-      if(world->onLog) world->onLog(std::string("shadow: live ") + (scriptDll->unitsLive ? "on" : "off") + " (console, Fix 1544)");
-      return;
-      }
-    if(!a.empty()) {
-      const int n = findNpc(arg(1));
-      if(n<0) { conPrint("shadow: nie ma postaci " + arg(1),3); return; }
-      scriptDll->unitWatch = world->npcEntity(size_t(n));
-      const auto* u = scriptDll->unitOf(ScriptDll::npcHandle(size_t(n)));
-      conPrint(scriptDll->unitDescribe(ScriptDll::npcHandle(size_t(n))),u ? 2 : 3);
-      if(!u) conPrint("  (brak jednostki: tylko 6 najbliższych ludzi w rutynie do 25 m; od teraz jej linie w logu bez limitu)",0);
-      if(world->onLog) world->onLog("shadow: watching " + world->npcEntity(size_t(n)) + ": " + scriptDll->unitDescribe(ScriptDll::npcHandle(size_t(n))) + " (console, Fix 1540)");
-      return;
-      }
-    const auto ents = scriptDll->unitEntities();
-    conPrint(std::string("shadow: ") + (shadowOn ? "włączony" : "wyłączony") + ", live " + (scriptDll->unitsLive ? "wł." : "wył.") + ", " +
-             std::to_string(ents.size()) + " jednostek",2);
-    for(uint32_t h:ents) conPrint("  " + scriptDll->unitDescribe(h),0);
     }
   else if(cmd=="test") {
     // (Fix 1203) the scenario tests (src/scenario.cpp); the console closes when they begin

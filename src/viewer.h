@@ -618,15 +618,6 @@ class Viewer final : public Tempest::Window {
     struct EnclaveNote { uint32_t self = 0, other = 0; int reason = 0; std::string why; };
     std::vector<EnclaveNote> notifyQueue;                        // NotifyEnclave asked during the fight's frame   // OnGameStartUp's raid on Ardea, once the scripts are there
     void                     scriptTick();
-    // (Fix 1540, 1544) the units of the scripts in the shadow: on (dry), the people the live mode shows a motion of
-    // theirs on, the summary each minute
-    void                     scriptShadowTick(float dt);
-    void                     applyDllUnits(const std::string& why);
-    void                     dllFightBridge(size_t i, const ScriptDll::Unit& u, World::DllFight& D);   // (Fix 1551)   // (Fix 1550) settings.dllUnits -> shadowOn, unitsLive
-    bool                     shadowOn = true;
-    std::set<size_t>         shadowShown;
-    float                    shadowSummaryT = 0;
-    uint64_t                 shadowUs = 0, shadowSteps = 0;
     std::map<std::string,int> enclaveAlign;      // PSEnclave PoliticalAlignment set by the scripts
     std::set<std::string>     enclaveUnswitched; // PSEnclave Switched set off by the scripts (the files may have it on)
     std::set<std::string>    enclaveSwitched;    // PSEnclave Switched (the refresh of the town done)
@@ -843,7 +834,6 @@ class Viewer final : public Tempest::Window {
       int quickLoot = 1;     // quickloot button for fallen NPCs
       int quickBar = 1;      // the quick bar of the HUD shown (1) or hidden (0): GUI2::ToggleQuickSlots of OnToggleQuickSlots (0x1006ca70)
       int logMode = 2;       // Gothic3-log.txt: 0 off, 1 normal (fewer lines of the scripts), 2 full (ours; the default keeps what was)
-      int dllUnits = 1;      // (Fix 1552, 1553) Interpreter DLL: 0 off, 1 on - the new work of the x86 interpreter (Fix 1531+): units, motions, items, fight, script effects, console dll live / prop set
       int scriptReport = 0;  // skrypty-raport.txt: the script functions still missing, written by itself (ours)
       int videos  = 0;   // the intro of a new game and the credits; (Fix 1278) off on every phone, no option (Bink crashed a driver)
       int altBalance = 0;  // the "alternative balancing" of the game's options (other formulas of its scripts)

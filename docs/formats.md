@@ -588,8 +588,7 @@ jest pociskiem (+0x70), miastem (+0x84) albo przedmiotem (+0x28).
 Port wypełnia teraz tylko zestawy, które dany rodzaj encji ma (uchwyt pod przesunięciem, reszta 0):
 
 - postać i bohater: +4, +8, +0xc, +0x18, +0x1c, +0x24, +0x30, +0x34, +0x38, +0x3c, +0x40, +0x44, +0x48, +0x4c, +0x54,
-  +0x58, +0x90, +0xa0, +0xa4 (czy postać gry ma 14, 21, Damage, EventFilter i 108 – zgadnięte, zostawione jak dotąd;
-  Effect +0x90 od Fix 1533, bo skrypty wołają `PSEffect` na postaciach);
+  +0x58, +0xa0, +0xa4 (czy postać gry ma 14, 21, Damage, EventFilter i 108 – zgadnięte, zostawione jak dotąd);
 - broń w ręku (uchwyt 0xB0000000|(npc+1), bohatera 0xB0FFFFFF): Interaction, Item, Damage;
 - podnoszony przedmiot (0xA0000001): Interaction, Item;
 - pokój z właścicielem (0x90000000|(nr+1)): AIZone;

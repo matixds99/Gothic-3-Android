@@ -22,7 +22,6 @@
 #include <string>
 #include <unordered_map>
 #include <unordered_set>
-#include <tuple>
 #include <vector>
 #include <map>
 #include <set>
@@ -336,22 +335,6 @@ class World {
     std::string    npcTitle(size_t i) const;
     Float3         npcPos(size_t i) const;
     Float3         npcHome(size_t i) const { return i<npcs.size() ? npcs[i].home : Float3{}; }   // where it stood in the file
-    // (Fix 1548) the place of its routine it walks to or stays at (Npc::target), else where it stands; whether it is there
-    Float3         npcPlace(size_t i) const { return i>=npcs.size() ? Float3{} : npcs[i].walk==1 || npcs[i].walk==2 ? npcs[i].target : npcs[i].pos; }
-    bool           npcAtPlace(size_t i) const { return i<npcs.size() && npcs[i].walk==2; }
-    // (Fix 1548) the gEUseType of the point of its routine now (Npc::place as planDay takes it), -1 none; the state of
-    // the routine without the part of the point (ZS_Smith of ZS_Smith_Anvil)
-    int            npcPlaceUse(size_t i) const {
-      if(i>=npcs.size()) return -1;
-      const auto& n = npcs[i];
-      const int points = int(n.place[0].ok)+int(n.place[1].ok)+int(n.place[2].ok);
-      if(n.defender || points<2 || n.phase<0 || n.phase>2) return -1;
-      return n.place[n.phase].ok ? n.place[n.phase].use : n.place[0].ok ? n.place[0].use : -1;
-      }
-    std::string    npcState(size_t i) const { return i<npcs.size() ? npcs[i].task : std::string(); }
-    // (Fix 1548) the gEUseType of the nearest thing to use within radius of at (on the ground plane, 3 m up or down): the
-    // anvils, bookstands, beds, the other things used (Cell::uses) and the seats of the routines; -1 none
-    int            useTypeNear(const Float3& at, float radius, std::string* what = nullptr) const;
     void           npcFace(size_t i, const Float3& at);   // the person turns to it (smoothly)
     // the hands of the person move as in a talk for a while (a line of its voice without a talk)
     void           npcGesture(size_t i, float seconds) { if(i<npcs.size() && npcs[i].ch) npcs[i].ch->talkLeft = seconds; }
@@ -621,7 +604,6 @@ class World {
     bool           heroFightDead() const;
     bool           heroFightAlive() const;         // Fix 896: the hero is a fighter of the fight and not dead
     int            npcPrimaryPose(size_t npc) const;
-    int            npcFightAction(long npc) const;     // (Fix 1564) gEAction of a fighter (-1 the hero) for the scripts
     long           npcFightTarget(size_t npc) const;   // Fix 1160: its target in the fight (-1 the hero, an NPC, -2 none)   // GetPrimaryPose of an NPC in the fight (gEPose 1..4), 1 outside it
     bool           heroInFight() const;            // an enemy fights him (stamina comes back by the fight)
     // the enemy he fights (the HUD: its name over its head, its life in a bar at the top)
@@ -776,8 +758,6 @@ class World {
     // the stacks a person carries (its gCInventory_PS and its slots): their count and whether one is a mission item
     // (gCItem_PS MissionItem, PSItem::IsMissionItem)
     int            npcStackCount(size_t i) const;
-    // (Fix 1549) the stacks of a person's entity in the world file: template name, amount, gESlot (0 the bag)
-    std::vector<std::tuple<std::string,int,int>> npcItemList(size_t i) const;
     bool           npcStackMission(size_t i, int k);
     // the side of a person in the fight of its town (ZS_RevolutionAttack: ContinueRoutine 0x100a5ea0 with the town's
     // Status 1 and its GetPoliticalAttitude to the town 1 / 4): 1 its town's side (against the player's), 4 the
@@ -847,65 +827,6 @@ class World {
     // (Fix 1303) what follow 4 does at its place: sit on the ground / a bench, roast at the fire ("sitground", "sitbench",
     // "fry": the motions of the routines), facing yaw
     void           setFollowPose(size_t i, const char* act, float yaw);
-    // (Fix 1542) the motion file of a name the units of the scripts ask for (GetAniName): the first file of the game
-    // beginning with it, else with the left hand None (as sAIPlayAniStart 0x1016a360 tries); its length in s, -1 none
-    float          scriptMotionFile(const std::string& name, std::string& file);
-    // (Fix 1540) the file of the motion a person shows now ("" none)
-    std::string    npcMotionName(size_t i) const;
-    // (Fix 1544) live: the motion a unit of the scripts plays, shown on its person standing at its place (looped, or
-    // held at its end); "" gives the person back its own; clearScriptMotions: everyone (a load, the live mode off)
-    bool           setScriptMotion(size_t i, const std::string& file, bool loop);
-    void           clearScriptMotions();
-    int            scriptMotionsShown() const;
-    // (Fix 1549) live: the items in the hands of its unit (template names, "" empty), shown while its motion is
-    void           setScriptItems(size_t i, const std::string& left, const std::string& right);
-    // (Fix 1551) the fight of a person carried out as its unit of the scripts (Script_Game.dll ZS_Attack) says: the
-    // viewer writes the orders of its unit (the move of sAICombatMoveInstr, the walk of sAIGotoInstr), the brain of its
-    // fighter (fight.cpp) carries them out and writes back what its fighter does
-    struct DllFight {
-      bool     on = false;         // its unit drives the fight (Interpreter DLL on, ZS_Attack in its scripts)
-      bool     accepted = false;   // the brain takes the orders (a melee fighter: ranged and magic stay the port's)
-      int      move = 0;           // g3::rules::AttackMove of the walk (0 Loop: it stands)
-      int      walkMode = 2;       // gEWalkMode of its Goto
-      int      action = 0;         // gEAction of the move begun (sAICombatMoveInstr)
-      uint32_t serial = 0, taken = 0, doneSerial = 0;   // the moves ordered, started by the brain, over
-      bool     busy = false, seen = false;              // the brain: the move started, its fighter left Idle
-      float    busyT = 0;
-      bool     parade = false;     // its scripts are in ZS_Attack_Parade: the parade stays up
-      bool     ended = false;      // its scripts ended ZS_Attack: the port drops the foe
-      bool     atGoal = false;     // the brain: at the ring of its foe (Goto / Sprint)
-      bool     blocked = false;    // the brain: the walk aside / back blocked by the world
-      bool     lastHit = false;    // PSNpc::SetLastHit of its scripts (the clock of CanHit)
-      double   stamp = 0, now = 0; // the brain: its LastHitTimestamp and the clock of the game (s)
-      bool     arena = false, extended = true;
-      int      state = 0;          // combat::State of its fighter
-      int      pose = 1;           // gEPose of the motion playing
-      float    sp = 100, spMax = 100;
-      int      logged = 0;
-      float    outT = 0;           // (Fix 1557) how long it has been out of the port's fight while driven (kept 1.5 s)
-      float    endT = 0;           // (Fix 1557) how long its scripts sit in ZS_Attack_End while the port has a foe for it
-      bool     endReported = false; // (Fix 1557) that ZS_Attack_End told to the port once
-      // (Fix 1566) the summary in the log every 10 s while driven: the moves and walks its scripts ordered
-      uint32_t walkSerial = 0;
-      int      movesN = 0, walksN = 0;
-      float    sumT = 0;
-      std::string sumActs;
-      };
-    DllFight*      npcDll(size_t i) { return i<npcs.size() ? &npcs[i].dll : nullptr; }
-    // (Fix 1554) the fight as Game.dll / Engine.dll / Script_Game.dll make it, under the option Interpreter DLL: the port's
-    // own feel of the fight (hitstop, the push of the living, the blade on the bones, half the reel of an NPC, its
-    // knock-downs of the player's wish) off, the values of the DLL instead; the blendings of the motions from
-    // G3_Ani_Blendings.txt (Fix 1555) and the ragdoll as ZS_RagDollDead / eCVisualAnimation_PS (Fix 1556)
-    void           setDllCombat(bool on, const std::string& why);
-    bool           dllCombatOn() const { return dllCombat; }
-    // (Fix 1555) eCAnimationAdmin::GetAniIntroBlending / GetAniExtroBlending (Engine.dll 0x100213a0 / 0x10021450): the
-    // entry of G3_Ani_Blendings.txt for the name up to its '%' (upper case), its frames / 15; none: 0.2 s (0x10426ddc)
-    float          aniIntroBlending(const std::string& motion);
-    float          aniExtroBlending(const std::string& motion);
-    // the fade of one motion into the next: a motion of the fight (sAICombatMoveStart, Game.dll 0x1016abb0) the old one
-    // out over min(its extro, the intro of the new), a _Begin_ over 0.1 s (0x102baeec); else the intro of the new one
-    float          aniBlendFor(const std::string& from, const std::string& to, bool fight);
-    bool           npcFighter(size_t i) const;      // in the port's fight (a fighter of the combat system)
     // (Fix 1304) the point is off the screen of the last frame, or a wall stands between it and the camera
     bool           unseenByHero(const Float3& p) const;
     // (Fix 1307) the nearest routine seat of these gEInteractionUseTypes (83 stool, 84 bench, 88..90 ground by a fire: the
@@ -1086,9 +1007,6 @@ class World {
     bool  dropHeroOffWeapon(const std::string& meshName, const char* why);   // (Fix 1165) the second 1H of the left hand
     void  setTakenItems(const std::unordered_set<uint64_t>& t);   // the cells load again (update / loading screen)
     const g3::ItemTemplate* itemByName(const std::string& name) const;
-    // (Fix 1567) the name of an item template as the game spells it (Entity::GetName: the name in its archive,
-    // It_Axe_Orc_01); the port's names come from the lower case index of the archives
-    std::string itemGameName(const std::string& name) const;
     // (Fix 1354) the template of a character by its name: <folder>_<name>.tple with a character in it (Level of
     // gCNPC_PS), not a treasure set; a base template Monster/Master_<name> only when there is no other. Empty: none
     std::string npcTemplateFile(const std::string& name) const;
@@ -1160,18 +1078,6 @@ class World {
     bool startEffect(const std::string& name, const Float3& at, const std::string& why, bool logEach = true,
                      std::vector<uint32_t>* persistent = nullptr, const std::string& voice = {}, bool* soundQueued = nullptr,
                      bool smokeOnly = false);
-    // (Fix 1533) EffectSystem::ExistsEffect of the scripts: the effect map has the name (OnItemTouchesLevel asks before
-    // eff_col_arrow_<material>_01)
-    bool effectExists(const std::string& name);
-    // (Fix 1533) the effects of an entity as Game.dll gCEffect_PS keeps them, started by the scripts (PSEffect):
-    //   how 1  StartEffect (0x100614e0): its one effect - another name stops the one before, the same name again nothing
-    //   how 2  StartRuntimeEffect (0x10061320): one more, by name, each name once
-    //   how 0  StopEffect: the one of StartEffect;  how -2 StopRuntimeEffect (0x100613e0): the one of that name
-    //   how -1 all of them (a new game, a loaded game)
-    // npc: the person, -1 the hero. Kept on it and moved with it every frame (scriptEffectsTick). True: started or stopped
-    bool scriptEffect(int npc, const std::string& name, int how, const std::string& why);
-    void scriptEffectsTick();
-    size_t scriptEffectCount() const { return scriptFx.size(); }
     // a step of the hero (Game.dll 0x100dd0a0..0x100dd870): EFF_Step_Human_<Walk|Run|Sprint>_<Left|Right>_<material>_01
     // by the eEShapeMaterial under his feet; false where the effect map has no such effect (the game: nothing)
     bool heroStepEffect(int gait, bool right, const Float3& feet);
@@ -1184,17 +1090,6 @@ class World {
     // its colours white (the alpha of its curves kept): the wisp
     std::vector<uint32_t> startScaledLight(const std::string& effect, const Float3& at, float k);
     std::vector<std::pair<g3::ParticleTemplate,int>> scaledLight;   // the templates made, their textures
-    struct ScriptFx { int npc = -1; std::string name; bool runtime = false; std::vector<uint32_t> ids; };
-    std::vector<ScriptFx>             scriptFx;            // (Fix 1533) the effects the scripts keep on entities
-    bool                              dllCombat = false;   // (Fix 1554) the fight of the DLL (the option Interpreter DLL)
-    // (Fix 1555) G3_Ani_Blendings.txt: name up to '%' (upper case) -> intro, extro frames; state 0 not read, 1 read, -1 none
-    std::unordered_map<std::string,std::pair<int,int>> aniBlendings;
-    int                               aniBlendingsState = 0;
-    int                               aniBlendLogged = 0;
-    void                              loadAniBlendingsOnce();
-    void                              loadEffectMapOnce();   // (Fix 1533) Library/g3.efm, at the first effect
-    bool                              startEffectOf(const g3::Effect& e, const std::string& name, const Float3& at, const std::string& why, bool logIt,
-                                                    std::vector<uint32_t>* persistent, const std::string& voice, bool* soundQueued, bool smokeOnly);
     g3::ParticleTemplate              tinyLight[2];
     int                               tinyLightTex = -1;
     void moveParticles(uint32_t id, const Float3& p);
@@ -1250,9 +1145,6 @@ class World {
     // (Fix 1391) ge3.ini [Engine.Setup] Render.RimLightStart, RimLightEnd, RimLightIntensity (defaults of eSSetupEngine,
     // Engine.dll: 0.65 (0x10488730), 2.2 (0x10488818), 1.0 (0x1042612c))
     float rimStart = 0.65f, rimEnd = 2.2f, rimIntensity = 1.f;
-    // (Fix 1562) ge3.ini [Engine.Setup] AnimationBlending.DefaultFadeTime (OnInitializeEngine 0x1000c3e0 -> eSSetupEngine
-    // +0xe0); -1 not in the file. Only logged: nothing in Engine/Game/Script_Game.dll hands it to the animation admin
-    float aniFadeIni = -1.f;
     // (Fix 1410) ge3.ini [Engine.Setup] Render.FeedbackHPThreshold / RedIntensity / GreenIntensity / GrayIntensity (Engine.dll
     // eSSetupEngine +0x188..+0x194 -> eCPostProcessingEffectMain::SetFeedback*Intensity, IP_Feedback.fx). [zgad] when the
     // file lacks them: a quarter of the life (as the user's recording, Fix 1033) and 1.0
@@ -1632,7 +1524,6 @@ class World {
       int                                   drawPhase = 0;      // 0 the first motion, 1 the second
       bool                                  reverse = false, prevReverse = false;   // played backwards
       bool                                  joinFade = false;   // the change between the two parts of drawing
-      float                                 dllFade = -1.f;     // (Fix 1555) the fade of G3_Ani_Blendings.txt (the fight of the DLL), -1 ours
       bool                                  shieldWorn = false;
       // (Fix 1165) the second 1H: Slot_LeftHand_Weapon drawn, Slot_MeleeBackLeft (the back slot the right weapon does not
       // use) put away; drawing with both hands Hero_Stand_1H_1H_P0_Hold_Begin/_End; the moving set of the pair
@@ -1793,8 +1684,6 @@ class World {
         float rigidAt = 0.f;      // (Fix 1516) r.t it became solid
         float lieStill = 0.f;     // (Fix 1520) s the body on the ground lay still (spring or solid)
         bool limp = false;        // (Fix 1520) its muscles let go after lying still: a corpse
-        bool dll = false;         // (Fix 1559) the ragdoll of the fight of the DLL: pushed as ZS_RagDollDead
-        float dllSpring = 0.f;    // (Fix 1559) the share a step its joint springs pull it to the pose of its animation
         std::vector<Float3> shape; // (Fix 1513) its rigid shape (about its chest, Fix 1514)
         int chest = -1;           // (Fix 1514) the node of its chest: the centre of the body
         float t = 0, still = 0, groundT = 0, previousStep = 1.f/60.f;
@@ -2018,10 +1907,6 @@ class World {
       Float3                                target;
       float                                 targetYaw = 0;
       int                                   action = 0;         // motion (npcMotions) at the place, 0: standing
-      int                                   scriptMotion = -1;  // (Fix 1544) live: the motion of its unit of the scripts (npcMotions)
-      bool                                  scriptLoop = false;
-      std::string                           scriptItemL, scriptItemR;   // (Fix 1549) live: the hands of its unit
-      DllFight                              dll;                // (Fix 1551) its fight as its unit of the scripts says
       std::vector<Float3>                   route;              // the points of the navigation on the way there
       size_t                                routeAt = 0;
       // the story: 1 goes with the hero (JoinPlayer), 2 comes to the hero to speak, 3 leads him to guideTo, 4 goes to
@@ -2220,12 +2105,6 @@ class World {
       bool                                  musclesOn = false; // (Fix 1503) its ragdoll from the blow, held by its fall motion
       bool                                  deathPierced = false;   // (Fix 1465) ZS_PiercedDead: PierceStumble, LiePiercedDead
       Float3                                deathHitPoint, deathHitDir, deathHitVelocity;
-      int                                   deathInflictorUse = 0;   // (Fix 1556) gEUseType of the inflictor: 4 Arrow, 7 Bolt, else melee
-      // (Fix 1559) the force of ZS_RagDollDead: its size, place and way (world, cm), what gave it (the log)
-      bool                                  deathForceKnown = false;
-      float                                 deathForce = 0;
-      Float3                                deathForcePos, deathForceDir;
-      std::string                           deathForceWhy;
       bool                                  deathHitKnown = false;
       combat::FighterId                     giveUpFoe = combat::kNone;   // the foe it ended the attack on (ZS_Attack_WaitForFlee / WaitOnShore)
       float                                 giveUpT = 0;        // how long it does not take that one up again (s) - ours
@@ -2482,9 +2361,6 @@ class World {
     void hoverCastItem(const Float3& goal, float speed);
     // Fix 712: Entity::CanGoto of the scripts (gCNavigationMap::CanGoto): a way from one place to the other
     bool canGoto(const Float3& from, const Float3& to) const;
-    // (Fix 1563) gCNavigationMap::CanEvade (Game.dll 0x10132650) for Entity::CanEvade of the scripts: may the one stepping
-    // (a person, -1 the hero standing at hero) go from `from` to the point `to`; why: what stops it
-    bool canEvade(long who, const Float3& from, const Float3& to, const Float3& hero, std::string& why) const;
     float processingRange() const { return roi; }      // Entity.ROI of ge3.ini: the people the engine runs
     std::function<int(const std::string&)> partyTypeOf;   // PartyMemberType the story scripts set (by lower name), 0 none
     std::set<uint64_t> spellUnlocked;     // chests opened by a spell (PSLock Status set); kept in the saved game (spellunlock=, Fix 709)
@@ -2761,12 +2637,6 @@ class World {
     Tempest::Texture2d        trailMaskTexture(bool dot);   // the ribbon / dot mask of the projectile trails (ranged.cpp)
     bool                      rayPerson(const Float3& o, const Float3& d, float maxT, float& t, int& who, bool& head, int skip = -1) const;
     bool                      rayHero(const Float3& o, const Float3& d, float maxT, float& t, bool& head) const;   // fight.cpp: the hero's body for a projectile of a person
-    // (Fix 1560) the fight of the DLL: the bone a projectile touches (AssessHit 0x1002b580: GetTouchingBone, "_Head" x 2)
-    // - the node of the skeleton nearest to the ray; -1 none. Its name and distance go to lastRayBone(Dist)
-    int                       rayBone(const g3::Skeleton& sk, const std::vector<g3::Affine>& mats, const Mat4& model,
-                                      const Float3& o, const Float3& d, float maxT) const;
-    mutable std::string       lastRayBone;
-    mutable float             lastRayBoneDist = 0;
     bool                      missileStrikeHero(const Projectile& p, const Float3& at, bool head);                 // fight.cpp
     void                      npcShoot(size_t npc, const char* why);
     void                      npcCast(size_t npc, bool power, const char* why);                                      // fight.cpp: _AI_Cast of ZS_Attack_Cast                                                // fight.cpp: _AI_Shoot
@@ -2877,12 +2747,6 @@ class World {
     size_t                    texKeptDxt = 0, texUnpacked = 0, texBytes = 0;   // (Fix 1073)
     bool                      texFormatLogged = false;
     std::unordered_map<uint64_t,std::vector<g3::Skeleton::Bound>> boundCache;   // (Fix 1072)
-    // (Fix 1542, 1544) the motions of the units of the scripts: name -> (length, file); file -> its index in npcMotions
-    // (loaded on their first use, at the end of npcMotions); the motions a person was bound to before, extended
-    std::unordered_map<std::string,std::pair<float,std::string>> scriptMotionFiles;
-    std::unordered_map<std::string,int> scriptMotionIdx;
-    bool           scriptMotionCapLogged = false;
-    bool           bindNewMotions(NpcChar& c);
     int64_t                   buildBindUs = 0, buildGpuUs = 0;
     int64_t                   loadingKey = INT64_MIN;
     void                      loadCellBegin(int64_t key, Cell& cell, CellFile&& f);
@@ -3468,7 +3332,6 @@ class World {
     friend struct FightImpl;
     std::vector<Shout>                shouts;
     std::unordered_map<std::string,g3::ItemTemplate> itemsByGuid;
-    std::unordered_map<std::string,std::string>      itemGameCase;   // (Fix 1567) lower case name -> as in its archive
     size_t itemsWithRequiredSkill = 0;
     size_t stripCount = 0;                   // (Fix 1442) item templates with an eCStrip_PS
     std::vector<std::string> stripNames;     // (Fix 1442) the first of them (the log)   // item templates with a RequiredSkill1..2 (none read: trophies meat only)

@@ -60,7 +60,7 @@ add_library(g3combat STATIC
 target_include_directories(g3combat PUBLIC src)
 
 set(APP_SOURCES src/main.cpp src/particles.cpp src/precipitation.cpp src/viewer.cpp src/console.cpp src/scenario.cpp src/story.cpp src/gamescript.cpp src/world.cpp src/fight.cpp src/ambience.cpp src/music.cpp src/dialog.cpp src/video.cpp
-                src/gamedll.cpp src/script_unit.cpp src/performance.cpp src/debuglog.cpp src/ranged.cpp src/weapon_trails.cpp src/hero_torch.cpp src/dropitems.cpp src/magic.cpp src/transform.cpp src/routine.cpp src/interact.cpp src/tts.cpp
+                src/gamedll.cpp src/performance.cpp src/debuglog.cpp src/ranged.cpp src/weapon_trails.cpp src/hero_torch.cpp src/dropitems.cpp src/magic.cpp src/transform.cpp src/routine.cpp src/interact.cpp src/tts.cpp
                 src/npc_day.cpp src/npc_perception.cpp src/npc_flee.cpp src/npc_follow.cpp src/creatures.cpp src/chests.cpp src/battles.cpp src/enclaves.cpp
                 src/viewer_crime.cpp src/viewer_story.cpp
                 lib/bink/video.cpp lib/bink/frame.cpp)
@@ -83,7 +83,7 @@ if(NOT ANDROID)
   add_executable(g3check tests/g3check.cpp)
   target_link_libraries(g3check PRIVATE g3formats)
   # the scripts of the game in the x86 interpreter: x86check <Script_Game.dll>
-  add_executable(x86check tests/x86check.cpp src/gamedll.cpp src/script_unit.cpp src/debuglog.cpp)
+  add_executable(x86check tests/x86check.cpp src/gamedll.cpp src/debuglog.cpp)
   target_link_libraries(x86check PRIVATE g3formats)
   # the fight module against stand-in bodies: combat_check
   add_executable(combat_check tests/combat_check.cpp)

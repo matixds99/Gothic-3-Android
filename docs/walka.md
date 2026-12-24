@@ -5743,6 +5743,9 @@ nie `AIMode` 6/8/9). Strzelec/mag: najbliższy < 2000 z `IsFreeLOS`.
 
 ## Interpreter x86 na żywo: efekty, konsola `dll` / `prop`, plan stanów `ZS_*` (Fix 1531–1536)
 
+> **Fix 1568:** kod portu opisany w tej części usunięty z gry na prośbę użytkownika (port gra bez interpretera DLL na
+> żywo i bez przełącznika „Interpreter DLL”). Odczyty z DLL (adresy, warunki, wzory, stałe) zostają jako opis gry.
+
 Pytanie: czy interpreter `Script_Game.dll` może czytać skrypty wprost i zmieniać wartości gry w czasie gry, i czy może
 tak jak PC ustawiać animacje i efekty. Odpowiedź z pomiarów i z dekompilacji `Game.dll`:
 
@@ -5837,6 +5840,9 @@ nazwie). Silnik trzyma je w encji, więc są też w zapisie PC.
 **Plan dalszych etapów** – w `Future.md` (sekcja „Interpreter i skrypty na żywo”).
 
 ## Jednostka skryptów: stany `ZS_*`, polecenia `_AI_*` i animacje ze skryptów w cieniu (Fix 1537–1550)
+
+> **Fix 1568:** kod portu opisany w tej części usunięty z gry na prośbę użytkownika (port gra bez interpretera DLL na
+> żywo i bez przełącznika „Interpreter DLL”). Odczyty z DLL (adresy, warunki, wzory, stałe) zostają jako opis gry.
 
 Portowa wersja `gCScriptProcessingUnit` z `Game.dll` (`src/script_unit.cpp`). Jedna jednostka na postać. Obiekt jednostki
 (0x200 B) i stos leżą w pamięci interpretera, więc skrypty czytają i piszą je jak na PC. Na razie tylko **w cieniu**: na
@@ -6100,6 +6106,9 @@ Próba (`unit7`, `FIGHT=150`): `ZS_Attack` → `ZS_Attack_Loop` → miecz (`Hold
 
 ## Walka z DLL: profil walki, przejścia ruchów, ragdoll (Fix 1554–1556)
 
+> **Fix 1568:** kod portu opisany w tej części usunięty z gry na prośbę użytkownika (port gra bez interpretera DLL na
+> żywo i bez przełącznika „Interpreter DLL”). Odczyty z DLL (adresy, warunki, wzory, stałe) zostają jako opis gry.
+
 Działa tylko z przełącznikiem „Interpreter DLL” (`settings.dllUnits`, `World::setDllCombat`). Wyłączenie przywraca
 wartości portu.
 
@@ -6160,6 +6169,9 @@ wartości portu.
 - Log: `fight dll: …`, `ani blend: …`, `ragdoll dll: …`.
 
 ## Walka z DLL, dalej: jednostki, ragdoll, głowa, ruchy walki (Fix 1557–1561)
+
+> **Fix 1568:** kod portu opisany w tej części usunięty z gry na prośbę użytkownika (port gra bez interpretera DLL na
+> żywo i bez przełącznika „Interpreter DLL”). Odczyty z DLL (adresy, warunki, wzory, stałe) zostają jako opis gry.
 
 ### Jednostki walki (Fix 1557–1558)
 
@@ -6254,6 +6266,9 @@ Port:
   - Test: `combat_check` (Fix 1561).
 
 ## `ZS_Attack` ze skryptów: linia wzroku, uniki, miejsce atakującego, wybór broni (Fix 1563–1567)
+
+> **Fix 1568:** kod portu opisany w tej części usunięty z gry na prośbę użytkownika (port gra bez interpretera DLL na
+> żywo i bez przełącznika „Interpreter DLL”). Odczyty z DLL (adresy, warunki, wzory, stałe) zostają jako opis gry.
 
 Log 24.12 (nowa gra, napad na Ardeę, przełącznik „Interpreter DLL” włączony): 6 postaci prowadzonych skryptami (Gorn,
 Milten, Diego, Hamlar, dwaj wojownicy orków) stało ok. 10 s w `ZS_Attack_Goto` bez ciosu. Ork „puszczony” dopiero po

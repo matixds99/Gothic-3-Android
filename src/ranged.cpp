@@ -377,38 +377,9 @@ bool World::rayPerson(const Float3& o, const Float3& d, float maxT, float& t, in
     t = tin;
     who = int(i);
     head = (n.species==0 || n.species==5 || n.e.kind.empty()) && y>n.pos.y+h*0.85f;
-    // (Fix 1560) the fight of the DLL: as AssessHit (0x1002b580) - the bone the projectile touches
-    // (PSCollisionShape::GetTouchingBone) has "_Head" in its name (case kept: bCString::Contains(.., 0)); [guess] the
-    // bone: the node of its skeleton nearest to the ray (the collision shapes of its bones are not read), any species
-    if(dllCombat) {
-      lastRayBone.clear();
-      if(rayBone(n.ch->skeleton,n.ch->mats,n.model,o,d,tin+2.f*r)>=0) head = lastRayBone.find("_Head")!=std::string::npos;
-      else head = false;
-      }
     hit = true;
     }
   return hit;
-  }
-
-int World::rayBone(const g3::Skeleton& sk, const std::vector<g3::Affine>& mats, const Mat4& model,
-                   const Float3& o, const Float3& d, float maxT) const {
-  int best = -1; float bestD = 1e30f;
-  for(int i=0; i<int(sk.size()); ++i) {
-    std::string nm = sk.nodeName(i), low = nm;
-    for(auto& ch:low) ch = char(std::tolower(uint8_t(ch)));
-    // no body of its own: the slots of items, the end points, the fingers and the face (the shapes of PhysX are on bones)
-    bool skip = false;
-    for(const char* x:{"slot","_end","finger","toe","lip","eye","brow","jaw","mouth","tongue","nose","cheek","teeth"})
-      if(low.find(x)!=std::string::npos) { skip = true; break; }
-    if(skip || nm.empty()) continue;
-    const g3::Affine g = sk.global(mats,i);
-    const Float3 p = model.transformPoint(Float3{g.t[0],g.t[1],g.t[2]});
-    const float along = std::clamp(dot(p-o,d),0.f,maxT);
-    const float dist = (p-(o+d*along)).length();
-    if(dist<bestD) { bestD = dist; best = i; lastRayBone = nm; }
-    }
-  lastRayBoneDist = best>=0 ? bestD : 0.f;
-  return best;
   }
 
 bool World::heroAmmoInstance(Instance& out) const {

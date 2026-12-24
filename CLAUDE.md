@@ -31,10 +31,8 @@ nie kopiowana.
   testy i sprawdzenia jeszcze niewyjaśnione (czeka na log, PC, DLL). Przed każdą pracą zajrzeć do obu. Zrobione albo
   wyjaśnione – skreślić (`~~…~~`) z numerem poprawki lub wynikiem, nie usuwać; nowy brak – dopisać do `Future.md`, nowe
   „kompiluje się, w grze nie sprawdzone” wymagające testu – do `check.md`. Zmiana tych plików idzie w tym samym commicie.
-- **`x86.md` – plan pracy z DLL** (interpreter x86, skrypty `Script_Game.dll` na żywo): etapy, braki, co dalej. Przed
-  pracą z DLL zajrzeć; nowe plany z DLL dopisywać tam (nie do `Future.md`), zrobione skreślać z numerem poprawki.
-  **Wszystko nowe z interpretera DLL (od Fix 1531) działa tylko z przełącznikiem „Interpreter DLL” wł./wył.** w
-  „Testy i logi” (`settings.dllUnits`); starszych użyć DLL sprzed Fix 1531 przełącznik nie dotyczy.
+- **`x86.md`** – zapis odczytów i planu interpretera DLL na żywo. Kod z Fix 1531–1567 (jednostki skryptów, walka z DLL,
+  przełącznik „Interpreter DLL”) usunięty w Fix 1568 na prośbę użytkownika: port gra bez niego.
 
 ## Git
 

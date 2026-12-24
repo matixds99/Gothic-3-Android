@@ -703,7 +703,6 @@ struct World::FightImpl : combat::ICombatWorldQuery, combat::ICombatEvents {
     int      shootPhase = -1;
     bool     drinkDone = false;            // _AI_UseItem finished: the update heals it and takes the potion
     combat::FighterId hitBy = combat::kNone;   // the last who struck it (OnTouchDamage 0x100b47b0: the Inflictor)
-    std::function<World::DllFight*()> dllOf;   // (Fix 1551) the orders of its unit of the scripts (Interpreter DLL)
     int   roll100() { return std::min(99,int(rnd()*100.f)); }
     float rnd() { rng = rng*1664525u+1013904223u; return float(rng>>8)/float(1u<<24); }
     bool  has(int kind, int c = 0) const { return moves && moves->blows[size_t(kind)][size_t(c)].hit.valid; }
@@ -932,15 +931,6 @@ struct World::FightImpl : combat::ICombatWorldQuery, combat::ICombatEvents {
       const bool foeFaces = dist>1.f && combat::dot(combat::forwardOf(foe->yaw),d*(-1.f/dist))>0.5f;
       const bool foeStrikes = foe->state==State::Windup || (foe->state==State::Strike && foe->stateTime<0.15f);
       const bool coming   = near && foeFaces && foeStrikes;
-      // (Fix 1551) its unit of the scripts drives the fight (Interpreter DLL on): a melee fighter (ranged and magic stay
-      // the port's: sAIPrepareAimInstr / sAIPlayAimInstr are not carried out)
-      if(World::DllFight* D = dllOf ? dllOf() : nullptr) {
-        if(D->lastHit) { D->lastHit = false; stamp = now; }
-        D->accepted = D->on && rangedKind==0 && magicKind==0;
-        D->stamp = stamp; D->now = now; D->arena = attackReason==18; D->extended = extended;
-        D->state = int(self.state);
-        if(D->accepted) return dllThink(*D,self,dt);
-        }
       if(self.state==State::Block) {
         holdT += dt;
         if(extended) {
@@ -985,72 +975,6 @@ struct World::FightImpl : combat::ICombatWorldQuery, combat::ICombatEvents {
         if(roll<0.30f && has(2)) return Action::QuickAttack;
         return Action::Attack;
         }
-      return Action::None;
-      }
-
-    // (Fix 1551) the fight as its unit of the scripts orders it (Script_Game.dll ZS_Attack, src/script_unit.cpp): the
-    // move of sAICombatMoveInstr (its gEAction) started once its fighter is free, the walk of sAIGotoInstr as `mv` (the
-    // movement block below carries it out); the port's fight plays the motions and deals the hits and their damage, and
-    // tells (doneSerial, atGoal, blocked) when the move is over. The reactions (stumbles, knock-downs: the moves of
-    // AssessHit) stay the port's own.
-    combat::Action dllThink(World::DllFight& D, const combat::FighterView& self, float dt) {
-      using combat::Action; using combat::State;
-      auto isParade = [](int a) { return a==16 || a==17 || a==18; };
-      if(D.ended) {
-        D.ended = false; endAttack = true; mv = AM::Loop;
-        if(log) log(selfName + " ZS_Attack ended in its scripts: the port drops its foe (Fix 1551)");
-        return self.state==State::Block ? Action::BlockRelease : Action::None;
-        }
-      // the move begun: over when its fighter is back to Idle (the parade: once up); refused (it never left Idle): after
-      // 0.5 s [guess]
-      if(D.busy) {
-        D.busyT += dt;
-        if(isParade(D.action) && self.state==State::Block) { D.busy = false; D.doneSerial = D.taken; }
-        else if(self.state!=State::Idle) D.seen = true;
-        else if(D.seen || D.busyT>0.5f) { D.busy = false; D.doneSerial = D.taken; }
-        }
-      // a new move: started when its fighter is free (the parade let go first for any other move)
-      if(D.serial!=D.taken && !D.busy) {
-        if(self.state==State::Block && !isParade(D.action)) { holdT = 0; return Action::BlockRelease; }
-        if(self.state!=State::Idle && self.state!=State::Block) return Action::None;     // struck, reeling, striking: it waits
-        D.taken = D.serial; D.busy = true; D.seen = false; D.busyT = 0;
-        if(self.state==State::Block) { D.busy = false; D.doneSerial = D.taken; return Action::None; }   // the parade is up
-        Action a = Action::None;
-        switch(D.action) {
-          case 1: a = Action::Attack; break;
-          case 2: a = Action::PowerAttack; break;
-          case 3: case 4: case 5: a = Action::QuickAttack; break;              // QuickAttack, QuickAttackR / L
-          case 9: a = has(1) ? Action::PowerAttack : Action::Attack; break;    // SprintAttack: no motion of its own in the port's fight
-          case 6: a = Action::SimpleWhirl; break;
-          case 10: a = Action::WhirlAttack; break;
-          case 11: a = Action::PierceAttack; break;
-          case 14: a = Action::HackAttack; break;
-          case 15: a = Action::FinishingAttack; break;
-          case 16: case 17: case 18: a = Action::BlockPress; holdT = 0; holdMin = 0; break;
-          case 51: a = Action::Dodge; break;
-          default: break;
-          }
-        if(a!=Action::None) lastMove = D.action;
-        if(log && D.logged<60) {
-          ++D.logged;
-          log(selfName + " ZS_Attack of its scripts: action " + std::to_string(D.action) +
-              (a==Action::None ? " is no move of the port's fighter (its reactions are the port's) - over" : " started") + " (Fix 1551)");
-          }
-        if(a==Action::None) { D.busy = false; D.doneSerial = D.taken; }
-        return a;
-        }
-      // the parade held while its scripts stand in ZS_Attack_Parade
-      if(self.state==State::Block) {
-        holdT += dt;
-        if(!D.parade && !D.busy && holdT>combat::Tuning{}.paradeReady) { holdT = 0; return Action::BlockRelease; }
-        return Action::None;
-        }
-      // the walk its scripts ordered
-      const AM want = AM(std::clamp(D.move,0,int(AM::Cast)));
-      if(want!=mv) { mv = want; mvT = 0; if(mv==AM::Goto || mv==AM::Sprint) { taskT = 0; atGoal = false; } }
-      walkMode = D.walkMode;
-      D.atGoal = atGoal;
-      D.blocked = mvT>=99.f;
       return Action::None;
       }
 
@@ -1245,54 +1169,6 @@ struct World::FightImpl : combat::ICombatWorldQuery, combat::ICombatEvents {
   size_t                    bodyNpc = 0;
   combat::FighterId         control() const { return puppet!=combat::kNone ? puppet : hero; }
   bool                      heroDead = false;
-  // (Fix 1554) the fight of the DLL: the port's own values kept to come back to when the option is off
-  bool                      dllApplied = false;
-  combat::Tuning            portTuning;
-  void applyDll(bool on) {
-    if(on==dllApplied) return;
-    auto t = cs->tuning();
-    if(on) {
-      portTuning = t;
-      // hitstop: none in the game - SetTimeScale is called by Script_Game.dll only in ZS_RagDollDead 0x1001c4a0 (0.35
-      // in movement mode 7), 0x10056440 and ZS_Freeze 0x10058fd0; a blow does not stop anyone
-      t.hitstopHit = t.hitstopBlock = t.hitstopKill = 0.f;
-      // the struck living: only its stumble motion carries it (gCCharacterMovement_PS::CalcAniVelocity, Game.dll
-      // 0x100e1cd0, the whole of the root motion) - no push (Fix 490 ours), no half of the reel for an NPC (Fix 1519 ours)
-      t.livingHitImpulse = false;
-      t.npcKnockbackScale = 1.f;
-      // the blade strikes where it touches the WeaponTrigger of the target (OnTouchDamage, the movement capsule grown by
-      // 100 cm - Fix 1172), not its bones (Fix 491 / 1515 ours)
-      t.boneHits = false;
-      t.hitOnBones = false;
-      // the target of the player: within 45 deg of azimuth and elevation (0x10107718), else the last target up to 500 cm
-      t.softLockArc = 0.7854f;
-      t.softLockRange = 500.f;
-      // OnHit (0x1002ce6e): a man or an orc struck with strength 4 and more sits down (ZS_SitKnockDown) - the NPC as the
-      // hero, any move; an orc falls only at no life left (Fix 1498 ours: off)
-      t.npcSitByBlow = true;
-      t.heroSitOnlyStrong = false;
-      t.orcFallAt = 0.f;
-      // (Fix 1561) a combat move carries at one speed, its distance over its time (sAICombatMoveStart 0x1016abb0 ->
-      // EnableCombatMovementFromSPU 0x100ea0c0), not hardest at its start (ours: 3 x the mean speed at first)
-      t.combatMoveLinear = true;
-      }
-    else {
-      t.hitstopHit = portTuning.hitstopHit; t.hitstopBlock = portTuning.hitstopBlock; t.hitstopKill = portTuning.hitstopKill;
-      t.livingHitImpulse = portTuning.livingHitImpulse; t.npcKnockbackScale = portTuning.npcKnockbackScale;
-      t.boneHits = portTuning.boneHits; t.hitOnBones = portTuning.hitOnBones;
-      t.softLockArc = portTuning.softLockArc; t.softLockRange = portTuning.softLockRange;
-      t.npcSitByBlow = portTuning.npcSitByBlow; t.heroSitOnlyStrong = portTuning.heroSitOnlyStrong; t.orcFallAt = portTuning.orcFallAt;
-      t.combatMoveLinear = portTuning.combatMoveLinear;
-      }
-    cs->setTuning(t);
-    dllApplied = on;
-    if(w.onLog)
-      w.onLog(on ? std::string("fight dll: on - hitstop 0 (SetTimeScale only in ZS_RagDollDead/ZS_Freeze), no push of the living, "
-                               "reel x1 (CalcAniVelocity 0x100e1cd0), hits on the WeaponTrigger not bones (Fix 1172), target 45 deg / 500 cm "
-                               "(0x10107718), OnHit 0x1002ce6e sits down at strength 4+, the blendings of G3_Ani_Blendings.txt, "
-                               "the ragdoll by AddForceAtPos (Fix 1554-1556)")
-                 : std::string("fight dll: off - the port's feel of the fight back (hitstop, push, bones, knock-downs of Fix 1498)"));
-    }
   // the projectile of the hero striking now (World::missileStrike): its quality and the draw (CanBePoisoned, CanBurn)
   struct MissileNow { bool on = false; uint32_t quality = 0; float mult = 1.f; std::string name; } missile;
   bool                      heroKilledByScript = false;
@@ -1891,8 +1767,6 @@ struct World::FightImpl : combat::ICombatWorldQuery, combat::ICombatEvents {
       // (Fix 1465) ZS_PiercedDead: the motions of the game, no ragdoll
       n.deathPierced = e.piercedDead;
       n.deathRagdoll = !e.piercedDead && !kNpcDeathAsHero;     // (Fix 1522) the motions as the hero, no ragdoll
-      // (Fix 1556) the fight of the DLL: AssessHit sets ZS_RagDollDead (IsDeadlyDamage) - the ragdoll, as the game
-      if(w.dllCombat && !e.piercedDead) n.deathRagdoll = true;
       n.ragReady = false;            // (Fix 1496) after the fall
       n.musclesOn = false;           // (Fix 1503) set at the start of its fall
       // (Fix 1510) a ragdoll anew for this death: the one of a death before (killed, the game loaded, killed again)
@@ -1906,50 +1780,6 @@ struct World::FightImpl : combat::ICombatWorldQuery, combat::ICombatEvents {
       n.deathHitPoint = fv(e.point);
       n.deathHitDir = fv(e.dir);
       n.deathHitVelocity = fv(e.impulse);
-      // (Fix 1556) ZS_RagDollDead (Script_Game.dll 0x1001c4a0) pushes by the gEUseType of the inflictor: a projectile
-      // of a crossbow (the weapon gEUseType 6) is a Bolt (7), of a bow an Arrow (4); a blow: the weapon in the hand
-      const auto* wpn = cs->weaponOf(e.attacker);
-      n.deathInflictorUse = e.missile ? (wpn && wpn->useType==6 ? 7 : 4) : (wpn ? wpn->useType : 0);
-      // (Fix 1559) ZS_RagDollDead (0x1001c4a0): the last inflictor an item (an arrow, a bolt, the weapon): the forward
-      // axis of its pose (the blade: hilt -> tip) x 7000 / 10000 / 15000 at its place (the hilt in the hand of the one
-      // striking); no item (the fists, claws): by the action of the attacker - 15000 (0x10107750) at 150 cm (0x10107738),
-      // PowerAttack 17000 (0x10107734) at 180 (0x10107730), Quick 10000 (0x1010774c) at 80 (0x1010756c), Pierce 5000
-      // (0x1010772c) at 0, Hack 20000 (0x101076c4) at 80 - from the attacker to the victim's place raised so high, applied
-      // there; x 0.4 (0x100fcf08) for a Skeleton (gESpecies 1) and the small beasts of FUN_10010140 (gESpecies 0x18-0x1c,
-      // 0x1e-0x20, 0x23-0x25, 0x2a-0x2f: the place 2 x as low under it, -2.0 0x101075a0), else the whole (0x1001cf3d)
-      n.deathForceKnown = true;
-      const combat::Vec3 at0 = cs->view(e.attacker).pos, vic0 = cs->view(e.victim).pos;
-      const auto* bl = cs->bladeOf(e.attacker);
-      if(e.missile) {
-        n.deathForce = n.deathInflictorUse==7 ? 10000.f : 7000.f;
-        n.deathForcePos = fv(e.point); n.deathForceDir = fv(e.dir);
-        n.deathForceWhy = n.deathInflictorUse==7 ? "a Bolt: its flight" : "an Arrow: its flight";
-        }
-      else if(wpn && !wpn->fist && bl && combat::length(bl->tip-bl->hilt)>5.f) {
-        n.deathForce = 15000.f;
-        n.deathForcePos = fv(bl->hilt); n.deathForceDir = fv(bl->tip-bl->hilt);
-        n.deathForceWhy = "the weapon (gEUseType " + std::to_string(wpn->useType) + "): along its blade from the hilt";
-        }
-      else {
-        float F = 15000.f, hgt = 150.f;
-        switch(e.action) {
-          case combat::Action::PowerAttack: F = 17000.f; hgt = 180.f; break;
-          case combat::Action::QuickAttack: F = 10000.f; hgt = 80.f; break;
-          case combat::Action::PierceAttack: F = 5000.f; hgt = 0.f; break;
-          case combat::Action::HackAttack: F = 20000.f; hgt = 80.f; break;
-          default: break;
-          }
-        const int sp = n.species;
-        const bool small = (sp>=0x18 && sp<=0x1c) || (sp>=0x1e && sp<=0x20) || (sp>=0x23 && sp<=0x25) || (sp>=0x2a && sp<=0x2f);
-        const float k = sp==1 || small ? 0.4f : 1.f;
-        if(small) hgt *= -2.f;
-        n.deathForce = F*k;
-        const Float3 p = fv(vic0)+Float3{0.f,hgt,0.f};
-        n.deathForcePos = p; n.deathForceDir = p-fv(at0);
-        if(n.deathForceDir.length()<1.f) n.deathForceDir = fv(e.dir);
-        n.deathForceWhy = (wpn && wpn->fist ? std::string("the fists") : std::string("no blade known")) + ": " +
-                          std::to_string(int(F)) + (k<1.f ? " x 0.4" : "") + " by the move, from the attacker to " + std::to_string(int(hgt)) + " cm over the victim";
-        }
       }
     }
   void onResourcesChanged(combat::FighterId id, float hp, float hpMax, float, float) override {
@@ -2148,7 +1978,6 @@ struct World::FightImpl : combat::ICombatWorldQuery, combat::ICombatEvents {
     s.brain->selfName = d.name;
     s.brain->log = [this](const std::string& line) { if(w.onLog) w.onLog("fight: " + line); };
     s.brain->parades = d.canParade;
-    s.brain->dllOf = [this,i]() { return w.npcDll(i); };
     s.id = cs->add(d,weaponOf(n),moves ? *moves : none,s.body.get(),s.anim.get(),s.brain.get());
     cs->setResources(s.id,n.hp,n.hpMax,100.f,100.f);
     if(d.staffParade && w.onLog)
@@ -2556,12 +2385,6 @@ bool World::rayHero(const Float3& o, const Float3& d, float maxT, float& t, bool
   if(y<feet.y || y>feet.y+h) return false;
   t = tin;
   head = y>feet.y+h*0.85f;
-  // (Fix 1560) the fight of the DLL: the bone touched has "_Head" in its name (AssessHit 0x1002b580), the bone the node
-  // of his skeleton nearest to the ray [guess]
-  if(dllCombat && heroAnim) {
-    lastRayBone.clear();
-    head = rayBone(heroAnim->skeleton,heroAnim->mats,heroModel,o,d,tin+2.f*r)>=0 && lastRayBone.find("_Head")!=std::string::npos;
-    }
   return true;
   }
 
@@ -2583,9 +2406,7 @@ bool World::missileStrikeHero(const Projectile& p, const Float3& at, bool head) 
   const auto o = F.cs->missileHit(sh.fid,F.hero,wd,p.mult,head,cv(at),cv(p.dir),p.spell,p.manaUsed,false,!p.area,mx);
   F.missile.on = false;
   if(onLog)
-    onLog("ranged: " + p.name + " of " + sh.e.name + " struck the hero" + (head ? " in the head" : "") +
-          (dllCombat && !lastRayBone.empty() ? " (the bone " + lastRayBone + ", " + std::to_string(int(lastRayBoneDist)) + " cm from the ray" +
-           (head ? ": \"_Head\", the blow x 2, Fix 1560)" : ", Fix 1560)") : std::string()) + ": " + combat::outcomeName(o) + ", life " +
+    onLog("ranged: " + p.name + " of " + sh.e.name + " struck the hero" + (head ? " in the head" : "") + ": " + combat::outcomeName(o) + ", life " +
           std::to_string(int(hpBefore)) + " -> " + std::to_string(int(F.cs->view(F.hero).hp)) + " (AssessHit 0x1002b580, DamageAmount " + std::to_string(p.damage) + ")");
   // CanBurn (0x1002d530) / CanFreeze (0x1002d7b0) with the player as the victim: a Fire (4) / Ice (5) projectile of PathStyle 3
   // (a PowerCast: homing) or an area spell's damage; the player with Perk_ResistHeat / Perk_ResistCold never. A frozen one:
@@ -2780,9 +2601,7 @@ bool World::missileStrike(size_t i, const Projectile& p, const Float3& at, bool 
       }
     }
   if(onLog)
-    onLog(std::string(p.spell ? "magic: " : "ranged: ") + p.name + " struck " + n.e.name + (head ? " in the head" : "") +
-          (dllCombat && !lastRayBone.empty() ? " (the bone " + lastRayBone + ", " + std::to_string(int(lastRayBoneDist)) + " cm from the ray" +
-           (head ? ": \"_Head\", the blow x 2, Fix 1560)" : ", Fix 1560)") : std::string()) + " at " + std::to_string(int(at.y-n.pos.y)) +
+    onLog(std::string(p.spell ? "magic: " : "ranged: ") + p.name + " struck " + n.e.name + (head ? " in the head" : "") + " at " + std::to_string(int(at.y-n.pos.y)) +
           " cm high: " + combat::outcomeName(o) + ", life " + std::to_string(int(hpBefore)) + " -> " +
           std::to_string(int(F.cs->has(n.fid) ? F.cs->view(n.fid).hp : 0.f)) + " (AssessHit 0x1002b580, DamageAmount " +
           std::to_string(p.damage) + " x " + std::to_string(p.mult).substr(0,4) + ")");
@@ -2924,24 +2743,6 @@ int World::npcPrimaryPose(size_t npc) const {
   return 1;
   }
 bool World::heroKilledByScript() const { return fightImpl && fightImpl->heroKilledByScript; }
-
-// (Fix 1564) PSRoutine.Action of a fighter of the port's fight as the scripts of a unit read it (SelectCombatMove looks at
-// its foe's: a blow 1..6, 9..11, 14 within the foe's GetAttackRange - the defence of FUN_10007030): an NPC the gEAction its
-// brain's last move left (lastMove: the blows, Goto 0x34, Wait 0x32 ... as the states of ZS_Attack set it); the hero (-1)
-// the blow he swings (gameAction), the parade 16 while held, else 0 [zgad: the PS_Melee states of the hero not read]
-int World::npcFightAction(long npc) const {
-  if(!fightImpl) return 0;
-  if(npc<0) {
-    if(fightImpl->hero==combat::kNone || !fightImpl->cs->has(fightImpl->hero)) return 0;
-    const auto v = fightImpl->cs->view(fightImpl->hero);
-    if(v.state==combat::State::Block) return 16;
-    const bool blow = v.state==combat::State::Windup || v.state==combat::State::Strike || v.state==combat::State::Recover;
-    return blow ? combat::gameAction(v.action) : 0;
-    }
-  for(const auto& s:fightImpl->slots)
-    if(s.npc==size_t(npc)) return s.brain ? s.brain->lastMove : 0;
-  return 0;
-  }
 
 // Fix 1160: PSNpc::GetCurrentTarget of an NPC in the fight of the port: -1 the hero, an index of the people, -2 none.
 // Its foe of a perception (spellFoe) first - the fight takes it on the next frame
@@ -3091,7 +2892,6 @@ void World::fightUpdate(float dt, Float3& heroPos, float& heroYaw, HeroFight& hf
     auto t = fightImpl->cs->tuning();
     t.dualTapPower = true;
     fightImpl->cs->setTuning(t);
-    if(dllCombat) fightImpl->applyDll(true);     // (Fix 1554)
     if(onLog) onLog("fight: two 1H - a tap during a blow is the next PowerAttack (ours, Fix 1438); the key let go in a PowerAttack as the game (Fix 1437)");
     }
   auto& F  = *fightImpl;
@@ -3529,11 +3329,6 @@ void World::fightUpdate(float dt, Float3& heroPos, float& heroYaw, HeroFight& hf
       auto& b = *s.brain;
       b.now = F.gameNow;
       b.ac = attackConst;
-      // (Fix 1551) what its unit of the scripts reads of its fighter, and no token of the port's for it (the game lets
-      // everyone strike; the tokens are ours) while the scripts drive it
-      n.dll.pose = cs.primaryPose(s.id);
-      if(const auto* r = cs.resources(s.id)) { n.dll.sp = r->sp(); n.dll.spMax = r->spMax(); }
-      cs.setTokenFree(s.id,n.dll.on && n.dll.accepted);
       const int ar = npcAttackReason ? npcAttackReason(s.npc) : 0;
       b.attackReason = ar>0 ? ar : 12;
       b.gatePursuit = n.hostile && gateFightLethal && gateFightLethal(s.npc);
@@ -4782,16 +4577,4 @@ void World::startHeroBurnSmoke(const Float3& middle, const std::string& why) {
   if(const uint32_t id = particles.start(burnSmokeTpl,burnSmokeTex,fx::V3{middle.x,middle.y,middle.z},++partSeed,0.f,true))
     heroSmokeFx.push_back(id);
   if(onLog) onLog("burn smoke: the hero smokes (" + why + ", ours, Fix 1449)");
-  }
-
-// (Fix 1551) in the port's fight: a fighter of the combat system
-bool World::npcFighter(size_t i) const { return i<npcs.size() && npcs[i].fid!=combat::kNone; }
-
-// (Fix 1554) the option Interpreter DLL on: the fight as the DLL makes it (FightImpl::applyDll, the blendings, the ragdoll)
-void World::setDllCombat(bool on, const std::string& why) {
-  if(dllCombat==on) return;
-  dllCombat = on;
-  if(onLog) onLog(std::string("fight dll: ") + (on ? "the fight of the DLL" : "the fight of the port") + " (" + why + ", Fix 1554)");
-  if(on) loadAniBlendingsOnce();
-  if(fightImpl) fightImpl->applyDll(on);
   }

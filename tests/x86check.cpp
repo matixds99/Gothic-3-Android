@@ -4,25 +4,10 @@
 // is written anywhere.
 #include "gamedll.h"
 
-#include <cmath>
 #include <cstdio>
 #include <cstring>
 #include <cstdlib>
 #include <string>
-
-// (Fix 1566) x86check <dll> --fight [DISTANCE [SECONDS]]: two people of the port's fight, each driven by its unit of the
-// scripts (ZS_Attack of Script_Game.dll, the option Interpreter DLL), stand DISTANCE cm apart (205: the ring the port's
-// fight walks them to) and fight each other for SECONDS (10). A small bridge carries out their orders as the port's
-// fight does (Viewer::dllFightBridge): a Goto to the foe walks at 450 cm/s to the ring and is over there, a walk away /
-// aside walks at 150 cm/s, a move of the fight (sAICombatMoveInstr) is over after 0.5 s. Each state, walk and move of
-// the scripts is printed with its time, and the moves counted at the end. X86_OLD=1: the engine functions as before
-// Fix 1563 (IsFreeLOSKneeHeight and CanEvade false). X86_SPECIES="0,5": gESpecies of both (a man and an orc)
-struct FightSim {
-  ScriptDll::V3 pos[2] = {{0,0,0},{205.f,0,0}};
-  int  action[2] = {0,0};
-  bool old = false;
-  int  species[2] = {0,5};
-  };
 
 int main(int argc, char** argv) {
   if(argc<2) {
@@ -74,98 +59,8 @@ int main(int argc, char** argv) {
   h.npcSpecies        = [](size_t) { const char* e = std::getenv("X86_SPECIES"); return e ? std::atoi(e) : 0; };
   h.npcClass          = [](size_t) { const char* e = std::getenv("X86_CLASS"); return e ? std::atoi(e) : 0; };
   h.stat              = [](uint32_t, int w) { return w==7 ? (std::getenv("X86_INT") ? std::atoi(std::getenv("X86_INT")) : 100) : w==0||w==1 ? 100 : w==8 ? 10 : w==6 ? 5 : 0; };
-  const bool fight = argc>2 && std::string(argv[2])=="--fight";
-  FightSim fs;
-  if(fight) {
-    fs.old = std::getenv("X86_OLD")!=nullptr;
-    if(argc>3) fs.pos[1].x = float(std::atof(argv[3]));
-    if(const char* e = std::getenv("X86_SPECIES")) std::sscanf(e,"%d,%d",&fs.species[0],&fs.species[1]);
-    static const char* names[2] = {"Gorn","Orc"};
-    h.name          = [](size_t n) { return std::string(n<2 ? names[n] : "?"); };
-    h.npcPos        = [&fs](size_t n) { return n<2 ? fs.pos[n] : ScriptDll::V3{9e5f,0,0}; };
-    h.npcYaw        = [&fs](size_t n) { if(n>1) return 0.f; const auto& a = fs.pos[n]; const auto& b = fs.pos[1-n]; return std::atan2(b.x-a.x,b.z-a.z); };
-    h.npcSpecies    = [&fs](size_t n) { return n<2 ? fs.species[n] : 0; };
-    h.npcsNear      = []() { return std::vector<size_t>{0,1}; };
-    h.fightsHero    = [](size_t) { return false; };
-    h.fightTarget   = [](size_t n) { return n<2 ? long(1-n) : -2L; };
-    h.fightDriven   = [](size_t n) { return n<2; };
-    h.aiMode        = [](uint32_t who) { return who==ScriptDll::kHero ? 0 : 3; };
-    h.action        = [&fs](uint32_t who) { size_t n; return ScriptDll::isNpc(who,n) && n<2 ? fs.action[n] : 0; };
-    h.canHit        = [](size_t, uint32_t) { return 1; };
-    h.npcStamina    = [](size_t, int) { return 100; };
-    h.npcPose       = [](size_t) { return 1; };
-    h.npcLevel      = [](size_t) { return 20; };
-    h.npcActor      = [](size_t) { return std::string("Hero"); };
-    // the weapons in the bag (slot 0), as the port gives those of the treasure sets; X86_ORCITEM: the orc's (Fix 1567:
-    // it_axe_orc_01 of the lower case index of the archives against It_Axe_Orc_01 of the game)
-    static std::string orcItem = std::getenv("X86_ORCITEM") ? std::getenv("X86_ORCITEM") : "It_Axe_Orc_01";
-    h.npcItems      = [&fs](size_t n) { return std::vector<ScriptDll::Host::NpcItem>{{n==0 ? "It_1H_Sword_01" : orcItem,1,0}}; };
-    h.itemInfo      = [](const std::string& s, int& use, int& cat) { use = s.find("_1H_")!=std::string::npos ? 2 : 3; cat = 1; return true; };
-    h.motionFile    = [](const std::string& name, std::string& file) { file = name; return 0.5f; };
-    h.freeLos       = [&fs](ScriptDll::V3 a, ScriptDll::V3) { return !(fs.old && a.y<100.f); };
-    h.canEvade      = [&fs](long, ScriptDll::V3, ScriptDll::V3, std::string& why) { if(fs.old) why = "as before Fix 1563"; return !fs.old; };
-    h.extendedAi    = [&fs]() { return !fs.old; };
-    h.difficulty    = []() { return 1; };
-    h.heroPos       = []() { return ScriptDll::V3{0,0,-5000.f}; };
-    h.stat          = [](uint32_t, int w) { return w==0||w==1 ? 1000 : w==8 ? 20 : 0; };
-    }
   if(!d.load(argv[1],h))
     return 1;
-  if(fight) {
-    d.unitsFight = true; d.unitsLive = true;
-    const float dt = 1.f/60.f, seconds = argc>4 ? float(std::atof(argv[4])) : 10.f;
-    std::string state[2], walk[2];
-    uint32_t serial[2] = {0,0};
-    float moveT[2] = {-1,-1};
-    int moves[2][64] = {};
-    const char* nm[2] = {"Gorn","Orc"};
-    for(int f=0; f<int(seconds/dt); ++f) {
-      const float t = float(f)*dt;
-      for(size_t n=0; n<2; ++n) {
-        d.unitStep(n,dt,"ZS_Attack");
-        const auto* u = d.unitOf(ScriptDll::npcHandle(n));
-        if(u==nullptr) continue;
-        if(u->state!=state[n]) { state[n] = u->state; std::printf("%6.2f s %s state %s\n",t,nm[n],state[n].c_str()); }
-        const auto& in = u->instr;
-        auto& me = fs.pos[n]; const auto& foe = fs.pos[1-n];
-        const float dx = foe.x-me.x, dz = foe.z-me.z, dist = std::hypot(dx,dz);
-        std::string w = in.kind==2 ? "walk kind " + std::to_string(in.gotoMode) : std::string();
-        if(w!=walk[n]) { walk[n] = w; if(!w.empty()) std::printf("%6.2f s %s %s (mode %d) at %d cm\n",t,nm[n],w.c_str(),in.walkMode,int(dist)); }
-        if(in.kind==2 && in.ext && dist>1.f) {
-          const float ux = dx/dist, uz = dz/dist;
-          if(in.gotoMode==1) {
-            const float step = std::min(450.f*dt,std::max(0.f,dist-205.f));
-            me.x += ux*step; me.z += uz*step;
-            if(dist-step<=207.f) d.unitFinish(ScriptDll::npcHandle(n),"the sim: at the ring");
-            }
-          else {
-            float sx = 0, sz = 0;
-            if(in.gotoMode==2) { sx = -ux; sz = -uz; }
-            else if(in.gotoMode==3 || in.gotoMode==5 || in.gotoMode==7) { sx = -uz; sz = ux; }
-            else { sx = uz; sz = -ux; }
-            me.x += sx*150.f*dt; me.z += sz*150.f*dt;
-            }
-          }
-        if(in.kind==5 && in.ext && in.serial!=serial[n]) {
-          serial[n] = in.serial; moveT[n] = 0.5f; fs.action[n] = in.action;
-          if(in.action>=0 && in.action<64) ++moves[n][in.action];
-          std::printf("%6.2f s %s MOVE gEAction %d (%s) at %d cm\n",t,nm[n],in.action,in.phase.c_str(),int(dist));
-          }
-        if(moveT[n]>=0.f) { moveT[n] -= dt; if(moveT[n]<0.f) d.unitFinish(ScriptDll::npcHandle(n),"the sim: the move over"); }
-        }
-      }
-    for(size_t n=0; n<2; ++n) {
-      std::printf("%s: moves of the fight in %d s:",nm[n],int(seconds));
-      int all = 0;
-      for(int a=0; a<64; ++a) if(moves[n][a]) { std::printf(" %d x%d",a,moves[n][a]); all += moves[n][a]; }
-      std::printf("%s (%d); its stacks:",all ? "" : " none",all);
-      // (Fix 1567) where its scripts put its weapons (_AI_SelectWeapon -> FUN_1000c1b0: gESlot 6 BackRight, 1 RightHand)
-      if(const auto* u = d.unitOf(ScriptDll::npcHandle(n)))
-        for(auto& st:u->inv) std::printf(" %s (gESlot %d)",st.name.c_str(),st.slot);
-      std::printf("\n");
-      }
-    return 0;
-    }
   // x86check <dll> --version [NAME ...] (Fix 1212): how the port finds its scripts, helpers and constants in this build
   // of Script_Game.dll - one line per constant (where it was found, or not), the SVM pause table, the scripts of the
   // index this build does not have, and the scripts the port calls by name (these and the NAMEs given): found or not.

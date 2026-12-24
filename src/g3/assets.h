@@ -193,11 +193,6 @@ struct NpcEntry {
   bool        headFromPart = false;
   int         headSwitch   = -1;
   int         bodySwitch   = -1;
-  // (Fix 1556) eCVisualAnimation_PS of the person: BoneJointSpringEnabled (+0x4c), BoneJointSpring (+0x50),
-  // BoneJointSpringDamping (+0x54) - the springs of the joints of its PhysX ragdoll (Engine.dll 0x1000a610..0x1000a670);
-  // -1: not in the world file
-  int         jointSpringOn = -1;
-  float       jointSpring   = -1.f, jointSpringDamping = -1.f;
   std::string partsSeen;           // (Fix 1061) the names of its part entities (log, when no head part is found)   // (Fix 1060) MaterialSwitch of the body part (G3_Hero_Body_*): the variant of its pictures
   std::string motion;        // the first motion named for it
   std::string hair;          // Hair_Head_07_Myrtana_01_S06 (head 07, style 01, colour 06); empty: bald
