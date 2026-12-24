@@ -371,6 +371,11 @@ bool Dialogs::open(const g3::Info& in, const State& st, const ItemCount& items) 
   const bool ctx = lower(in.owner)==lower(st.ctxOwner);   // the person asked about (Viewer: guardContext)
   // the infos of the hero (PC_Hero, shared by all: "wait here") ask the other side of the talk
   const bool ctxP = ctx || (lower(in.owner)=="pc_hero" && !st.teachOwner.empty() && lower(st.teachOwner)==lower(st.ctxOwner));
+  // (Fix 1593) unlocked by the dialog fixer (Viewer::dialogFix, StoryWalk::repairs): an info whose quest went past the
+  // states its condition asks for before the player asked it (Hamlar's FILLER864, Ready of Gorn_ShowReddock, closed once
+  // Gorn had led the hero to Reddock - and with it Hamlar_gotoReddock and Javier's FILLER938). Its condition counts as
+  // General; the parent, the events, the items, the place and "told" above still hold. Not a rule of the game: ours [nasze]
+  if(st.known.count(unlockKey(in.name))) return itemsOk;
   switch(in.cond) {
     case 4:                     // Overtime: running, and strictly past the quest's time limit
       return itemsOk && !in.quest.empty() && overtime(in.quest,st);

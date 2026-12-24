@@ -237,6 +237,13 @@ Zasady:
   przez Spawn w rozmowie …”, albo „ani Spawn w rozmowach” (wtedy w oryginale tak samo nie ma czego zapytać).
 - Fix 1592: na nowej grze w logu `story: game events set outside the infos (N)` z N > 0 (wcześniej 0) – które zdarzenia
   i z jakich rzeczy; w `story.txt` w (b) mniej „nothing sets it (… no UseFunc of the cells read)”, w założeniach `event`.
+- Fix 1593–1594: naprawa rozmów na zapisie z Reddock (Gorn doprowadził, brak rozmowy u Javiera). Najpierw `fix dialogs
+  check` (albo `test dialogs`: przy łańcuchu Hamlara linia „NAPRAWA ROZMÓW może ją odblokować”), potem przycisk „Naprawa
+  rozmów”. W `dialogfix.txt` w „ODBLOKOWANE” `Hamlar/FILLER864 [c19 Gorn_ShowReddock]` z „wraca z nią … (Hamlar/FILLER936;
+  Javier/FILLER938 …)” i zadaniem `Hamlar_gotoReddock`; w logu `DIALOGFIX`. W grze: Hamlar ma znów rozmowę, po niej
+  zadanie `Hamlar_gotoReddock`, a Javier meldunek o uwolnieniu Ardei. Do sprawdzenia też: odblokowanie zostaje po
+  zapisie i wczytaniu; `fix dialogs undo` je cofa; w „ZOSTAWIONE” nic, co na PC byłoby nadal dostępne (gdyby było –
+  opis, które).
 - Fix 1584–1586 (po zbudowaniu APK): pod ikoną „G3 Android”, w launcherze nagłówek „G3 Android” i nota o THQ Nordic;
   w menu „O projekcie” osiem wierszy mieści się na ekranie także przy największej „Skali interfejsu”, „Wróć” widoczne;
   APK zawiera licencje (Termux: `unzip -l Download/Gothic3.apk | grep licenses` – cztery pliki). Kafelek portu w

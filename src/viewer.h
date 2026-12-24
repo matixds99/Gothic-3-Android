@@ -477,6 +477,7 @@ class Viewer final : public Tempest::Window {
       };
     ScenarioState            scen;
     static constexpr int     kScenarioSlot = 99;   // slotFile: saves/scenario_backup.sav
+    static constexpr int     kFixSlot      = 98;   // (Fix 1593) slotFile: saves/dialogfix_backup.sav
     void                     scenarioCommand(const std::string& args, const char* from);
     // (Fix 1205) "test story [here]" and the button "Przejście fabuły": the walk through the story (src/story.cpp) on a
     // copy of the state of the talks - from the start of a new game, or from the state now ("here": the bag, the dead,
@@ -490,6 +491,11 @@ class Viewer final : public Tempest::Window {
     // dialogWatch (every 2 s in the game): when the talk state changes and an info that others need closes for good
     // (StoryWalk::closedForGood), the check runs at once and the new losses go to the log and a toast
     void                     dialogTest(const std::string& args, const char* from);
+    // (Fix 1593) the dialog fixer: "fix dialogs" and the button "Naprawa rozmów" - the lost chains whose root closed only
+    // because its quest went on before the player asked it (StoryWalk::repairs) are unlocked (Dialogs::unlockKey, kept in
+    // the save); the game is copied first to saves/dialogfix_backup.sav. "fix dialogs check": only the list; "undo": the
+    // unlocks taken back; "restore": the copy loaded. Gothic3Android/dialogfix.txt and the log (DIALOGFIX ...)
+    void                     dialogFix(const std::string& args, const char* from);
     void                     dialogWatch();
     bool                     dialogPrepare();
     // the infos reached from a new game that have closed for good now (StoryWalk::closedForGood), not found before

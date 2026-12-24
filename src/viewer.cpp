@@ -3777,7 +3777,7 @@ namespace {
 enum MenuAction {
   ActNew=1, ActContinue, ActOptions, ActAbout, ActExit, ActResume, ActMainMenu, ActBack, ActSaveMenu, ActLoadMenu,
   ActGrass, ActTexFilter, ActShadows, ActDay, ActFps, ActFpsLimit, ActLook, ActMusic, ActTts, ActTtsSpeed, ActVolMaster, ActVolVoice, ActVolMusic, ActVolEffects, ActVolAmbient, ActUi, ActSpeed, ActTest, ActVideos, ActWait, ActAltBalance, ActDifficulty,
-  ActDistance, ActRelief, ActSpecular, ActFarZone, ActTextures, ActHints, ActConsole, ActQuality, ActBright, ActContrast, ActEffects, ActUiScale, ActScriptReport, ActPartyTeleport, ActWisp, ActLogMode, ActQuickBar, ActPotionButtons, ActThreads, ActRenderScale, ActWorldOnly, ActGpuSkin, ActCharButton, ActQuickSaveButtons, ActScenarios, ActStory, ActDialogs, ActRain, ActFog, ActQuickLoot, ActSunLight, ActOcclusion, ActBench, ActRTest,
+  ActDistance, ActRelief, ActSpecular, ActFarZone, ActTextures, ActHints, ActConsole, ActQuality, ActBright, ActContrast, ActEffects, ActUiScale, ActScriptReport, ActPartyTeleport, ActWisp, ActLogMode, ActQuickBar, ActPotionButtons, ActThreads, ActRenderScale, ActWorldOnly, ActGpuSkin, ActCharButton, ActQuickSaveButtons, ActScenarios, ActStory, ActDialogs, ActDialogFix, ActRain, ActFog, ActQuickLoot, ActSunLight, ActOcclusion, ActBench, ActRTest,
   ActOptGroup = 100,     // + the group (7 of them)
   ActWispTake = 120      // (Fix 1020) + the option of what the wisp takes (10)      // + the group (6 of them): before, the next action after it was taken for a group
   };
@@ -4399,6 +4399,10 @@ void Viewer::menuAction(int a) {
         break;
         }
       dialogTest("","the button of Testy i logi");
+      break;
+    case ActDialogFix:
+      // (Fix 1593) the dialog fixer from the options: the lost chains whose quest went on before the player asked
+      dialogFix("","the button of Testy i logi");
       break;
     case ActScriptReport:
       settings.scriptReport = 1-settings.scriptReport; saveSettings();
@@ -6418,6 +6422,7 @@ std::string Viewer::slotFile(int i) const {
   // (Fix 1190) the quick saves after the five: quicksave<N>.sav
   // (Fix 1203) the copy of the game the scenario tests run on
   if(i==kScenarioSlot) return (dir/"saves"/"scenario_backup.sav").string();
+  if(i==kFixSlot) return (dir/"saves"/"dialogfix_backup.sav").string();      // (Fix 1593) the copy before the dialog fixer
   if(i>=kSlots) return (dir/"saves"/("quicksave" + std::to_string(i-kSlots+1) + ".sav")).string();
   return (dir/"saves"/("slot" + std::to_string(i+1) + ".sav")).string();
   }
@@ -14976,6 +14981,8 @@ void Viewer::paintOptions(Painter& p) {
       add("Przejście fabuły",{"uruchom"},nullptr,ActStory,true);
       // (Fix 1574) a button: the dialog tester - lost infos of this game and how the running quests end (dialogs.txt)
       add("Tester rozmów",{"uruchom"},nullptr,ActDialogs,true);
+      // (Fix 1593) a button: the dialog fixer - unlocks the infos lost because a quest went on first (dialogfix.txt)
+      add("Naprawa rozmów",{"uruchom"},nullptr,ActDialogFix,true);
       // (Fix 1264/1265) a button: the performance test where the hero stands (the profiles and each option of the picture)
       add("Test wydajności",{"uruchom"},nullptr,ActBench,true);
       // (Fix 1279) the risky parts of the drawing one by one: errors, checks, crashes

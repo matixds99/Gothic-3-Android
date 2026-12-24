@@ -82,6 +82,9 @@ Użytkownik gra na telefonie (Adreno 840) i odsyła:
 - **tester rozmów** (Fix 1574): konsola `test dialogs` albo przycisk „Tester rozmów” w „Testy i logi”; liczy się też sam po
   wczytaniu gry i pilnuje w trakcie gry (`DIALOGS watch`). Odesłać `Gothic3Android/dialogs.txt` (utracone rozmowy z
   przyczyną, czym kończą się trwające zadania) i log (linie `DIALOGS`). Opis: `docs/testy.md`;
+- **naprawa rozmów** (Fix 1593): konsola `fix dialogs` (`check` – tylko lista, `undo`, `restore`) albo przycisk „Naprawa
+  rozmów” w „Testy i logi”; odblokowuje łańcuchy utracone przez kolejność (zadanie poszło dalej, zanim bohater zapytał),
+  kopia `saves/dialogfix_backup.sav`. Odesłać `Gothic3Android/dialogfix.txt` i log (linie `DIALOGFIX`);
 - **raport całej gry** z `tools/skan.py` (`python skan.py`, wynik `Download/skan.txt`): klasy i właściwości szablonów,
   encji i materiałów z wartościami, wyliczenia, ruchy według aktora, nagłówki plików. Najpierw tu szukać, zanim
   poprosi się o próbki.

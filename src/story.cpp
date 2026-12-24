@@ -1123,7 +1123,8 @@ bool StoryWalk::closedNow(size_t i, const Dialogs::State& st, const std::functio
   if(w.empty())
     for(auto& k:in.knowsNot)
       if(st.known.count(k) && !cleared.count(lower(k))) { w = "event " + k + " known, no info clears it"; break; }
-  if(w.empty() && !in.quest.empty()) {
+  // (Fix 1593) unlocked by the dialog fixer: the state of its quest no longer closes it (Dialogs::open)
+  if(w.empty() && !in.quest.empty() && !st.known.count(Dialogs::unlockKey(in.name))) {
     // the states of gEQuestStatus the condition asks for (bits), and those the quest can still reach: gCQuest_PS::SetStatus
     // (0x10157840) - Running from Open or Lost; Success, Failed, Won from Open or Running; Obsolete from Open; Cancelled,
     // Lost from Running; nothing from Success, Failed, Obsolete, Cancelled, Won
@@ -1147,6 +1148,69 @@ bool StoryWalk::closedNow(size_t i, const Dialogs::State& st, const std::functio
   if(w.empty()) return false;
   if(why) *why = w;
   return true;
+  }
+
+std::vector<StoryWalk::Repair> StoryWalk::repairs(const Options& here, const Check& c) const {
+  std::vector<Repair> out;
+  const auto& all = D.all();
+  const auto& st = here.start;
+  const std::function<bool(const std::string&)> dead = [&](const std::string& o) { return here.dead.count(lower(o))>0; };
+  for(const auto& g:c.lost) {
+    Repair r;
+    r.root   = g.root;
+    r.infos  = g.infos;
+    r.quests = g.quests;
+    const auto& in = all[g.root];
+    closedNow(g.root,st,dead,&r.closed);
+    const int gs = in.quest.empty() ? -1 : st.status(in.quest);
+    std::string choice, sibling;
+    for(auto& k:in.knowsNot) if(st.known.count(k)) { choice = k; break; }
+    // another answer of the same person to the same question (the same quest, condition and parent) told already: the
+    // two are alternatives (two ways to take a quest, two rewards), not a window the player missed
+    for(size_t j=0; j<all.size() && sibling.empty(); ++j) {
+      const auto& o = all[j];
+      if(j==g.root || o.permanent || !st.known.count(o.name)) continue;
+      if(lower(o.owner)==lower(in.owner) && lower(o.quest)==lower(in.quest) && o.cond==in.cond && lower(o.parent)==lower(in.parent))
+        sibling = infoName(j);
+      }
+    if(!g.chain)
+      r.why = "pojedyncza: nic innego od niej nie zależy (inne zakończenie, powitanie, rozmowa po fakcie)";
+    else if(!isHero(in.owner) && dead(in.owner))
+      r.why = "osoba " + in.owner + " nie żyje";
+    else if(!in.permanent && st.known.count(in.name))
+      r.why = "ta rozmowa już powiedziana - łańcuch zamyka się dalej, odblokowanie jej nic nie da";
+    else if(!choice.empty())
+      r.why = "wybór w tej grze: zdarzenie " + choice + " już znane";
+    else if(in.quest.empty())
+      r.why = "zamknięta nie przez stan zadania (" + r.closed + ")";
+    else if(in.cond!=5 && in.cond!=6 && in.cond!=7 && in.cond!=19)
+      r.why = "warunek c" + std::to_string(in.cond) + ": inne zakończenie albo porażka zadania " + in.quest + " - wybór, nie przeoczenie";
+    else if(gs!=1 && gs!=2 && gs!=7)
+      r.why = "zadanie " + in.quest + " " + statusName(gs) + ": zamknięte wyborem albo porażką";
+    else if(!sibling.empty())
+      r.why = "inna odpowiedź na to samo pytanie już wybrana (" + sibling + ")";
+    else {
+      r.fix = true;
+      r.why = "zadanie " + in.quest + " poszło dalej (" + statusName(gs) + "), zanim bohater o to zapytał (warunek c" + std::to_string(in.cond) + ")";
+      }
+    out.push_back(std::move(r));
+    }
+  // the candidates unlocked together: the walk from here must reach each root, else it stays closed
+  Options o = here;
+  bool any = false;
+  for(auto& r:out) if(r.fix) { o.start.known.insert(Dialogs::unlockKey(all[r.root].name)); any = true; }
+  if(any) {
+    const Result R = run(o,branchAll());
+    for(auto& r:out) {
+      if(!r.fix) continue;
+      for(size_t i:r.infos) if(R.got[i]) ++r.reachedAfter;
+      if(!R.got[r.root]) {
+        r.fix = false;
+        r.why = "po odblokowaniu przejście dalej jej nie osiąga: [" + std::string(1,R.rootOf[r.root].cat) + "] " + R.rootOf[r.root].text;
+        }
+      }
+    }
+  return out;
   }
 
 StoryWalk::Check StoryWalk::check(const Options& opt, const std::vector<char>& fromStart) const {

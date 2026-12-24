@@ -154,6 +154,47 @@ Rozmowy sytuacyjne (handel, nauka, przestępstwa, drużyna) nie są liczone. Tes
 otwiera, a gra by nie otworzyła, ani rozmowy zamkniętej od samego początku gry przez błąd warunku w porcie: takie
 pokazuje `test story` w „GDZIE FABUŁA UTYKA” (kategoria [a]).
 
+## Naprawa rozmów (Fix 1593)
+
+Odblokowuje rozmowy, które ta gra straciła tylko przez kolejność: zadanie poszło dalej, zanim bohater zapytał. Przykład:
+rozmowa Hamlara FILLER864 ma warunek Ready zadania `Gorn_ShowReddock` – otwarta tylko, gdy to zadanie jeszcze się nie
+zaczęło albo trwa (tak samo w oryginale: `AreConditionsFulfilled`, `Game.dll` 0x101c3370). Gdy Gorn doprowadzi bohatera
+do Reddock, zanim ten porozmawia z Hamlarem, rozmowa zamyka się na zawsze, a z nią `Hamlar_gotoReddock` i meldunek u
+Javiera, że Ardea jest wolna. To dodatek portu, nie zasada gry.
+
+### Uruchomienie
+
+- konsola: `fix dialogs` (odblokowuje), `fix dialogs check` (tylko lista), `fix dialogs undo` (cofa odblokowania),
+  `fix dialogs restore` (wczytuje kopię sprzed naprawy); przycisk „Naprawa rozmów” w „Testy i logi” (jak `fix dialogs`);
+- `test dialogs` przy każdym utraconym łańcuchu pisze, czy naprawa może go odblokować (Fix 1594).
+
+### Co odblokowuje
+
+Z utraconych łańcuchów testera rozmów tylko te, których pierwsza rozmowa (korzeń):
+
+- ma warunek Open (5), Activator (6), Ready (19) albo Running (7) swojego zadania,
+- a to zadanie teraz trwa, jest ukończone albo wygrane (poszło dalej, nie przepadło),
+- jej osoba żyje, nie zna zdarzenia, którego rozmowa nie może znać (wybór), i ta sama osoba nie powiedziała już innej
+  odpowiedzi na to samo pytanie (to samo zadanie, warunek i rodzic – dwie drogi albo dwie nagrody),
+- a przejście fabuły ze wszystkimi odblokowaniami do niej dochodzi.
+
+Nie odblokowuje: innych zakończeń i porażek zadania (Delivery, Success, Failed, Cancelled, Lost, Won), rozmów zadań
+nieudanych, anulowanych i przedawnionych, rozmów zmarłych, rozmów pojedynczych (nic od nich nie zależy). Lista z
+przyczyną w „ZOSTAWIONE”.
+
+### Jak działa
+
+Odblokowanie to nazwa `G3A_Unlocked_<rozmowa>` w wiedzy bohatera, zapisywana w zapisie gry jak inne zdarzenia. Warunek
+takiej rozmowy liczy się jak General; rodzic, zdarzenia (`knows` / `knowsNot`), przedmioty, miejsce i „już powiedziana”
+obowiązują dalej. Przed pierwszą zmianą gra zapisuje kopię `saves/dialogfix_backup.sav`. Odblokowanie zostaje w grze
+po zapisaniu.
+
+### Wynik (`Gothic3Android/dialogfix.txt`)
+
+Nagłówek (ile grup utraconych, ile do odblokowania, kopia gry), „ODBLOKOWANE” (rozmowa, przyczyna, gdzie jest osoba, co
+wraca razem z nią, zadania znów do zdobycia, dlaczego była zamknięta), „ZOSTAWIONE” z przyczyną i liczba utraconych
+rozmów po naprawie. W logu linie `DIALOGFIX`.
+
 ## Testy scenariuszy w grze (Fix 1203)
 
 Sprawdzają rzeczy, które wymagają prawdziwego świata (World, walka portu, skrypty `Script_Game.dll`, zapis), na

@@ -690,6 +690,10 @@ Spis sekcji: Walka: śmierć, ogłuszenie, ciosy, wartości · Statusy i ochrony
   `LardoQuest` czekają rozmowy NEWM1001–1008 z `Infos.pak`).
 - **[nasze]** Fix 1588: droga boga w przejściu fabuły nie omija zadania innego boga, które sama zaczyna (rozmowa
   czekająca na zdarzenie z rozmów własnych zadań boga albo `RunQuest` w nich) – reguła przejścia, nie gry.
+- **[nasze]** Fix 1593: naprawa rozmów (`fix dialogs`) – odblokowana rozmowa (`G3A_Unlocked_<rozmowa>`) ma warunek
+  General zamiast stanu zadania. W grze takiej możliwości nie ma: FILLER864 Hamlara trzeba wziąć, zanim Gorn skończy
+  `Gorn_ShowReddock`. Granica „przeoczenie, nie wybór” (warunki 5/6/7/19, zadanie trwa / ukończone / wygrane, bez innej
+  odpowiedzi na to samo pytanie) to nasza reguła.
 
 ## Interakcje, rzemiosło, pulpity, handel, przedmioty
 
