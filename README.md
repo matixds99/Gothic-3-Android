@@ -1,12 +1,15 @@
 # Gothic-3-Android
 
 Otwarta, pisana od zera reimplementacja silnika Genome pozwalająca uruchomić
-**Gothic 3** na Androidzie (Vulkan, sterowanie dotykowe). Gra jest grywalna od początku: cały świat, postacie
-z planem dnia, rozmowy z dubbingiem, zadania, walka wręcz i na odległość, magia, handel, nauka i zapis gry. Logika
-oryginału jest odtwarzana z odczytanych wzorów `Script_Game.dll` / `Game.dll` / `Engine.dll`, część skryptów biegnie
-w interpreterze kodu x86 z oryginalnej biblioteki.
+**Gothic 3** na Androidzie (Vulkan, sterowanie dotykowe). Aplikacja nazywa się **G3 Android**. Gra jest grywalna od
+początku: cały świat, postacie z planem dnia, rozmowy z dubbingiem, zadania, walka wręcz i na odległość, magia, handel,
+nauka i zapis gry. Logika oryginału jest odtwarzana własnym kodem z odczytanych wzorów `Script_Game.dll` / `Game.dll` /
+`Engine.dll`; część skryptów biegnie w interpreterze kodu x86 na pliku `Script_Game.dll` z kopii gry gracza.
 
-> Wymagana własna kopia Gothic 3. Repozytorium nie zawiera żadnych danych gry – zobacz [NOTICE.md](NOTICE.md).
+> **Projekt fanowski.** Gothic 3 jest znakiem towarowym i utworem THQ Nordic GmbH; grę stworzyło studio Piranha Bytes.
+> Projekt nie jest z nimi związany ani przez nie wspierany. Do gry potrzebna jest własna, legalnie kupiona kopia
+> Gothic 3 (Steam, GOG). Repozytorium i APK nie zawierają danych gry ani kodu oryginalnej gry – zobacz
+> [Prawa autorskie i licencje](#prawa-autorskie-i-licencje) i [NOTICE.md](NOTICE.md).
 
 ## Stan prac
 
@@ -27,8 +30,8 @@ w [DoIT.md](DoIT.md)). Optymalizacja i ustawienia graficzne zakończone – dale
 | Świat / sektory | `.node`, `.sec`, `.lrent`, `.lrentdat` | ✅ obiekty, postacie, skrzynie, światła, warstwy fabularne |
 | Postacie | `.xact` | ✅ szkielety, skórowanie (na karcie graficznej), głowy z mimiką, warianty strojów |
 | Animacje | `.xmot` | ✅ ruchy postaci, przedmiotów i drzwi, ruch ust w rozmowach |
-| Filmy | `.bik` (Bink) | ✅ dekoder z OpenGothic; filmy startowe i napisy końcowe wyłączone (sterowniki części telefonów padały na nich) |
-| Logika gry | `Script_Game.dll` | ⏳ odtwarzana ze wzorów i interpretowana ([docs/walka.md](docs/walka.md)) |
+| Filmy | `.bik` (Bink) | ✅ dekoder z OpenGothic (LGPL 2.1+, na podstawie FFmpeg); filmy startowe i napisy końcowe wyłączone (sterowniki części telefonów padały na nich) |
+| Logika gry | `Script_Game.dll` | ⏳ odtwarzana ze wzorów własnym kodem; część skryptów wykonuje interpreter x86 na DLL z folderu gracza ([docs/walka.md](docs/walka.md)) |
 
 ### Rozgrywka
 
@@ -45,7 +48,7 @@ w [DoIT.md](DoIT.md)). Optymalizacja i ustawienia graficzne zakończone – dale
 | Skrzynie, drzwi, zamki | ✅ łup losowany jak w `Game.dll`, klucze, wytrychy, drzwi z animacją, przeszukiwanie ciał |
 | Rozwój postaci | ✅ doświadczenie, poziomy, atrybuty, perki, rzemiosło (kowadło, alchemia), odnawianie życia i many jak w skryptach |
 | Zapis gry | ✅ miejsca z miniaturami; ⏳ import zapisu z PC (pierwszy etap: bohater) |
-| Interfejs | ✅ HUD i menu z grafik gry, sterowanie dotykowe z edytorem układu, dziennik z mapą, zadaniami miast i przewijaniem, profile jakości z `ge3.ini` + „Ultra” |
+| Interfejs | ✅ HUD i menu z grafik gry (wczytywanych z plików gracza), sterowanie dotykowe z edytorem układu, dziennik z mapą, zadaniami miast i przewijaniem, profile jakości z `ge3.ini` + „Ultra” |
 
 ### Wydajność i grafika
 
@@ -75,11 +78,13 @@ Gra wczytuje dane prosto z archiwów `.pak` gry (i modów `.mod`) i od razu poka
 **Sterowanie:** gałka ruchu po lewej, rozglądanie przesunięciem palca, przyciski akcji (atak, parada, skok, sprint,
 broń, ekwipunek, pasek szybkiego wyboru) – układ do zmiany w opcjach. Na PC mysz i klawiatura.
 
-**Dane gry:** skopiuj na telefon cały folder `Data` z Gothic 3 (z łatkami `.p00`, `.p01`… i ewentualnymi modami
+**Dane gry:** skopiuj na telefon cały folder `Data` z własnej kopii Gothic 3 (z łatkami `.p00`, `.p01`… i ewentualnymi modami
 `.mod`; filmy z `Data/Video`) w dowolne miejsce. Pierwszy ekran aplikacji
 prosi o dostęp do plików i pozwala wskazać folder gry albo jego folder `Data` (foldery z danymi oznaczone ★).
 Wybór zapisuje się w `g3path.txt` w folderze aplikacji. Czerwony ekran = nie znaleziono danych;
 log jest w `<folder Gothic 3>/Gothic3Android/Gothic3-log.txt` (obok `Data`, tam też zapisy gry w `saves/`); gdy tego folderu nie da się zapisać – w `Download/Gothic3-log.txt`.
+Pliki gry zostają na telefonie: aplikacja tylko je czyta, obok `Data` zapisuje wyłącznie własne pliki (`Gothic3Android`:
+log, zapisy, pamięć podręczna), a samodzielny APK nie ma nawet uprawnienia do internetu.
 
 **Budowanie w Termuxie** (z gotowym środowiskiem OpenGothic-Android): `./build-g3.sh` – za pierwszym razem pobiera Tempest
 i konfiguruje CMake tym samym toolchainem co `~/OpenGothic-Android/build/android`. APK trafia do `Download/Gothic3.apk`.
@@ -110,6 +115,13 @@ python tools/g3node.py sektor.node           # obiekty sektora: siatka + macierz
 python tools/g3world.py --meshes meshout --materials mat --images img --out geldern.glb geldern_cells Geldern_City  # fragment świata -> .glb
 ```
 
+Narzędzia działają na plikach z własnej kopii gry. Rozpakowane i przekonwertowane pliki (modele, tekstury, dźwięki,
+teksty) nadal należą do THQ Nordic: służą tylko do analizy – nie publikuj ich i nie dodawaj do repozytorium, zgłoszeń
+ani PR-ów. `tools/ghidra` dekompiluje lokalnie DLL z własnej kopii gry; DLL i wynik dekompilacji zostają poza
+repozytorium, a do repozytorium trafia tylko własny opis (adresy, zasady, wartości) w `docs/`. `tools/g3logger` to
+zastępczy `Script_Game.dll` dla gry na PC: ładuje oryginał z folderu gracza i zapisuje jego wywołania (obserwacja
+działającej gry).
+
 ## Plan
 
 1. ✅ Loader świata, renderer Vulkan, sterowanie dotykowe.
@@ -120,11 +132,38 @@ python tools/g3world.py --meshes meshout --materials mat --images img --out geld
 6. ⏳ Dopracowanie: brakujące stany SI i efekty czarów, wartości zgadywane zastępowane odczytanymi z DLL ([DoIT.md](DoIT.md)).
 7. ⏳ Import zapisu z PC (dalsze etapy).
 
-## Licencja
+## Prawa autorskie i licencje
 
-Kod źródłowy: [MIT](LICENSE), poza dekoderem filmów Bink w `lib/bink` – ten ma licencję LGPL 2.1 lub nowszą
-([lib/bink/COPYING.LGPLv2.1](lib/bink/COPYING.LGPLv2.1)). Gothic 3 i jego dane należą do THQ Nordic – [NOTICE.md](NOTICE.md)
-(tam też: jak port korzysta z `Script_Game.dll` gracza, nazwa „G3 Android” i ikona aplikacji, licencje w APK).
+- **Gra.** Gothic 3 i Gothic 3: Zmierzch Bogów są znakami towarowymi i utworami THQ Nordic GmbH; gry stworzyło studio
+  Piranha Bytes. Projekt jest fanowski, niezwiązany z THQ Nordic ani Piranha Bytes i przez nie niewspierany. Nazwa
+  Gothic 3 mówi tylko, z jaką grą port działa. Aplikacja nazywa się „G3 Android”, a jej ikona została wygenerowana dla
+  projektu (nie jest logo ani grafiką gry).
+- **Kod portu:** licencja [MIT](LICENSE). Obejmuje tylko kod tego repozytorium, nie grę ani jej dane.
+- **Dane i pliki programu gry.** Repozytorium i APK nie zawierają danych gry (archiwa, modele, tekstury, dźwięki,
+  teksty, skrypty) ani kodu oryginalnej gry; wszystko to aplikacja czyta w czasie działania z kopii gracza. Skrypty gry
+  (`Script_Game.dll`) wykonuje własny interpreter x86 projektu (`src/x86`, `src/gamedll.cpp`), a funkcje silnika, które
+  wywołują, są napisane w projekcie (`Engine.dll` i `Game.dll` nie są ładowane). DLL nie jest nigdzie kopiowany,
+  zapisywany ani wysyłany. Na potrzeby współdziałania repozytorium zawiera tylko nazwy i adresy funkcji skryptów
+  (`src/gamescript_index.inc`), adresy i wartości części stałych oraz nazwy importowanych funkcji silnika. Działanie
+  gry jest opisane własnymi słowami (`docs/`: adresy, zasady, wartości); kod z dekompilacji nie jest publikowany.
+- **Kod z innych projektów** (szczegóły w [NOTICE.md](NOTICE.md)):
+  - dekoder filmów Bink (`lib/bink`) z [OpenGothic](https://github.com/Try/OpenGothic) (`common/bink`), oparty na
+    dekoderze z FFmpeg – dlatego licencja **LGPL 2.1 lub nowsza**, nie MIT
+    ([lib/bink/COPYING.LGPLv2.1](lib/bink/COPYING.LGPLv2.1), autorzy w [lib/bink/README.md](lib/bink/README.md));
+  - [Tempest](https://github.com/Try/Tempest) (MIT), pobierany do `lib/Tempest`, z łatką `patches/tempest-opengothic.patch`
+    z [OpenGothic-Android](https://github.com/matixds99/OpenGothic-Android) (MIT);
+  - [miniz](https://github.com/richgel999/miniz) (MIT), `lib/miniz`;
+  - fragmenty OpenGothic i OpenGothic-Android (MIT; OpenGothic © 2019 Try, autorzy OpenGothic-Android): most do
+    syntezatora mowy (`src/tts.cpp`, `android/java/org/gothic3/android/Tts.java`), przeliczanie barw klatek filmu
+    (`shader/bink.frag`), profile śladów strzał (`src/ranged.cpp`); `shader/link_shaders.cmake` z przykładów Tempesta (MIT);
+  - ikony przycisków: [assets/icons/CREDITS.md](assets/icons/CREDITS.md) (MIT, CC0; tam też uwaga o Font Awesome, CC BY 4.0);
+  - z projektów na GPL (`gothic3sdk`, `g3dit`) bierzemy tylko fakty (nazwy, układy pól, formaty), sprawdzone w DLL i
+    `.pak`; ich kodu nie kopiujemy.
+- **W aplikacji:** ekran „O projekcie” podaje właściciela gry i licencje; każdy APK zawiera w `assets/licenses` pliki
+  `LICENSE`, `NOTICE.md` i licencję `lib/bink`.
+- **Dla współtwórców:** nie dodawaj plików gry (archiwów, rozpakowanych modeli, tekstur, dźwięków, tekstów dialogów),
+  DLL gry ani wyników dekompilacji – ani do repozytorium, ani do zgłoszeń i PR-ów. Kod z innych projektów tylko na
+  zgodnej licencji i z podaniem źródła (komentarz w kodzie i wpis w [NOTICE.md](NOTICE.md)).
 
 ## Próbki plików gry na telefonie (Termux)
 
@@ -135,8 +174,6 @@ cd ~/Gothic/g3/tools
 python probki.py NAZWA "WZORZEC" ["WZORZEC" ...]
 ```
 
-Wynik trafia do `Download/probki_NAZWA.zip`. Pliki gry służą tylko do analizy – nie publikuj ich.
-
-**Kod z innych projektów:** dekoder filmów Bink (`lib/bink`) pochodzi z OpenGothic (https://github.com/Try/OpenGothic,
-`common/bink`); jak podaje jego autor, oparty jest na kodzie biblioteki FFmpeg, dlatego ma licencję LGPL 2.1 lub nowszą,
-nie MIT – szczegóły w `lib/bink/README.md`.
+Wynik trafia do `Download/probki_NAZWA.zip`. To pliki gry z Twojej kopii: służą tylko do prywatnej analizy – nie
+publikuj ich i nie dodawaj do repozytorium, zgłoszeń ani PR-ów. Z opcją `--list` skrypt zapisuje same nazwy i rozmiary
+plików (`Download/lista_NAZWA.txt`, bez danych gry) – taką listę można przesłać.
