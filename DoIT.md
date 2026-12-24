@@ -684,7 +684,12 @@ Spis sekcji: Walka: śmierć, ogłuszenie, ciosy, wartości · Statusy i ochrony
   `Alter_Mist_Mattes` – **[dane]** mogą być `UseFunc` rzeczy świata (spis komórek: linia raportu
   `story: game events set outside the infos`), inaczej też martwe. `PultBenutzt`, `ChestOpen`, `AnvilUsed`,
   `GrindstoneUsed` to najpewniej `UseFunc` pulpitu, skrzyni, kowadła, kamienia szlifierskiego – raport policzy je po
-  wczytaniu ich komórek.
+  wczytaniu ich komórek (Fix 1592: obiekty lokacji od razu przy starcie; rzeczy sektorów statycznych dopiero po
+  wczytaniu komórki). 24.12: żadna z tych nazw nie występuje w `Script_Game.dll`, `Game.dll` ani `Engine.dll` (ASCII i
+  UTF-16), więc jeśli nie są `UseFunc`, w grze też nic ich nie ustawia (`ChestOpen` / `AnvilUsed` / `GrindstoneUsed` /
+  `LardoQuest` czekają rozmowy NEWM1001–1008 z `Infos.pak`).
+- **[nasze]** Fix 1588: droga boga w przejściu fabuły nie omija zadania innego boga, które sama zaczyna (rozmowa
+  czekająca na zdarzenie z rozmów własnych zadań boga albo `RunQuest` w nich) – reguła przejścia, nie gry.
 
 ## Interakcje, rzemiosło, pulpity, handel, przedmioty
 

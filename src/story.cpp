@@ -274,10 +274,32 @@ std::vector<StoryWalk::Branch> StoryWalk::branches() const {
       for(auto* m:{&starters,&finishers})
         if(auto it = m->find(lq); it!=m->end()) for(size_t i:it->second) needed.insert(lower(all[i].owner));
       }
-    std::vector<std::string> keptOther, avoidedOther;
+    // (Fix 1588) the game events the infos of this god's own quests set (Beliar_chosen: Beliar_Tester/FILLER43, the end of
+    // Beliar_Contact): a quest of another god begun by an info that waits for one of them, or by an info of this god's
+    // quests (RunQuest), is a part of this way. The way of Beliar kills Zuben in the quest Innos_KillZuben (begun by
+    // Beliar_Tester/FILLER865 after Beliar_chosen); its end there sets Beliar_Zuben_OK, which Beliar_Tester/SKALVERAM3199
+    // waits for before Epilog_Beliar and the EndGame - before, Innos_KillZuben was avoided (Zuben begins Beliar_Contact,
+    // so he counted as a person the way needs) and the way of Beliar never reached the end of the game
+    std::set<std::string> ownEvents;
+    for(const auto& in:all) {
+      if(developersTest(in) || prefix(lower(in.quest))!=g) continue;
+      for(auto& l:in.lines) if(lower(l.command)=="setgameevent" && !l.id1.empty()) ownEvents.insert(lower(l.id1));
+      }
+    auto begunHere = [&](const std::string& lq) {
+      auto it = starters.find(lq);
+      if(it==starters.end()) return false;
+      for(size_t i:it->second) {
+        const auto& in = all[i];
+        if(lower(in.quest)!=lq && prefix(lower(in.quest))==g) return true;
+        for(auto& k:in.knows) if(ownEvents.count(lower(k))) return true;
+        }
+      return false;
+      };
+    std::vector<std::string> keptOther, avoidedOther, begunOther;
     for(auto& qn:D.questNames()) {
       const std::string lq = lower(qn), pre = prefix(lq);
       if(pre==g || (pre!="innos" && pre!="adanos" && pre!="beliar")) continue;
+      if(begunHere(lq)) { begunOther.push_back(qn); continue; }
       // (Fix 1379) a kill quest of another god whose victims this way does not need stays open: the way of Adanos kills
       // Rhobar II (Beliar_KillRhobar in the data) before the artefacts are burnt; one that kills a person the way needs
       // (Beliar_KillXardas: Xardas at the gate of Adanos) is avoided, its beginning too (Fix 1377)
@@ -303,7 +325,7 @@ std::vector<StoryWalk::Branch> StoryWalk::branches() const {
     auto names = [](const std::vector<std::string>& v) { std::string a; for(auto& x:v) a += (a.empty() ? "" : ", ") + x; return a.empty() ? std::string("brak") : a; };
     b.what = "droga " + b.name.substr(4) + ": zadania " + b.name.substr(4) + "_* (" + std::to_string(own) +
              "); zadania innych bogów omijane: " + names(avoidedOther) + "; dozwolone (zabicie osób, których ta droga nie potrzebuje): " +
-             names(keptOther);
+             names(keptOther) + "; rozpoczynane na tej drodze: " + names(begunOther);
     blockersOf(cl,b.avoid);
     for(size_t i:cl) b.avoid.erase(i);
     for(size_t i:ownFail) if(std::find(b.goal.begin(),b.goal.end(),i)==b.goal.end()) b.avoid.insert(i);
@@ -836,7 +858,32 @@ StoryWalk::Block StoryWalk::whyAt(const Sim& s, size_t i, std::set<size_t>& seen
       return {'x',"quest " + q + " did not fail / was not cancelled / lost in this branch (" + statusName(gs) + ")"};
     case 21: return {'c',"Reactivator of " + q + ": an arena fight lost (not played)"};
     case 14: return flag("G3A_PartyOn_"+lower(in.owner),"Join of " + in.owner + " (PartyEnabled)");
-    case 15: case 33: return flag("G3A_Party_"+lower(in.owner),"Dismiss: " + in.owner + " in the party");
+    case 15: case 33: {
+      // (Fix 1590) "in the party" (G3A_Party_<who>): an info of the person's own (Join, MobJoin, SlaveJoin, JoinPlayer)
+      // as before; else the hero's shared infos take it in - Join (PC_Hero, c14) once PartyEnabled, SlaveJoin (c29)
+      // once SlaveryEnabled, MobJoin (c28) once MobEnabled (AreConditionsFulfilled 0x101c3370 on the one talked to):
+      // the player's choice, which the walk does not play (c). Before: "nothing sets it" (b) for the Dismiss infos of
+      // Silvio, Aila, Orknarok, Cyrus, whose SetPartyEnabled true the infos do set
+      const std::string me = lower(in.owner);
+      if(setters.count("g3a_party_"+me)) return flag("G3A_Party_"+me,"Dismiss: " + in.owner + " in the party");
+      const char* keys[3] = {"G3A_PartyOn_","G3A_Slavery_","G3A_Mob_"};
+      const uint32_t conds[3] = {14,29,28};
+      std::string unknownKey;
+      for(int k=0; k<3; ++k) {
+        if(in.cond==33 && k!=2) continue;   // MobDismiss: a member of the mob (MobJoin) only
+        const std::string key = keys[k] + me;
+        const bool set = st.known.count(key)>0;
+        if(!set && !setters.count(lower(key))) continue;
+        std::string heroInfo;
+        for(const auto& h:all) if(isHero(h.owner) && h.cond==conds[k] && !developersTest(h)) { heroInfo = h.owner + "/" + h.name; break; }
+        if(!set) { unknownKey = key; continue; }
+        return {'c',"Dismiss: " + in.owner + " in the party - taken in by the hero's " + std::string(k==0 ? "Join" : k==1 ? "SlaveJoin" : "MobJoin") +
+                    (heroInfo.empty() ? std::string() : " " + heroInfo) + " (c" + std::to_string(conds[k]) + ", after " + key +
+                    "): the player's choice, not played"};
+        }
+      if(!unknownKey.empty()) return flag(unknownKey,"Dismiss of " + in.owner + ": first " + unknownKey);
+      return {'b',"Dismiss: " + in.owner + " in the party: nothing sets it (no Join of its own, no SetPartyEnabled / SetSlaveryEnabled / SetMobEnabled true)"};
+      }
     case 29: return flag("G3A_Slavery_"+lower(in.owner),"SlaveJoin of " + in.owner + " (SlaveryEnabled)");
     case 28:
       if(!st.known.count("G3A_Mob_"+lower(in.owner))) return flag("G3A_Mob_"+lower(in.owner),"MobJoin of " + in.owner + " (MobEnabled)");
@@ -911,8 +958,25 @@ StoryWalk::Result StoryWalk::run(const Options& opt, const Branch& br) const {
     return x<y;
     });
   for(auto& x:R.stuckQuests) x = x.substr(2);
-  for(size_t g:br.goal)
-    if(!R.got[g]) R.goalMissed.push_back(all[g].owner + "/" + all[g].name + " [" + std::string(1,R.rootOf[g].cat) + "] " + R.rootOf[g].text);
+  // (Fix 1589) a goal is an info that ends a quest of the branch (its Delivery, or SucceedQuest): one whose quests all
+  // ended Success / Won in this branch by another of their infos is not missed - the quest needs one end (gCQuest_PS::
+  // SetStatus 0x10157840 takes no second Success). Before, every other end was listed: the test infos sh/KALVERAMX230 /
+  // 234 / 235 (ForSave) of Living_Ancestor_02_BringStone after Living_Ancestor_02_Tester/SKALVERAM3277 had ended it, the
+  // gate of Adanos with Xardas dead (SKALVERAM3174) after FILLER35
+  auto endedElsewhere = [&](size_t g) {
+    const auto& in = all[g];
+    std::vector<std::string> qs;
+    if(in.cond==8 && !in.quest.empty()) qs.push_back(in.quest);
+    for(auto& l:in.lines) if(lower(l.command)=="succeedquest" && !l.id1.empty()) qs.push_back(l.id1);
+    if(qs.empty()) return false;
+    for(auto& q:qs) { const int gs = s.st.status(q); if(gs!=2 && gs!=7) return false; }
+    return true;
+    };
+  for(size_t g:br.goal) {
+    if(R.got[g]) continue;
+    if(endedElsewhere(g)) { ++R.goalOther; continue; }
+    R.goalMissed.push_back(all[g].owner + "/" + all[g].name + " [" + std::string(1,R.rootOf[g].cat) + "] " + R.rootOf[g].text);
+    }
   R.ms = std::chrono::duration<double,std::milli>(std::chrono::steady_clock::now()-t0).count();
   return R;
   }
@@ -968,7 +1032,9 @@ std::vector<std::string> StoryWalk::report(const Options& opt, const std::vector
                     list(ok,M,", ") + "; nieukończone: " + list(notOk,M,", ") + "; zakończenie gry: " +
                     (r.endings.empty() ? std::string("NIE") : "tak (" + list(r.endings,4,", ") + ")"));
       }
-    if(!r.goalMissed.empty()) out.push_back(h + "CEL GAŁĘZI NIEOSIĄGNIĘTY (" + std::to_string(r.goalMissed.size()) + "): " + list(r.goalMissed,M/2,"; "));
+    if(!r.goalMissed.empty()) out.push_back(h + "CEL GAŁĘZI NIEOSIĄGNIĘTY (" + std::to_string(r.goalMissed.size()) + "): " + list(r.goalMissed,M/2,"; ") +
+                                            (r.goalOther>0 ? "; inne zakończenia zadań już ukończonych pominięte: " + std::to_string(r.goalOther) : std::string()));
+    else if(r.goalOther>0) out.push_back(h + "cel gałęzi osiągnięty; inne zakończenia zadań już ukończonych (nieosiągnięte, niepotrzebne): " + std::to_string(r.goalOther));
     out.push_back(h + "AKTYWNE ZADANIA, KTÓRE SIĘ NIE ZAMYKAJĄ (" + std::to_string(r.stuckQuests.size()) + "): " + list(r.stuckQuests,M,"; "));
     }
   // the infos no branch reaches: the roots from the first branch (everything), by cause

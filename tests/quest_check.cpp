@@ -760,6 +760,62 @@ int main() {
     check(std::find(c.openNow.begin(),c.openNow.end(),idx("T1"))==c.openNow.end(),"Fix 1576: a test info listed as open now");
   }
 
+  {
+    // Fix 1588-1590, the report of 24.12 14:07: the way of Beliar without the end of the game (Innos_KillZuben avoided,
+    // though Beliar_Tester begins it after Beliar_chosen and its end sets Beliar_Zuben_OK for Epilog_Beliar), the other
+    // ends of a quest already ended listed as missed goals, the Dismiss of a companion called "nothing sets it"
+    auto info = [](const char* name, const char* owner, uint32_t cond, const char* quest = "") {
+      g3::Info in; in.name = name; in.owner = owner; in.cond = cond; in.type = 3; in.quest = quest; return in;
+      };
+    auto line = [](const char* cmd, const char* id) { g3::InfoLine l; l.command = cmd; l.id1 = id; return l; };
+    std::vector<g3::Info> v;
+    v.push_back(info("Z1","Zuben",6,"Beliar_Contact"));                                         // Zuben begins the way of Beliar
+    auto bc = info("BC","Beliar_Tester",8,"Beliar_Contact"); bc.lines.push_back(line("SetGameEvent","Beliar_chosen")); v.push_back(bc);
+    auto bz = info("BZ","Beliar_Tester",6,"Innos_KillZuben"); bz.knows = {"Beliar_chosen"}; v.push_back(bz);
+    auto bk = info("BK","Beliar_Tester",10,"Innos_KillZuben"); bk.knows = {"Beliar_chosen"};
+    bk.lines.push_back(line("SetGameEvent","Beliar_Zuben_OK")); v.push_back(bk);
+    auto be = info("BE","Beliar_Tester",10,"Beliar_Contact"); be.knows = {"Beliar_Zuben_OK"};
+    be.lines.push_back(line("SetGameEvent","Epilog_Beliar")); v.push_back(be);
+    auto ep = info("EP","PC_Hero",3); ep.type = 2; ep.knows = {"Epilog_Beliar"}; ep.lines.push_back(line("EndGame","")); v.push_back(ep);
+    v.push_back(info("IC","Rhobar",6,"Innos_Contact"));
+    auto ic = info("IC8","Innos_Tester",8,"Innos_Contact"); ic.lines.push_back(line("SetGameEvent","Innos_chosen")); v.push_back(ic);
+    auto iz = info("IZ","Innos_Tester",6,"Innos_KillZuben"); iz.knows = {"Innos_chosen"}; v.push_back(iz);
+    // a quest of a side with two ends: the second waits for a test event (ForSave)
+    v.push_back(info("R1","Wenzel",6,"Reb_Q"));
+    v.push_back(info("R2","Wenzel",8,"Reb_Q"));
+    auto r3 = info("R3","sh",8,"Reb_Q"); r3.knows = {"ForSave"}; v.push_back(r3);
+    // a companion: SetPartyEnabled true in its own info, the Dismiss after it (the hero's shared Join takes it in)
+    auto s1 = info("S1","Silvio",3); s1.lines.push_back(line("SetPartyEnabled","true")); v.push_back(s1);
+    auto s2 = info("S2","Silvio",15); s2.parent = "S1"; v.push_back(s2);
+    v.push_back(info("HJ","PC_Hero",14));
+    Dialogs d;
+    d.loadQuest("[Quest]\nName=Beliar_Contact\nType=1\n");
+    d.loadQuest("[Quest]\nName=Innos_Contact\nType=1\n");
+    d.loadQuest("[Quest]\nName=Innos_KillZuben\nType=2\nDeliveryEntities=Zuben\n");
+    d.loadQuest("[Quest]\nName=Reb_Q\nType=1\nPoliticalSuccess=Reb\nPoliticalSuccessAmount=5\n");
+    d.load(v);
+    StoryWalk walk(d);
+    auto idx = [&](const char* n) { for(size_t i=0; i<d.all().size(); ++i) if(d.all()[i].name==n) return i; return size_t(0); };
+    StoryWalk::Options opt;
+    const auto brs = walk.branches();
+    const StoryWalk::Branch* bel = nullptr; const StoryWalk::Branch* reb = nullptr;
+    for(auto& b:brs) { if(b.name=="god:Beliar") bel = &b; if(b.name=="side:Reb") reb = &b; }
+    check(bel && !bel->avoid.count(idx("BZ")),"Fix 1588: the way of Beliar avoided Innos_KillZuben, which it begins itself after Beliar_chosen");
+    if(bel) {
+      const auto r = walk.run(opt,*bel);
+      check(r.got[idx("BE")] && !r.endings.empty(),"Fix 1588: the way of Beliar did not reach Epilog_Beliar and the end of the game");
+      }
+    check(reb!=nullptr,"Fix 1589: no branch of the side Reb");
+    if(reb) {
+      const auto r = walk.run(opt,*reb);
+      check(r.goalMissed.empty() && r.goalOther==1,"Fix 1589: the second end of a quest already ended listed as a missed goal");
+      }
+    const auto all = walk.run(opt,walk.branchAll());
+    check(!all.got[idx("S2")] && all.rootOf[idx("S2")].cat=='c' &&
+          all.rootOf[idx("S2")].text.find("PC_Hero/HJ")!=std::string::npos,
+          "Fix 1590: the Dismiss of a companion not put down to the hero's own Join (c)");
+  }
+
   int level = 1, xp = 0, lp = 0;
   check(g3::rules::awardXp(level,xp,lp,1499,false)==0 && level==1 && lp==0, "early level up");
   check(g3::rules::awardXp(level,xp,lp,1,false)==1 && level==2 && lp==10, "level reward incorrect");

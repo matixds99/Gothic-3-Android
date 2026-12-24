@@ -52,14 +52,15 @@ Trwa sekundy (na komputerze z 4600 sztucznymi rozmowami i 17 gałęziami ok. 0,7
 4. **Gałęzie** (każda na osobnej kopii): `all` – wszystko, co się otworzy, w kolejności danych; `side:<strona>` dla każdej
    strony z `PoliticalSuccess` zadań – cel: rozmowy kończące jej zadania, pomijane: kończące zadania z `PoliticalFailure`
    tej strony i rozmowy ustawiające to, co zamyka cel (`ConditionPlayerKnowsNot` w łańcuchu celu, porażka/anulowanie
-   potrzebnych zadań); `god:Innos` / `god:Adanos` / `god:Beliar` (Fix 1376: zadania `<Bóg>_*` jako cel, zakończenia zadań pozostałych bogów omijane; linia `ZADANIA BOGA`); `end:<osoba>/<rozmowa>` dla każdej rozmowy z `EndGame` (do 12) – pomijane pozostałe zakończenia i to,
+   potrzebnych zadań); `god:Innos` / `god:Adanos` / `god:Beliar` (Fix 1376: zadania `<Bóg>_*` jako cel, zakończenia zadań pozostałych bogów omijane; linia `ZADANIA BOGA`; Fix 1588: nie omija zadania innego boga, które ta droga sama zaczyna – rozmową czekającą na zdarzenie z rozmów własnych zadań boga albo `RunQuest` w nich; droga Beliara zabija Zubena w `Innos_KillZuben` po `Beliar_chosen`, dopiero to daje `Beliar_Zuben_OK`, `Epilog_Beliar` i `EndGame`; nagłówek: `rozpoczynane na tej drodze`); `end:<osoba>/<rozmowa>` dla każdej rozmowy z `EndGame` (do 12) – pomijane pozostałe zakończenia i to,
    co zamyka to jedno.
 
 ### Wynik (`story.txt`)
 
 Dla każdej gałęzi: rozmowy osiągnięte z wszystkich (osobno: sytuacyjne, testowe twórców, zamknięte wyborem gałęzi, po fakcie), zadania
 ukończone/nieudane/aktywne, zakończenia (`EndGame`) i rozdziały (`SetChapter`), liczba założeń według rodzaju, dla gałęzi
-innych niż `all` różnica ukończonych zadań, cel gałęzi nieosiągnięty, **aktywne zadania, które się nie zamykają** (z
+innych niż `all` różnica ukończonych zadań, cel gałęzi nieosiągnięty (Fix 1589: bez innych zakończeń zadań, które w tej
+gałęzi już ukończyła inna rozmowa – tylko ich liczba), **aktywne zadania, które się nie zamykają** (z
 przyczyną: co blokuje rozmowę kończącą). Na końcu **GDZIE FABUŁA UTYKA**: rozmowy nieosiągnięte w żadnej gałęzi, z
 przyczyną źródłową (blokada śledzona wstecz: rodzic → zdarzenie → kto je ustawia → zadanie → kto je zaczyna/kończy …):
 
@@ -69,7 +70,9 @@ przyczyną źródłową (blokada śledzona wstecz: rodzic → zdarzenie → kto 
   ustawia (z listy martwych z Fix 1138 albo bez źródła – wtedy może to być skrypt, którego port nie zna), zadania bez
   rozmowy startu/końca, Delivery u złej osoby;
 - **[c] założenie symulacji** – warunki sytuacyjne (przestępstwa, strażnik, drużyna, nauka, handel, czas – nie grane),
-  postać martwa (w zapisie albo zabita dla zadania), `Hello` po pierwszej rozmowie, przedmiot, którego nie wolno mieć;
+  postać martwa (w zapisie albo zabita dla zadania), `Hello` po pierwszej rozmowie, przedmiot, którego nie wolno mieć,
+  `Dismiss` towarzysza, którego bierze do drużyny wspólna rozmowa bohatera `Join` / `SlaveJoin` / `MobJoin` (wybór gracza,
+  Fix 1590; wcześniej [b] „nothing sets it”);
 - [x] wybór gałęzi i [d] po fakcie – liczone, nie wypisywane jako utknięcia.
 
 Ostatnia linia: polecenia osiągniętych rozmów, których port nie wykonuje.
@@ -139,7 +142,8 @@ Przejście fabuły widzi tylko warunki rozmów. Co blokuje rozmowę w samym świ
 - **osoby nieobecne**: rozmowy otwarte teraz, których osoby nie ma w świecie, nie żyje albo jest w wyłączonym sektorze
   (z rozmowami, które go włączają); w logu `DIALOGS absent …`. Właściciel, który nie jest ani osobą, ani rzeczą z
   rozmowami, jest szukany jako encja w plikach świata (raz na sesję): „BRAK OSOBY: encja … jest w plikach świata” albo
-  „BRAK W ŚWIECIE … ani encja w plikach świata” (Fix 1580). Rozmowy testowe twórców nie są tu wypisywane. Przy zadaniach aktywnych: gdzie są osoby, u których się
+  „BRAK W ŚWIECIE … ani encja w plikach świata” (Fix 1580); gdy jakaś rozmowa tworzy go poleceniem `Spawn` (szablon
+  ID1), „pojawia się dopiero przez Spawn w rozmowie …” z informacją, czy ta rozmowa już była (Fix 1591). Rozmowy testowe twórców nie są tu wypisywane. Przy zadaniach aktywnych: gdzie są osoby, u których się
   kończą (miasto, odległość).
 
 ### Ograniczenia

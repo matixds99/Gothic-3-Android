@@ -218,12 +218,25 @@ Zasady:
   nie wychodzą już jako utraceni. (24.12, nowa gra, przed rozmowami: sekcja „OTWARTE, ALE OSOBY NIE MA” działa –
   osoby testowe twórców i `Ardea_Spawn_Point`, `G3_Object_Interact_Bed_06`; utraconych z Ardei brak; rozmów w świecie
   jeszcze nie było – reszta czeka)
-- Fix 1576–1580: `test story` od nowej gry i `test dialogs` na początku nowej gry. W `story.txt` w każdej gałęzi
+- ~~Fix 1576–1580: `test story` od nowej gry i `test dialogs` na początku nowej gry. W `story.txt` w każdej gałęzi
   `testowe twórców, Test_Quests, pominięte: N` (ok. 490); nie ma już `Mannig_Men4Okara [d] … Running already` (skrót
   `sh/BPANKRATZ31792`); porównać liczby (rozmowy, zadania ukończone, „GDZIE FABUŁA UTYKA” [a]/[b]) z 24.12 – nowe blokady
   [a] to braki, które skróty twórców dotąd ukrywały. `dialogs.txt` na początku nowej gry: `UTRACONYCH 0`, brak Pyrana
   w utraconych; nagłówek `(Fix 1574-1578)`; w „OTWARTE, ALE OSOBY NIE MA” bez `Auftraggeber`, `Talkmaster`, `FidelCastro`,
-  `sh`; przy `Ardea_Spawn_Point` / `G3_Object_Interact_Bed_06` „encja … jest w plikach świata” albo „ani encja”.
+  `sh`; przy `Ardea_Spawn_Point` / `G3_Object_Interact_Bed_06` „encja … jest w plikach świata” albo „ani encja”.~~
+  – wynik 24.12 14:07: `pominięte: 397`, bez `Mannig_Men4Okara`, [a] 0 rozmów; `dialogs.txt`: `UTRACONYCH 0`,
+  `niepewnych 0`, bez Pyrana i osób testowych, przy `Ardea_Spawn_Point` / `G3_Object_Interact_Bed_06` „ani encja”.
+  Skutek uboczny: bez skrótu `sh/BPANKRATZ31836` droga Beliara straciła zakończenie gry (`zakończenie gry: NIE`) –
+  Fix 1588.
+- Fix 1588–1591: `test story` od nowej gry. `== god:Beliar …` w nagłówku `rozpoczynane na tej drodze: Innos_KillZuben`,
+  linia `ZADANIA BOGA ukończone 4 z 4 … zakończenie gry: tak (PC_Hero/BPANKRATZ31835)`; w `god:Adanos` i `side:Reb` /
+  `side:Nrd` w „CEL GAŁĘZI NIEOSIĄGNIĘTY” bez `Adanos_Gate/SKALVERAM3174`, `sh/KALVERAMX230/234/235`, `Wenzel/NEWM0020`,
+  `Kliff/BPANKRATZ31306`, `Kent/BPANKRATZ31165` (zamiast nich `inne zakończenia zadań już ukończonych pominięte: N`);
+  w „GDZIE FABUŁA UTYKA” (b) bez `Dismiss: Aila/Silvio/Orknarok/Cyrus in the party: nothing sets it` – w (c) jako
+  `taken in by the hero's Join PC_Hero/SKALVERAM336`. `test dialogs`: przy `Ardea_Spawn_Point` albo „pojawia się dopiero
+  przez Spawn w rozmowie …”, albo „ani Spawn w rozmowach” (wtedy w oryginale tak samo nie ma czego zapytać).
+- Fix 1592: na nowej grze w logu `story: game events set outside the infos (N)` z N > 0 (wcześniej 0) – które zdarzenia
+  i z jakich rzeczy; w `story.txt` w (b) mniej „nothing sets it (… no UseFunc of the cells read)”, w założeniach `event`.
 - Fix 1584–1586 (po zbudowaniu APK): pod ikoną „G3 Android”, w launcherze nagłówek „G3 Android” i nota o THQ Nordic;
   w menu „O projekcie” osiem wierszy mieści się na ekranie także przy największej „Skali interfejsu”, „Wróć” widoczne;
   APK zawiera licencje (Termux: `unzip -l Download/Gothic3.apk | grep licenses` – cztery pliki). Kafelek portu w

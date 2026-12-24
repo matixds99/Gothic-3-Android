@@ -11756,7 +11756,7 @@ int World::cellCentre(float v) {
 
 // the effect of an entity (gCEffect_PS, Fix 502; of the static sectors too since Fix 505) and the trees of the
 // ambient sounds (Fix 504)
-void World::addEntityExtras(Cell& c, const g3::PlacedObject& o) {
+void World::noteUseFunc(const g3::PlacedObject& o) {
   // Fix 1133: the UseFunc of the entity: PS_Interact_* (Script_Game.dll, e.g. PS_Interact_Chest 0x10070210,
   // PS_Interact_Anvil 0x10070e90, PS_Interact_GrindStone 0x10071530) sets it as a game event of the player when he uses
   // it; PS_Interact_Bookstand (0x10073030) the part before '#'. Kept for the census of the story (the infos waiting
@@ -11768,6 +11768,10 @@ void World::addEntityExtras(Cell& c, const g3::PlacedObject& o) {
     if(!ev.empty() && !useFuncSeen.count(ev))
       useFuncSeen[ev] = (o.name.empty() ? o.mesh : o.name) + " (UseType " + std::to_string(o.useType) + ")";
     }
+  }
+
+void World::addEntityExtras(Cell& c, const g3::PlacedObject& o) {
+  noteUseFunc(o);
   if(o.waterZone) {
     const std::string meshName = g3::lowerName(o.mesh);
     const bool ocean = meshName.find("_oceanmesh_")!=std::string::npos;
@@ -12070,6 +12074,10 @@ void World::init() {
     auto& sum = locationSums[f];
     for(auto& o:objs) {
       sum.x += o.m[12]; sum.y += o.m[13]; sum.z += o.m[14]; ++sum.n;
+      // (Fix 1592) the UseFuncs of the objects of every location at once (chests, pulpits ...), not only of the cells
+      // loaded so far: the census of the story at a new game said "game events set outside the infos (0)", and the walk
+      // and the dialog tester called the infos waiting for them stuck (b)
+      noteUseFunc(o);
       const int x = cellCentre(o.m[12]), z = cellCentre(o.m[14]);
       auto& c = cells[cellKey(x,z)];
       c.x = x; c.z = z;

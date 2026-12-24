@@ -2825,6 +2825,7 @@ class World {
     void                              updateWorldEffects(const Float3& at);
     bool                              humanStepEffect(int gait, bool right, const Float3& feet, bool hero);
     void                              addEntityExtras(Cell& c, const g3::PlacedObject& o);
+    void                              noteUseFunc(const g3::PlacedObject& o);   // (Fix 1592) useFuncSeen
     float                             worldFxLog = 0;     // seconds to the next line of the world's effects
     const g3::Vfs&    vfs;
     Tempest::Texture2d white;

@@ -73,6 +73,7 @@ class StoryWalk {
       size_t                    receiptsDone = 0;          // (Fix 1208) quests ended by OnReceiveItem / CheckDeliveryEntitiesStatus
       std::map<std::string,std::string> closedBy;          // (Fix 1378) quest -> the info that failed / closed it
       std::vector<std::string>  goalMissed;                // infos of the goal of the branch not reached, with why
+      size_t                    goalOther = 0;             // (Fix 1589) goals not reached whose quests another info ended
       std::vector<Block>        rootOf;                    // by info: the root of why it was not reached
       size_t                    choice = 0, done = 0;      // not reached by a choice of the branch / over already
       double                    ms = 0;

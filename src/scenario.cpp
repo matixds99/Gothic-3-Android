@@ -1294,7 +1294,14 @@ std::string Viewer::dialogWhere(const std::string& owner) const {
     if(world->entityPos(owner,std::string(),p))
       return "BRAK OSOBY: encja " + owner + " jest w plikach świata (" + std::to_string(int(p.x)) + "," + std::to_string(int(p.z)) +
              "), ale port nie bierze jej za rzecz z rozmowami";
-    return "BRAK W ŚWIECIE (ani osoba, ani rzecz z rozmowami, ani encja w plikach świata)";
+    // (Fix 1591) made only later by the command Spawn of an info (IS_Running_ProcessInfo case 56: the template ID1,
+    // World::infoSpawn) - then it is not in the world files, and the infos wait for that info
+    for(const auto& in:world->dialogs().all())
+      for(const auto& l:in.lines)
+        if(lower(l.command)=="spawn" && lower(l.id1)==lo)
+          return "BRAK W ŚWIECIE: pojawia się dopiero przez Spawn w rozmowie " + in.owner + "/" + in.name +
+                 (talkState.known.count(in.name) ? " (powiedziana: Spawn nie zadziałał?)" : " (jeszcze nie powiedziana)");
+    return "BRAK W ŚWIECIE (ani osoba, ani rzecz z rozmowami, ani encja w plikach świata, ani Spawn w rozmowach)";
     }
   if(world->npcGoneForGood(size_t(i))) return "NIE ŻYJE";
   if(world->npcSectorOff(size_t(i))) {
