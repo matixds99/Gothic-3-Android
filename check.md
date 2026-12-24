@@ -237,13 +237,23 @@ Zasady:
   przez Spawn w rozmowie …”, albo „ani Spawn w rozmowach” (wtedy w oryginale tak samo nie ma czego zapytać).
 - Fix 1592: na nowej grze w logu `story: game events set outside the infos (N)` z N > 0 (wcześniej 0) – które zdarzenia
   i z jakich rzeczy; w `story.txt` w (b) mniej „nothing sets it (… no UseFunc of the cells read)”, w założeniach `event`.
-- Fix 1593–1594: naprawa rozmów na zapisie z Reddock (Gorn doprowadził, brak rozmowy u Javiera). Najpierw `fix dialogs
+- ~~Fix 1593–1594: naprawa rozmów na zapisie z Reddock~~ – 24.12 15:40 (`dialogfix.txt`): odblokowana
+  `Hamlar/FILLER864 [c19 Gorn_ShowReddock]`, wraca 4 z 4 rozmów łańcucha (FILLER936, FILLER937, FILLER939), zadanie
+  `Hamlar_gotoReddock`, kopia gry zapisana, utraconych 6 → 2 (zostawione dwie pojedyncze: Riordian/FILLER408,
+  Treslott/BPANKRATZ31769). W łańcuchu brak meldunku Javiera FILLER938 – Fix 1596. Dalej do sprawdzenia w grze niżej.
+- Fix 1596: na tym samym zapisie (albo kopii `fix dialogs restore`) `fix dialogs check`: przy Hamlarze linia
+  `zakończenie zadania: Javier/FILLER938 [c8 Hamlar_gotoReddock] - …` – „po odblokowaniu osiągalna” albo przyczyna.
+  W grze: rozmowa z Hamlarem, zadanie `Hamlar_gotoReddock`, meldunek u Javiera; odblokowanie zostaje po zapisie i
+  wczytaniu.
+- Fix 1595: lista „Wczytaj grę” i „Zapisz grę”: najnowszy zapis na górze, szybkie zapisy wymieszane według daty, puste
+  na końcu; wczytanie i usunięcie biorą ten zapis, który jest zaznaczony.
+- ~~(Fix 1593–1594, plan pierwszego testu) Najpierw `fix dialogs
   check` (albo `test dialogs`: przy łańcuchu Hamlara linia „NAPRAWA ROZMÓW może ją odblokować”), potem przycisk „Naprawa
   rozmów”. W `dialogfix.txt` w „ODBLOKOWANE” `Hamlar/FILLER864 [c19 Gorn_ShowReddock]` z „wraca z nią … (Hamlar/FILLER936;
   Javier/FILLER938 …)” i zadaniem `Hamlar_gotoReddock`; w logu `DIALOGFIX`. W grze: Hamlar ma znów rozmowę, po niej
   zadanie `Hamlar_gotoReddock`, a Javier meldunek o uwolnieniu Ardei. Do sprawdzenia też: odblokowanie zostaje po
   zapisie i wczytaniu; `fix dialogs undo` je cofa; w „ZOSTAWIONE” nic, co na PC byłoby nadal dostępne (gdyby było –
-  opis, które).
+  opis, które).~~ – wynik wyżej (24.12 15:40).
 - Fix 1584–1586 (po zbudowaniu APK): pod ikoną „G3 Android”, w launcherze nagłówek „G3 Android” i nota o THQ Nordic;
   w menu „O projekcie” osiem wierszy mieści się na ekranie także przy największej „Skali interfejsu”, „Wróć” widoczne;
   APK zawiera licencje (Termux: `unzip -l Download/Gothic3.apk | grep licenses` – cztery pliki). Kafelek portu w

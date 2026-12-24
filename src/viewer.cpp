@@ -14344,6 +14344,12 @@ Viewer::SlotInfo Viewer::readSlotInfo(int i) const {
     if(k=="end")   end = true;
     }
   r.used = end && !when.empty();
+  r.saved = when;
+  {
+    std::error_code ec;
+    const auto t = std::filesystem::last_write_time(slotFile(i),ec);
+    if(!ec) r.mtime = static_cast<long long>(t.time_since_epoch().count());
+  }
   // "2026-12-04 12:17" -> "(04.12.2026 - 12:17)", as the game writes it
   int Y = 0, M = 0, D = 0, h = 0, m = 0;
   if(std::sscanf(when.c_str(),"%d-%d-%d %d:%d",&Y,&M,&D,&h,&m)==5) {
@@ -14445,9 +14451,21 @@ void Viewer::paintFiles(Painter& p) {
     slotInfoStale = false;
     }
   const bool saving = screen==Screen::Save;
-  // (Fix 1190) loading: the five saves, then the five quick saves (as the PC game lists its QuickSave only when loading,
+  // (Fix 1190) loading: the five saves and the five quick saves (as the PC game lists its QuickSave only when loading,
   // gCHUDFileManager mode 1 leaves it out of the save list)
   const int  rows   = saving ? kSlots : kSlots+kQuickSlots;
+  // (Fix 1595) the rows newest first: by the time saved (the date the row shows), then by the file's last write; the empty
+  // slots at the end in their own order. The row keeps its slot (2300+slot, filesSel), only its place in the list moves
+  std::array<int,kSlots+kQuickSlots> order{};
+  for(int i=0; i<rows; ++i) order[size_t(i)] = i;
+  std::stable_sort(order.begin(),order.begin()+rows,[&](int a, int b) {
+    const auto& A = slotInfo[size_t(a)];
+    const auto& B = slotInfo[size_t(b)];
+    if(A.used!=B.used) return A.used;
+    if(!A.used) return false;
+    if(A.saved!=B.saved) return A.saved>B.saved;
+    return A.mtime>B.mtime;
+    });
   const bool compact = false;     // (Fix 1242) the rows keep their full height: the list scrolls
   const bool sel    = filesSel>=0 && filesSel<rows;
   const bool used   = sel && slotInfo[size_t(filesSel)].used;
@@ -14461,9 +14479,10 @@ void Viewer::paintFiles(Painter& p) {
   const int   first = std::clamp(int(std::lround(filesScroll)),0,maxFirst);
   filesListRect = {X(lx),Y(ly),lw*S,552.f*S};
   filesRowPx    = rh*S;
-  for(int i=first; i<std::min(rows,first+kVisible); ++i) {
+  for(int row=first; row<std::min(rows,first+kVisible); ++row) {
+    const int   i  = order[size_t(row)];
     const auto& si = slotInfo[size_t(i)];
-    const float y  = ly+rh*float(i-first);
+    const float y  = ly+rh*float(row-first);
     const bool  on = i==filesSel;
     // the picture of the moment saved
     const float tx = lx, ty = y+(compact ? 3 : 5), th = rh-(compact ? 6 : 10), tw = compact ? th*4.f/3.f : 100;

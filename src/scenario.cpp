@@ -1127,7 +1127,7 @@ void Viewer::dialogTest(const std::string& args, const char* from) {
   const auto C = W.check(here,dlgStart);
   // (Fix 1593) which lost chains the dialog fixer can unlock (StoryWalk::repairs)
   std::map<size_t,const StoryWalk::Repair*> repairOf;
-  const auto reps = W.repairs(here,C);
+  const auto reps = W.repairs(here,C,dlgStart);
   for(auto& r:reps) repairOf[r.root] = &r;
   if(atLoad) { dialogClosedNow(); dlgSig = 0; }       // what is closed in the loaded game is reported here, not by the watch
   auto info = [&](size_t i) {
@@ -1323,7 +1323,7 @@ void Viewer::dialogFix(const std::string& args, const char* from) {
   const auto& W = *dlgWalk;
   const StoryWalk::Options opt = storyOptions(true);
   const auto C = W.check(opt,dlgStart);
-  const auto reps = W.repairs(opt,C);
+  const auto reps = W.repairs(opt,C,dlgStart);
   auto info = [&](size_t i) {
     const auto& in = all[i];
     return in.owner + "/" + in.name + " [c" + std::to_string(in.cond) + (in.quest.empty() ? std::string() : " " + in.quest) + "]";
@@ -1364,6 +1364,13 @@ void Viewer::dialogFix(const std::string& args, const char* from) {
       for(auto& x:r.quests) q += (q.empty() ? "" : ", ") + x;
       lines.push_back("   zadania znów do zdobycia: " + q);
       }
+    // (Fix 1596) how the quests of the chain end, and whether each end is reachable with the unlocks
+    for(auto& e:r.ends)
+      lines.push_back("   zakończenie zadania: " + info(e.info) + " - " +
+                      (e.told ? std::string("już powiedziana") :
+                       e.after ? std::string("po odblokowaniu osiągalna") : "po odblokowaniu NIEOSIĄGALNA: " + e.why) +
+                      (e.fromStart ? "" : " (przejście od nowej gry też jej nie osiąga)") + "; osoba: " + all[e.info].owner +
+                      " (" + dialogWhere(all[e.info].owner) + ")");
     lines.push_back("   była zamknięta: " + r.closed);
     }
   if(toFix==0) lines.push_back("brak");

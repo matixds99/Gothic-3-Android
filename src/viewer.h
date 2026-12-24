@@ -1237,7 +1237,8 @@ class Viewer final : public Tempest::Window {
     std::array<std::unique_ptr<Tempest::Texture2d>,10> slotThumb;   // (Fix 1190) 5 saves, then the 5 quick saves
     std::array<bool,10>      slotThumbLooked = {};
     void                     saveThumbnail(int i);
-    struct SlotInfo { bool used = false; int day = 1; float hour = 0; std::string date; };
+    // (Fix 1595) saved: "YYYY-MM-DD HH:MM" as written; mtime: the file's last write - the order of the list, newest first
+    struct SlotInfo { bool used = false; int day = 1; float hour = 0; std::string date, saved; long long mtime = 0; };
     std::array<SlotInfo,10>  slotInfo;
     // (Fix 1190, ours) quick save / quick load: the slots kSlots..kSlots+4 (saves/quicksave<N>.sav), each quick save into the
     // free one or the oldest by turns, the quick load from the newest (the PC game has one QuickSave of gCSession)

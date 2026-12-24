@@ -866,10 +866,14 @@ int main() {
     for(const char* k:{"G1","G2","PQ","P1","P4","F0"}) here.start.known.insert(k);
     here.dead.insert("dead");
     const auto c = walk.check(here,fromStart);
-    const auto reps = walk.repairs(here,c);
+    const auto reps = walk.repairs(here,c,fromStart);
     auto rep = [&](const char* n) -> const StoryWalk::Repair* { for(auto& r:reps) if(r.root==idx(n)) return &r; return nullptr; };
     const auto* rh = rep("H1");
     check(rh && rh->fix && rh->reachedAfter>=3,"Fix 1593: Hamlar's Ready info lost by Gorn's quest not offered for unlocking");
+    // Fix 1596: the ends of the chain's quests listed with their reach after the unlock - Javier's report among them
+    bool javier = false;
+    if(rh) for(auto& e:rh->ends) javier |= e.info==idx("J1") && e.after && e.fromStart && !e.told;
+    check(javier,"Fix 1596: Javier's Delivery not listed as an end reachable after the unlock");
     check(!rep("P2") || !rep("P2")->fix,"Fix 1593: the fixer unlocked the other answer of a choice made");
     check(!rep("D1") || !rep("D1")->fix,"Fix 1593: the fixer unlocked a dead person's info");
     check(!rep("F1") || !rep("F1")->fix,"Fix 1593: the fixer unlocked the Activator of a failed quest");

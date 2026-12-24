@@ -1150,7 +1150,7 @@ bool StoryWalk::closedNow(size_t i, const Dialogs::State& st, const std::functio
   return true;
   }
 
-std::vector<StoryWalk::Repair> StoryWalk::repairs(const Options& here, const Check& c) const {
+std::vector<StoryWalk::Repair> StoryWalk::repairs(const Options& here, const Check& c, const std::vector<char>& fromStart) const {
   std::vector<Repair> out;
   const auto& all = D.all();
   const auto& st = here.start;
@@ -1204,6 +1204,27 @@ std::vector<StoryWalk::Repair> StoryWalk::repairs(const Options& here, const Che
     for(auto& r:out) {
       if(!r.fix) continue;
       for(size_t i:r.infos) if(R.got[i]) ++r.reachedAfter;
+      // the quests of the chain not ended yet (the quest that went on, Gorn_ShowReddock, is over: its ends say nothing)
+      std::set<std::string> qs;
+      for(size_t i:r.infos) {
+        const std::string& q = all[i].quest;
+        if(q.empty()) continue;
+        const int s = here.start.status(q);
+        if(s!=2 && s!=7) qs.insert(lower(q));
+        }
+      for(size_t j=0; j<all.size(); ++j) {
+        const auto& e = all[j];
+        bool end = (e.cond==8 || e.cond==9) && qs.count(lower(e.quest));
+        for(auto& l:e.lines) end |= lower(l.command)=="succeedquest" && qs.count(lower(l.id1));
+        if(!end || developersTest(e)) continue;
+        Repair::End x;
+        x.info      = j;
+        x.told      = !e.permanent && o.start.known.count(e.name)>0;
+        x.fromStart = j<fromStart.size() && fromStart[j];
+        x.after     = R.got[j]!=0;
+        if(!x.after && !x.told) x.why = "[" + std::string(1,R.rootOf[j].cat) + "] " + R.rootOf[j].text;
+        r.ends.push_back(std::move(x));
+        }
       if(!R.got[r.root]) {
         r.fix = false;
         r.why = "po odblokowaniu przejście dalej jej nie osiąga: [" + std::string(1,R.rootOf[r.root].cat) + "] " + R.rootOf[r.root].text;

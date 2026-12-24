@@ -192,7 +192,8 @@ po zapisaniu.
 ### Wynik (`Gothic3Android/dialogfix.txt`)
 
 Nagłówek (ile grup utraconych, ile do odblokowania, kopia gry), „ODBLOKOWANE” (rozmowa, przyczyna, gdzie jest osoba, co
-wraca razem z nią, zadania znów do zdobycia, dlaczego była zamknięta), „ZOSTAWIONE” z przyczyną i liczba utraconych
+wraca razem z nią, zadania znów do zdobycia, zakończenia tych zadań – Delivery, PartDelivery, `SucceedQuest` – z tym,
+czy po odblokowaniu są osiągalne (Fix 1596), dlaczego była zamknięta), „ZOSTAWIONE” z przyczyną i liczba utraconych
 rozmów po naprawie. W logu linie `DIALOGFIX`.
 
 ## Testy scenariuszy w grze (Fix 1203)
