@@ -1006,7 +1006,21 @@ void ScriptDll::bindUnit() {
         if(!prev) continue;
         x86::HostFn old = prev;
         M.bind(nm,[this,old,key,isBool](Machine& c) {
-          if(unitMine(entityOf(c.self()))) unitNow->props[key] = isBool ? uint32_t(m.mem.r8(c.arg(0))) : m.mem.r32(c.arg(0));
+          // (Fix 1564) and the property of another person that has a unit (the game keeps it on the entity): FUN_100014f0
+          // takes the attack slot of another fighter of the same foe with its CombatState 0 - before, only the running
+          // unit's own person kept what was written
+          const uint32_t e = entityOf(c.self());
+          const uint32_t v = isBool ? uint32_t(m.mem.r8(c.arg(0))) : m.mem.r32(c.arg(0));
+          Unit* pu = unitMine(e) ? unitNow : nullptr;
+          if(pu==nullptr && unitsFight) if(auto u = units.find(e); u!=units.end()) pu = &u->second;
+          if(pu!=nullptr) {
+            // (the attack slot of FUN_100014f0 in the log: once a value, by whose scripts)
+            if(key=="CombatState@PSNpc" && (pu->props.count(key)==0 || pu->props[key]!=v))
+              unitLog(*pu,"CombatState " + std::to_string(v) + (v==1 ? " (attacks: FUN_100014f0 gave it the attack slot on its foe)" :
+                      " (waits: the slot of its foe taken, FAI 0x1004ffb0)") + (unitNow && unitNow!=pu ? " - by the scripts of " + who(unitNow->entity) : std::string()) +
+                      " (Fix 1566)","cst " + std::to_string(v));
+            pu->props[key] = v;
+            }
           old(c);
           });
         ++setters;
@@ -1021,8 +1035,13 @@ void ScriptDll::bindUnit() {
         if(!isF && !isBool && !isI) continue;
         x86::HostFn old = prev;
         M.bind(nm,[this,old,key,isF,isBool,nm](Machine& c) {
-          if(unitMine(entityOf(c.self())))
-            if(auto it = unitNow->props.find(key); it!=unitNow->props.end()) {
+          // (Fix 1564) the unit of the person asked about (another fighter's CombatState, Action of its scripts), not only
+          // the running one's own person
+          const uint32_t e = entityOf(c.self());
+          Unit* pu = unitMine(e) ? unitNow : nullptr;
+          if(pu==nullptr && unitsFight) if(auto u = units.find(e); u!=units.end()) pu = &u->second;
+          if(pu!=nullptr)
+            if(auto it = pu->props.find(key); it!=pu->props.end()) {
               if(isF) { float f; std::memcpy(&f,&it->second,4); c.retF(double(f)); }
               else c.ret(isBool ? (it->second&0xff) : it->second);
               return;
@@ -1118,6 +1137,9 @@ void ScriptDll::bindUnit() {
     c.ret(stackOk(u,k) ? uint32_t(u->inv[size_t(k)].slot) : 0u); return true; });
   over("?IsPermanent@PSInventory@@QBE_NH@Z", [unitInv](Machine& c) { if(!unitInv(c)) return false; c.ret(0); return true; });
   over("?IsGenerated@PSInventory@@QBE_NH@Z", [unitInv](Machine& c) { if(!unitInv(c)) return false; c.ret(0); return true; });
+  // (Fix 1567) IsStackMerchandise (+0x50 of a stack: on sale): FUN_1000c1b0 passes such stacks over when it picks a
+  // weapon. The port keeps no such mark on a person's stacks: none on sale [guess]
+  over("?IsStackMerchandise@PSInventory@@QAE_NH@Z", [unitInv](Machine& c) { if(!unitInv(c)) return false; c.ret(0); return true; });
   over("?GetTemplate@PSInventory@@QBE?AVTemplate@@H@Z", [this,unitInv,stackOk](Machine& c) {
     Unit* u = unitInv(c); if(!u) return false; const int k = int(c.arg(1));
     for(uint32_t q=0; q<0x14; q+=4) m.mem.w32(c.arg(0)+q,0);
@@ -1317,4 +1339,15 @@ void ScriptDll::bindUnit() {
     for(auto& [e,u]:units)
       if(unitStackHandle(u.npc,0)>>8==h>>8) { const size_t k = h&0xff; c.ret(k<u.inv.size() ? uint32_t(u.inv[k].category) : 0u); return true; }
     c.ret(0); return true; });
+  // (Fix 1567) Entity::GetName of the item of a stack: the name of its template (in the game the item entity carries
+  // it). Before it was empty, so FUN_1000c1b0 (the weapon of a person, from _AI_SelectWeapon) never found "_Orc" in the
+  // name of an orc's two-handed weapon and gave it its fists (FUN_1000b200); a man's took it, as his check is "no _Orc"
+  over("?GetName@Entity@@QBE?AVbCString@@XZ", [this](Machine& c) {
+    const uint32_t h = entityOf(c.self());
+    if((h&0xFF000000u)!=0xB6000000u) return false;
+    std::string name;
+    for(auto& [e,u]:units)
+      if(unitStackHandle(u.npc,0)>>8==h>>8) { const size_t k = h&0xff; if(k<u.inv.size()) name = u.inv[k].name; break; }
+    m.mem.w32(c.arg(0),newText(name));
+    c.ret(c.arg(0)); return true; });
   }

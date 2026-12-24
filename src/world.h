@@ -621,6 +621,7 @@ class World {
     bool           heroFightDead() const;
     bool           heroFightAlive() const;         // Fix 896: the hero is a fighter of the fight and not dead
     int            npcPrimaryPose(size_t npc) const;
+    int            npcFightAction(long npc) const;     // (Fix 1564) gEAction of a fighter (-1 the hero) for the scripts
     long           npcFightTarget(size_t npc) const;   // Fix 1160: its target in the fight (-1 the hero, an NPC, -2 none)   // GetPrimaryPose of an NPC in the fight (gEPose 1..4), 1 outside it
     bool           heroInFight() const;            // an enemy fights him (stamina comes back by the fight)
     // the enemy he fights (the HUD: its name over its head, its life in a bar at the top)
@@ -884,6 +885,11 @@ class World {
       float    outT = 0;           // (Fix 1557) how long it has been out of the port's fight while driven (kept 1.5 s)
       float    endT = 0;           // (Fix 1557) how long its scripts sit in ZS_Attack_End while the port has a foe for it
       bool     endReported = false; // (Fix 1557) that ZS_Attack_End told to the port once
+      // (Fix 1566) the summary in the log every 10 s while driven: the moves and walks its scripts ordered
+      uint32_t walkSerial = 0;
+      int      movesN = 0, walksN = 0;
+      float    sumT = 0;
+      std::string sumActs;
       };
     DllFight*      npcDll(size_t i) { return i<npcs.size() ? &npcs[i].dll : nullptr; }
     // (Fix 1554) the fight as Game.dll / Engine.dll / Script_Game.dll make it, under the option Interpreter DLL: the port's
@@ -1080,6 +1086,9 @@ class World {
     bool  dropHeroOffWeapon(const std::string& meshName, const char* why);   // (Fix 1165) the second 1H of the left hand
     void  setTakenItems(const std::unordered_set<uint64_t>& t);   // the cells load again (update / loading screen)
     const g3::ItemTemplate* itemByName(const std::string& name) const;
+    // (Fix 1567) the name of an item template as the game spells it (Entity::GetName: the name in its archive,
+    // It_Axe_Orc_01); the port's names come from the lower case index of the archives
+    std::string itemGameName(const std::string& name) const;
     // (Fix 1354) the template of a character by its name: <folder>_<name>.tple with a character in it (Level of
     // gCNPC_PS), not a treasure set; a base template Monster/Master_<name> only when there is no other. Empty: none
     std::string npcTemplateFile(const std::string& name) const;
@@ -2473,6 +2482,9 @@ class World {
     void hoverCastItem(const Float3& goal, float speed);
     // Fix 712: Entity::CanGoto of the scripts (gCNavigationMap::CanGoto): a way from one place to the other
     bool canGoto(const Float3& from, const Float3& to) const;
+    // (Fix 1563) gCNavigationMap::CanEvade (Game.dll 0x10132650) for Entity::CanEvade of the scripts: may the one stepping
+    // (a person, -1 the hero standing at hero) go from `from` to the point `to`; why: what stops it
+    bool canEvade(long who, const Float3& from, const Float3& to, const Float3& hero, std::string& why) const;
     float processingRange() const { return roi; }      // Entity.ROI of ge3.ini: the people the engine runs
     std::function<int(const std::string&)> partyTypeOf;   // PartyMemberType the story scripts set (by lower name), 0 none
     std::set<uint64_t> spellUnlocked;     // chests opened by a spell (PSLock Status set); kept in the saved game (spellunlock=, Fix 709)
@@ -3456,6 +3468,7 @@ class World {
     friend struct FightImpl;
     std::vector<Shout>                shouts;
     std::unordered_map<std::string,g3::ItemTemplate> itemsByGuid;
+    std::unordered_map<std::string,std::string>      itemGameCase;   // (Fix 1567) lower case name -> as in its archive
     size_t itemsWithRequiredSkill = 0;
     size_t stripCount = 0;                   // (Fix 1442) item templates with an eCStrip_PS
     std::vector<std::string> stripNames;     // (Fix 1442) the first of them (the log)   // item templates with a RequiredSkill1..2 (none read: trophies meat only)

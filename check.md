@@ -11,6 +11,24 @@ Zasady:
 
 ## Postacie i walka
 
+- Fix 1563–1567 (walka ze skryptów, przełącznik „Interpreter DLL” włączony): nowa gra, napad orków w Ardei, nie dotykać
+  ekranu przez pierwsze 20 s. Na oko: Gorn, Milten, Diego i orkowie ruszają do siebie i walczą od razu, nikt nie stoi
+  naprzeciw przeciwnika; orkowie z toporami. Sprawdzić w logu:
+  - Fix 1563: `dll: IsFreeLOSKneeHeight X -> Y: free, N cm` (większość `free`, `blocked` tylko za przeszkodą) i
+    `dll: CanEvade X (gEDirection d from Y): yes/no - …` (przy `no` podany powód: ściana, brak ziemi, koło innej postaci);
+  - Fix 1563–1565: w pierwszych 2–3 s walki linie `ZS_Attack of its scripts: action N started` u Gorna, Miltena i
+    orków; nie ma już ok. 10 s przerwy między `state ZS_Attack_Goto` a pierwszym ciosem;
+  - Fix 1564 / 1566: `CombatState 1 (attacks: FUN_100014f0 …)` u jednych, `CombatState 0 (waits …)` u innych, ze
+    zmianami w trakcie walki (gra przydziela miejsce atakującego, 1 napastnik na cel albo 2–3 na bohatera);
+  - Fix 1566: co 10 s `dll fight: X in 10 s its scripts ordered N moves of the fight …` – N > 0 u każdego walczącego
+    (0 przy żywym przeciwniku obok = dalej stoi);
+  - Fix 1567: `holds … right It_Axe_Orc_01` (albo inna broń orka z `_Orc` w nazwie) zamiast `right Fist`; podać, jeśli
+    któryś ork dalej ma `Fist`, razem z linią `npc …: weapon set …` tego orka.
+
+- Fix 1557–1561 – log 24.12 (nowa gra, Ardea): jednostki walki trzymane (25 × `driven by its scripts`, 46 ciosów ze
+  skryptów, `ZS_Attack_End` raz), ale NPC stały ok. 10 s (→ Fix 1563–1565), orkowie z pięściami – Fix 1558 nie działał
+  (→ Fix 1567); `reaction carries … at one speed` jest (Fix 1561), strzał w głowę jest (Fix 1560, bełt w Miltena); linii
+  `ragdoll dll` brak (nikt nie zginął) – punkty Fix 1559 i ocena odrzutu czekają na kolejny log. Pierwotny opis testu:
 - Fix 1557–1561 (walka z DLL, przełącznik „Interpreter DLL” włączony): ta sama walka (orkowie w Ardei, kilku naraz, łuk na
   koniec). Sprawdzić w logu:
   - Fix 1557: `dll fight: X driven by its scripts` pojawia się raz na postać na całą walkę, a nie co kilka klatek; mniej

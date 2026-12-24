@@ -226,6 +226,14 @@ std::string Vfs::path(std::string_view name) const {
   return p;
   }
 
+std::string Vfs::originalName(std::string_view name) const {
+  const auto it = index.find(lowerName(name));
+  if(it==index.end()) return {};
+  std::string p = it->second.pak->entries()[it->second.id].path;
+  if(const auto slash = p.find_last_of("/\\"); slash!=std::string::npos) p = p.substr(slash+1);
+  return p;
+  }
+
 std::string Vfs::archiveName(std::string_view name) const {
   const auto it = index.find(lowerName(name));
   return it==index.end() ? std::string() : lowerName(it->second.pak->name());

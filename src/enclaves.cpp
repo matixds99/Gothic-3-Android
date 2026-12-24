@@ -323,6 +323,9 @@ std::vector<std::tuple<std::string,int,int>> World::npcItemList(size_t i) const 
     };
   add(npcs[i].armMelee.name.empty() ? npcs[i].weaponName : npcs[i].armMelee.name);
   add(npcs[i].armRanged.name.empty() ? npcs[i].rangedName : npcs[i].armRanged.name);
+  // (Fix 1567) the names as the game spells them (GetTemplateItem -> Entity::GetName): FUN_1000c1b0 picks the weapon
+  // of an orc by a case-sensitive Contains("_Orc"), so it_axe_orc_01 of the lower case index was never its weapon
+  for(auto& [n,a,s]:v) n = itemGameName(n);
   return v;
   }
 

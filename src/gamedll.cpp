@@ -2037,6 +2037,10 @@ void ScriptDll::bindEngine() {
     static uint32_t setup = 0;
     if(setup==0) setup = m.alloc(0x800,16);
     m.mem.w8(setup+0x1ea,host.altBalance && host.altBalance() ? 1 : 0);
+    // (Fix 1565) byte 0x1eb: [Game] AIMode, the extended A.I. - GetAttackRange (FUN_1004e940: the range by species, else
+    // 200 / 300), the number of attackers on the hero (FUN_10008b30), FAI_Active. With the option Interpreter DLL as the
+    // port's fight has it (World::aiModeCP); off: 0 as before
+    m.mem.w8(setup+0x1eb,unitsFight && host.extendedAi && host.extendedAi() ? 1 : 0);
     c.ret(setup);
     });
 
@@ -2311,6 +2315,82 @@ void ScriptDll::bindEngine() {
     V3 a, b;
     if(!eye(self(c),a) || !eye(entityOf(c.arg(0)),b)) { c.ret(0); return; }
     c.ret(!host.freeLos || host.freeLos(a,b));
+    });
+  // (Fix 1563) IsFreeLOSKneeHeight (Script.dll 0x10018e40): a ray (TraceRayFirstHit, mask 9, both entities ignored) from
+  // its place to the other's, both raised by its StepHeight (gCCharacterMovement_PS +0x1c) + DAT_10036b80 (none:
+  // DAT_10036b78). FUN_1004e8d0 of SelectCombatMove asks it from 200 cm on (0x10107418; nearer IsFreeLOS): without it the
+  // fighters of the scripts never saw their foe at the ring the port's fight walks them to (about 205 cm) - they went,
+  // backed off and waited, never striking (the raid of Ardea). The height: 50 cm, as the port's fight (GUESSED: the two
+  // constants of Script.dll are not read - its file is needed); the port's ray meets only the static world
+  M.bind("?IsFreeLOSKneeHeight@Entity@@QBE_NABV1@@Z", [this,self](Machine& c) {
+    const uint32_t ha = self(c), hb = entityOf(c.arg(0));
+    V3 a, b;
+    // (the option Interpreter DLL off: 0, as when it was not ours)
+    if(!unitsFight || ha==kNone || hb==kNone || !posOf(ha,a) || !posOf(hb,b)) { c.ret(0); return; }
+    a.y += 50.f; b.y += 50.f;
+    const bool free = !host.freeLos || host.freeLos(a,b);
+    if(host.log && losKneeLogged<12) {
+      ++losKneeLogged;
+      host.log("dll: IsFreeLOSKneeHeight " + who(ha) + " -> " + who(hb) + ": " + (free ? "free" : "blocked") + ", " +
+               std::to_string(int(std::hypot(b.x-a.x,b.z-a.z))) + " cm, the ray 50 cm above the feet (Script.dll 0x10018e40, Fix 1563)");
+      }
+    c.ret(free ? 1 : 0);
+    });
+  // (Fix 1563) CanEvade (Script.dll 0x10018820): GetEvadeDestination (0x10018870) - the direction to the other flat and
+  // normalized (none: its own forward), by gEDirection 1 to it, 2 away, 3 / 4 aside (x (0,1,0) / (0,-1,0)), 5 / 6 aside
+  // and on, 7 / 8 aside and back (normalized), times DAT_10034274 from its place (100 cm GUESSED: the constant of
+  // Script.dll is not read, its file is needed) - then gCNavigationAdmin::CanEvade -> gCNavigationMap::CanEvade
+  // (Game.dll 0x10132650; World::canEvade)
+  M.bind("?CanEvade@Entity@@QBE_NABV1@W4gEDirection@@@Z", [this,self](Machine& c) {
+    const uint32_t ha = self(c), hb = entityOf(c.arg(0));
+    const int dir = int(c.arg(1));
+    V3 a, b;
+    if(!unitsFight || ha==kNone || hb==kNone || !posOf(ha,a) || !posOf(hb,b)) { c.ret(0); return; }
+    float dx = b.x-a.x, dz = b.z-a.z, l = std::hypot(dx,dz);
+    size_t n;
+    if(l>0.f) { dx /= l; dz /= l; }
+    else {
+      float yaw = 0;
+      if(isNpc(ha,n) && host.npcYaw) yaw = host.npcYaw(n);
+      else if(ha==kHero && host.heroYaw) yaw = host.heroYaw();
+      dx = std::sin(yaw); dz = std::cos(yaw);
+      }
+    // d x (0,1,0) = (-dz, 0, dx); d x (0,-1,0) = (dz, 0, -dx)
+    float vx = 0, vz = 0;
+    switch(dir) {
+      case 1: vx = dx;  vz = dz;  break;
+      case 2: vx = -dx; vz = -dz; break;
+      case 3: vx = -dz; vz = dx;  break;
+      case 4: vx = dz;  vz = -dx; break;
+      case 5: vx = -dz+dx; vz = dx+dz;  break;
+      case 6: vx = dz+dx;  vz = -dx+dz; break;
+      case 7: vx = -dz-dx; vz = dx-dz;  break;
+      case 8: vx = dz-dx;  vz = -dx-dz; break;
+      default: break;
+      }
+    const float vl = std::hypot(vx,vz);
+    if(vl<1e-4f) { c.ret(0); return; }
+    const V3 to{a.x+vx/vl*100.f,a.y,a.z+vz/vl*100.f};
+    std::string why;
+    const long me = isNpc(ha,n) ? long(n) : -1;
+    const bool ok = host.canEvade ? host.canEvade(me,a,to,why) : true;
+    if(host.log && evadeLogged<16) {
+      ++evadeLogged;
+      host.log("dll: CanEvade " + who(ha) + " (gEDirection " + std::to_string(dir) + " from " + who(hb) + "): " + (ok ? "yes" : "no") +
+               (why.empty() ? std::string() : " - " + why) + " (Script.dll 0x10018820, Fix 1563)");
+      }
+    c.ret(ok ? 1 : 0);
+    });
+  // (Fix 1563) PSNavigation::GetGotoStatus (Script.dll 0x10009e20 -> gCNavigation_PS +0x21c): 1 while its unit walks
+  // (sAIGotoInstr), else 0 (no goal / reached). The 6 (the goal taken: ZS_WaitForFreeDestination) and 0xf (ZS_Deadlock) of
+  // the engine's navigation the port does not make; no navigation (not a person): 0xc
+  M.bind("?GetGotoStatus@PSNavigation@@QBE?AW4gEGotoStatus@@XZ", [this,self](Machine& c) {
+    const uint32_t h = self(c);
+    size_t n;
+    if(!unitsFight) { c.ret(0); return; }
+    if(h!=kHero && !isNpc(h,n)) { c.ret(0xc); return; }
+    const Unit* u = unitOf(h);
+    c.ret(u!=nullptr && u->instr.kind==2 ? 1 : 0);
     });
 
   // --- the owned rooms (gCAIZone_PS of the navigation zones; World::ownerZones) ---

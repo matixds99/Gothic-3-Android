@@ -1048,7 +1048,19 @@ Spis sekcji: Walka: śmierć, ogłuszenie, ciosy, wartości · Statusy i ochrony
   - **[nasze]** jednostki walki (Fix 1557): wybrana jednostka zostaje, dopóki postać jest wśród 10 najbliższych walczących
     i do 1,5 s bez wroga portu; `ZS_Attack` od nowa po 1 s w `ZS_Attack_End`, gdy port ma dla niej wroga;
   - **[zgad]** broń ze skarbów w ekwipunku jednostki (Fix 1558): gra wkłada ją `AssureItems` przy pojawieniu się postaci;
-    port dokłada broń wręcz i dystansową z zestawu, jeśli ekwipunek z pliku świata jej nie ma.
+    port dokłada broń wręcz i dystansową z zestawu, jeśli ekwipunek z pliku świata jej nie ma; nazwy przedmiotów
+    jednostki z pisownią z archiwum (Fix 1567), bo `FUN_1000c1b0` szuka w nich `_Orc` z dokładnymi literami;
+  - **[zgad]** `IsFreeLOSKneeHeight` (Fix 1563): promień walki portu 50 cm nad stopami obu postaci; w grze `StepHeight`
+    ruchu postaci + stała `Script.dll` 0x10036b80 (bez ruchu 0x10036b78), pliku `Script.dll` brak;
+  - **[zgad]** `CanEvade` (Fix 1563): punkt uniku 100 cm od postaci (w grze × `DAT_10034274` z `Script.dll`,
+    nieodczytane); `gCNavigationMap::CanEvade` przez `CanGoto` portu, promień ściany 50 cm nad
+    ziemią i ziemię w punkcie (zamiast ujemnych stref i kół zderzeń stref nawigacji), koła `GetDCCRadius` postaci
+    (ork, człowiek 60, trol 120, zwierzęta 20) i bohatera 60 cm, różnica wysokości do 200 cm;
+  - **[zgad]** `GetGotoStatus` (Fix 1563): 1, gdy jednostka idzie (`sAIGotoInstr`), inaczej 0; reszty `gEGotoStatus`
+    port nie liczy;
+  - **[zgad]** `PSRoutine.Action` innej postaci (Fix 1564): ostatni ruch walki portu (`Brain::lastMove`), bohater: blok
+    16, zamach / cios / powrót według `combat::gameAction`; `CombatState` postaci bez jednostki: „walczy z bohaterem”;
+  - **[zgad]** `IsStackMerchandise` stosu jednostki (Fix 1567): 0.
 - **[nasze] Efekty ze skryptów (Fix 1533):** miejsce zerowe albo dalej niż 100 m od bohatera odrzucane (brakująca funkcja
   silnika daje śmieciową pozycję); w grze bez takiego progu. **[zgad]** pole `Effect` (+0x90) encji każdej postaci (skrypty
   wołają na postaciach `PSEffect`; czy szablon każdej postaci gry ma `gCEffect_PS` – nie sprawdzone w `.pak`).

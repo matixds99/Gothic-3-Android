@@ -3174,6 +3174,12 @@ void World::loadItems() {
     g3::ItemTemplate t;
     if(!g3::loadItemTemplate(data,f,t) || (!namedItem && t.useType!=4 && t.useType!=7))
       continue;
+    // (Fix 1567) the name as the archive spells it: the scripts look into it with a case-sensitive bCString::Contains
+    // (FUN_1000c1b0: an orc takes a two-handed weapon only with "_Orc" in its name)
+    if(const std::string orig = vfs.originalName(f); !orig.empty()) {
+      const std::string gn = g3::itemTemplateName(orig,t.useType);
+      if(g3::lowerName(gn)==g3::lowerName(t.name)) itemGameCase.emplace(g3::lowerName(t.name),gn);
+      }
     if(g3::lowerName(f).find("recipe")!=std::string::npos) {
       g3::RecipeTemplate recipe;
       if(g3::loadRecipeTemplate(data,f,recipe) && recipeNames.insert(g3::lowerName(recipe.name)).second)
@@ -4349,6 +4355,11 @@ const g3::ItemTemplate* World::itemByName(const std::string& name) const {
     if(g3::lowerName(it.name)==n)
       return &it;
   return nullptr;
+  }
+
+std::string World::itemGameName(const std::string& name) const {
+  const auto it = itemGameCase.find(g3::lowerName(name));
+  return it==itemGameCase.end() ? name : it->second;
   }
 
 const g3::ItemTemplate* World::findItemTemplate(const std::string& name) {

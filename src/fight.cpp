@@ -2925,6 +2925,24 @@ int World::npcPrimaryPose(size_t npc) const {
   }
 bool World::heroKilledByScript() const { return fightImpl && fightImpl->heroKilledByScript; }
 
+// (Fix 1564) PSRoutine.Action of a fighter of the port's fight as the scripts of a unit read it (SelectCombatMove looks at
+// its foe's: a blow 1..6, 9..11, 14 within the foe's GetAttackRange - the defence of FUN_10007030): an NPC the gEAction its
+// brain's last move left (lastMove: the blows, Goto 0x34, Wait 0x32 ... as the states of ZS_Attack set it); the hero (-1)
+// the blow he swings (gameAction), the parade 16 while held, else 0 [zgad: the PS_Melee states of the hero not read]
+int World::npcFightAction(long npc) const {
+  if(!fightImpl) return 0;
+  if(npc<0) {
+    if(fightImpl->hero==combat::kNone || !fightImpl->cs->has(fightImpl->hero)) return 0;
+    const auto v = fightImpl->cs->view(fightImpl->hero);
+    if(v.state==combat::State::Block) return 16;
+    const bool blow = v.state==combat::State::Windup || v.state==combat::State::Strike || v.state==combat::State::Recover;
+    return blow ? combat::gameAction(v.action) : 0;
+    }
+  for(const auto& s:fightImpl->slots)
+    if(s.npc==size_t(npc)) return s.brain ? s.brain->lastMove : 0;
+  return 0;
+  }
+
 // Fix 1160: PSNpc::GetCurrentTarget of an NPC in the fight of the port: -1 the hero, an index of the people, -2 none.
 // Its foe of a perception (spellFoe) first - the fight takes it on the next frame
 long World::npcFightTarget(size_t npc) const {

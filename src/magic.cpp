@@ -1322,6 +1322,41 @@ bool World::canGoto(const Float3& from, const Float3& to) const {
   return ok;
   }
 
+// (Fix 1563) gCNavigationMap::CanEvade (Game.dll 0x10132650): CanGoto (0x101322a0) to the point; the point in a zone
+// (GetZone); in a zone the stretch not through its NegZones (TestStretchAgainstNegZones) nor its collision circles
+// (TestStretchAgainstCollCircles), and the point outside the circle of every other person (TestPointAgainstDCCs
+// 0x10117760: the distance under the sum of both DCC radii - GetDCCRadius, World::dccRadius). Ours: the zones and their
+// clusters as navCanGoto (a point in no zone read: not known - not refused); the NegZones and collision circles by a ray
+// of the static world 50 cm above the feet, and ground under the point within 80 cm of its height (GUESSED: the zone's
+// polygon would hold the floor)
+bool World::canEvade(long who, const Float3& from, const Float3& to, const Float3& hero, std::string& why) const {
+  std::string nav;
+  if(navCanGoto(from,to,nav)==0) { why = "CanGoto: " + nav; return false; }
+  Float3 dv{to.x-from.x,0.f,to.z-from.z};
+  const float len = std::sqrt(dv.x*dv.x+dv.z*dv.z);
+  if(len>1.f) {
+    dv = dv*(1.f/len);
+    float t = 0;
+    if(raycast(from+Float3{0,50.f,0},dv,len,t)) { why = "a wall " + std::to_string(int(t)) + " cm on the way (the static world)"; return false; }
+    }
+  float g = 0;
+  if(!groundHeight(to.x,to.z,from.y+60.f,g) || g<from.y-80.f) { why = "no ground at the point"; return false; }
+  const float mine = who>=0 && size_t(who)<npcs.size() ? dccRadius(npcs[size_t(who)]) : 60.f;
+  for(size_t i=0; i<npcs.size(); ++i) {
+    const auto& o = npcs[i];
+    const float dx = o.pos.x-to.x, dz = o.pos.z-to.z;
+    if(std::fabs(dx)>mine+120.f || std::fabs(dz)>mine+120.f || long(i)==who || !npcAlive(i)) continue;   // (120: the largest DCC)
+    const float r = mine+dccRadius(o);
+    if(dx*dx+dz*dz<r*r && std::fabs(o.pos.y-to.y)<200.f) { why = "the circle of " + o.e.name + " (DCC " + std::to_string(int(r)) + " cm)"; return false; }
+    }
+  if(who>=0) {
+    const float r = mine+60.f, dx = hero.x-to.x, dz = hero.z-to.z;
+    if(dx*dx+dz*dz<r*r && std::fabs(hero.y-to.y)<200.f) { why = "the circle of the hero (DCC " + std::to_string(int(r)) + " cm)"; return false; }
+    }
+  why = nav.empty() ? std::string() : "CanGoto: " + nav;
+  return true;
+  }
+
 // PSParty::PropertyPartyMemberType set by a script: 4 after MagicWordOfControl / MagicTameAnimal (0x10054c00, 0x10054e70
 // add the target to the hero's party as Controlled, Waiting false, then ZS_FollowPlayer); 5 for the summoned (the port
 // sets it when it spawns them); the others are kept as the port has them

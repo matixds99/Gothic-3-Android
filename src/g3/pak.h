@@ -61,6 +61,8 @@ class Vfs {
     std::vector<std::string> findPrefix(std::string_view prefix) const;
     // the path of a file inside its archive (lower case, with its folders), empty when there is none
     std::string path(std::string_view name) const;
+    // (Fix 1567) the name of a file as its archive spells it (case kept, without its folders), empty when there is none
+    std::string originalName(std::string_view name) const;
     // Archive containing the selected (possibly patched) entry, or empty when missing.
     std::string archiveName(std::string_view name) const;
 

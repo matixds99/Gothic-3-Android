@@ -6252,3 +6252,111 @@ Port:
     odrzutu.
   - W trybie DLL `Tuning::combatMoveLinear`: stała prędkość dla każdego ruchu walki (krok ciosu, potknięcie, odskok).
   - Test: `combat_check` (Fix 1561).
+
+## `ZS_Attack` ze skryptów: linia wzroku, uniki, miejsce atakującego, wybór broni (Fix 1563–1567)
+
+Log 24.12 (nowa gra, napad na Ardeę, przełącznik „Interpreter DLL” włączony): 6 postaci prowadzonych skryptami (Gorn,
+Milten, Diego, Hamlar, dwaj wojownicy orków) stało ok. 10 s w `ZS_Attack_Goto` bez ciosu. Ork „puszczony” dopiero po
+wypadnięciu z 6 jednostek, kiedy przejęła go walka portu. Interpreter zgłaszał brak `IsFreeLOSKneeHeight` (14 ×),
+`CanEvade` (14 ×) i `GetGotoStatus` (2 ×).
+
+### Wybór ruchu (`Script_Game.dll`)
+
+- `OnAttack_Goto` (0x100158c0), lokalne wywołanie co klatkę:
+  - co 1 s (`StatePosition`) `OnAttack` (`FUN_100147c0`);
+  - cel `None` → `ZS_Attack_End`;
+  - sprawdzenie ucieczki;
+  - `SelectCombatMove` (`FUN_1004ec30`): ciosy → `StopAIGoto` i stan ciosu, reszta → dalej idzie.
+- `SelectCombatMove`:
+  - `AIMode` 8/9 → 0;
+  - rodzaj broni (`FUN_10003240`): 3 → `FUN_10050550` (magia), 2 → `FUN_10050370` (łuk);
+  - wręcz według `PSNpc.CombatState`: 0 → `FUN_1004ffb0` (bierna), 1 → `FUN_1004ee00` (czynna).
+- Linia wzroku `FUN_1004e8d0`:
+  - do 200 cm (0x10107418, double 200) `IsFreeLOS`;
+  - dalej `IsFreeLOSKneeHeight`.
+  - Pierścień walki portu to max(rA + rT + 10, 0,6 × zasięg + rA + rT), ok. 205 cm. Brak funkcji oznaczał więc: nigdy
+    nie widzi celu, nie atakuje (w logu 218 i 223 cm; ruszyło dopiero przy 188 cm).
+- Bierna SI `FUN_1004ffb0`:
+  - własny cios (`FUN_10006e60`) tylko jako odpowiedź na ruch przeciwnika (`PSRoutine.Action` 1–6, 9, 10, 11, 14),
+    w zasięgu i z linią wzroku;
+  - inaczej odległość < 350 (0x10107720, float) → 0x35 (w tył), > 450 (0x101077a8, double) → 0x34 (do celu);
+  - pomiędzy: obrót 7 / 8, jeśli `FUN_10004f80` pozwala (`CanEvade`), inaczej 0x32 (czekaj).
+- Zasięg ataku `FUN_1004e940`:
+  - klasyczna SI (`eSSetupEngine` +0x1eb == 0): 200, dla gatunków 7 / 0x15 / 0x34 300;
+  - rozszerzona: tabela według gatunku;
+  - do tego długość ruchu `FUN_100aa270` (−1 → 0x78).
+
+### Miejsce atakującego (`CombatState`)
+
+- `FUN_100014f0` (z `OnAttack`, gdy `CombatState` == 0):
+  - `FUN_10001880` liczy napastników celu: `GetNPCs` z `CombatState` 1, `AIMode` 3 i tym samym celem;
+  - `FUN_10008b30` to największa liczba napastników: 1, na bohatera 2 (trudność 1) albo 3 (trudność 2), gdy
+    `eSSetupEngine` +0x1ea == 1 albo +0x1eb ≠ 0;
+  - mniej → `CombatState` 1;
+  - pełno → zabiera miejsce napastnikowi z `AIMode` ≠ 3 albo dalszemu niż własna odległość + 100 (0x10107440,
+    double) i dalej niż 75 (0x101076b8, float) od siebie; tamten dostaje 0, ten 1; nikogo takiego → 0.
+- Port (Fix 1564):
+  - zapis i odczyt właściwości innej postaci z jednostką skryptów idzie do jej jednostki (wcześniej ginął);
+  - postać bez jednostki: odczyt „walczy z bohaterem” (zgadywane);
+  - `PSRoutine.Action` innej postaci: ostatni ruch walki portu (`Brain::lastMove`); bohater: blok 16, zamach / cios /
+    powrót według `combat::gameAction`.
+- Fix 1565: bajt +0x1eb (`[Game] AIMode`) = `World::aiModeCP`, jak walka portu (przy wyłączonym przełączniku 0).
+
+### Funkcje silnika (Fix 1563)
+
+- `IsFreeLOSKneeHeight` (`Script.dll` 0x10018e40):
+  - `TraceRayFirstHit` z maską 9 od postaci do drugiej, obie pominięte, obie podniesione o `StepHeight`
+    (`gCCharacterMovement_PS` +0x1c) + `DAT_10036b80` (bez ruchu postaci `DAT_10036b78`);
+  - wynik: brak trafienia;
+  - port: promień walki portu 50 cm nad stopami (stałe nieodczytane, potrzebny plik `Script.dll`).
+- `CanEvade` (0x10018820) → `GetEvadeDestination` (0x10018870):
+  - kierunek do drugiej postaci, płaski, znormalizowany (brak: „do przodu” macierzy świata);
+  - `gEDirection` 1 d, 2 −d, 3 d × (0,1,0), 4 d × (0,−1,0), 5 / 6 bok + d, 7 / 8 bok − d (znormalizowane);
+  - razy `DAT_10034274` (port: 100 cm, zgadywane), od miejsca postaci.
+- Potem `gCNavigationMap::CanEvade` (`Game.dll` 0x10132650):
+  - `CanGoto` do punktu;
+  - `GetZone` punktu musi dać 1;
+  - w strefie: `TestStretchAgainstNegZones`, `TestStretchAgainstCollCircles`, `TestPointAgainstDCCs`;
+  - na ścieżce: tylko `TestPointAgainstDCCs`;
+  - `TestPointAgainstDCCs`: punkt zły, gdy bliżej niż promień drugiego koła + własny od innego włączonego koła
+    (`GetDCCRadius`: gatunek 7 → 120, otoczenie → 20, reszta 60).
+- Port (`World::canEvade`):
+  - `navCanGoto`;
+  - promień świata statycznego 50 cm nad ziemią wzdłuż odcinka i ziemia w punkcie, zamiast ujemnych stref i kół
+    zderzeń (zgadywane);
+  - koła innych postaci (różnica wysokości < 200 cm) i bohatera (60).
+- `GetGotoStatus` (0x10009e20 → `gCNavigation_PS` +0x21c):
+  - port: 1, gdy jednostka idzie (`sAIGotoInstr`), inaczej 0; bez nawigacji 0xc;
+  - stanów 6 (`ZS_WaitForFreeDestination`) i 0xf (`ZS_Deadlock`, `FUN_10042880`) port nie daje.
+
+### Wybór broni (Fix 1567)
+
+- `ZS_Attack_Loop` (0x10014d70) uruchamia `_AI_SelectWeapon` (0x10049600):
+  - `FUN_1004a030` daje rodzaj walki (próg odległości 700, 0x101074c4, float);
+  - wręcz: `FUN_10049e50`, czyli stosy według slotów (`FindStackIndex` gESlot 1, 2, 5, 6) i `FUN_1000c1b0`.
+- `FUN_1000c1b0` (ludzie i orkowie) przechodzi stosy: `GetCategory` == 1, nie `IsStackMerchandise`, według `UseType`:
+  - 2 (jednoręczna): nie ork (wyjątek: Angar, sojusz 5 → dwie bronie: `SplitStack`, sloty 6 i 5);
+  - 3 / 0x33 / 0x34: ork tylko z `_Orc` w nazwie, człowiek tylko bez (`Entity::GetName` przedmiotu i
+    `bCString::Contains(…, 0)`); wybrana broń → `EquipStackToSlot(…, 6)` (BackRight);
+  - 9, 0xc: nie ork.
+  - Bez broni: `FUN_1000b4c0` (niewolnicy, rozruch obozu), `FUN_1000b190` (trol), `FUN_1000b200` – broń naturalna
+    gatunku, u ludzi i orków `Fist`.
+- Błąd portu:
+  - `GetName` uchwytu stosu jednostki dawał pusty napis;
+  - nazwy przedmiotów szły z indeksu archiwów małymi literami (`it_axe_orc_01`);
+  - skutek: ork zawsze z pięściami.
+- Teraz `GetName` stosu = nazwa szablonu, ekwipunek jednostki z pisownią z archiwum (`Vfs::originalName`,
+  `World::itemGameName`).
+- Sprawdzenie bez gry: `x86check <Script_Game.dll> --fight` (`X86_ORCITEM=it_axe_orc_01` – dawny wynik `Fist`).
+
+### Symulacja `x86check --fight` (Fix 1566)
+
+- Dwie postacie, człowiek (gatunek 0) i ork (5), cel nawzajem, walka 10 s z prawdziwymi skryptami `ZS_Attack`.
+- Most jak `Viewer::dllFightBridge`:
+  - chód do celu 450 cm/s do pierścienia 205 cm;
+  - w bok / w tył 150 cm/s;
+  - ruch walki 0,5 s.
+- Wyniki przy 205 cm:
+  - `X86_OLD=1` (stan sprzed Fix 1563): 0 ciosów u obu;
+  - po Fix 1563–1565: 16 (człowiek) i 7 (ork) w 10 s.
+- Przy 500 cm: dojście i pierwszy cios po 0,3 s.

@@ -10606,7 +10606,20 @@ void Viewer::scriptShadowTick(float dt) {
         if(world->onLog) world->onLog("dll fight: " + world->npcEntity(i) + ": its unit " + (u ? "faulted" : "is not made") + " - the port's own fight (Fix 1551)");
         D = World::DllFight();
         }
-      else dllFightBridge(i,*u,D);
+      else {
+        dllFightBridge(i,*u,D);
+        // (Fix 1566) one line each 10 s: what its scripts ordered - 0 moves while it fights is the standing of before
+        D.sumT += dt;
+        if(D.sumT>=10.f) {
+          if(world->onLog) {
+            const auto cst = u->props.find("CombatState@PSNpc");
+            world->onLog("dll fight: " + world->npcEntity(i) + " in 10 s its scripts ordered " + std::to_string(D.movesN) + " moves of the fight (gEAction" +
+                         (D.sumActs.empty() ? std::string(" -") : D.sumActs) + "), " + std::to_string(D.walksN) + " walks; CombatState " +
+                         (cst==u->props.end() ? std::string("not set") : std::to_string(cst->second)) + ", state " + u->state + " (Fix 1566)");
+            }
+          D.sumT = 0; D.movesN = D.walksN = 0; D.sumActs.clear();
+          }
+        }
       unshow(i);    // the port's fighter shows its own motions (the moves carried out), not a routine's
       continue;
       }
@@ -10657,7 +10670,10 @@ void Viewer::dllFightBridge(size_t i, const ScriptDll::Unit& u, World::DllFight&
   if(in.kind==5 && in.ext && in.serial!=0 && D.serial!=in.serial && D.taken!=in.serial) {
     D.serial = in.serial;
     D.action = in.action;
+    ++D.movesN;
+    if(D.sumActs.size()<60) D.sumActs += " " + std::to_string(in.action);
     }
+  if(in.kind==2 && in.ext && in.serial!=0 && D.walkSerial!=in.serial) { D.walkSerial = in.serial; ++D.walksN; }
   if(in.kind==2 && in.ext) {
     switch(in.gotoMode) {
       case 1: move = int(in.walkMode==3 ? AM::Sprint : AM::Goto); break;
@@ -11039,8 +11055,15 @@ void Viewer::scriptSelfTest() {
   host.difficulty    = [this]() { return settings.difficulty; };
   // the weapon of a blow: given by the fight with each call (ScriptDll::weapons)
   host.weapon        = nullptr;
-  // gEAction: the port's fight keeps no FinishingAttack (15) of the game: 0 for all (GUESSED)
-  host.action        = [](uint32_t) { return 0; };
+  // gEAction: the port's fight keeps no FinishingAttack (15) of the game: 0 for all (GUESSED). (Fix 1564) With the option
+  // Interpreter DLL: the action of the fighter (World::npcFightAction) - before, the units' scripts saw every foe idle
+  // (0) and never parried nor answered its blows
+  host.action        = [this](uint32_t h) {
+    size_t n;
+    if(settings.dllUnits<=0 || world==nullptr) return 0;
+    if(h==ScriptDll::kHero) return world->npcFightAction(-1);
+    return ScriptDll::isNpc(h,n) ? world->npcFightAction(long(n)) : 0;
+    };
   // gELastFightAgainstPlayer as the fights of the port set it (ZS_Attack, Defeat, CancelAttack, ZS_Attack_End)
   host.lastFight     = [this](size_t n) { return world->npcLastFight(n); };
   // PSPlayerMemory::GetPoliticalFame(gEPoliticalAlignment): the fame of the side the port keeps (1 Orc, 2 Nrd, 3 Reb,
@@ -11085,6 +11108,10 @@ void Viewer::scriptSelfTest() {
     dv = dv*(1.f/len);
     float t = 0;
     return !world->raycast(o,dv,len,t);
+    };
+  host.extendedAi    = [this]() { return world==nullptr || world->aiModeCP; };
+  host.canEvade      = [this](long who, ScriptDll::V3 a, ScriptDll::V3 b, std::string& why) {
+    return world==nullptr || world->canEvade(who,Float3{a.x,a.y,a.z},Float3{b.x,b.y,b.z},heroPos,why);
     };
   host.ownerZoneAt   = [this](ScriptDll::V3 p) { return world->indoorOwnerZoneAt(Float3{p.x,p.y,p.z}); };
   host.zoneAt        = [this](ScriptDll::V3 p) { return world->ownerZoneAt(Float3{p.x,p.y,p.z}); };

@@ -190,6 +190,11 @@ class ScriptDll {
       std::function<bool(size_t, const std::string&)>       hasStatus;   // PSNpc::Is<...>
       std::function<float()>                  heroYaw;
       std::function<bool(V3, V3)>             freeLos;
+      // (Fix 1563) gCNavigationMap::CanEvade (Game.dll 0x10132650) for Entity::CanEvade: the one stepping (a person, -1 the
+      // hero), from where to the point of GetEvadeDestination; why: what stopped it
+      std::function<bool(long, V3, V3, std::string&)> canEvade;
+      // (Fix 1565) ge3.ini [Game] AIMode (eSSetupEngine +0x1eb, OnInitializeEngine 0x1000c3e0): the extended A.I.
+      std::function<bool()>                   extendedAi;
       std::function<long(V3)>                 ownerZoneAt;    // GetIndoorOwnerZone: Type 1 only
       std::function<long(V3)>                 zoneAt;         // GetZone: an owned zone of any Type (Fix 622)
       std::function<int(size_t)>              zoneType;       // gCAIZone_PS Type of an owned zone
@@ -485,6 +490,7 @@ class ScriptDll {
     std::string unitDescribe(uint32_t entity) const;    // its task, state, stack, instruction, motion (console)
     bool     unitsLive = false;          // (Fix 1544) the motions of its scripts shown on the person
     bool     unitsFight = false;         // (Fix 1551) the fight of the units' people carried out by the port as their scripts say
+    int      losKneeLogged = 0, evadeLogged = 0;   // (Fix 1563) lines of IsFreeLOSKneeHeight / CanEvade in the log
     // (Fix 1551) the instruction a unit waits on, carried out by the port (a blow, a walk of the fight), is over
     bool     unitFinish(uint32_t entity, const std::string& why);
     int      unitLogCap = 60;            // lines a unit writes (then only the summary)
