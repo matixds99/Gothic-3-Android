@@ -6133,7 +6133,7 @@ wartości portu.
   - Ustawiacz `SetStandardAniFadeTime` (0x100214f0) nie ma wywołań w `Engine.dll`, `Game.dll` ani `Script_Game.dll`.
   - `ge3.ini` `[Engine.Setup]` `AnimationBlending.DefaultFadeTime` silnik czyta do `eSSetupEngine` +0xe0
     (`OnInitializeEngine` 0x1000c3e0), ale nic go stamtąd nie przekazuje. `PhysicControllerDistance` (+0xe4, domyślnie
-    2000, 0x104885b4) tak samo. W porcie oba tylko w logu.
+    2000, 0x104885b4) tak samo. W porcie `DefaultFadeTime` tylko w logu, `PhysicControllerDistance` nieczytane.
   - Ruch `_Begin_` w `sAICombatMoveStart` dostaje 0,1 s. Port trzyma nazwy małymi literami, więc szuka `_begin_` (przed
     Fix 1562 warunek nie działał).
 
