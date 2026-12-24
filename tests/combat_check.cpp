@@ -1170,6 +1170,29 @@ int main() {
     expect(!d.ev.outcomes.empty() && far>50.f && far<70.f,"an orc reels back half as far as its motion says (Fix 1517/1519)");
   }
   {
+    // Fix 1561 (the fight of the DLL): a reel carries at one speed, its distance over its time - as sAICombatMoveStart
+    // (Game.dll 0x1016abb0) hands to EnableCombatMovementFromSPU (0x100ea0c0) - not 3 x as fast at its start
+    MoveSet moves;
+    for(MoveData* m : {&moves.quickStumble,&moves.stumbleL,&moves.stumbleR}) { m->valid = true; m->clip = 20; m->duration = 0.6f; m->moveLength = 120.f; }
+    Duel d(1000,80.f,false,moves);
+    d.cs.setTuning(Tuning{});
+    { Tuning t = d.cs.tuning(); t.livingHitImpulse = false; t.hitImpulse = false; t.npcKnockbackScale = 1.f; t.combatMoveLinear = true; d.cs.setTuning(t); }
+    d.cs.setTarget(d.orc,kNone);
+    const float z0 = d.ob.p.z;
+    int start = -1; float early = 0.f, far = 0.f;
+    d.cs.input(d.hero,Action::Attack);
+    for(int i=0; i<90; ++i) {
+      d.cs.update(1.f/60.f);
+      const float z = d.ob.p.z-z0;
+      if(start<0 && z>0.5f) start = i;
+      if(start>=0 && i==start+5) early = z;
+      far = std::max(far,z);
+      }
+    std::printf("  (at one speed: %.0f cm in the first 0.1 s of its reel, %.0f cm of 120 in all)\n",early,far);
+    expect(!d.ev.outcomes.empty() && far>100.f && early>10.f && early<32.f,
+           "the fight of the DLL: a reel carries at one speed, a sixth of it in a sixth of its time (Fix 1561)");
+  }
+  {
     // Fix 1519: the hero struck by the orc reels the whole length of his motion (only NPCs are carried half)
     MoveSet moves;
     for(MoveData* m : {&moves.quickStumble,&moves.stumbleL,&moves.stumbleR}) { m->valid = true; m->clip = 20; m->duration = 0.6f; m->moveLength = 120.f; }

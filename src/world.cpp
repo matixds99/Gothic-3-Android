@@ -8327,7 +8327,7 @@ void World::ragdoll(Npc& n, float dt) {
     r.t = r.still = r.groundT = 0;
     r.floorRaised = 0;
     r.landT = -1.f;
-    r.rigid = false; r.shape.clear();
+    r.rigid = false; r.shape.clear(); r.dll = false; r.dllSpring = 0.f;
     // (Fix 1513/1514, asked for) the centre of the body: its chest - the uppermost node of the spine (the deepest of
     // those named *spine*, not an end), else a node named *chest*, else the mass centre
     r.chest = -1;
@@ -8404,44 +8404,113 @@ void World::ragdoll(Npc& n, float dt) {
       }
     const float hipY = n.pos.y+90.f*n.scale;
     float maxSpeed = 0;
-    // (Fix 1556) the fight of the DLL: the push as the game gives it. ZS_RagDollDead (Script_Game.dll 0x1001c4a0)
-    // calls eCVisualAnimation_PS::AddForceAtPos (Engine.dll 0x10031c40 -> 0x100415c0) with the force by the gEUseType of
-    // the inflictor - 4 Arrow 7000 (0x10107748), 7 Bolt 10000 (0x1010774c), else 15000 (0x10107750) - along the forward
-    // axis of the inflictor, at its place; the engine gives it to the ONE physics body nearest to that place
-    // (NxActor::addForceAtPos, NX_FORCE, metres: the place x 0.01), no lift. [guess] the force over one step of 1/60 s
-    // (its momentum 250 / 117 / 167 kg m/s) on a body of 80 kg (the masses of the PhysX bodies are not read), spread from
-    // the nearest node over the others by distance (the joints of PhysX carry it on; a single node of the port's solver
-    // would tear off its links); the way: the way of the blow (the forward axis of the weapon is not known to the port)
-    const bool dllPush = dllCombat && n.deathHitKnown;
-    float dllSpeed = 0; int dllNode = -1;
-    std::vector<float> dllW;
+    // (Fix 1556 / 1559) the fight of the DLL: the push as the game gives it. ZS_RagDollDead (Script_Game.dll 0x1001c4a0):
+    // the last inflictor an item (an arrow, a bolt, the weapon in the hand): eCVisualAnimation_PS::AddForceAtPos with
+    // its pose's forward axis (+0x20: the blade of a weapon) x 7000 (Arrow, 0x10107748) / 10000 (Bolt, 0x1010774c) / 15000
+    // (else, 0x10107750), at its place; no item (fists, claws): by the action of the attacker 15000 / PowerAttack 17000 /
+    // Quick 10000 / Pierce 5000 / Hack 20000 (x 0.4 for a Skeleton and small beasts), from the attacker to the victim at
+    // a height of 150 / 180 / 80 / 0 / 80 cm (World::FightImpl::onKill). Engine.dll 0x100415c0 gives it to the ONE
+    // physics body nearest to that place (NxActor::addForceAtPos, NX_FORCE). The joints of its ragdoll have springs of
+    // 20050 (BoneJointSpring, the default of the engine, 0x10488800) - so stiff the body moves as one: here the push of
+    // a rigid body, the impulse F x 1/60 s (PhysicFPS 60, 0x105e36a4) at that node, the mass the TotalMass of its
+    // template; [guess] the mass spread evenly over its nodes, the bodies of PhysX taken as the nodes without Slot_ /
+    // _END / fingers / the face
+    const bool dllPush = dllCombat && n.deathForceKnown;
+    int dllNode = -1;
     if(dllPush) {
-      const float force = n.deathInflictorUse==4 ? 7000.f : n.deathInflictorUse==7 ? 10000.f : 15000.f;
-      dllSpeed = force*(1.f/60.f)/80.f*100.f;      // cm/s of the whole body
-      float best = 1e30f, sum = 0; int simCount = 0;
-      dllW.assign(count,0.f);
+      auto bodyNode = [&](int i) {
+        if(!simulated(i)) return false;
+        std::string nm = c.skeleton.nodeName(i);
+        for(auto& ch:nm) ch = char(std::tolower(uint8_t(ch)));
+        for(const char* x:{"slot","_end","finger","toe","lip","eye","brow","jaw","mouth","tongue","nose","cheek","teeth"})
+          if(nm.find(x)!=std::string::npos) return false;
+        return true;
+        };
+      std::vector<Float3> wp(count);
+      Float3 cm{}; int nn = 0;
+      for(size_t i=0; i<count; ++i) if(simulated(int(i))) { wp[i] = point(model,r.p0[i]); cm = cm+wp[i]; ++nn; }
+      if(nn>0) cm = cm*(1.f/float(nn));
+      float best = 1e30f;
+      for(size_t i=0; i<count; ++i)
+        if(bodyNode(int(i))) { const float d = (wp[i]-n.deathForcePos).length(); if(d<best) { best = d; dllNode = int(i); } }
+      if(dllNode<0) for(size_t i=0; i<count; ++i) if(simulated(int(i))) { const float d = (wp[i]-n.deathForcePos).length(); if(d<best) { best = d; dllNode = int(i); } }
+      const float mass = n.fMass>0.f ? n.fMass : 80.f;
+      const Float3 J = normalize(n.deathForceDir)*(n.deathForce*(1.f/60.f)*100.f);   // kg cm/s
+      const Float3 vcm = J*(1.f/mass);
+      // the turn: L = r x J about the centre, I = sum m (|q|^2 E - q q^T), w = I^-1 L
+      const float m = mass/float(std::max(nn,1));
+      double I[3][3] = {};
       for(size_t i=0; i<count; ++i) {
         if(!simulated(int(i))) continue;
-        const float d = (point(model,r.p0[i])-at).length();
-        if(d<best) { best = d; dllNode = int(i); }
-        dllW[i] = 1.f/(1.f+d/30.f);
-        sum += dllW[i]; ++simCount;
+        const Float3 q = wp[i]-cm;
+        const double qv[3] = {q.x,q.y,q.z}, qq = qv[0]*qv[0]+qv[1]*qv[1]+qv[2]*qv[2];
+        for(int x=0; x<3; ++x) for(int y=0; y<3; ++y) I[x][y] += m*((x==y ? qq : 0.0)-qv[x]*qv[y]);
         }
-      for(auto& w:dllW) w = sum>0.f ? w*float(simCount)/sum : 1.f;
-      dir = n.deathHitDir; dir.y = 0;
-      if(dir.length()<0.01f) dir = Float3{std::sin(n.yaw),0,std::cos(n.yaw)};
-      dir = normalize(dir);
+      double inv[3][3] = {};
+      {
+        const double det = I[0][0]*(I[1][1]*I[2][2]-I[1][2]*I[2][1])-I[0][1]*(I[1][0]*I[2][2]-I[1][2]*I[2][0])+I[0][2]*(I[1][0]*I[2][1]-I[1][1]*I[2][0]);
+        if(std::abs(det)>1e-6) {
+          inv[0][0] = (I[1][1]*I[2][2]-I[1][2]*I[2][1])/det; inv[0][1] = (I[0][2]*I[2][1]-I[0][1]*I[2][2])/det; inv[0][2] = (I[0][1]*I[1][2]-I[0][2]*I[1][1])/det;
+          inv[1][0] = (I[1][2]*I[2][0]-I[1][0]*I[2][2])/det; inv[1][1] = (I[0][0]*I[2][2]-I[0][2]*I[2][0])/det; inv[1][2] = (I[0][2]*I[1][0]-I[0][0]*I[1][2])/det;
+          inv[2][0] = (I[1][0]*I[2][1]-I[1][1]*I[2][0])/det; inv[2][1] = (I[0][1]*I[2][0]-I[0][0]*I[2][1])/det; inv[2][2] = (I[0][0]*I[1][1]-I[0][1]*I[1][0])/det;
+          }
       }
-    for(size_t i=0; i<count && dllPush; ++i) {
-      const Float3 velocity = dir*(dllSpeed*dllW[i]);
-      maxSpeed = std::max(maxSpeed,velocity.length());
-      r.prev[i] = r.p0[i]-vector(inverse,velocity)*(1.f/60.f);
+      auto invI = [&](const Float3& L) {
+        return Float3{float(inv[0][0]*L.x+inv[0][1]*L.y+inv[0][2]*L.z),float(inv[1][0]*L.x+inv[1][1]*L.y+inv[1][2]*L.z),
+                      float(inv[2][0]*L.x+inv[2][1]*L.y+inv[2][2]*L.z)};
+        };
+      Float3 w{};
+      Float3 vc = vcm;
+      if(dllNode>=0) w = invI(cross(wp[size_t(dllNode)]-cm,J));
+      // [guess] the ground under its feet as PhysX meets it: the nodes on the ground (within 5 cm of the lowest) do not
+      // go into it - an impulse up at each (sequential impulses, 4 passes) takes that part of the push; before, the
+      // solid body turning about its middle drove its feet into the ground and the ground threw it up
+      float lowY = 1e30f;
+      for(size_t i=0; i<count; ++i) if(simulated(int(i))) lowY = std::min(lowY,wp[i].y);
+      float groundJ = 0.f;
+      const Float3 up{0.f,1.f,0.f};
+      for(int pass=0; pass<4; ++pass)
+        for(size_t i=0; i<count; ++i) {
+          if(!simulated(int(i)) || wp[i].y>lowY+5.f) continue;
+          const Float3 rc = wp[i]-cm;
+          const float vy = (vc+cross(w,rc)).y;
+          if(vy>=0.f) continue;
+          const float k = 1.f/mass+dot(cross(invI(cross(rc,up)),rc),up);
+          if(k<=1e-9f) continue;
+          const float jn = -vy/k;
+          vc = vc+up*(jn/mass);
+          w = w+invI(cross(rc,up*jn));
+          groundJ += jn;
+          }
+      for(size_t i=0; i<count; ++i) {
+        if(!simulated(int(i))) continue;
+        const Float3 velocity = vc+cross(w,wp[i]-cm);
+        maxSpeed = std::max(maxSpeed,velocity.length());
+        r.prev[i] = r.p0[i]-vector(inverse,velocity)*(1.f/60.f);
+        }
+      // the springs of its joints (on: all of the game's people and orcs read so far): the drive of a PhysX joint pulls
+      // its bone toward the pose its animation gives (here: the pose of its fall motion, c.mats, as the port's muscles
+      // of Fix 1503) - with 20050 so stiff the limbs keep that pose while the body flies and turns as the push gave it
+      // (shape matching turned by the polar decomposition, in the air too). The share a step: 1 - exp(-w0 h), w0 =
+      // sqrt(k / I) [guess: I of a node = its mass x (30 cm)^2] - 0.996 for 80 kg over 40 nodes; off: limp, its links alone
+      r.dll = true;
+      n.musclesOn = false;
+      r.dllSpring = 0.f;
+      if(n.e.jointSpringOn!=0) {
+        const float k = n.e.jointSpring>0.f ? n.e.jointSpring : 20050.f;
+        const float inertia = std::max(0.05f,m*0.09f);      // kg m^2
+        r.dllSpring = 1.f-std::exp(-std::sqrt(k/inertia)/60.f);
+        }
+      if(onLog)
+        onLog("ragdoll dll: " + n.e.name + " AddForceAtPos " + std::to_string(int(n.deathForce)) + " (" + n.deathForceWhy + ") at the node " +
+              (dllNode>=0 ? c.skeleton.nodeName(dllNode) : std::string("-")) + " " + std::to_string(int(best)) + " cm from its place: " +
+              std::to_string(int(mass)) + " kg, the body " + std::to_string(int(vc.length())) + " cm/s (up " + std::to_string(int(vc.y)) +
+              "), turning " + std::to_string(w.length()).substr(0,4) + " rad/s, its nodes up to " + std::to_string(int(maxSpeed)) + " cm/s, the ground took " +
+              std::to_string(int(groundJ/100.f)) + " kg m/s; " +
+              (r.dllSpring>0.f ? "joint springs " + std::to_string(int(n.e.jointSpring>0.f ? n.e.jointSpring : 20050.f)) + ": its limbs held to the pose of its fall motion, " +
+               std::to_string(r.dllSpring).substr(0,5) + " a step" : std::string("no springs: limp")) + " (ZS_RagDollDead, Fix 1559)");
+      n.deathForceKnown = false;
       }
-    if(dllPush && onLog)
-      onLog("ragdoll dll: " + n.e.name + " AddForceAtPos " + std::to_string(n.deathInflictorUse==4 ? 7000 : n.deathInflictorUse==7 ? 10000 : 15000) +
-            " (inflictor gEUseType " + std::to_string(n.deathInflictorUse) + ") at the node " +
-            (dllNode>=0 ? c.skeleton.nodeName(dllNode) : std::string("-")) + ": the body " + std::to_string(int(dllSpeed)) +
-            " cm/s, the nearest nodes up to " + std::to_string(int(maxSpeed)) + " cm/s, no lift (ZS_RagDollDead, Fix 1556)");
     for(size_t i=0; i<count && !dllPush; ++i) {
       const Float3 worldPoint = point(model,r.p0[i]);
       const float nearHit = std::max(0.f,1.f-(worldPoint-at).length()/90.f);
@@ -8500,6 +8569,20 @@ void World::ragdoll(Npc& n, float dt) {
   // after it: the body flies by the blow but keeps its shape, then goes limp
   float muscle = 0.f;
   std::vector<Float3> target;
+  // (Fix 1559) the ragdoll of the DLL: it lies on the ground once its chest is down (within 45 cm of its floor) - its
+  // sliding held from then (below); its feet on the ground before that hold it only where they touch (the friction of
+  // each node on its floor) [ours]
+  if(r.dll && r.landT<0.f && r.t>0.05f) {
+    int ci = r.chest;
+    if(ci<0 || size_t(ci)>=count || !simulated(ci)) {
+      float lo = 1e30f;
+      for(size_t i=0; i<count; ++i) if(simulated(int(i)) && r.p[i].y<lo) { lo = r.p[i].y; ci = int(i); }
+      }
+    if(ci>=0 && (r.p[size_t(ci)].y-r.floor[size_t(ci)])*n.scale<45.f) {
+      r.landT = r.t;
+      if(onLog) onLog("ragdoll dll: " + n.e.name + " lies on the ground after " + std::to_string(r.t).substr(0,4) + " s (Fix 1559)");
+      }
+    }
   if(n.musclesOn) {
     // (Fix 1505) tense the whole flight; let go only once it lies on the ground (a quarter of its nodes on their
     // floor, after the first 0.15 s), over 0.3 s - before, by the time of the fall motion (in the air still)
@@ -8559,6 +8642,12 @@ void World::ragdoll(Npc& n, float dt) {
         }
       }
     }
+  // (Fix 1559) the springs of the joints of the DLL: held to the pose of its animation (the fall motion) the whole time
+  if(r.dll && r.dllSpring>0.f) {
+    target.resize(count);
+    for(size_t i=0; i<count; ++i) { const g3::Affine g = c.skeleton.global(c.mats,int(i)); target[i] = {g.t[0],g.t[1],g.t[2]}; }
+    muscle = r.dllSpring;
+    }
   const Float3 gravity = vector(inverse,Float3{0,-981.f,0});
   const int steps = std::max(1,int(std::ceil(dt*60.f-1e-3f)));
   const float h = dt/float(steps);
@@ -8602,7 +8691,7 @@ void World::ragdoll(Npc& n, float dt) {
         // (Fix 1507) on the ground: the pose turned as the body lies (shape matching, Mueller 2005): the rotation R
         // of the polar decomposition of A = sum (p - cp)(q - cq)^T; in the air the pose as it is (Fix 1503)
         float R[3][3] = {{1,0,0},{0,1,0},{0,0,1}};
-        if(r.landT>=0.f) {
+        if(r.landT>=0.f || r.dll) {        // (Fix 1559) the DLL: turned as the body is, in the air too
           const Float3 mp = cp*(1.f/float(nn)), mq = ct*(1.f/float(nn));
           double A[3][3] = {};
           for(size_t i=0; i<count; ++i) {
@@ -9180,20 +9269,19 @@ void World::updateNpcs(const Float3& hero, float dt, uint8_t frame) {
               const float sp = std::clamp(n.deathHitVelocity.length()*1.5f,120.f,320.f);
               n.fallDir = d; n.fallPush = d*sp; n.fallThrown = 0;
               n.musclesOn = kRagdollMuscles;
-              // (Fix 1556) the fight of the DLL: the springs of the joints of its eCVisualAnimation_PS -
-              // BoneJointSpringEnabled false: no spring, the ragdoll of PhysX limp; true: held (the port's muscles).
-              // [guess] how strong: BoneJointSpring / ...Damping are only written to the log (the PhysX joint drive
-              // they set is not mapped onto the port's solver); not in the world file: the port's muscles
+              // (Fix 1556 / 1559) the fight of the DLL: no muscles of the port - the springs of the joints of its
+              // eCVisualAnimation_PS (BoneJointSpringEnabled, BoneJointSpring 20050 = the engine's default 0x10488800,
+              // Damping) keep it one solid body (World::ragdoll, r.rigid) or, off, let it go limp
               if(dllCombat) {
-                if(n.e.jointSpringOn>=0) n.musclesOn = n.e.jointSpringOn==1;
+                n.musclesOn = false; n.fallPush = {};
                 if(onLog) onLog("ragdoll dll: " + n.e.name + " BoneJointSpringEnabled " +
-                                (n.e.jointSpringOn<0 ? std::string("not in the world file") : std::to_string(n.e.jointSpringOn)) +
+                                (n.e.jointSpringOn<0 ? std::string("not in the world file (on: the default)") : std::to_string(n.e.jointSpringOn)) +
                                 ", BoneJointSpring " + std::to_string(n.e.jointSpring).substr(0,7) + ", Damping " +
-                                std::to_string(n.e.jointSpringDamping).substr(0,7) + " -> " + (n.musclesOn ? "held by its muscles" : "limp") +
-                                " (eCVisualAnimation_PS +0x4c/+0x50/+0x54, Fix 1556)");
+                                std::to_string(n.e.jointSpringDamping).substr(0,7) + " -> " + (n.e.jointSpringOn!=0 ? "one solid body (springs so stiff)" : "limp") +
+                                " (eCVisualAnimation_PS +0x4c/+0x50/+0x54, Fix 1559)");
                 }
               if(n.musclesOn || dllCombat) n.ragReady = true;     // (Fix 1556) ZS_RagDollDead: the ragdoll at once
-              if(onLog) onLog("fall: " + n.e.name + " thrown by the killing blow at " + std::to_string(int(sp)) +
+              if(onLog && !dllCombat) onLog("fall: " + n.e.name + " thrown by the killing blow at " + std::to_string(int(sp)) +
                               " cm/s, its muscles held to " + how + " - as a ragdoll tossed up (Fix 1505/1521)");
               }
             }

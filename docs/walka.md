@@ -6139,12 +6139,106 @@ wartości portu.
   - woła `NxActor::addForceAtPos(siła, miejsce × 0,01, NX_FORCE)` (vtable +0x104) tylko dla niego;
   - pomija wszystko, gdy ustawione są flagi +0x120 / +0x121.
   - Jednostki PhysX to metry (0x105e5d6c = 0,01).
-- Port: prędkość całego ciała = siła × 1/60 s / 80 kg (melee 312 cm/s, bełt 208, strzała 146), rozłożona od
+- ~~Port: prędkość całego ciała = siła × 1/60 s / 80 kg (melee 312 cm/s, bełt 208, strzała 146), rozłożona od
   najbliższego węzła na resztę wagą 1/(1+d/30 cm) (suma pędu zachowana). Bez podrzutu. **[zgad]** krok, masa, rozkład,
-  kierunek (kierunek ciosu portu).
+  kierunek (kierunek ciosu portu).~~ Zastąpione w Fix 1559 (impuls bryły sztywnej, ostrze broni, masa szablonu – niżej).
 - Sprężyny stawów: właściwości `eCVisualAnimation_PS` `BoneJointSpringEnabled` (bool, +0x4c), `BoneJointSpring`
   (float, +0x50), `BoneJointSpringDamping` (float, +0x54); settery `Engine.dll` 0x1000a610 / 0x1000a640 / 0x1000a670.
   Port czyta je z bloku właściwości encji postaci (`NpcEntry::jointSpring*`). Wyłączone – ciało bezwładne, włączone –
   mięśnie portu. Siła tylko w logu. **[brak]** przeniesienie na rozwiązywacz portu: sterownik Novodex z
-  `SetRagDollEnabled` (0x100323f0 → `FUN_1003d120`) nie jest jeszcze zbadany.
+  `SetRagDollEnabled` (0x100323f0 → `FUN_1003d120`) nie jest jeszcze zbadany. (Fix 1559: sprężyny 20050 trzymają pozę ruchu upadku.)
 - Log: `fight dll: …`, `ani blend: …`, `ragdoll dll: …`.
+
+## Walka z DLL, dalej: jednostki, ragdoll, głowa, ruchy walki (Fix 1557–1561)
+
+### Jednostki walki (Fix 1557–1558)
+
+- Log 24.12 (najazd na Ardeę): jednostki skryptów walczących powstawały i znikały po 0–21 klatkach (zwiadowcy orków 42
+  razy). Przyczyną był ranking 6 najbliższych zmieniający się co klatkę. Każda nowa jednostka zaczynała `ZS_Attack` od
+  początku, z wyciąganiem broni (`HoldRight_Begin` / `_End`, 360 + 400 ms). W całej walce było ok. 10 ciosów ze skryptów.
+- **[nasze]** Prowadzona jednostka zostaje, dopóki postać jest wśród 10 najbliższych walczących i do 1,5 s bez wroga
+  portu. Budżet 6 jednostek zostaje.
+- `ZS_Attack_End`: gdy port znów ma wroga dla postaci, a jednostka siedzi w `ZS_Attack_End` co najmniej 1 s, jednostka
+  zaczyna `ZS_Attack` od nowa. Koniec walki zgłaszany jest portowi raz.
+- Fix 1558: w ekwipunku jednostki (`npcItemList`) jest broń z zestawów skarbów (w grze kładzie ją tam `AssureItems` przy
+  pojawieniu się postaci). Dzięki temu `ZS_Attack_Loop` (`HoldRightStack`) wyciąga topór orka zamiast pięści.
+
+### `ZS_RagDollDead` w całości (Fix 1559)
+
+`ZS_RagDollDead` (`Script_Game.dll` 0x1001c4a0):
+- Gałąź „z przedmiotem” (to, co zabiło, ma właściwość interakcji: +0x70): siła = oś „do przodu” pozy przedmiotu (wiersz
+  +0x20) × 7000 (Arrow, 0x10107748), 10000 (Bolt, 0x1010774c) albo 15000 (inne, 0x10107750), w miejscu przedmiotu.
+  - Broń w ręku: miejsce to rękojeść w dłoni, kierunek wzdłuż ostrza. W porcie: odcinek ostrza `WeaponBlade` (rękojeść →
+    czubek, oś Z broni).
+- Gałąź „bez przedmiotu” (pięści, pazury). Siła zależy od akcji napastnika (`PropertyAction`):
+
+  | Akcja | Siła | Adres | Wysokość | Adres |
+  |---|---|---|---|---|
+  | inne | 15000 | 0x10107750 | 150 cm | 0x10107738 |
+  | PowerAttack (2) | 17000 | 0x10107734 | 180 cm | 0x10107730 |
+  | Quick (3–5) | 10000 | 0x1010774c | 80 cm | 0x1010756c |
+  | Pierce (0xb) | 5000 | 0x1010772c | 0 cm | – |
+  | Hack (0xe) | 20000 | 0x101076c4 | 80 cm | 0x1010756c |
+
+  - Kierunek: od napastnika do miejsca ofiary podniesionego o wysokość z tabeli. Siła działa w tym miejscu.
+  - Ludzie i orki dostają siłę w całości (0x1001cf3d).
+  - Szkielet (`gESpecies` 1) dostaje × 0,4 (0x100fcf08).
+  - Małe zwierzęta (`FUN_10010140`: `gESpecies` 0x18–0x1c, 0x1e–0x20, 0x23–0x25, 0x2a–0x2f) dostają × 0,4, a miejsce
+    jest pod nimi: wysokość × −2,0 (0x101075a0).
+- `Smn_HeatWave` / `Smn_Meteor`: siła promieniowa 80000 (0x10107740) × (1 − odległość / 500 cm, 0x10107420), poniżej 0,2
+  (0x10107558) brak. W porcie jeszcze nie zrobione (`x86.md`).
+- Potem, w trybie ruchu 7 (pływanie): `SetTimeScale` 0,35 (0x10107724). Stan `ZS_RagDollDead_Loop`: gdy prędkość 0,
+  wyłącza `DCC` i ustawia grupę zderzeń 13.
+
+Port:
+- impuls = siła × 1/60 s;
+  - krok: domyślne `PhysicFPS` 60 (0x105e36a4), `eCPhysicsScene::SetSimulationFPS`;
+  - masa: `TotalMass` szablonu postaci;
+- impuls przyłożony w węźle najbliższym miejsca siły. Pominięte są węzły bez ciała PhysX: `Slot_*`, `_End`, palce, twarz
+  **[zgad]**;
+- ruch bryły sztywnej:
+  - prędkość środka v = J / M;
+  - obrót ω = I⁻¹ (r × J); I to tensor bezwładności węzłów o równych masach **[zgad]**;
+  - ziemia pod stopami nie przepuszcza (impulsy w górę w węzłach do 5 cm od najniższego, 4 przejścia) **[nasze]**,
+    zamiast kontaktu PhysX;
+- sprężyny stawów:
+  - `BoneJointSpring` 20050 to domyślne silnika (konstruktor `eCVisualAnimation_PS`, 0x10488800); tłumienie 0,001;
+  - napęd stawu PhysX ciągnie kość do pozy z animacji; przy takiej sztywności kończyny trzymają pozę ruchu upadku
+    (`c.mats`, jak mięśnie z Fix 1503), a ciało leci i obraca się tak, jak dał impuls (dopasowanie kształtu obrócone
+    rozkładem biegunowym, także w powietrzu);
+  - udział na krok 1 − exp(−ω₀ h), ω₀ = √(k / I) **[zgad: I węzła = jego masa × (30 cm)²]**: 0,996 dla 80 kg na 40
+    węzłów;
+  - wyłączone sprężyny: ciało bezwładne;
+  - mięśnie portu (Fix 1503–1514) w trybie DLL wyłączone;
+- „Leży na ziemi”, gdy węzeł klatki piersiowej jest do 45 cm od podłoża. Od tej chwili hamowanie poślizgu jak w Fix 1516.
+  Wcześniej trą tylko węzły dotykające ziemi.
+- Log: `ragdoll dll: X AddForceAtPos F (…) at the node N d cm from its place: M kg, the body V cm/s (up …), turning W
+  rad/s, its nodes up to … cm/s, the ground took … kg m/s; joint springs 20050: its limbs held to the pose of its fall
+  motion, 0.996 a step (ZS_RagDollDead, Fix 1559)`.
+
+### Trafienie w głowę po kości (Fix 1560)
+
+- `AssessHit` (0x1002b580), przy 0x1002bb6x: gdy kształt zderzenia pocisku ma typ 100, `PSCollisionShape::GetTouchingBone`
+  daje nazwę kości.
+  - Gdy nazwa zawiera `_Head` (`bCString::Contains(…, 0)`, z wielkością liter), cios × 2.
+  - Dotyczy każdego gatunku, nie tylko ludzi i orków.
+- Port w trybie DLL: trafiona kość to węzeł szkieletu najbliższy torowi pocisku. Pominięte są węzły `Slot`, `_End`,
+  palce i twarz **[zgad]**: kształty kości nie są czytane.
+  - Dotyczy NPC (`rayPerson`) i bohatera (`rayHero`).
+  - Log: `ranged: … struck X in the head (the bone …, N cm from the ray: "_Head", the blow x 2, Fix 1560)`.
+
+### Ruchy walki ze stałą prędkością (Fix 1561)
+
+- `sAICombatMoveStart` (`Game.dll` 0x1016abb0) czyta słowo 13 nazwy ruchu (podział `_`, np. `…_n_fwd_00_%_00_p0_200`)
+  jako odległość w cm (`bCString::GetFloat`).
+  - Czas ruchu: `GetMaxTime` / prędkość instrukcji (+0x10).
+  - Prędkość = odległość / czas, kierunek do celu (+0xfc). Dla potknięć (gEAction 0x19–0x1c, 0x20–0x22, 0x24–0x26) z
+    `Fwd` w nazwie kierunek jest odwrócony (× −1, 0x1030805c).
+  - Prędkość trafia do `EnableCombatMovementFromSPU` (0x100ea0c0, składowa Y = 0).
+  - `ProcessControledTranslation` (0x100e2410) dodaje ją co klatkę bez zmiany. Ruch staje, gdy tryb ruchu w następnym
+    miejscu nie jest 3 ani 10, albo przy celu ataku (+0x394).
+- Odległość potknięcia orka 200 cm jest więc z gry, ale gra pokonuje ją równo: 325 cm/s przez 615 ms.
+  - Port niósł ciało krzywą 1 − (1 − u)³: na początku 3 × szybciej niż średnio (975 cm/s). Stąd wrażenie zbyt mocnego
+    odrzutu.
+  - W trybie DLL `Tuning::combatMoveLinear`: stała prędkość dla każdego ruchu walki (krok ciosu, potknięcie, odskok).
+  - Test: `combat_check` (Fix 1561).

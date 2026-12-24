@@ -121,6 +121,8 @@ class CombatSystem {
     // (Fix 1442) its weapon and data (the trail of its blade: eCStrip_PS of the weapon in the hand); nullptr: no fighter
     const WeaponData*  weaponOf(FighterId id) const { const auto* f = find(id); return f ? &f->weapon : nullptr; }
     const FighterData* dataOf(FighterId id) const   { const auto* f = find(id); return f ? &f->data : nullptr; }
+    // (Fix 1559) the blade of its weapon as last swept (hilt -> tip, world cm): ZS_RagDollDead pushes along it
+    const WeaponBlade* bladeOf(FighterId id) const  { const auto* f = find(id); return f ? &f->blade : nullptr; }
     HudCombatState   hud() const;
     void             publish(IHudCombatState& hud) const { hud.update(this->hud()); }
     bool             fightingPlayer() const;     // someone near is in a fight with the hero

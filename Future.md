@@ -135,5 +135,5 @@ Od Fix 1553 plan pracy z DLL prowadzimy w `x86.md` (otwarte punkty niżej przeni
 - Rzadsza aktualizacja dalekich postaci.
 - ~~Wywar w kotle (`g3_objects_interact_cauldron_01_a`, SelfIllumination z kombinatora) – czeka na log z Fix 1428.~~ Fix 1429 (przybliżenie)
 - ~~Sześcienna tekstura odbić `eCColorSrcCubeSampler` (Fix 1429 rysuje zamiast niej światło nieba).~~ Fix 1432
-- Ragdoll jak w grze: stawy kuliste z ograniczeniami (`eCSphericalJointDesc`, `eCJointLimitPairDesc` w `Engine.dll`) i sprężyny `BoneJointSpring` 20050 / `BoneJointSpringDamping` 0.001 z `eCVisualAnimation_PS` zamiast przyciągania do pozy (Fix 1503); odczytać z `FUN_1003d120` (kontroler `eCNovodexPhysicsController`) ograniczenia kątów i masy.
+- Ragdoll jak w grze: stawy kuliste z ograniczeniami (`eCSphericalJointDesc`, `eCJointLimitPairDesc` w `Engine.dll`) i sprężyny `BoneJointSpring` 20050 / `BoneJointSpringDamping` 0.001 z `eCVisualAnimation_PS` zamiast przyciągania do pozy (Fix 1503); odczytać z `FUN_1003d120` (kontroler `eCNovodexPhysicsController`) ograniczenia kątów i masy. Częściowo w trybie DLL (Fix 1559): sprężyny 20050 trzymają pozę ruchu upadku, impuls bryły sztywnej z masą szablonu; ograniczenia kątów i masy ciał – dalej w `x86.md`.
 - Polecenie rozmowy `Wear` u postaci (Diego: `Wear Body_Hunter_01` po oddaniu pancerza): port nie zmienia ubrania NPC (Fix 1530).

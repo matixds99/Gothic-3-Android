@@ -10529,16 +10529,34 @@ void Viewer::scriptShadowTick(float dt) {
   // port's fighter carries out its moves and walks (World::DllFight); the fighters first among the 6
   std::vector<std::pair<float,size_t>> near;
   std::set<size_t> fighters;
+  // (Fix 1557) a fighter driven by its unit keeps it: the 6 nearest changed from one frame to the next in a crowd (the
+  // raid of Ardea: units made and dropped after 0..3 frames, each made anew began ZS_Attack again with the drawing of
+  // its weapon - the user's log: 10 moves of the scripts in the whole fight, the fighters stood). Kept while it is among
+  // the 10 nearest fighters, and 1.5 s without a foe of the port (between two foes) [ours: the budget of 6 units]
+  std::vector<std::pair<float,size_t>> rank;
   for(size_t i=0; i<world->npcCount(); ++i) {
-    if(!world->npcPerson(i) || !world->npcAlive(i) || world->followMode(i)!=0 || int(i)==world->talkNpc) continue;
+    if(!world->npcPerson(i) || !world->npcAlive(i) || world->followMode(i)!=0 || int(i)==world->talkNpc) {
+      if(auto* D = world->npcDll(i); D && D->on && !world->npcAlive(i)) D->outT = 99.f;
+      continue;
+      }
     const int mode = world->npcAiMode(i);
-    const bool fights = mode==3 && world->npcFighter(i) && world->npcFightTarget(i)!=-2L;
+    bool fights = mode==3 && world->npcFighter(i) && world->npcFightTarget(i)!=-2L;
+    World::DllFight* D = world->npcDll(i);
+    if(D->on) {
+      D->outT = fights ? 0.f : D->outT+dt;
+      if(!fights && D->outT<1.5f && world->npcFighter(i)) fights = true;
+      }
     if(mode!=0 && !fights) continue;
     const Float3 p = world->npcPos(i);
     const float d2 = (p.x-heroPos.x)*(p.x-heroPos.x)+(p.z-heroPos.z)*(p.z-heroPos.z);
     if(d2>2500.f*2500.f) continue;
-    if(fights) { fighters.insert(i); near.push_back({d2-1e9f,i}); }
+    if(fights) { fighters.insert(i); rank.push_back({d2,i}); }
     else if(!world->npcState(i).empty()) near.push_back({d2,i});
+    }
+  std::sort(rank.begin(),rank.end());
+  for(size_t k=0; k<rank.size(); ++k) {
+    const bool driven = world->npcDll(rank[k].second)->on && k<10;
+    near.push_back({rank[k].first-(driven ? 2e9f : 1e9f),rank[k].second});
     }
   std::sort(near.begin(),near.end());
   if(near.size()>6) near.resize(6);
@@ -10567,6 +10585,19 @@ void Viewer::scriptShadowTick(float dt) {
       D = World::DllFight();
       D.on = true;
       if(world->onLog) world->onLog("dll fight: " + world->npcEntity(i) + " driven by its scripts: ZS_Attack in its unit (Fix 1551)");
+      }
+    // (Fix 1557) its scripts ended ZS_Attack (ZS_Attack_End, the port dropped that foe) and the port has a foe for it
+    // again: ZS_Attack anew - before, the unit sat in ZS_Attack_End and reported it each frame (Hamlar 102 times)
+    if(fights && D.on && world->npcFightTarget(i)!=-2L) {
+      const auto* u0 = scriptDll->unitOf(ScriptDll::npcHandle(i));
+      const bool atEnd = u0!=nullptr && g3::lowerName(u0->state)=="zs_attack_end";
+      D.endT = atEnd ? D.endT+dt : 0.f;
+      if(atEnd && D.endT>=1.f) {
+        scriptDll->unitDrop(ScriptDll::npcHandle(i),"ZS_Attack_End over, the port's fight has a foe for it: ZS_Attack anew");
+        if(world->onLog) world->onLog("dll fight: " + world->npcEntity(i) + " ZS_Attack anew in its unit: a foe again after ZS_Attack_End (Fix 1557)");
+        D = World::DllFight();
+        D.on = true;
+        }
       }
     scriptDll->unitStep(i,dt,fights ? std::string("ZS_Attack") : world->npcState(i));
     const auto* u = scriptDll->unitOf(ScriptDll::npcHandle(i));
@@ -10616,8 +10647,9 @@ void Viewer::dllFightBridge(size_t i, const ScriptDll::Unit& u, World::DllFight&
   D.parade = st=="zs_attack_parade";
   if(!D.accepted) return;     // ranged / magic: the port's own (the unit runs on in the log)
   // its scripts ended the fight: ZS_Attack_End after 2 s or more in ZS_Attack (a fault or an empty target does not end the port's)
-  if(!D.ended && st=="zs_attack_end" && u.taskMs>=2000.f && !u.fault) {
+  if(!D.ended && !D.endReported && st=="zs_attack_end" && u.taskMs>=2000.f && !u.fault) {
     D.ended = true;
+    D.endReported = true;
     if(world->onLog) world->onLog("dll fight: " + world->npcEntity(i) + " ZS_Attack_End in its scripts after " + std::to_string(int(u.taskMs/1000.f)) + " s (Fix 1551)");
     }
   int move = 0;   // AttackMove::Loop

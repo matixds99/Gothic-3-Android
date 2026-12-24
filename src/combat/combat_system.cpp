@@ -812,7 +812,8 @@ void CombatSystem::finishStrike(Fighter& f) {
 
 void CombatSystem::carry(Fighter& f, float dt) {
   if(!f.body || f.carryTotal<=0.f || f.dur<=0.f) return;
-  auto shape = [&](float u) { u = std::clamp(u,0.f,1.f); return f.carryEase ? 1.f-(1.f-u)*(1.f-u)*(1.f-u) : u; };
+  const bool ease = f.carryEase && !tuning_.combatMoveLinear;     // (Fix 1561) the DLL: one speed
+  auto shape = [&](float u) { u = std::clamp(u,0.f,1.f); return ease ? 1.f-(1.f-u)*(1.f-u)*(1.f-u) : u; };
   const float u0 = (f.t-dt)/f.dur, u1 = f.t/f.dur;
   float step = f.carryTotal*(shape(u1)-shape(u0));
   if(step<=0.f) return;
@@ -1916,7 +1917,8 @@ void CombatSystem::stagger(Fighter& f, Reel r, const Vec3& dir, char side, bool 
   f.carryEase  = true;
   log("fight: " + f.data.name + " reaction carries " + std::to_string(int(f.carryTotal)) +
       " cm over " + std::to_string(int(f.dur*1000.f)) + " ms (" + (motionDistance ? "animation" : "fallback") + "; scale " +
-      std::to_string(carryScale) + ")");
+      std::to_string(carryScale) + ")" + (tuning_.combatMoveLinear && f.dur>0.f ?
+      ", at one speed " + std::to_string(int(f.carryTotal/f.dur)) + " cm/s (EnableCombatMovementFromSPU, Fix 1561)" : std::string()));
   if(s==State::KnockDown)
     log("fight: " + f.data.name + " sit-down clip " + std::to_string(f.move ? f.move->clip : -1) +
         (f.moves.sitHold.valid ? ", hold clip " + std::to_string(f.moves.sitHold.clip) : "") +

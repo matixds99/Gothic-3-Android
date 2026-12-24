@@ -11,6 +11,31 @@ Zasady:
 
 ## Postacie i walka
 
+- Fix 1557–1561 (walka z DLL, przełącznik „Interpreter DLL” włączony): ta sama walka (orkowie w Ardei, kilku naraz, łuk na
+  koniec). Sprawdzić w logu:
+  - Fix 1557: `dll fight: X driven by its scripts` pojawia się raz na postać na całą walkę, a nie co kilka klatek; mniej
+    linii `no longer driven … not among the 6 nearest`; dużo linii `action N started` (ciosy ze skryptów); po końcu walki
+    i nowym wrogu `ZS_Attack anew in its unit: a foe again after ZS_Attack_End`; `ZS_Attack_End in its scripts` raz na
+    walkę (wcześniej Hamlar 102 razy);
+  - Fix 1558: orkowie wyciągają topór, nie pięści (`holds right …` z nazwą broni, nie `Fist`), Hamlar kilof;
+  - Fix 1561: `reaction carries 200 cm over 615 ms …, at one speed 325 cm/s (EnableCombatMovementFromSPU, Fix 1561)`; na
+    oko ork odsuwa się równo przez cały ruch, bez szarpnięcia na początku. Jeśli dalej za daleko w porównaniu z PC –
+    nagranie z PC (Winlator) potknięcia orka: odległość 200 cm jest z nazwy ruchu, a gra czyta ją jako odległość
+    (`sAICombatMoveStart`);
+  - Fix 1559: przy zabiciu `ragdoll dll: X AddForceAtPos 15000 (the weapon …: along its blade from the hilt) at the node
+    … : 80 kg, the body … cm/s (up …), turning … rad/s, its nodes up to … cm/s, the ground took … kg m/s; joint springs
+    20050: its limbs held to the pose of its fall motion`, potem `lies on the ground after … s` i `at rest after … s`.
+    Ciało ma paść bez lotu w górę, kończyny w pozie upadku (nie jak deska); podać, czy obroty (`turning`) nie są za
+    szybkie na oko;
+  - Fix 1560: strzał w głowę z łuku: `ranged: … struck X in the head (the bone …_Head…, N cm from the ray: "_Head", the
+    blow x 2, Fix 1560)`; strzał w tułów: nazwa innej kości, bez `in the head`;
+  - `G3_Ani_Blendings.txt`: log 24.12 – `no G3_Ani_Blendings.txt in the archives`. Lista plików:
+    `python probki.py BLEND "(?i)blending" --list` (wynik `Download/lista_BLEND.txt`); gra bierze plik przez
+    `eCArchiveManager::GetFile`, może leżeć poza `.pak`.
+
+- ~~Fix 1554–1556 (walka z DLL)~~ – log 24.12: `fight dll: on` działa, sprężyny 20050 / tłumienie 0,001 u wszystkich
+  (domyślne silnika), pliku `G3_Ani_Blendings.txt` brak w archiwach; NPC stoją i nie atakują (→ Fix 1557–1558), orkowie
+  odlatują za daleko po ciosie (→ Fix 1561), ragdolle lecą w powietrze (→ Fix 1559). Pierwotny opis testu:
 - Fix 1554–1556 (walka z DLL, przełącznik „Interpreter DLL” włączony): walka jednym mieczem jednoręcznym z kilkoma
   przeciwnikami (np. orkowie w Ardei albo bandyci). Sprawdzić w logu:
   - `fight dll: on - hitstop 0 …` raz po wczytaniu (przy wyłączeniu przełącznika `fight dll: off …`);

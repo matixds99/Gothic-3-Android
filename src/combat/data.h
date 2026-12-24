@@ -287,6 +287,12 @@ struct Tuning {
   // (Fix 1519, ours - asked for) an NPC struck (not the hero) is carried back half as far as its motion says and
   // pushed half as hard: the orcs' 200 cm of their reels (Fix 1517) were too much to the eye
   float npcKnockbackScale = 0.5f;
+  // (Fix 1561) the fight of the DLL: a combat move (a blow's step, a reel, a jump back) carries at ONE speed, its
+  // distance (the number at the end of its motion's name, word 13) over its time (GetMaxTime / its speed) - as
+  // sAICombatMoveStart (Game.dll 0x1016abb0) hands to EnableCombatMovementFromSPU (0x100ea0c0) and
+  // ProcessControledTranslation (0x100e2410) adds each frame. false (the port): hardest at its start (1-(1-u)^3, 3 x
+  // the mean speed at first)
+  bool  combatMoveLinear = false;
   bool  altBalance   = false;         // the alternative balancing of the options of the game (rules.h)
 
   // ---- the feel of the fight (Fix 410): all ours - GUESSED, set for the touch screen ----

@@ -1032,16 +1032,23 @@ Spis sekcji: Walka: śmierć, ogłuszenie, ciosy, wartości · Statusy i ochrony
     portu; łucznicy i magowie walczą mózgiem portu;
   - **[brak]** `sAIPrepareAimInstr`, `sAIPlayAimInstr`, `sAIHUDWaitInstr` kończą się od razu; druga
     encja `PlayAni` pomijana; skala czasu +0x168 = 1; `other` jednostki = brak; `sAIOutputInstr` nic nie mówi.
-- **Walka z DLL (Fix 1554–1556, przełącznik „Interpreter DLL”):**
+- **Walka z DLL (Fix 1554–1561, przełącznik „Interpreter DLL”):**
   - **[zgad]** `G3_Ani_Blendings.txt`: pierwsza liczba wpisu to wejście, druga wyjście (kolejność wypełniania dwóch map
     `eCAnimationAdmin`, nie sprawdzona na pliku); przejście ruchu NPC w walce, gdy NPC walczy w porcie (`fid` / `fight`);
-  - **[zgad]** pchnięcie ragdolla: siła `AddForceAtPos` działa przez jeden krok 1/60 s na ciało 80 kg (masy ciał Novodex
-    i krok fizyki nieodczytane); pęd rozłożony od najbliższego węzła na resztę wagą 1/(1+d/30 cm) (w grze jedno ciało
-    PhysX, resztę niosą stawy); kierunek to kierunek ciosu portu (w grze oś pozy tego, co zabiło); typ użycia kuszy 6 z
-    kolejności nazw `gEUseType`;
-  - **[brak]** siła sprężyn stawów (`BoneJointSpring`, `BoneJointSpringDamping`) – tylko log; włączone sprężyny = mięśnie
-    portu (Fix 1503–1514, nasze), wyłączone = bezwładne ciało; brak w pliku świata = mięśnie portu;
-  - **[brak]** trafienie pociskiem w głowę po kości `_Head` (port: górne 15 % walca, `rayHero`).
+  - **[zgad]** pchnięcie ragdolla (Fix 1559): siła `AddForceAtPos` działa przez jeden krok 1/60 s (`PhysicFPS` 60 – domyślne
+    konsoli, wartość świata nieodczytana); masa `TotalMass` szablonu rozłożona po równo na węzły szkieletu (masy ciał
+    PhysX nieodczytane); węzły bez ciała PhysX odgadnięte z nazw (`Slot`, `_End`, palce, twarz); miejsce i kierunek
+    broni z ostrza portu (rękojeść → czubek, oś Z broni); impuls ziemi pod stopami i tarcie tylko w punktach styku
+    (`[nasze]`, w grze robi to PhysX); typ użycia kuszy 6 z kolejności nazw `gEUseType`;
+  - **[zgad]** sprężyny stawów 20050 (Fix 1559): kończyny trzymane w pozie ruchu upadku (cel napędu stawu = poza z
+    animacji), udział na krok z ω₀ = √(k / I), I węzła = masa × (30 cm)²; jak gra przenosi `BoneJointSpring` na stawy
+    PhysX i czy celem jest poza animacji – nieodczytane; wyłączone sprężyny = bezwładne ciało;
+  - **[zgad]** trafiona kość pocisku (Fix 1560): węzeł szkieletu najbliższy torowi pocisku (w grze kształt zderzenia
+    kości, `GetTouchingBone`); wielkość liter jak w grze (`Contains(…, 0)`);
+  - **[nasze]** jednostki walki (Fix 1557): wybrana jednostka zostaje, dopóki postać jest wśród 10 najbliższych walczących
+    i do 1,5 s bez wroga portu; `ZS_Attack` od nowa po 1 s w `ZS_Attack_End`, gdy port ma dla niej wroga;
+  - **[zgad]** broń ze skarbów w ekwipunku jednostki (Fix 1558): gra wkłada ją `AssureItems` przy pojawieniu się postaci;
+    port dokłada broń wręcz i dystansową z zestawu, jeśli ekwipunek z pliku świata jej nie ma.
 - **[nasze] Efekty ze skryptów (Fix 1533):** miejsce zerowe albo dalej niż 100 m od bohatera odrzucane (brakująca funkcja
   silnika daje śmieciową pozycję); w grze bez takiego progu. **[zgad]** pole `Effect` (+0x90) encji każdej postaci (skrypty
   wołają na postaciach `PSEffect`; czy szablon każdej postaci gry ma `gCEffect_PS` – nie sprawdzone w `.pak`).

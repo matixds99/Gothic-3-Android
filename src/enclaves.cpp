@@ -314,6 +314,15 @@ std::vector<std::tuple<std::string,int,int>> World::npcItemList(size_t i) const 
     };
   for(auto& [guid,amount]:e.inventory) { const std::string n = nameOf(guid); if(!n.empty()) v.emplace_back(n,amount,0); }
   for(auto& sl:e.slots) { const std::string n = nameOf(sl.guid); if(!n.empty()) v.emplace_back(n,1,sl.slot); }
+  // (Fix 1558) and the weapons its treasure sets give it (AssureItems of the game at its spawn, Fix 1353 / 1487): in the
+  // game they lie in its gCInventory_PS, so ZS_Attack_Loop (HoldRightStack) draws the axe of an orc, not its fists
+  auto add = [&](const std::string& name) {
+    if(name.empty()) return;
+    for(auto& [n,a,s]:v) if(g3::lowerName(n)==g3::lowerName(name)) return;
+    v.emplace_back(name,1,0);
+    };
+  add(npcs[i].armMelee.name.empty() ? npcs[i].weaponName : npcs[i].armMelee.name);
+  add(npcs[i].armRanged.name.empty() ? npcs[i].rangedName : npcs[i].armRanged.name);
   return v;
   }
 

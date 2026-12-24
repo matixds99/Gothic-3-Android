@@ -1272,6 +1272,9 @@ struct World::FightImpl : combat::ICombatWorldQuery, combat::ICombatEvents {
       t.npcSitByBlow = true;
       t.heroSitOnlyStrong = false;
       t.orcFallAt = 0.f;
+      // (Fix 1561) a combat move carries at one speed, its distance over its time (sAICombatMoveStart 0x1016abb0 ->
+      // EnableCombatMovementFromSPU 0x100ea0c0), not hardest at its start (ours: 3 x the mean speed at first)
+      t.combatMoveLinear = true;
       }
     else {
       t.hitstopHit = portTuning.hitstopHit; t.hitstopBlock = portTuning.hitstopBlock; t.hitstopKill = portTuning.hitstopKill;
@@ -1279,6 +1282,7 @@ struct World::FightImpl : combat::ICombatWorldQuery, combat::ICombatEvents {
       t.boneHits = portTuning.boneHits; t.hitOnBones = portTuning.hitOnBones;
       t.softLockArc = portTuning.softLockArc; t.softLockRange = portTuning.softLockRange;
       t.npcSitByBlow = portTuning.npcSitByBlow; t.heroSitOnlyStrong = portTuning.heroSitOnlyStrong; t.orcFallAt = portTuning.orcFallAt;
+      t.combatMoveLinear = portTuning.combatMoveLinear;
       }
     cs->setTuning(t);
     dllApplied = on;
@@ -1906,6 +1910,46 @@ struct World::FightImpl : combat::ICombatWorldQuery, combat::ICombatEvents {
       // of a crossbow (the weapon gEUseType 6) is a Bolt (7), of a bow an Arrow (4); a blow: the weapon in the hand
       const auto* wpn = cs->weaponOf(e.attacker);
       n.deathInflictorUse = e.missile ? (wpn && wpn->useType==6 ? 7 : 4) : (wpn ? wpn->useType : 0);
+      // (Fix 1559) ZS_RagDollDead (0x1001c4a0): the last inflictor an item (an arrow, a bolt, the weapon): the forward
+      // axis of its pose (the blade: hilt -> tip) x 7000 / 10000 / 15000 at its place (the hilt in the hand of the one
+      // striking); no item (the fists, claws): by the action of the attacker - 15000 (0x10107750) at 150 cm (0x10107738),
+      // PowerAttack 17000 (0x10107734) at 180 (0x10107730), Quick 10000 (0x1010774c) at 80 (0x1010756c), Pierce 5000
+      // (0x1010772c) at 0, Hack 20000 (0x101076c4) at 80 - from the attacker to the victim's place raised so high, applied
+      // there; x 0.4 (0x100fcf08) for a Skeleton (gESpecies 1) and the small beasts of FUN_10010140 (gESpecies 0x18-0x1c,
+      // 0x1e-0x20, 0x23-0x25, 0x2a-0x2f: the place 2 x as low under it, -2.0 0x101075a0), else the whole (0x1001cf3d)
+      n.deathForceKnown = true;
+      const combat::Vec3 at0 = cs->view(e.attacker).pos, vic0 = cs->view(e.victim).pos;
+      const auto* bl = cs->bladeOf(e.attacker);
+      if(e.missile) {
+        n.deathForce = n.deathInflictorUse==7 ? 10000.f : 7000.f;
+        n.deathForcePos = fv(e.point); n.deathForceDir = fv(e.dir);
+        n.deathForceWhy = n.deathInflictorUse==7 ? "a Bolt: its flight" : "an Arrow: its flight";
+        }
+      else if(wpn && !wpn->fist && bl && combat::length(bl->tip-bl->hilt)>5.f) {
+        n.deathForce = 15000.f;
+        n.deathForcePos = fv(bl->hilt); n.deathForceDir = fv(bl->tip-bl->hilt);
+        n.deathForceWhy = "the weapon (gEUseType " + std::to_string(wpn->useType) + "): along its blade from the hilt";
+        }
+      else {
+        float F = 15000.f, hgt = 150.f;
+        switch(e.action) {
+          case combat::Action::PowerAttack: F = 17000.f; hgt = 180.f; break;
+          case combat::Action::QuickAttack: F = 10000.f; hgt = 80.f; break;
+          case combat::Action::PierceAttack: F = 5000.f; hgt = 0.f; break;
+          case combat::Action::HackAttack: F = 20000.f; hgt = 80.f; break;
+          default: break;
+          }
+        const int sp = n.species;
+        const bool small = (sp>=0x18 && sp<=0x1c) || (sp>=0x1e && sp<=0x20) || (sp>=0x23 && sp<=0x25) || (sp>=0x2a && sp<=0x2f);
+        const float k = sp==1 || small ? 0.4f : 1.f;
+        if(small) hgt *= -2.f;
+        n.deathForce = F*k;
+        const Float3 p = fv(vic0)+Float3{0.f,hgt,0.f};
+        n.deathForcePos = p; n.deathForceDir = p-fv(at0);
+        if(n.deathForceDir.length()<1.f) n.deathForceDir = fv(e.dir);
+        n.deathForceWhy = (wpn && wpn->fist ? std::string("the fists") : std::string("no blade known")) + ": " +
+                          std::to_string(int(F)) + (k<1.f ? " x 0.4" : "") + " by the move, from the attacker to " + std::to_string(int(hgt)) + " cm over the victim";
+        }
       }
     }
   void onResourcesChanged(combat::FighterId id, float hp, float hpMax, float, float) override {
@@ -2512,6 +2556,12 @@ bool World::rayHero(const Float3& o, const Float3& d, float maxT, float& t, bool
   if(y<feet.y || y>feet.y+h) return false;
   t = tin;
   head = y>feet.y+h*0.85f;
+  // (Fix 1560) the fight of the DLL: the bone touched has "_Head" in its name (AssessHit 0x1002b580), the bone the node
+  // of his skeleton nearest to the ray [guess]
+  if(dllCombat && heroAnim) {
+    lastRayBone.clear();
+    head = rayBone(heroAnim->skeleton,heroAnim->mats,heroModel,o,d,tin+2.f*r)>=0 && lastRayBone.find("_Head")!=std::string::npos;
+    }
   return true;
   }
 
@@ -2533,7 +2583,9 @@ bool World::missileStrikeHero(const Projectile& p, const Float3& at, bool head) 
   const auto o = F.cs->missileHit(sh.fid,F.hero,wd,p.mult,head,cv(at),cv(p.dir),p.spell,p.manaUsed,false,!p.area,mx);
   F.missile.on = false;
   if(onLog)
-    onLog("ranged: " + p.name + " of " + sh.e.name + " struck the hero" + (head ? " in the head" : "") + ": " + combat::outcomeName(o) + ", life " +
+    onLog("ranged: " + p.name + " of " + sh.e.name + " struck the hero" + (head ? " in the head" : "") +
+          (dllCombat && !lastRayBone.empty() ? " (the bone " + lastRayBone + ", " + std::to_string(int(lastRayBoneDist)) + " cm from the ray" +
+           (head ? ": \"_Head\", the blow x 2, Fix 1560)" : ", Fix 1560)") : std::string()) + ": " + combat::outcomeName(o) + ", life " +
           std::to_string(int(hpBefore)) + " -> " + std::to_string(int(F.cs->view(F.hero).hp)) + " (AssessHit 0x1002b580, DamageAmount " + std::to_string(p.damage) + ")");
   // CanBurn (0x1002d530) / CanFreeze (0x1002d7b0) with the player as the victim: a Fire (4) / Ice (5) projectile of PathStyle 3
   // (a PowerCast: homing) or an area spell's damage; the player with Perk_ResistHeat / Perk_ResistCold never. A frozen one:
@@ -2728,7 +2780,9 @@ bool World::missileStrike(size_t i, const Projectile& p, const Float3& at, bool 
       }
     }
   if(onLog)
-    onLog(std::string(p.spell ? "magic: " : "ranged: ") + p.name + " struck " + n.e.name + (head ? " in the head" : "") + " at " + std::to_string(int(at.y-n.pos.y)) +
+    onLog(std::string(p.spell ? "magic: " : "ranged: ") + p.name + " struck " + n.e.name + (head ? " in the head" : "") +
+          (dllCombat && !lastRayBone.empty() ? " (the bone " + lastRayBone + ", " + std::to_string(int(lastRayBoneDist)) + " cm from the ray" +
+           (head ? ": \"_Head\", the blow x 2, Fix 1560)" : ", Fix 1560)") : std::string()) + " at " + std::to_string(int(at.y-n.pos.y)) +
           " cm high: " + combat::outcomeName(o) + ", life " + std::to_string(int(hpBefore)) + " -> " +
           std::to_string(int(F.cs->has(n.fid) ? F.cs->view(n.fid).hp : 0.f)) + " (AssessHit 0x1002b580, DamageAmount " +
           std::to_string(p.damage) + " x " + std::to_string(p.mult).substr(0,4) + ")");

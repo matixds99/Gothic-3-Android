@@ -881,6 +881,9 @@ class World {
       int      pose = 1;           // gEPose of the motion playing
       float    sp = 100, spMax = 100;
       int      logged = 0;
+      float    outT = 0;           // (Fix 1557) how long it has been out of the port's fight while driven (kept 1.5 s)
+      float    endT = 0;           // (Fix 1557) how long its scripts sit in ZS_Attack_End while the port has a foe for it
+      bool     endReported = false; // (Fix 1557) that ZS_Attack_End told to the port once
       };
     DllFight*      npcDll(size_t i) { return i<npcs.size() ? &npcs[i].dll : nullptr; }
     // (Fix 1554) the fight as Game.dll / Engine.dll / Script_Game.dll make it, under the option Interpreter DLL: the port's
@@ -1778,6 +1781,8 @@ class World {
         float rigidAt = 0.f;      // (Fix 1516) r.t it became solid
         float lieStill = 0.f;     // (Fix 1520) s the body on the ground lay still (spring or solid)
         bool limp = false;        // (Fix 1520) its muscles let go after lying still: a corpse
+        bool dll = false;         // (Fix 1559) the ragdoll of the fight of the DLL: pushed as ZS_RagDollDead
+        float dllSpring = 0.f;    // (Fix 1559) the share a step its joint springs pull it to the pose of its animation
         std::vector<Float3> shape; // (Fix 1513) its rigid shape (about its chest, Fix 1514)
         int chest = -1;           // (Fix 1514) the node of its chest: the centre of the body
         float t = 0, still = 0, groundT = 0, previousStep = 1.f/60.f;
@@ -2204,6 +2209,11 @@ class World {
       bool                                  deathPierced = false;   // (Fix 1465) ZS_PiercedDead: PierceStumble, LiePiercedDead
       Float3                                deathHitPoint, deathHitDir, deathHitVelocity;
       int                                   deathInflictorUse = 0;   // (Fix 1556) gEUseType of the inflictor: 4 Arrow, 7 Bolt, else melee
+      // (Fix 1559) the force of ZS_RagDollDead: its size, place and way (world, cm), what gave it (the log)
+      bool                                  deathForceKnown = false;
+      float                                 deathForce = 0;
+      Float3                                deathForcePos, deathForceDir;
+      std::string                           deathForceWhy;
       bool                                  deathHitKnown = false;
       combat::FighterId                     giveUpFoe = combat::kNone;   // the foe it ended the attack on (ZS_Attack_WaitForFlee / WaitOnShore)
       float                                 giveUpT = 0;        // how long it does not take that one up again (s) - ours
@@ -2736,6 +2746,12 @@ class World {
     Tempest::Texture2d        trailMaskTexture(bool dot);   // the ribbon / dot mask of the projectile trails (ranged.cpp)
     bool                      rayPerson(const Float3& o, const Float3& d, float maxT, float& t, int& who, bool& head, int skip = -1) const;
     bool                      rayHero(const Float3& o, const Float3& d, float maxT, float& t, bool& head) const;   // fight.cpp: the hero's body for a projectile of a person
+    // (Fix 1560) the fight of the DLL: the bone a projectile touches (AssessHit 0x1002b580: GetTouchingBone, "_Head" x 2)
+    // - the node of the skeleton nearest to the ray; -1 none. Its name and distance go to lastRayBone(Dist)
+    int                       rayBone(const g3::Skeleton& sk, const std::vector<g3::Affine>& mats, const Mat4& model,
+                                      const Float3& o, const Float3& d, float maxT) const;
+    mutable std::string       lastRayBone;
+    mutable float             lastRayBoneDist = 0;
     bool                      missileStrikeHero(const Projectile& p, const Float3& at, bool head);                 // fight.cpp
     void                      npcShoot(size_t npc, const char* why);
     void                      npcCast(size_t npc, bool power, const char* why);                                      // fight.cpp: _AI_Cast of ZS_Attack_Cast                                                // fight.cpp: _AI_Shoot
