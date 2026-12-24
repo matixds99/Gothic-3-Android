@@ -162,6 +162,7 @@ class CombatSystem {
       const MoveData*  move = nullptr;     // the motion playing
       FighterId        target = kNone;
       std::unordered_set<FighterId> struck; // the bodies this blow met already
+      std::unordered_set<FighterId> spared; // (Fix 1602) the ones not his foe whose WeaponTrigger only this blow of the hero touched (logged once)
       Vec3             bladeA, bladeB;     // the blade the frame before
       WeaponBlade      blade;              // the swept blade of this frame (bone_hits.h)
       uint32_t         attackInstance = 0; // grows with each blow: one body struck once in it

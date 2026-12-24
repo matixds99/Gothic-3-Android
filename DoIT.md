@@ -690,10 +690,6 @@ Spis sekcji: Walka: śmierć, ogłuszenie, ciosy, wartości · Statusy i ochrony
   `LardoQuest` czekają rozmowy NEWM1001–1008 z `Infos.pak`).
 - **[nasze]** Fix 1588: droga boga w przejściu fabuły nie omija zadania innego boga, które sama zaczyna (rozmowa
   czekająca na zdarzenie z rozmów własnych zadań boga albo `RunQuest` w nich) – reguła przejścia, nie gry.
-- **[nasze]** Fix 1593: naprawa rozmów (`fix dialogs`) – odblokowana rozmowa (`G3A_Unlocked_<rozmowa>`) ma warunek
-  General zamiast stanu zadania. W grze takiej możliwości nie ma: FILLER864 Hamlara trzeba wziąć, zanim Gorn skończy
-  `Gorn_ShowReddock`. Granica „przeoczenie, nie wybór” (warunki 5/6/7/19, zadanie trwa / ukończone / wygrane, bez innej
-  odpowiedzi na to samo pytanie) to nasza reguła.
 
 ## Interakcje, rzemiosło, pulpity, handel, przedmioty
 
@@ -1323,8 +1319,15 @@ podniesione przedmioty, sektory historii). Zgadywane: `QuickSlot` 1..9 → miejs
 - **[nasze]** Fix 1488: cel wybierany sam przy dobytym łuku/kuszy (ocena przycisku namierzania; `PSFocus` gry w trybie kamery 2 nieodczytany) i krótkie stuknięcie strzału = pełny naciąg i strzał (ułatwienie dotykowe; na PC trzeba trzymać).
 - **[nasze]** Fix 1597: podczas najazdu na Ardeę sojusznik powalony przez bohatera nie zapamiętuje ataku (gra: `Defeat`
   0x10027510 → `MemorizePlayerCrime(…, 2)`), skrypty DLL też nie zapisują mu przewinienia; XP za pierwsze powalenie
-  zostaje. Fix 1598: naprawa rozmów przebacza atak / szkodę w zwierzętach osobom, których rozmów fabuła potrzebuje (gra
-  zapomina to tylko przez `MagicCharm`, `ChangeEnclaveStatus` 0 albo `Respawn`).
+  zostaje.
+- **[nasze]** Fix 1601: walka o Ardeę trwa dla portu także po uwolnieniu wsi (skrypt: `NotifyEnclave` → Ardea status 2 przy
+  zabiciu orka, pozostali uciekają), dopóki któryś ork najazdu walczy albo ucieka w promieniu 90 m od Ardei (90 m – nasza
+  granica, jak zasięg walki najazdu). Przez ten czas ludzie Ardei (Hamlar, niewolnicy, obrońcy) są przyjaciółmi bohatera
+  z walki: ciosy bohatera ich omijają, nie rzucają się na niego, nie zapamiętują ataku. W grze ciosy bohatera trafiają
+  każdego, kogo dotkną.
+- **[nasze]** Fix 1602: ostrze bohatera, które dotknie tylko `WeaponTrigger` kogoś, kto nie jest jego wrogiem (nie cel, nie
+  idzie na niego, nie strona wroga), mija go – trafia dopiero cios w kości. Gra uderza każdego, czyjego `WeaponTrigger`
+  broń dotknie (`OnTouchDamage` 0x100b47b0).
 - **[nasze]** Fix 1489: mieszkańcy Ardei nie bronią się przed przypadkowym ciosem bohatera podczas najazdu (gra: `AssessAgressor`). Fix 1490: wybór celu orków wręcz „wolny w 10 m, inaczej najbliższy” zamiast `FUN_10001880`/`FUN_10008b30` (życzenie użytkownika).
 - **[zgad]** Fix 1491: ork bez własnego punktu `AttackPoint` dostaje najbliższy wolny punkt 108 z plików miasta; skąd nawigacja gry bierze punkt docelowy orków najazdu – nieodczytane (ich punkty rutyny w logu puste).
 - **[zgad]** Fix 1492: NPC strzela tylko nakładką „fwd” (bez odmian up/down wg kąta do celu, które ma bohater); wygaszanie 0,1 s nasze.

@@ -443,6 +443,7 @@ bool CombatSystem::startAction(Fighter& f, Action a) {
           ", rate " + std::to_string(f.rate));
     f.action = a;
     f.struck.clear();
+    f.spared.clear();
     f.bladePrev = false; f.offPrev = false;
     ++f.attackInstance;            // a new swing: its blade is not swept from the last one
     f.missGap = -1.f; f.missDist = 0.f; f.missTrigger = 0.f;
@@ -1251,7 +1252,20 @@ void CombatSystem::strikes(Fighter& f) {
         // surface of the body nearest to where it touched
         byBones = boneContact(f,v,contact) && contact.hit;
         met = byBones;
+        // (Fix 1602, ours) the hero's blade that only touches the WeaponTrigger of one not his foe (not his target, not
+        // going for him, of no hostile side) passes it: only a blow on its bones strikes it. The WeaponTrigger is the
+        // body grown by 0x10308028 on every side - 23.12 the hero's blow at an orc touched Hamlar's 281 cm away, the
+        // waiting hit (Fix 1515) turned the hero to him, stepped in and struck at 57 cm from his bones: Hamlar, nearly
+        // dead from the orcs, went down and kept LastPlayerCrime 2 (refused every talk). The game strikes what touches
+        // the WeaponTrigger (OnTouchDamage 0x100b47b0) whoever it is
+        const bool foe = v.id==f.target || v.target==f.id || (v.data.team!=f.data.team && v.data.team!=kBystanders);
         if(byBones) point = contact.hitPoint;
+        else if(f.data.hero && !foe) {
+          met = false;
+          if(bladeMeets(f.bladePrev ? f.bladeA : a,f.bladePrev ? f.bladeB : b,a,b,f.weapon.bladeRadius,cap,point) && f.spared.insert(v.id).second)
+            log("fight: " + f.data.name + " -> " + v.data.name + ": the blade touches the WeaponTrigger only - not his foe, it passes "
+                "(Fix 1602, ours)");
+          }
         else if(bladeMeets(f.bladePrev ? f.bladeA : a,f.bladePrev ? f.bladeB : b,a,b,f.weapon.bladeRadius,cap,point)) {
           met = true;
           Vec3 onBlade, onAxis;

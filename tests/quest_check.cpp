@@ -3,7 +3,6 @@
 #include "g3/rules.h"
 #include "g3/bookstand.h"
 
-#include <cctype>
 #include <cstdio>
 #include <limits>
 
@@ -818,9 +817,9 @@ int main() {
   }
 
   {
-    // Fix 1593, the dialog fixer: Gorn led the hero to Reddock (Gorn_ShowReddock Success) before he asked Hamlar, whose
-    // FILLER864 is Ready (19) of that quest - Hamlar_gotoReddock and Javier's report lost. Unlocked; a choice between two
-    // answers, a dead person, a failed quest and a single info are left as they are
+    // The dialog tester (Fix 1574) on the case of 24.12: Gorn led the hero to Reddock (Gorn_ShowReddock Success) before he
+    // asked Hamlar, whose FILLER864 is Ready (19) of that quest - Hamlar_gotoReddock and Javier's report lost. (The dialog
+    // fixer that unlocked it, Fix 1593, was taken out in Fix 1600; the tester still has to find the loss)
     auto info = [](const char* name, const char* owner, uint32_t cond, const char* quest = "") {
       g3::Info in; in.name = name; in.owner = owner; in.cond = cond; in.type = 3; in.quest = quest; return in;
       };
@@ -831,62 +830,23 @@ int main() {
     auto h1 = info("H1","Hamlar",19,"Gorn_ShowReddock"); h1.lines.push_back(line("SetGameEvent","Hamlar_gibsmir")); v.push_back(h1);
     auto h2 = info("H2","Hamlar",6,"Hamlar_gotoReddock"); h2.knows = {"Hamlar_gibsmir"}; v.push_back(h2);
     v.push_back(info("J1","Javier",8,"Hamlar_gotoReddock"));
-    // two answers to the same question (Running, the same parent): P1 told, P2 would set what P3 needs
-    v.push_back(info("PQ","Pyran",6,"QP"));
-    auto p1 = info("P1","Pyran",7,"QP"); p1.parent = "PQ"; v.push_back(p1);
-    auto p2 = info("P2","Pyran",7,"QP"); p2.parent = "PQ"; p2.lines.push_back(line("SetGameEvent","GoldTaken")); v.push_back(p2);
-    auto p3 = info("P3","Pyran",3); p3.knows = {"GoldTaken"}; v.push_back(p3);
-    v.push_back(info("P4","Pyran",8,"QP"));
-    // a dead person's Ready info
-    auto d1 = info("D1","Dead",19,"Gorn_ShowReddock"); d1.lines.push_back(line("SetGameEvent","DeadTold")); v.push_back(d1);
-    auto d2 = info("D2","Tom",3); d2.knows = {"DeadTold"}; v.push_back(d2);
-    // a quest failed in this game: its Activator lost with what follows it
-    v.push_back(info("F0","Fred",11,"QF"));
-    auto f1 = info("F1","Fred",6,"QF"); f1.lines.push_back(line("SetGameEvent","FredTold")); v.push_back(f1);
-    auto f2 = info("F2","Tom",3); f2.knows = {"FredTold"}; v.push_back(f2);
     Dialogs d;
     d.loadQuest("[Quest]\nName=Gorn_ShowReddock\nType=1\n");
     d.loadQuest("[Quest]\nName=Hamlar_gotoReddock\nType=1\n");
-    d.loadQuest("[Quest]\nName=QP\nType=1\n");
-    d.loadQuest("[Quest]\nName=QF\nType=1\n");
     d.load(v);
     StoryWalk walk(d);
     auto idx = [&](const char* n) { for(size_t i=0; i<d.all().size(); ++i) if(d.all()[i].name==n) return i; return size_t(0); };
     StoryWalk::Options empty;
     const auto fromStart = walk.run(empty,walk.branchAll()).got;
-    check(fromStart[idx("J1")] && fromStart[idx("P3")],"Fix 1593: the walk from a new game did not reach Javier's report");
-    // the game now: Gorn's quest over, Pyran's reward P1 chosen and QP ended, Fred's quest failed, Dead dead
+    check(fromStart[idx("J1")],"the walk from a new game did not reach Javier's report");
     StoryWalk::Options here;
-    auto status = [&](const char* q, int s) {
-      std::string l = q; for(auto& ch:l) ch = char(std::tolower(static_cast<unsigned char>(ch)));
-      here.start.nums["qstatus." + l] = s;
-      here.start.quests[q] = s==1 ? Dialogs::Running : (s==2 ? Dialogs::Success : Dialogs::Closed);
-      };
-    status("Gorn_ShowReddock",2); status("QP",2); status("QF",3);
-    for(const char* k:{"G1","G2","PQ","P1","P4","F0"}) here.start.known.insert(k);
-    here.dead.insert("dead");
+    here.start.nums["qstatus.gorn_showreddock"] = 2;
+    here.start.quests["Gorn_ShowReddock"] = Dialogs::Success;
+    for(const char* k:{"G1","G2"}) here.start.known.insert(k);
     const auto c = walk.check(here,fromStart);
-    const auto reps = walk.repairs(here,c,fromStart);
-    auto rep = [&](const char* n) -> const StoryWalk::Repair* { for(auto& r:reps) if(r.root==idx(n)) return &r; return nullptr; };
-    const auto* rh = rep("H1");
-    check(rh && rh->fix && rh->reachedAfter>=3,"Fix 1593: Hamlar's Ready info lost by Gorn's quest not offered for unlocking");
-    // Fix 1596: the ends of the chain's quests listed with their reach after the unlock - Javier's report among them
-    bool javier = false;
-    if(rh) for(auto& e:rh->ends) javier |= e.info==idx("J1") && e.after && e.fromStart && !e.told;
-    check(javier,"Fix 1596: Javier's Delivery not listed as an end reachable after the unlock");
-    check(!rep("P2") || !rep("P2")->fix,"Fix 1593: the fixer unlocked the other answer of a choice made");
-    check(!rep("D1") || !rep("D1")->fix,"Fix 1593: the fixer unlocked a dead person's info");
-    check(!rep("F1") || !rep("F1")->fix,"Fix 1593: the fixer unlocked the Activator of a failed quest");
-    // unlocked: Hamlar's info opens again (General), the chain is no longer lost
-    Dialogs::State st = here.start;
-    check(!d.open(d.all()[idx("H1")],st,{}),"Fix 1593: Hamlar's Ready info open without the unlock");
-    st.known.insert(Dialogs::unlockKey("H1"));
-    check(d.open(d.all()[idx("H1")],st,{}),"Fix 1593: the unlocked info did not open");
-    here.start.known.insert(Dialogs::unlockKey("H1"));
-    const auto c2 = walk.check(here,fromStart);
-    bool still = false;
-    for(auto& g:c2.lost) still |= g.root==idx("H1");
-    check(!still,"Fix 1593: Hamlar's chain still lost after the unlock");
+    bool lost = false;
+    for(auto& g:c.lost) lost |= g.root==idx("H1");
+    check(lost,"the dialog tester did not find Hamlar's chain lost by Gorn's quest");
   }
 
   int level = 1, xp = 0, lp = 0;

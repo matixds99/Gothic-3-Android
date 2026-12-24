@@ -1174,6 +1174,7 @@ struct World::FightImpl : combat::ICombatWorldQuery, combat::ICombatEvents {
   bool                      heroKilledByScript = false;
   std::unordered_map<combat::FighterId,combat::FighterId> lastAttacker;   // PSNpc::GetLastAttacker (AssessAgressor)
   bool                      raidActive = false;
+  bool                      raidFight = false;   // (Fix 1601) World::raidFightGoesOn this frame
   bool                      ardeaBattleAtHero = false;
   combat::FighterId         knockAttacker = combat::kNone, knockVictim = combat::kNone;
   std::vector<Slot>         slots;
@@ -1260,6 +1261,10 @@ struct World::FightImpl : combat::ICombatWorldQuery, combat::ICombatEvents {
   bool protectedRaidDefender(const Npc& n) const {
     return combat::protectedArdeaDefender(raidActive,n.startMilitia,n.militia,n.hostile);
     }
+  // (Fix 1601, ours) the hero's blows pass over every friend of the raid while its fight goes on (World::raidFightGoesOn):
+  // the defenders of the militia (above) only while Ardea was not free - Hamlar, released at the freeing with orcs still
+  // fighting, was knocked down by the hero's blow at one of them (23.12); the slaves were struck 114 times in the logs
+  bool protectedRaidFriend(size_t i) const { return raidFight && w.raidFriendOfHero(i); }
   // an orc: the creature kind orc or the political alignment Orc (gEPoliticalAlignment 1)
   static bool isOrc(const Npc& n) { return n.e.kind=="orc" || n.alignment==1; }
   Slot* slotOf(combat::FighterId id) { for(auto& s:slots) if(s.id==id) return &s; return nullptr; }
@@ -1871,7 +1876,7 @@ struct World::FightImpl : combat::ICombatWorldQuery, combat::ICombatEvents {
     d.targetable = !companion(n);
     d.partyMember = companion(n);
     d.protectedFromPlayer = companion(n);
-    d.raidDefenderProtected = protectedRaidDefender(n);
+    d.raidDefenderProtected = protectedRaidDefender(n) || protectedRaidFriend(i);
     d.sparesPlayerParty = n.defender;
     d.noKnockdown = n.raider && ardeaBattleAtHero;
     // AssessHit / IsDeadlyDamage (combat::FighterData): what decides whether its last life is taken for good
@@ -2981,6 +2986,7 @@ void World::fightUpdate(float dt, Float3& heroPos, float& heroYaw, HeroFight& hf
   // 90 m, as the people of the raid live there: updateNpcs)
   const bool raid = raidGoesOn();
   F.raidActive = raid;
+  F.raidFight = raidFightGoesOn();
   F.ardeaBattleAtHero = false;
   if(raid) {
     auto nearHero = [&](const Float3& p) {

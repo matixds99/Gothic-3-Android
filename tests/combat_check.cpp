@@ -415,6 +415,30 @@ int main() {
     d.run(1.f);
     expect(d.cs.resources(d.orc)->hp()<200.f,"orcs can still damage protected raid defenders");
   }
+  // Fix 1602 (the user's report of 24.12: Hamlar refused every talk after the raid on Ardea): the hero's blow at an orc
+  // touched only the WeaponTrigger of Hamlar beside it and knocked him down. One not his foe is struck only on its bones;
+  // the WeaponTrigger alone strikes his target and his foes as before
+  for(int who=0; who<3; ++who) {
+    Duel d(200,80.f,false);
+    d.cs.setAutoTarget(false);
+    FighterData by; by.name = "Hamlar"; by.team = who==2 ? 1 : kBystanders; by.hpMax = 200; by.spMax = 100;
+    d.cs.setData(d.orc,by);
+    Body enemyBody; enemyBody.p = {0,0,600}; Anim enemyAnim;
+    FighterData enemy; enemy.name = "Orc"; enemy.team = 1; enemy.hpMax = 200; enemy.spMax = 100;
+    WeaponData sword; sword.fist = false; sword.damage = 30; sword.bladeKnown = true;
+    const FighterId enemyId = d.cs.add(enemy,sword,MoveSet{},&enemyBody,&enemyAnim);
+    d.cs.setWeapon(d.hero,sword);
+    d.cs.setTarget(d.orc,kNone);
+    d.cs.setTarget(d.hero,who==1 ? d.orc : enemyId);
+    d.ha.blade = true; d.ha.bladeA = {0,100,90}; d.ha.bladeB = {0,100,140};
+    d.cs.input(d.hero,Action::Attack);
+    d.run(1.f);
+    const float hp = d.cs.resources(d.orc)->hp();
+    std::printf("  Fix 1602 case %d: hp %.0f\n",who,hp);
+    if(who==0) expect(hp==200.f,"Fix 1602: the hero's blade touching only the WeaponTrigger of a bystander beside his foe passes it");
+    if(who==1) expect(hp<200.f,"Fix 1602: the WeaponTrigger alone still strikes the hero's own target");
+    if(who==2) expect(hp<200.f,"Fix 1602: the WeaponTrigger alone still strikes a foe that is not his target");
+  }
   {
     Duel d(200,80.f,false);
     FighterData companion; companion.name = "Companion"; companion.team = 0;

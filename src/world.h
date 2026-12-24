@@ -355,8 +355,14 @@ class World {
     // of the hero for good: none to strike, none reacting to his weapon
     void           setArdeaFreedKnown() { freedKnown = true; }
     bool           raidGoesOn() { return !ardeaFreed() && !raiders.empty(); }
+    // (Fix 1601, ours) the fight of the raid, also after Ardea is free: a raider still up within 90 m of Ardea that fights
+    // or runs (ZS_Flee_GotoFleePoint / _GoBack). The scripts free Ardea (NotifyEnclave -> EnclaveStatus Ardea 2) at a kill
+    // while some orcs are left, and they flee; the militia was released at once, and the hero, still at those orcs,
+    // knocked down Hamlar on 23.12 - who refused every talk afterwards (LastPlayerCrime 2)
+    bool           raidFightGoesOn();
     // (Fix 1489, ours - the user's wish) a person of Ardea on the hero's side while the raid goes on (the slaves, the
-    // militia, Hamlar): a blow of the hero by mistake does not turn it against him
+    // militia, Hamlar): a blow of the hero by mistake does not turn it against him. Fix 1601: while its fight goes on
+    // (raidFightGoesOn), and the hero's blows pass over it (FighterData::raidDefenderProtected)
     bool           raidFriendOfHero(size_t i);
     // the freeing of a town held by the orcs (Geldern, Montera...): the hero strikes one of its orcs and the town
     // rises: all its orcs fight, its slaves and rebels with him, the friends hunt the orcs over the town until the
@@ -913,6 +919,7 @@ class World {
       }
     bool           isTown(const std::string& c) const { return cityCentres.count(g3::lowerName(c))>0; }
     bool           freedKnown = false;
+    bool           raidAftermathLogged = false;   // (Fix 1601) the log line of raidFightGoesOn after the freeing written
     bool           orcsHostile = true;      // the raiders of Ardea attack (the beginning of the story)
     bool           torchNightLogged = false;   // (Fix 1341) the night torches last logged lit
     float          hourNow = 9.f;           // the hour of the day (the plans of the people)
@@ -960,6 +967,7 @@ class World {
       fightReset();
       freed = false;
       freedKnown = false;
+      raidAftermathLogged = false;
       crimes.clear();
       // (Fix 1375) the raid roster again: the militia comes back from the world files below (the slaves of the sector
       // of Ardea as defenders), and the roster that takes them out of the raid (Fix 871/1196) ran only once a game -

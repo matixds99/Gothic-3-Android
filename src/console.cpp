@@ -57,7 +57,6 @@ const ConCommand kCommands[] = {
   {"scripts","[początek] [all]",      "funkcje skryptu: zrobione (all: także te z DLL, jeszcze nie zrobione)"},
   {"later",  "<ms> <Funkcja> [arg]",  "funkcja skryptu gry po czasie (jak opóźnione wywołania NB)"},
   {"test",   "[scenarios|raid|calm|quicksave|rune|campfire|perception|dual] [postać] | story [here] | dialogs", "testy scenariuszy na kopii gry (scenarios.txt); story: przejście fabuły bez grania (story.txt); dialogs: tester rozmów - utracone rozmowy i jak kończą się zadania (dialogs.txt)"},
-  {"fix",    "dialogs [check|undo|restore]", "naprawa rozmów: odblokowuje rozmowy utracone, bo zadanie poszło dalej, zanim bohater zapytał (dialogfix.txt; check: tylko lista, undo: cofnięcie, restore: kopia sprzed naprawy)"},
   {"clear",  "",                      "czyści konsolę"},
 };
 
@@ -139,10 +138,6 @@ std::vector<std::string> Viewer::conSuggestions() const {
       pool = {"scenarios","raid","calm","quicksave","rune","campfire","perception","dual","story","dialogs"};
     else if(cmd=="test" && arg==2 && lower(w[1])=="story")
       pool = {"here"};
-    else if(cmd=="fix" && arg==1)
-      pool = {"dialogs"};
-    else if(cmd=="fix" && arg==2 && lower(w[1])=="dialogs")
-      pool = {"check","undo","restore"};
     else if(cmd=="test" && arg==2 && cur.size()>=2)
       for(size_t i=0; i<world->npcCount(); ++i) pool.push_back(world->npcEntity(i));
     else if(cmd=="run" && arg==1)
@@ -396,11 +391,6 @@ void Viewer::conExec(const std::string& line) {
     // (Fix 1574) "test dialogs": the dialog tester - the infos this game has lost for good, the ends of the running quests
     else if(lower(arg(1))=="dialogs") dialogTest("","console");
     else scenarioCommand(rest.empty() ? std::string("scenarios") : rest,"console");
-    }
-  else if(cmd=="fix") {
-    // (Fix 1593) "fix dialogs [check|undo|restore]": the dialog fixer (src/scenario.cpp, Viewer::dialogFix)
-    if(lower(arg(1))=="dialogs") dialogFix(arg(2),"console");
-    else conPrint("fix dialogs [check|undo|restore]",3);
     }
   else if(cmd=="scripts") {
     const bool all = lower(arg(1))=="all" || lower(arg(2))=="all";

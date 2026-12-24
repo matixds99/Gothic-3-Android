@@ -94,8 +94,6 @@ class Dialogs {
     std::vector<std::string> questDuplicates;
     // gCQuest_PS::OnReceiveItem (Game 0x10158c70) on one quest: its DeliveryCounters changed by an item moved from giver
     // to receiver (entity names, empty: nobody); true when CheckDeliveryEntitiesStatus is to be asked (Fix 1207)
-    // (Fix 1593) the known name that unlocks an info for the dialog fixer: its condition counts as General (open())
-    static std::string unlockKey(const std::string& info) { return "G3A_Unlocked_" + info; }
     static bool     onReceiveItem(const QuestDef& d, State& st, const std::string& giver, const std::string& receiver,
                                   const std::string& item, int amount);
     // gCQuest_PS::CheckDeliveryEntitiesStatus (Game 0x10156bb0), its counting branch: the status the quest goes to

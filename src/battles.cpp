@@ -184,8 +184,30 @@ bool World::ardeaFreed() {
   return freed;
   }
 
+bool World::raidFightGoesOn() {
+  if(raidGoesOn()) return true;
+  if(raiders.empty()) return false;
+  Float3 c;
+  const bool centre = cityCentre("ardea",c);
+  for(size_t i:raiders) {
+    const auto& n = npcs[i];
+    if(n.down() || n.off || (n.fight!=1 && n.flee!=1 && n.flee!=2)) continue;
+    const float dx = n.pos.x-c.x, dz = n.pos.z-c.z;
+    if(centre && dx*dx+dz*dz>9000.f*9000.f) continue;
+    if(onLog && !raidAftermathLogged) {
+      raidAftermathLogged = true;
+      onLog("raid: Ardea is free, but " + n.e.name + " still " + (n.fight==1 ? "fights" : "flees") +
+            " near it - its people stay the hero's friends of the raid, his blows pass over them (Fix 1601, ours)");
+      }
+    return true;
+    }
+  if(raidAftermathLogged && onLog) onLog("raid: no raider fights or flees near Ardea any more - the fight of the raid is over (Fix 1601)");
+  raidAftermathLogged = false;
+  return false;
+  }
+
 bool World::raidFriendOfHero(size_t i) {
-  if(i>=npcs.size() || !raidGoesOn()) return false;
+  if(i>=npcs.size() || !raidFightGoesOn()) return false;
   const auto& n = npcs[i];
   if(n.raider || !n.e.kind.empty() || n.undead || (n.hostile && !n.heroFoeOnly)) return false;
   const std::string nm = g3::lowerName(n.e.name);

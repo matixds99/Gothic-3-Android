@@ -5400,7 +5400,11 @@ Port: `World::plunderOf`; stan Unique `World::uniqueTaken` („<zestaw>|<GUID>�
   **[nasze]**: podczas najazdu na Ardeę sojusznik bohatera (`World::raidFriendOfHero`) nie zapamiętuje ataku – ani z
   `Defeat`, ani z `MemorizePlayerCrime` skryptów. `LastPlayerCrime` zapisują w `Script_Game.dll`: 0x10037080
   (`MemorizePlayerCrime`, tylko w górę), a zerują: 0x10056770 (`MagicCharm`), 0x100602d0 (`ChangeEnclaveStatus` 0),
-  0x100ac3c0 (`Respawn`); `Game.dll` ma tylko akcesory.
+  0x100ac3c0 (`Respawn`); `Game.dll` ma tylko akcesory. Fix 1601 **[nasze]**: ta ochrona (i omijanie ludzi Ardei przez
+  ciosy bohatera, `raidDefenderProtected`) trwa, dopóki ork najazdu walczy albo ucieka w promieniu 90 m od Ardei – także po
+  `NotifyEnclave` → Ardea status 2, które zwalnia obrońców, gdy część orków jeszcze żyje (23.12 Hamlar powalony właśnie
+  wtedy). Fix 1602 **[nasze]**: ostrze bohatera, które dotyka tylko `WeaponTrigger` (ciało powiększone o 0x10308028) kogoś,
+  kto nie jest jego wrogiem, nie trafia go; gra (`OnTouchDamage` 0x100b47b0) uderza każdego.
   Log: `Defeat (0x10027510): … DefeatedByPlayer, GiveXP N`, `OnEnemyKilled …: DefeatedByPlayer already - no XP`,
   `Defeat (0x10027510): MemorizePlayerCrime(the hero, …, 2 Attack)`.
 - `StartSayDefeatComment` (0x10051040, z `AssessDefeat` 0x10029fb0) działa w interpreterze: komentarz według

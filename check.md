@@ -237,7 +237,7 @@ Zasady:
   przez Spawn w rozmowie …”, albo „ani Spawn w rozmowach” (wtedy w oryginale tak samo nie ma czego zapytać).
 - Fix 1592: na nowej grze w logu `story: game events set outside the infos (N)` z N > 0 (wcześniej 0) – które zdarzenia
   i z jakich rzeczy; w `story.txt` w (b) mniej „nothing sets it (… no UseFunc of the cells read)”, w założeniach `event`.
-- ~~Fix 1593–1594: naprawa rozmów na zapisie z Reddock~~ – 24.12 15:40 (`dialogfix.txt`): odblokowana
+- ~~Fix 1593–1594: naprawa rozmów na zapisie z Reddock~~ (naprawa usunięta w Fix 1600) – 24.12 15:40 (`dialogfix.txt`): odblokowana
   `Hamlar/FILLER864 [c19 Gorn_ShowReddock]`, wraca 4 z 4 rozmów łańcucha (FILLER936, FILLER937, FILLER939), zadanie
   `Hamlar_gotoReddock`, kopia gry zapisana, utraconych 6 → 2 (zostawione dwie pojedyncze: Riordian/FILLER408,
   Treslott/BPANKRATZ31769). W łańcuchu brak meldunku Javiera FILLER938 – Fix 1596. Dalej do sprawdzenia w grze niżej.
@@ -245,11 +245,16 @@ Zasady:
   Javier (reddock, 47 m)”. W grze Hamlar mimo otwartej FILLER864 („infos open yes”) odmawiał rozmowy: `LastPlayerCrime 2`
   (HasCrimeRefuse) od powalenia go w walce o Ardeę 23.12 (log 053229d1) – Fix 1597–1599. Brak Javiera w łańcuchu: przejście
   od tego stanu zakłada zabicie Javiera w `Kan_KillKingAndAllRebells` (c), więc jego rozmowa trafiła do „niepewnych”.
-- Fix 1598–1599: na tym samym zapisie `test dialogs` – w „OTWARTE, ALE OSOBA ODMAWIA ROZMOWY” Hamlar (atak, LastPlayerCrime
-  2); potem „Naprawa rozmów” – w `dialogfix.txt` „PRZEBACZONE Hamlar … atak”, w logu Hamlar `GetPlayerCrime … = 0`, rozmowa
-  z nim zaczyna się, FILLER864 → `Hamlar_gotoReddock` → meldunek u Javiera. Po zapisie i wczytaniu Hamlar dalej rozmawia.
-- Fix 1597: nowa gra, walka o Ardeę – przypadkowe powalenie sojusznika (np. Hamlara): w logu `Defeat (0x10027510): Hamlar
-  beaten by the hero during the raid on Ardea - no MemorizePlayerCrime`, po walce rozmawia normalnie.
+- ~~Fix 1598: „Naprawa rozmów” przebacza Hamlarowi~~ – Fix 1600: naprawa rozmów usunięta przed testem (prośba użytkownika).
+- Fix 1599: na zapisie z Hamlarem `test dialogs` – w „OTWARTE, ALE OSOBA ODMAWIA ROZMOWY” Hamlar (atak, LastPlayerCrime 2),
+  w logu `DIALOGS refuses Hamlar …`.
+- Fix 1597, 1601–1602: nowa gra, walka o Ardeę do samego końca, także za uciekającymi orkami. W logu po uwolnieniu wsi
+  `raid: Ardea is free, but … still flees near it - its people stay the hero's friends of the raid` i na końcu `raid: no
+  raider fights or flees near Ardea any more`; przy ciosie obok Hamlara albo niewolnika żadnego `PC_Hero hits Hamlar` /
+  `Slave_…`, za to (gdy ostrze otrze się o strefę broni kogoś postronnego) `the blade touches the WeaponTrigger only - not
+  his foe, it passes (Fix 1602)`. Gdyby jednak kogoś powalił: `beaten by the hero during the raid on Ardea - no
+  MemorizePlayerCrime`. Po walce Hamlar rozmawia, a jego FILLER864 jest do wzięcia przed końcem prowadzenia przez Gorna.
+  Sprawdzić też, że orki dalej da się trafić tak jak wcześniej (żadnych „passes” przy orkach).
 - Fix 1595: lista „Wczytaj grę” i „Zapisz grę”: najnowszy zapis na górze, szybkie zapisy wymieszane według daty, puste
   na końcu; wczytanie i usunięcie biorą ten zapis, który jest zaznaczony.
 - ~~(Fix 1593–1594, plan pierwszego testu) Najpierw `fix dialogs

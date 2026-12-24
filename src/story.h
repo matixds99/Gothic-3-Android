@@ -117,27 +117,6 @@ class StoryWalk {
       };
     Branch              branchAll() const { return {"all","wszystko, co się otworzy, w kolejności danych",{},{}}; }
     Check               check(const Options& here, const std::vector<char>& fromStart) const;
-    // (Fix 1593) the dialog fixer (Viewer::dialogFix): which lost chains (Check::lost) can be unlocked - those whose root
-    // closed only because its quest went on before the player asked it (Open, Activator, Ready, Running, the quest now
-    // Running, Success or Won). Not unlocked: a choice of this game (an event the root must not know, another answer of
-    // the same person to the same question told), the quest failed / cancelled / obsolete / lost, another end or a
-    // failure of the quest (Delivery, Success, Failed ...), a dead person, a single info nothing needs. Each candidate is
-    // checked by the walk with the candidates unlocked (Dialogs::unlockKey): unlocked only when the walk reaches its root
-    struct Repair {
-      size_t                   root = 0;
-      bool                     fix = false;
-      std::string              closed;           // why the root is closed now (closedNow)
-      std::string              why;              // why it is unlocked or not (Polish, for dialogfix.txt)
-      std::vector<size_t>      infos;            // the infos of the chain (Lost::infos)
-      std::vector<std::string> quests;           // the quests nothing else begins (Lost::quests)
-      size_t                   reachedAfter = 0; // infos of the chain the walk reaches with it unlocked
-      // (Fix 1596) the ends of the quests of the chain (Delivery, PartDelivery, SucceedQuest): told already, reached by the
-      // walk from a new game, reached with the unlocks - an end missing from the chain shows here (24.12 15:40: Javier's
-      // FILLER938 not among the infos of Hamlar's chain)
-      struct End { size_t info = 0; bool told = false, fromStart = false, after = false; std::string why; };
-      std::vector<End>         ends;
-      };
-    std::vector<Repair> repairs(const Options& here, const Check& c, const std::vector<char>& fromStart) const;
     // whether an info not told can never open again from this state by the rules of the game alone (no walk): its person
     // dead, its quest past the states its condition asks for (gCQuest_PS::SetStatus 0x10157840 never goes back from
     // Success, Failed, Obsolete, Cancelled, Won), a game event it must not know set with nothing clearing it. Only infos
