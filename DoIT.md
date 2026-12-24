@@ -595,12 +595,17 @@ Spis sekcji: Walka: śmierć, ogłuszenie, ciosy, wartości · Statusy i ochrony
 
 ## Rozmowy i zadania
 
-- **[brak, dane]** `gCQuest_PS::CheckDeliveryEntitiesStatus` (Game 0x10156bb0): z dekompilacji wynika tylko, że tablica
-  skoków ma **dwa** adresy (0x10156c50, 0x10156c54; tuż za nimi bajty indeksów 0x10156c58 dla typów 0–13), czyli są
-  tylko dwie gałęzie („sprawdź liczniki i zakończ” oraz „nic”). Fix 1207: typy 0 HasItems i 1 Report **wywnioskowane** z
-  wywołujących (`OnDelivery` nie ustawia im stanu, a ich zadania kończą się w grze) – gałąź liczników. Pozostałe typy
-  nadal bez surowych bajtów `Game.dll` (0x10156bb0–0x10156c70). **[zgad]** Port dla typów 2–13: liczniki pełne →
-  `G3A_Goal_<zadanie>` (otwiera rozmowę Delivery), a zadanie bez takiej rozmowy kończy `checkDeliveryStatus`.
+- **[nasze]** Fix 1569–1572 (menedżer zadań z `Game.dll`, opis w `docs/formats.md`, „Menedżer zadań”): Report (1) –
+  rozmowa Delivery otwarta tylko u postaci z listy z niepełnym licznikiem (gra: samo Running; u nas się nie powtarza),
+  Report bez `DeliveryEntities` kończy się rozmową (gra nic by nie liczyła); zliczani powaleni i zabici to różne osoby
+  (`recordQuestOpponent`, gra liczy każde zdarzenie); zapasowe sprawdzanie celów co 0,5 s (`storyUpdate`) zostaje dla
+  starych zapisów, a własne reguły portu (DriveAway przez powalenie, BringNpc 20 m, EnterArea 7 m bez strefy nawigacji)
+  kończą tylko zadania bez rozmowy Delivery (gra BringNpc bez takiej rozmowy nie kończy wcale). Powalenie celu areny
+  liczy się tylko w arenie w walce (gra: przy zadaniu Running gdziekolwiek).
+- **[zgad]** Fix 1572: odległości warunku Delivery (BringNpc 2000 cm, FollowNpc 500 cm) liczone od pozycji encji celu
+  w plikach świata, gdy nie jest postacią (`World::entityPos`, pierwsze znalezione miejsce o tej nazwie); drużyna
+  bohatera = znacznik `G3A_Party_<postać>` portu (gra: `gCParty_PS` z przywódcą-graczem). **[nasze]** FollowNpc: rozmowa
+  oddania otwarta także, gdy przewodnik portu skończył prowadzenie (`G3A_Arrived_`), choćby stanął dalej niż 500 cm.
 - **[zgad]** Fix 1207: podniesienie ze świata liczy w `OnReceiveItem` ilość stosu (gra w `InsertStack` podaje 1 – dla
   pojedynczych rzeczy świata to samo); czy podnoszenie idzie przez `InsertStack`, czy `TransferItemsTo` – nieodczytane.
   Zużycie przedmiotu (jedzenie, użycie) nie zmniejsza liczników (to nie przeniesienie – `DeleteItems`/zużycie nie woła
@@ -625,7 +630,6 @@ Spis sekcji: Walka: śmierć, ogłuszenie, ciosy, wartości · Statusy i ochrony
   (ustawiany przez silnik) port zastępuje własnym sprawdzaniem obszaru.
 - **[zgad]** Nazwy w nagrodach: `PoliticalSuccess` / `EnclaveSuccess` jako klucze reputacji portu (te same co
   `ModReputPol` / `ModReputEnc`?), `AttribSuccess` przez `attribByTag` (inne nazwy → `NOT MAPPED` w logu).
-- **[zgad]** Report / DriveAway: oddanie kończy zadanie od razu (w grze licznik + `CheckDeliveryEntitiesStatus`).
 - **Rozmowy (Fix 841–846):** warunki 1, 23, 30, 34–39, 40–53 i polecenia strażnika/szefa (`_AI_SayGuardNews`,
   `_AI_SayCrimeInvestigation`, `_AI_SayBossNews`, `_AI_Excuse`, `_AI_Bribe`, `GetGuardAttackReason`) według DLL.
   - **[brak]** `Set{Sleeping,Working,Relaxing}Point` (29–31), `DoLoot` (44): tylko w logu – port nie zna punktów

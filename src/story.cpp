@@ -500,13 +500,13 @@ struct StoryWalk::Sim {
         }
       if(Dialogs::countersFull(*d,st)) setStatus(q,2);
       }
-    else if(in.cond==8 && d->type==1) {
-      for(size_t i=0; i<d->delivery.size(); ++i)
-        if(lower(d->delivery[i])==me && st.counter(q,i)<(i<d->amounts.size() ? std::max(1,d->amounts[i]) : 1)) {
-          ++st.nums["qcount." + lower(q) + "." + std::to_string(i)];
-          break;
-          }
-      if(d->delivery.empty() || Dialogs::countersFull(*d,st)) setStatus(q,2);
+    else if(in.cond==8 && (d->type==1 || d->type==4)) {
+      // (Fix 1571) Report and DriveAway (OnDelivery): the first DeliveryEntity named as the owner - counter + 1, then
+      // CheckDeliveryEntitiesStatus (Viewer::questAfterInfo)
+      bool hit = false;
+      for(size_t i=0; i<d->delivery.size() && !hit; ++i)
+        if(lower(d->delivery[i])==me) { ++st.nums["qcount." + lower(q) + "." + std::to_string(i)]; hit = true; }
+      if((d->type==1 && d->delivery.empty()) || (hit && Dialogs::countersFull(*d,st))) setStatus(q,2);
       }
     else if(in.cond==8 && (d->type==3 || d->type==6 || d->type==13))
       for(auto& e:d->delivery) {
@@ -616,7 +616,10 @@ struct StoryWalk::Sim {
         know("G3A_Goal_"+lq);
         if(d->type==2)
           for(auto& e:d->delivery) dead.emplace(lower(e),"killed for quest " + q + " (assumed)");
-        if(!D.hasFinisher(q)) setStatus(q,2);
+        // (Fix 1569) the types that end by their counters (Dialogs::endsByCounters: CheckDeliveryEntitiesStatus) end with
+        // the goal itself, an info of Delivery or not (OnDelivery does nothing for them, Fix 1571); the others only
+        // without such an info, as before
+        if(!D.hasFinisher(q) || Dialogs::endsByCounters(*d)) setStatus(q,Dialogs::successStatus(d));
         any = true;
         }
       }

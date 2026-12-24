@@ -18,6 +18,12 @@ class Dialogs {
     // named (eCSceneAdmin::GetEntityByName both), x 0.25 when that entity is a person (HasPropertySet 0x1e, gCNPC_PS);
     // 99999 when either is not found. Filled by the viewer (the world); empty: the story walk (no world)
     std::function<float(const std::string& owner, const std::string& entity)> ownerToEntity;
+    // (Fix 1572) the condition Delivery (8) of BringNpc / FollowNpc / Defeat quests (AreConditionsFulfilled 0x101c3b54):
+    // the distance of two entities by name in the world (eCEntity::GetDistanceToEntity / the magnitude of their
+    // positions, cm), negative when either is not found; whether a person of that name exists (GetNPC of the name).
+    // Filled by the world; empty: the story walk and the tests (then the port's flags G3A_Goal / G3A_Arrived stand in)
+    std::function<float(const std::string& a, const std::string& b)> entityDistance;
+    std::function<bool(const std::string& name)>                     npcExists;
     enum Quest : int { NotStarted = 0, Running = 1, Success = 2, Closed = 3 };
 
     // what the player knows and has done: saved with the game
@@ -122,7 +128,24 @@ class Dialogs {
     static bool isRewardCommand(const g3::InfoLine& line);
     static bool rewardPaid(const g3::Info& in, const State& st);
     static void markRewardPaid(const g3::Info& in, State& st);
-    static bool completesOnTalk(const QuestDef* d) { return d==nullptr || (d->type!=0 && d->type!=1); }
+    // (Fix 1571) gCInfo_PS::OnDelivery (Game.dll 0x101c2620, its jump table at 0x101c2bac, index bytes 0x101c2bbc): telling a
+    // Delivery info sets Success itself only for Defeat (3), BringNpc (6), FollowNpc (7) and SpellCast (13); Report (1) and
+    // DriveAway (4) count the owner as a DeliveryEntity (Viewer::questAfterInfo), HasItems (0) hands the items over, and
+    // the other types (2 Kill, 5 Arena, 8 EnterArea, 10 FreeEnclave, 11 Plunder, 12 Sparring) do nothing there - their
+    // counters and CheckDeliveryEntitiesStatus end them. A quest without a .quest file (the game: GetQuest null, nothing)
+    // keeps the port's Success
+    static bool completesOnTalk(const QuestDef* d) {
+      return d==nullptr || d->type==3 || d->type==6 || d->type==7 || d->type==13;
+      }
+    // (Fix 1569) the quest types that world events count up and gCQuest_PS::CheckDeliveryEntitiesStatus (0x10156bb0) ends
+    // as soon as every counter is full: OnNPCKilled (2, 3, 4), OnNPCDefeated (3, 5, 12), OnEnter (8), OnLeave (5, 12),
+    // OnEnclaveStateChanged (10), OnReceiveItem (11), OnSpellCast (13); a Defeat quest only with DeliveryEntities
+    static bool endsByCounters(const QuestDef& d) {
+      return d.type==2 || (d.type==3 && !d.delivery.empty()) || d.type==4 || d.type==5 || d.type==8 || d.type==10 ||
+             d.type==11 || d.type==12 || d.type==13;
+      }
+    // (Fix 1570) the status CheckDeliveryEntitiesStatus gives (0x10156c16): Won (7) for Sparring (12), else Success (2)
+    static int  successStatus(const QuestDef* d) { return d && d->type==12 ? 7 : 2; }
     // FinishedQuests of a quest all over (gCQuest_PS::AreFinishedQuestsFinished: none of them Open, Running or Lost)
     bool   prerequisitesDone(const std::string& quest, const State& st) const;
     bool   overtime(const std::string& quest, const State& st) const;

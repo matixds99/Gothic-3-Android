@@ -450,26 +450,56 @@ bool Dialogs::open(const g3::Info& in, const State& st, const ItemCount& items) 
              st.counter(in.quest,i)<(i<d->amounts.size() ? std::max(1,d->amounts[i]) : 1)) return itemsOk;
         return false;
         }
-      if(hasNpcObjective(d->type)) return itemsOk && npcObjectiveMet(*d,st);
-      if(d->type==11 || d->type==13) return itemsOk && countersFull(*d,st);
-      if(d->type==7)            // FollowNpc: the DeliveryEntities at the DestinationEntity
-        return itemsOk && st.known.count("G3A_Arrived_"+in.quest)>0;
-      // Kill, Defeat, DriveAway, BringNpc, EnterArea, FreeEnclave, ...: the goal is watched in the game
-      // (Viewer::questGoals) and known as G3A_Goal_<quest> when it is reached. (Game.dll checks Defeat by the
-      // defeat flag of the DestinationEntity, BringNpc by the distance of the DeliveryEntities to it; for Kill,
-      // DriveAway and the types from 8 on it asks only for the running quest - the goal check stands in for the
-      // quest manager that we do not have)
-      return itemsOk && st.known.count("G3A_Goal_"+lower(in.quest))>0;
+      // (Fix 1572) the rest as gCInfo_PS::AreConditionsFulfilled reads it (0x101c3b54: the quest Running, then a jump
+      // table at 0x101c5eac by its type 0..7; above 7 straight on). The story walk (no world) keeps the port's flags of
+      // its assumed goals (G3A_Goal_ / G3A_Arrived_)
+      const bool world = !st.storySimulation;
+      if(d->type==3) {          // Defeat: the person named DestinationEntity (GetNPC) beaten by the player
+                                // (gCNPC_PS +0xa4 DefeatedByPlayer); no such person -> true
+        if(!world) return itemsOk && npcObjectiveMet(*d,st);
+        if(d->destination.empty() || (npcExists && !npcExists(d->destination))) return itemsOk;
+        return itemsOk && st.nums.count("defeatedbyplayer." + lower(d->destination))>0;
+        }
+      if(d->type==6) {          // BringNpc: every DeliveryEntity in the party of the player (gCParty_PS, property
+                                // set 0x4d, its leader +0x14 the player) and within 2000 cm (double at 0x10308408) of
+                                // the DestinationEntity; that entity not found -> false
+        if(!world || !entityDistance) return itemsOk && st.known.count("G3A_Goal_"+lower(in.quest))>0;
+        if(d->delivery.empty()) return false;   // "BringNPC quest without delivery entities"
+        if(entityDistance(d->destination,d->destination)<0) return false;
+        for(auto& e:d->delivery) {
+          if(!st.known.count("G3A_Party_"+lower(e))) return false;
+          const float dist = entityDistance(d->destination,e);
+          if(dist<0 || dist>2000.f) return false;
+          }
+        return itemsOk;
+        }
+      if(d->type==7) {          // FollowNpc: every DeliveryEntity found within 500 cm (double at 0x10308328) of the
+                                // DestinationEntity (one not found: a warning, skipped; the destination not found: true)
+        // (ours) the guide of the port that ended its walk at the destination (G3A_Arrived_, ZS_GuidePlayer_Wait) counts
+        // as there: the port's navigation can stop it farther than the game's
+        if(!world || !entityDistance || st.known.count("G3A_Arrived_"+in.quest)) return itemsOk && st.known.count("G3A_Arrived_"+in.quest)>0;
+        if(entityDistance(d->destination,d->destination)<0) return itemsOk;
+        for(auto& e:d->delivery) {
+          const float dist = entityDistance(d->destination,e);
+          if(dist>500.f) return false;
+          }
+        return itemsOk;
+        }
+      // Kill (2), DriveAway (4), Arena (5) and the types from 8 on (EnterArea, FreeEnclave, Plunder, Sparring,
+      // SpellCast): only the running quest - their goal ends them by its counters (CheckDeliveryEntitiesStatus), not
+      // this info (OnDelivery does nothing for them, Fix 1571)
+      return itemsOk;
       }
     case 13: case 20: {         // Cancelled (5), Lost (6) of the game (Fix 619; an older saved game: Closed)
       bool known = false;
       const int gs = in.quest.empty() ? -1 : st.status(in.quest,&known);
       return itemsOk && (known ? gs==(in.cond==13 ? 5 : 6) : q==Closed);
       }
-    case 22: {                  // Won (7) (Fix 619; the port ends its arena quests with Success: that too)
+    case 22: {                  // Won: gEQuestStatus 7 exactly (AreConditionsFulfilled 0x101c412d; Fix 1570: no longer
+                                // Success too - only Sparring, type 12, ends Won); an older saved game: Success
       bool known = false;
       const int gs = in.quest.empty() ? -1 : st.status(in.quest,&known);
-      return itemsOk && (known ? (gs==7 || gs==2) : q==Success) && successEvidence(in.quest,st);
+      return itemsOk && (known ? gs==7 : q==Success) && successEvidence(in.quest,st);
       }
     case 14: case 15: {         // Join / Dismiss (AreConditionsFulfilled 0x101c3370): PartyEnabled of the gCDialog_PS
                                 // of the one talked to (+0x29; SetPartyEnabled, IS_Running_ProcessInfo 24:
@@ -511,8 +541,12 @@ bool Dialogs::open(const g3::Info& in, const State& st, const ItemCount& items) 
         }
       return false;
       }
-    case 10:                    // Success: verify the outcome before giving the quest's reward.
-      return itemsOk && q==Success && successEvidence(in.quest,st);
+    case 10: {                  // Success: gEQuestStatus 2 exactly (AreConditionsFulfilled 0x101c4033; Fix 1570: Won 7
+                                // is not Success), the outcome verified before the reward; an older saved game: Success
+      bool known = false;
+      const int gs = in.quest.empty() ? -1 : st.status(in.quest,&known);
+      return itemsOk && (known ? gs==2 : q==Success) && successEvidence(in.quest,st);
+      }
     case 17:                    // Trade (AreConditionsFulfilled 0x101c4936): TradeEnabled of the owner's gCDialog_PS
                                 // (from the start or SetTradeEnabled - G3A_Trade_<owner>)
       return itemsOk && st.known.count("G3A_Trade_"+lower(in.owner))>0;
@@ -1227,12 +1261,10 @@ bool Dialogs::onReceiveItem(const QuestDef& d, State& st, const std::string& giv
   }
 
 // gCQuest_PS::CheckDeliveryEntitiesStatus (Game.dll 0x10156bb0): for a quest Open, Running or Lost (type 13 SpellCast
-// only Running), types 0..13, a jump through a table of two addresses. Which type takes which branch is not readable
-// without the bytes of Game.dll; read from its callers: HasItems (gCInfo_PS::OnDelivery 0x101c2620 hands the items
-// over and sets no status itself, OnReceiveItem then asks this) and Report (OnDelivery: counter + 1, this) must take the
-// branch that compares the DeliveryCounters with DeliveryAmounts and ends the quest - their quests do end in the game.
-// The port: every DeliveryCounter at its amount (no DeliveryAmounts in the file: 1) -> Success (Won for Sparring 12,
-// as the port did), else -1
+// only Running), types 0..13, a jump through a table of two addresses (0x10156c50: 0x10156bf0 the counters, 0x10156c47
+// the end). (Fix 1569) Its index bytes (0x10156c58, read from the DLL) send every type to the counters except 9
+// (PartDelivery, which no quest file has as a type): every DeliveryCounter at its DeliveryAmount (no DeliveryAmounts in
+// the file: 1) -> SetStatus Won (7) for Sparring (12, 0x10156c16), else Success (2); otherwise -1
 int Dialogs::deliveryResult(const QuestDef& d, const State& st) {
   const int s = st.status(d.name);
   if(!(s==0 || s==1 || s==6) || d.type>13 || d.type==9 || (d.type==13 && s!=1)) return -1;

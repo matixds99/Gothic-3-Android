@@ -5276,6 +5276,18 @@ void World::loadNpcs() {
       else if(!entityPos(entity,cityAt(op),ep)) return 99999.f;
       return (op-ep).length()*k;
       };
+    // (Fix 1572) the condition Delivery of BringNpc / FollowNpc: two entities by name (a person where it stands, else the
+    // place in the world files, looked up near the first one), their distance in cm; -1 when either is not found
+    talks.entityDistance = [this](const std::string& a, const std::string& b) -> float {
+      auto where = [this](const std::string& name, const std::string& town, Float3& p) {
+        if(const long i = npcByEntity(name); i>=0) { p = npcPos(size_t(i)); return true; }
+        return entityPos(name,town,p);   // (cached by name, found or not)
+        };
+      Float3 pa, pb;
+      if(!where(a,"",pa) || !where(b,cityAt(pa),pb)) return -1.f;
+      return (pa-pb).length();
+      };
+    talks.npcExists = [this](const std::string& name) { return npcByEntity(name)>=0; };
   }
   if(onLog)
     onLog("people: " + std::to_string(npcs.size()) + " (" + std::to_string(fromSys) + " of the story, " +

@@ -408,6 +408,38 @@ z liczbą większą niż jeden nie są jeszcze śledzone. Dotychczasowa obsługa
 powalenie jest przybliżeniem; Sparring i SpellCast nie mają jeszcze automatycznej obsługi celu. Pozostałe warunki,
 stany i nagrody inne niż XP nadal wymagają dalszego podłączenia.
 
+### Menedżer zadań `Game.dll` (Fix 1569–1572, odczyt bajtów i dekompilacji)
+
+- **Liczniki** (`gCQuest_PS` +0x6c, po jednym na `DeliveryEntities`) podnoszą zdarzenia `gCQuestManager_PS` → `gCQuest_PS`:
+  `OnNPCKilled` 0x10159110 (typy 2, 3, 4: każda pozycja o nazwie zabitego +1), `OnNPCDefeated` 0x10159490 (typ 3 w każdym
+  stanie; typy 5 i 12 tylko Running: pozycja o nazwie powalonego +1; bohater powalony przez pozycję areny → Lost 6),
+  `OnEnter` 0x10158e20 (typ 8: `DestinationEntity` = strefa, pierwsza pozycja = wchodzący), `OnLeave` 0x10158e90 (typy 5,
+  12: bohater wychodzi z areny w walce, `gCArena_PS` +0x18 = 1 → Lost; pozycja wychodzi z areny → +1),
+  `OnEnclaveStateChanged` 0x10159710 (typ 10), `OnReceiveItem` 0x10158c70 (typy 0, 11), `OnSpellCast` 0x1015acc0 (typ 13),
+  `gCInfo_PS::OnDelivery` 0x101c2620 (typy 1, 4: pierwsza pozycja o nazwie właściciela rozmowy +1). Po każdej zmianie
+  `CheckDeliveryEntitiesStatus`.
+- **`CheckDeliveryEntitiesStatus`** 0x10156bb0: tylko stan Open, Running albo Lost (typ 13 tylko Running); tablica skoków
+  0x10156c50 (0x10156bf0 liczniki, 0x10156c47 koniec), bajty indeksów 0x10156c58 dla typów 0–13: `0,0,0,0,0,0,0,0,0,1,0,0,0,0`
+  – wszystkie typy poza 9 idą do liczników. Wszystkie liczniki ≥ `DeliveryAmounts` → `SetStatus` Won (7) dla typu 12
+  (0x10156c16), inaczej Success (2). Zadanie kończy się od razu w świecie, bez rozmowy.
+- **`OnDelivery`** (rozmowa z warunkiem 8 opowiedziana; tablica 0x101c2bac, bajty indeksów 0x101c2bbc dla typów 1–13:
+  `0,3,1,0,3,1,2,3,3,3,3,3,1`): typ 0 – przekazanie brakujących przedmiotów (`Give`, potem `OnReceiveItem`) i
+  `HUD_MissingItem`; typy 1, 4 – licznik właściciela +1 i sprawdzenie; typy 3, 6, 13 – `SetStatus` Success i dla każdej
+  pozycji `StopBringNPC`, `PartyEnabled`/`SlaveryEnabled`/`MobEnabled` = 0; typ 7 – Success i `StopGuidePlayer`; typy 2, 5,
+  8, 10, 11, 12 – nic (kończą je liczniki).
+- **Warunki rozmów** (`gCInfo_PS::AreConditionsFulfilled` 0x101c3370): Delivery (8) – zadanie Running (0x101c3b54), potem
+  tablica 0x101c5eac dla typów 0–7: typ 0 – właściciel = `DestinationEntity` i gracz ma wszystko
+  (`HaveNPCsAllRequiredItems`); typ 3 – postać `DestinationEntity` (`GetNPC`) ma `DefeatedByPlayer` (`gCNPC_PS` +0xa4),
+  brak takiej postaci → prawda; typ 6 – każda pozycja w drużynie gracza (zestaw własności 0x4d, przywódca +0x14 = gracz)
+  i najwyżej **2000 cm** od `DestinationEntity` (double 0x10308408); typ 7 – każda znaleziona pozycja najwyżej **500 cm**
+  od `DestinationEntity` (double 0x10308328); pozostałe typy (1, 2, 4, 5, 8–13) – samo Running. PartDelivery (9) –
+  Running, typ 0, gracz ma część przedmiotów. Success (10) – stan dokładnie 2 (0x101c4033), Won (22) – dokładnie 7
+  (0x101c412d).
+- **Odstępstwa portu (nasze):** Report (1) – rozmowa otwarta tylko u pozycji z niepełnym licznikiem (nie powtarza się);
+  Report bez `DeliveryEntities` kończy się rozmową; zliczani powaleni / zabici to różne osoby (`recordQuestOpponent`);
+  zapasowe sprawdzanie celów co 0,5 s (`storyUpdate`) dla starych zapisów i własne reguły portu (DriveAway przez powalenie,
+  BringNpc 20 m, EnterArea 7 m bez strefy) tylko dla zadań bez rozmowy Delivery.
+
 ## Postacie: wyliczenia gCNPC_PS
 
 Czytnik encji zachowuje także `PoliticalAlignment`, `Species`, `AttitudeToPlayer2`, `LastPlayerCrime` i `Enclave`

@@ -238,16 +238,18 @@ void Viewer::storyUpdate() {
               const Float3 a = world->npcPos(size_t(i));
               w += " " + e + " follow " + std::to_string(world->followMode(size_t(i))) + ", " +
                    std::to_string(int(std::sqrt((a.x-b.x)*(a.x-b.x)+(a.z-b.z)*(a.z-b.z))/100.f)) + " m from " +
-                   d->destination + " (goal under 8 m)" + (world->npcAlive(size_t(i)) ? "" : ", dead") +
+                   d->destination + " (goal under 20 m)" + (world->npcAlive(size_t(i)) ? "" : ", dead") +
                    (world->npcDefeated(size_t(i)) ? ", down" : "");
               }
             world->onLog(w);
             }
+          // (Fix 1572) 2000 cm as the condition Delivery of the game (0x10308408), before 8 m (ours); without an info of
+          // Delivery the game would not end it at all - the port does (ours)
           reached = Dialogs::allSingleDeliveries(*d,[&](const std::string& e) {
             const int i = world->npcByEntity(e);
             if(i<0 || !world->npcAlive(size_t(i)) || world->npcDefeated(size_t(i))) return false;
             const Float3 a = world->npcPos(size_t(i));
-            return (a.x-b.x)*(a.x-b.x)+(a.z-b.z)*(a.z-b.z)<800.f*800.f;
+            return (a.x-b.x)*(a.x-b.x)+(a.z-b.z)*(a.z-b.z)<2000.f*2000.f;
             });
           break;
           }
@@ -262,14 +264,17 @@ void Viewer::storyUpdate() {
         default: break;
         }
       if(!reached) continue;
+      // (Fix 1569) Kill, Defeat, Arena, Sparring end by their counters (CheckDeliveryEntitiesStatus, Dialogs::endsByCounters)
+      // - here too when the counting events missed them (a game saved before): an info of Delivery does not end them in
+      // the game (OnDelivery, Fix 1571). The goals of the port's own rules (DriveAway by beaten people, BringNpc, a Defeat
+      // of only its DestinationEntity, EnterArea by 7 m) end a quest only without such an info, as before (ours)
+      const bool ends = !D.hasFinisher(q) || (Dialogs::hasNpcObjective(d->type) && Dialogs::endsByCounters(*d));
       if(talkState.known.insert(key).second && world->onLog)
-        world->onLog("quest " + q + ": goal reached" + (D.hasFinisher(q) ? " (to be told)" : ""));
-      if(!D.hasFinisher(q)) done.push_back(q);
+        world->onLog("quest " + q + ": goal reached" + (ends ? "" : " (to be told)"));
+      if(ends) done.push_back(q);
       }
-    for(const auto& q:done) {
-      const auto* d = D.quest(q);
-      questStatus(q,d && (d->type==5 || d->type==12) ? 7 : 2,"verified world objective");
-      }
+    for(const auto& q:done)
+      questStatus(q,Dialogs::successStatus(D.quest(q)),"verified world objective");
   }
   // leading: the guides of the running quests
   for(auto& [q,st]:talkState.quests) {

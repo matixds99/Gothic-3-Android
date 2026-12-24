@@ -199,6 +199,12 @@ Zasady:
 - ~~Fix 1374, `test story`: w `story.txt` założenie `script: BS_Chronicles … used (Dargoth_Chronicles known): RunQuest PC_Hero_FindChumanas, SucceedQuest PC_Hero_FifthTemple`, brak blokady `c8, quest PC_Hero_FifthTemple`.~~ (story.txt 21.12 22:36: `script 1` we wszystkich gałęziach, blokad [a] 0, zadań ukończonych 506 zamiast 504)
 - Zadania bez pliku `.quest` (`Innos_Power`): log `quests: referenced by infos, no quest file (…)`.
 - Pojedynek z Toporkiem, uwolnienie niewolników i Kliffa jako testy scenariuszy – potrzebny zapis z tego miejsca fabuły.
+- Fix 1569–1572 (menedżer zadań z `Game.dll`): w logu po zabiciu / powaleniu celu zadania linie
+  `quest: gCQuestManager_PS::OnNPCKilled …` / `… OnNPCDefeated … counter - Success` i komunikat „Zadanie wypełnione” od
+  razu (Defeat, arena, DriveAway, SpellCast); walka na arenie kończy się stanem Success (rozmowa nagrody otwarta); rozmowy
+  oddania: `quest-core: info … OnDelivery …` (Kill / Arena: „nothing for this type”); przyprowadzenie postaci (BringNpc)
+  – rozmowa oddania otwiera się do 20 m od celu, z postacią w drużynie; stary zapis z wygraną areną – linia
+  `loaded game: Arena quests Won -> Success`. Odesłać też `story.txt` z `test story` (liczby zadań i rozmów vs 21.12).
 
 ## Interakcje i przedmioty
 

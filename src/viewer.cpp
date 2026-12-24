@@ -7242,6 +7242,21 @@ bool Viewer::loadGame(int i, const std::string& path) {
   syncSpellStacks("loaded game");
   itemQuestQuiet = false;
   questReceiptsFromBag("loaded game");
+  // (Fix 1570, ours) the port gave Arena quests (type 5) Won; the game gives them Success (CheckDeliveryEntitiesStatus
+  // 0x10156c16) and their rewards ask Success (ConditionType 10 = status 2 exactly): such a quest of a game saved before
+  // goes back to Success, once at loading
+  if(world!=nullptr) {
+    std::string fixed;
+    for(auto& [k,v]:talkState.nums) {
+      if(v!=7 || k.rfind("qstatus.",0)!=0) continue;
+      const auto* d = world->dialogs().quest(k.substr(8));
+      if(d==nullptr || d->type!=5) continue;
+      v = 2;
+      fixed += " " + d->name;
+      }
+    if(!fixed.empty() && world->onLog)
+      world->onLog("loaded game: Arena quests Won -> Success (CheckDeliveryEntitiesStatus gives Arena Success, Fix 1570):" + fixed);
+    }
   // the hero's own protection is not saved (it does not change in the game): from his player memory again
   if(world!=nullptr) {
     static const char* protTag[6] = {"PROT_BLADE","PROT_IMPACT","PROT_MISSILE","PROT_FIRE","PROT_ICE","PROT_LIGHTNING"};
@@ -10244,17 +10259,27 @@ void Viewer::questAfterInfo(const g3::Info& in) {
     log(head + ": OnDelivery StopBringNPC:" + done);
     }
   else if(in.cond==8 && (d->type==1 || d->type==4)) {
-    for(size_t i=0; i<d->delivery.size(); ++i)
-      if(g3::lowerName(d->delivery[i])==g3::lowerName(in.owner) &&
-         talkState.counter(d->name,i)<(i<d->amounts.size() ? std::max(1,d->amounts[i]) : 1)) {
+    // (Fix 1571) Report and DriveAway (OnDelivery 0x101c29a0): the first DeliveryEntity named as the owner of the info -
+    // its counter + 1, then CheckDeliveryEntitiesStatus (DriveAway too: before, the port counted it and asked nothing)
+    bool hit = false;
+    for(size_t i=0; i<d->delivery.size() && !hit; ++i)
+      if(g3::lowerName(d->delivery[i])==g3::lowerName(in.owner)) {
         ++talkState.nums["qcount."+g3::lowerName(d->name)+"."+std::to_string(i)];
-        break;
+        hit = true;
         }
-    if(d->type==1) {
-      if(d->delivery.empty()) questStatus(d->name,2,"Report to " + in.owner);
-      else checkDeliveryStatus(d->name,"Report to " + in.owner);
-      }
+    log(head + ": OnDelivery " + (d->type==1 ? "Report" : "DriveAway") + " to " + in.owner +
+        (hit ? ": counter + 1, CheckDeliveryEntitiesStatus" : ": not one of its DeliveryEntities - nothing"));
+    // (a Report without DeliveryEntities: the game counts nothing and the quest would stay - the port ends it, ours)
+    if(d->type==1 && d->delivery.empty()) questStatus(d->name,2,"Report to " + in.owner + " (no DeliveryEntities, the port's rule)");
+    else if(hit) checkDeliveryStatus(d->name,std::string(d->type==1 ? "Report" : "DriveAway") + " to " + in.owner + " (OnDelivery)");
     }
+  else if(in.cond==8 && d->type==7)
+    // FollowNpc (OnDelivery 0x101c2b4d): Success (Dialogs::told) and StopGuidePlayer of the one talked to (questStatus
+    // stops the guide)
+    log(head + ": OnDelivery FollowNpc: Success, StopGuidePlayer");
+  else if(in.cond==8)
+    // (Fix 1571) Kill, Arena, EnterArea, FreeEnclave, Plunder, Sparring: OnDelivery does nothing - the counters end them
+    log(head + ": OnDelivery: nothing for this type (the quest ends by its counters, CheckDeliveryEntitiesStatus)");
   }
 
 static const char* questStatusName(int s) {
@@ -10269,7 +10294,9 @@ void Viewer::questChanged(const std::string& quest, int state) {
   int from = talkState.status(quest,&known);
   if(!known) from = talkState.began.count(quest) ? 1 : 0;
   const auto* d = world!=nullptr ? world->dialogs().quest(quest) : nullptr;
-  const int to = state==Dialogs::Running ? 1 : state!=Dialogs::Success ? 3 : d && (d->type==5 || d->type==12) ? 7 : 2;
+  // (Fix 1570) Success of the port: Won only for Sparring (12) - CheckDeliveryEntitiesStatus 0x10156c16 gives an Arena
+  // quest (5) Success, as its rewards (ConditionType 10) ask
+  const int to = state==Dialogs::Running ? 1 : state!=Dialogs::Success ? 3 : Dialogs::successStatus(d);
   if(known && from==to) return;
   questStatus(quest,to,"state of the port " + std::to_string(state),from);
   }
@@ -10548,19 +10575,38 @@ void Viewer::scriptSelfTest() {
     if(v>=0) {
       const auto& D = world->dialogs();
       const auto name = world->npcEntity(size_t(v));
+      const auto lname = g3::lowerName(name);
+      // (Fix 1570) gCQuest_PS::OnNPCDefeated (Game.dll 0x10159490): each DeliveryEntity named as the beaten one - its
+      // counter + 1, then CheckDeliveryEntitiesStatus: a Defeat quest (3, any status - the check asks for Open, Running
+      // or Lost) and, while running, an Arena (5) or Sparring (12) quest end at once (Success; Won for Sparring). Before,
+      // the port only noted the beaten person and the goal check of storyUpdate ended the quest later, only without an
+      // info of Delivery. Which beaten persons count stays the port's rule (distinct people, recordQuestOpponent)
+      std::string done;
+      auto count = [&](const std::string& q, const Dialogs::QuestDef& d) {
+        bool hit = false;
+        for(size_t i=0; i<d.delivery.size(); ++i)
+          if(g3::lowerName(d.delivery[i])==lname) { ++talkState.nums["qcount."+g3::lowerName(q)+"."+std::to_string(i)]; hit = true; }
+        if(!hit) return;
+        done += " " + q + " counter";
+        if(checkDeliveryStatus(q,"OnNPCDefeated " + name)) done += std::string(" - ") + questStatusName(talkState.status(q));
+        };
       for(const auto& q:D.questNames()) {
         const auto* d = D.quest(q);
         const int status = talkState.status(q);
-        if(d && d->type==3 && (status==0 || status==1 || status==2 || status==6))
-          Dialogs::recordQuestOpponent(*d,talkState,name,size_t(v));
+        if(d && d->type==3 && (status==0 || status==1 || status==2 || status==6) &&
+           Dialogs::recordQuestOpponent(*d,talkState,name,size_t(v)))
+          count(q,*d);
         }
       if(a==-1)
         for(const auto& f:arenas) {
           if(f.phase!=2 || f.npc!=size_t(v) || talkState.status(f.quest)!=1 || !inArena(f,heroPos) ||
              !inArena(f,world->npcPos(f.npc))) continue;
           const auto* d = D.quest(f.quest);
-          if(d && (d->type==5 || d->type==12)) Dialogs::recordQuestOpponent(*d,talkState,name,size_t(v));
+          if(d && (d->type==5 || d->type==12) && Dialogs::recordQuestOpponent(*d,talkState,name,size_t(v)))
+            count(f.quest,*d);
           }
+      if(!done.empty() && world->onLog)
+        world->onLog("quest: gCQuestManager_PS::OnNPCDefeated (0x1015ed60) " + name + ":" + done);
       return;
       }
     if(a<0) return;
@@ -16068,13 +16114,12 @@ void Viewer::questsOnNpcKilled(size_t victim) {
         if(listed(i)) { ++talkState.nums["qcount."+lq+"."+std::to_string(i)]; hit = true; }
       if(hit) {
         done += " " + q + " counter";
-        // CheckDeliveryEntitiesStatus: of its two branches (the table at 0x10156c50 holds two addresses) which one these
-        // types take is not read. The port: the counters full are the goal (G3A_Goal_<quest>: the info of Delivery
-        // opens); a quest without such an info ends by CheckDeliveryEntitiesStatus [zgad]
-        if(deliveryCountersFull(q) && !talkState.known.count("G3A_Goal_"+lq)) {
+        // (Fix 1569) CheckDeliveryEntitiesStatus: DriveAway takes the branch of the counters (its index byte at
+        // 0x10156c58) - the counters full end the quest at once, whether an info of Delivery exists or not
+        if(deliveryCountersFull(q)) {
           talkState.known.insert("G3A_Goal_"+lq);
-          done += " full (goal)";
-          if(!D.hasFinisher(q)) checkDeliveryStatus(q,"OnNPCKilled " + name);
+          done += " full";
+          if(checkDeliveryStatus(q,"OnNPCKilled " + name)) done += std::string(" - ") + questStatusName(talkState.status(q));
           }
         }
       }
@@ -16129,12 +16174,12 @@ void Viewer::questsOnSpellCast(const std::string& target, const std::string& spe
       if(g3::lowerName(d->delivery[i])==tg) { ++talkState.nums["qcount."+lq+"."+std::to_string(i)]; hit = true; }
     if(!hit) continue;
     done += " " + q;
-    // the goal of the port: the counters full (G3A_Goal_<quest>: the info of Delivery opens, its OnDelivery ends the quest
-    // with Success); without such an info CheckDeliveryEntitiesStatus ends it (its branch not read [zgad])
-    if(talkState.status(q)==1 && deliveryCountersFull(q) && !talkState.known.count("G3A_Goal_"+lq)) {
+    // (Fix 1569) CheckDeliveryEntitiesStatus (it asks itself for SpellCast the quest Running): the counters full end
+    // the quest at once with Success, whether an info of Delivery exists or not (the index byte of type 13 at 0x10156c58)
+    if(deliveryCountersFull(q)) {
       talkState.known.insert("G3A_Goal_"+lq);
-      done += " (all cast: goal)";
-      if(!D.hasFinisher(q)) checkDeliveryStatus(q,"OnSpellCast " + spell + " on " + target);
+      done += " (all cast)";
+      if(checkDeliveryStatus(q,"OnSpellCast " + spell + " on " + target)) done += " - Success";
       }
     }
   if(world->onLog)

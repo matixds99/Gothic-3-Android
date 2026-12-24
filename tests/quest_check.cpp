@@ -181,9 +181,15 @@ int main() {
     auto anotherReward = hunt; anotherReward.name = "another_reward";
     check(quests.open(anotherReward,progress,{}),"one reward blocked a distinct reward for the same quest");
 
+    // (Fix 1572) the condition Delivery (8) of a Defeat quest asks Game.dll only for the DestinationEntity beaten by the
+    // player (no DestinationEntity: open while running); the distinct beaten people of the port are checked on the
+    // reward (Success, 10) - the test of the same person counted twice moved there
     const auto& duel = *quests.quest("Duel");
-    auto defeat = info("defeat","Duel",8);
+    auto defeat = info("defeat","Duel",10);
+    auto defeatDelivery = info("defeat_delivery","Duel",8);
     progress.quests["Duel"] = Dialogs::Running;
+    check(quests.open(defeatDelivery,progress,{}),"a Defeat quest without DestinationEntity closed its Delivery info");
+    progress.quests["Duel"] = Dialogs::Success;
     check(!Dialogs::recordQuestOpponent(duel,progress,"WrongRival",2),"unrelated opponent recorded");
     check(Dialogs::recordQuestOpponent(duel,progress,"rival",4) &&
           !Dialogs::recordQuestOpponent(duel,progress,"Rival",4) &&
@@ -241,6 +247,81 @@ int main() {
           "one report satisfied multiple recipients or could be repeated");
     turnIn.owner = "Guard";
     check(quests.open(turnIn,progress,{}),"second recipient did not get the report");
+  }
+
+  {
+    // Fix 1569-1572: the quest manager as Game.dll has it (gCQuest_PS::CheckDeliveryEntitiesStatus 0x10156bb0, its index
+    // bytes; gCInfo_PS::OnDelivery 0x101c2620; gCInfo_PS::AreConditionsFulfilled 0x101c3b54, 0x101c4033, 0x101c412d)
+    Dialogs q;
+    q.loadQuest("[Quest]\nName=Away\nType=4\nDeliveryEntities=Thug\n");
+    q.loadQuest("[Quest]\nName=Cast\nType=13\nDeliveryEntities=Tree\nSpellName=Spl_Heal\n");
+    q.loadQuest("[Quest]\nName=Spar\nType=12\nDeliveryEntities=Trainer\n");
+    q.loadQuest("[Quest]\nName=Fight\nType=5\nDeliveryEntities=Champion\n");
+    q.loadQuest("[Quest]\nName=Part\nType=9\nDeliveryEntities=Thing\n");
+    q.loadQuest("[Quest]\nName=Kill\nType=2\nDeliveryEntities=Bandit\n");
+    q.loadQuest("[Quest]\nName=Beat\nType=3\nDestinationEntity=Bully\n");
+    q.loadQuest("[Quest]\nName=Bring\nType=6\nDestinationEntity=Mother\nDeliveryEntities=Child\n");
+    q.loadQuest("[Quest]\nName=Lead\nType=7\nDestinationEntity=FP_Gate\nDeliveryEntities=Guide\n");
+    Dialogs::State st;
+    auto full = [&](const char* name) { st.nums[std::string("qcount.") + name + ".0"] = 1; };
+    for(const char* n:{"Away","Cast","Spar","Fight","Part","Kill","Beat","Bring","Lead"}) st.quests[n] = Dialogs::Running;
+    full("away"); full("cast"); full("spar"); full("fight"); full("part");
+    check(Dialogs::deliveryResult(*q.quest("Away"),st)==2 && Dialogs::deliveryResult(*q.quest("Cast"),st)==2,
+          "DriveAway / SpellCast did not end by their counters (Fix 1569)");
+    check(Dialogs::deliveryResult(*q.quest("Spar"),st)==7 && Dialogs::deliveryResult(*q.quest("Fight"),st)==2,
+          "Sparring is not Won or Arena not Success (Fix 1570)");
+    check(Dialogs::deliveryResult(*q.quest("Part"),st)<0,"type 9 took the branch of the counters");
+    check(Dialogs::successStatus(q.quest("Fight"))==2 && Dialogs::successStatus(q.quest("Spar"))==7,
+          "the Success of the port mapped Arena to Won (Fix 1570)");
+    check(!Dialogs::completesOnTalk(q.quest("Kill")) && !Dialogs::completesOnTalk(q.quest("Fight")) &&
+          !Dialogs::completesOnTalk(q.quest("Away")) && Dialogs::completesOnTalk(q.quest("Beat")) &&
+          Dialogs::completesOnTalk(q.quest("Bring")) && Dialogs::completesOnTalk(q.quest("Lead")) &&
+          Dialogs::completesOnTalk(q.quest("Cast")),"OnDelivery ended the wrong quest types (Fix 1571)");
+    check(Dialogs::endsByCounters(*q.quest("Kill")) && !Dialogs::endsByCounters(*q.quest("Beat")) &&
+          !Dialogs::endsByCounters(*q.quest("Bring")),"the counted quest types are wrong (Fix 1569)");
+
+    auto info = [](const char* name, const char* quest, int cond, const char* owner) {
+      g3::Info i; i.name = name; i.quest = quest; i.cond = cond; i.owner = owner; i.permanent = true;
+      i.lines = {{"Say","npc","player","","","x"}};
+      return i;
+      };
+    // Kill: the info of Delivery opens while the quest runs, its goal not asked (0x101c50a2)
+    check(q.open(info("kill_d","Kill",8,"Boss"),st,{}),"Kill's Delivery info waited for the goal (Fix 1572)");
+    // Defeat: the DestinationEntity beaten by the player (gCNPC_PS DefeatedByPlayer)
+    q.npcExists = [](const std::string& n) { return n=="Bully"; };
+    auto beat = info("beat_d","Beat",8,"Boss");
+    check(!q.open(beat,st,{}),"Defeat's Delivery info opened before its DestinationEntity was beaten");
+    st.nums["defeatedbyplayer.bully"] = 1;
+    check(q.open(beat,st,{}),"Defeat's Delivery info stayed closed after the beating");
+    // BringNpc: in the hero's party and within 2000 cm of the DestinationEntity
+    float childDist = 2500.f, guideDist = 600.f;
+    q.entityDistance = [&](const std::string& a, const std::string& b) -> float {
+      if(a==b) return 0.f;
+      if(b=="Child") return childDist;
+      if(b=="Guide") return guideDist;
+      return -1.f;
+      };
+    auto bring = info("bring_d","Bring",8,"Mother");
+    st.known.insert("G3A_Party_child");
+    check(!q.open(bring,st,{}),"BringNpc opened beyond 2000 cm");
+    childDist = 1999.f;
+    check(q.open(bring,st,{}),"BringNpc stayed closed within 2000 cm in the party");
+    st.known.erase("G3A_Party_child");
+    check(!q.open(bring,st,{}),"BringNpc opened with the person out of the party");
+    // FollowNpc: the guide within 500 cm of the destination
+    auto lead = info("lead_d","Lead",8,"Guide");
+    check(!q.open(lead,st,{}),"FollowNpc opened beyond 500 cm");
+    guideDist = 450.f;
+    check(q.open(lead,st,{}),"FollowNpc stayed closed within 500 cm");
+    // Success (10) is status 2, Won (22) status 7
+    st.quests["Fight"] = Dialogs::Success;
+    st.nums["qstatus.fight"] = 7;
+    Dialogs::recordQuestOpponent(*q.quest("Fight"),st,"Champion",3);
+    check(!q.open(info("fight_s","Fight",10,"Boss"),st,{}) && q.open(info("fight_w","Fight",22,"Boss"),st,{}),
+          "Success / Won conditions did not ask the exact status (Fix 1570)");
+    st.nums["qstatus.fight"] = 2;
+    check(q.open(info("fight_s2","Fight",10,"Boss"),st,{}) && !q.open(info("fight_w2","Fight",22,"Boss"),st,{}),
+          "Success / Won conditions did not ask the exact status (Fix 1570)");
   }
 
   Dialogs::State state;
