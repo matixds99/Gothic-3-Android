@@ -438,7 +438,8 @@ stany i nagrody inne niż XP nadal wymagają dalszego podłączenia.
 - **Odstępstwa portu (nasze):** Report (1) – rozmowa otwarta tylko u pozycji z niepełnym licznikiem (nie powtarza się);
   Report bez `DeliveryEntities` kończy się rozmową; zliczani powaleni / zabici to różne osoby (`recordQuestOpponent`);
   zapasowe sprawdzanie celów co 0,5 s (`storyUpdate`) dla starych zapisów i własne reguły portu (DriveAway przez powalenie,
-  BringNpc 20 m, EnterArea 7 m bez strefy) tylko dla zadań bez rozmowy Delivery.
+  BringNpc 20 m, EnterArea 7 m bez strefy) tylko dla zadań bez rozmowy Delivery; FollowNpc z celem, którego port nie
+  znajduje w plikach świata – rozmowa czeka na dojście przewodnika (Fix 1573; gra przy braku celu otwiera ją od razu).
 
 ## Postacie: wyliczenia gCNPC_PS
 

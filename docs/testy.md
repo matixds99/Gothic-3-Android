@@ -76,6 +76,49 @@ rozstrzyga kolejność danych. Atrybuty, poziom, pora dnia nie są warunkami roz
 `Execute` – lekcje są sytuacyjne). `ClearChildren` nie jest obsługiwane (port też go nie ma). Wynik mówi, gdzie graf się
 nie domyka – nie zastępuje grania (walka, prowadzenie, skrypty świata). Lista w `DoIT.md` („Rozmowy i zadania”).
 
+## Tester rozmów (Fix 1574)
+
+Sprawdza, czy w tej grze nie przepadły rozmowy, które da się powiedzieć w przejściu od nowej gry, i dlaczego.
+
+### Uruchomienie
+
+- konsola: `test dialogs`; przycisk „Tester rozmów” w „Testy i logi”;
+- sam po wczytaniu gry (linie `DIALOGS loaded game: …` w logu);
+- strażnik w trakcie gry: co 2 s, gdy zmieni się stan rozmów (powiedziane, zadania, zabici), sprawdza, czy rozmowa
+  potrzebna innym (ustawia zdarzenie albo jest rodzicem innych, zaczyna zadanie, którego nic innego nie zaczyna) zamknęła
+  się na zawsze. Wtedy od razu liczy całość, pisze w logu `DIALOGS watch: closed for good just now …` i nowe łańcuchy,
+  a na ekranie pokazuje komunikat „Tester rozmów: utracone rozmowy …”.
+
+### Jak liczy
+
+Dwa przejścia fabuły (jak `test story`, gałąź „all”): od nowej gry (raz na sesję, ok. 0,1 s na PC, ok. 0,3 s na
+telefonie) i od stanu tej gry. Rozmowa **utracona** = osiągalna od nowej gry, nieosiągalna stąd i nie powiedziana.
+Każdą utraconą rozmowę łańcuch warunków prowadzi wstecz do **korzenia**: rozmowy, która sama zamknęła się na zawsze
+(np. `Hamlar/FILLER864`, warunek 19 „Ready”: tylko przy zadaniu `Gorn_ShowReddock` otwartym albo trwającym). Rozmowy
+z jednym korzeniem są jedną grupą, razem z zadaniami, których już nie da się zacząć.
+
+„Zamknięta na zawsze” według zasad gry: osoba nie żyje; zadanie w stanie, z którego `gCQuest_PS::SetStatus` nie wraca
+(Success, Failed, Obsolete, Cancelled, Won), a warunek chce innego; zdarzenie, którego rozmowa nie może znać, ustawione
+i żadna rozmowa go nie czyści.
+
+### Wynik (`Gothic3Android/dialogs.txt`)
+
+- podsumowanie: rozmowy, osiągalne od nowej gry, powiedziane, osiągalne stąd, utracone, otwarte teraz;
+- **UTRACONE ŁAŃCUCHY**: korzeń, kategoria i przyczyna, co przepadło razem z nim, droga wstecz („Javier/… <- Hamlar/… <-
+  Hamlar/…”), zadania, których już nie da się zacząć. Kategorie: [d] kolejność gry (zamknęła się, zanim ją powiedziano –
+  sprawdzić na PC, czy w tym miejscu fabuły jest jeszcze dostępna; jeśli tak, błąd portu), [x] wybór, [c] śmierć albo
+  założenie, [a] port, [b] tak samo w grze;
+- pojedyncze utracone (inne zakończenia, powitania);
+- **ZADANIA AKTYWNE**: czym kończy się teraz każde trwające zadanie (rozmowa oddania otwarta teraz, a jeśli nie – dlaczego;
+  liczniki);
+- rozmowy otwarte teraz według osób (gdyby bohater stał przy tej osobie).
+
+### Ograniczenia
+
+Te same założenia co `test story` (zabicie, przyprowadzenie, dojście, przedmioty świata – brane jako zrobione), więc
+„osiągalne stąd” jest raczej za szerokie niż za wąskie: tester nie zgłosi straty, którą tylko gra w świecie by spowodowała.
+Rozmowy sytuacyjne (handel, nauka, przestępstwa, drużyna) nie są liczone.
+
 ## Testy scenariuszy w grze (Fix 1203)
 
 Sprawdzają rzeczy, które wymagają prawdziwego świata (World, walka portu, skrypty `Script_Game.dll`, zapis), na

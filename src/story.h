@@ -54,6 +54,7 @@ class StoryWalk {
       char        cat = 0;      // 'a' port, 'b' the game itself, 'c' an assumption of the walk, 'x' a choice of the
                                 // branch (not stuck), 'd' done already (told before, its quest over)
       std::string text;
+      std::vector<size_t> path; // (Fix 1574) the infos of the chain: the root (where it stops) first, the info asked last
       };
 
     struct Result {
@@ -86,6 +87,38 @@ class StoryWalk {
     // the report: a few lines per branch, then the infos no branch reaches with their roots (story.txt and the log)
     std::vector<std::string> report(const Options& opt, const std::vector<Result>& res) const;
 
+    // (Fix 1574) the dialog tester ("test dialogs", Viewer::dialogTest): which infos this game has lost for good - those
+    // the walk reaches from a new game (fromStart: Result::got of the branch "all") that it no longer reaches from the
+    // state now and that were not told - grouped by the info where the chain stops (its root, Block::path), with the
+    // infos open now and how each running quest ends
+    struct Lost {
+      size_t              root = 0;              // the info where the chain stops
+      Block               why;                   // the reason at the root
+      std::vector<size_t> infos;                 // the infos lost with it (the root first)
+      std::vector<std::string> quests;           // quests that can no longer begin because of it
+      std::vector<std::string> chains;           // a few of its infos with the way back to the root ("a <- b <- root")
+      bool                chain = false;         // more than the root itself, or other infos needed it
+      };
+    struct QuestEnd {
+      std::string         quest, text;           // a running quest: how it ends now
+      };
+    struct Check {
+      size_t                    fromStart = 0, told = 0, reachHere = 0, lostAll = 0, ignored = 0;
+      std::vector<Lost>         lost;            // chains first, then by the name of the root
+      std::vector<size_t>       openNow;         // infos open now (wherever their person is), not told
+      std::vector<QuestEnd>     running;
+      double                    ms = 0;
+      };
+    Branch              branchAll() const { return {"all","wszystko, co się otworzy, w kolejności danych",{},{}}; }
+    Check               check(const Options& here, const std::vector<char>& fromStart) const;
+    // whether an info not told can never open again from this state by the rules of the game alone (no walk): its person
+    // dead, its quest past the states its condition asks for (gCQuest_PS::SetStatus 0x10157840 never goes back from
+    // Success, Failed, Obsolete, Cancelled, Won), a game event it must not know set with nothing clearing it. Only infos
+    // whose loss takes something else with them (an event or a parent other infos need, a quest nothing else begins)
+    bool                closedForGood(size_t info, const Dialogs::State& st, const std::function<bool(const std::string&)>& dead,
+                                      std::string* why = nullptr) const;
+    std::string         infoName(size_t info) const;
+
     // the names of the gEInfoCondType values the walk does not play (crimes, guards, the party, lessons, trade): the
     // situation of the world decides them, not the story
     static bool situationCond(uint32_t c);
@@ -102,9 +135,13 @@ class StoryWalk {
     std::map<std::string,std::vector<size_t>> failers;   // lower case quest -> infos that fail / cancel it
     std::map<std::string,size_t>         byName;         // lower case info name -> index
     std::vector<size_t>                  endGame;        // infos with EndGame
+    std::set<std::string>                cleared;        // (Fix 1574) lower case events some info clears (ClearGameEvent)
+    std::set<std::string>                needed;         // (Fix 1574) lower case names other infos need (parent, knows)
 
     struct Sim;
     void   closure(size_t info, std::set<size_t>& out) const;
     void   blockersOf(const std::set<size_t>& cl, std::set<size_t>& avoid) const;
     Block  why(const Sim& s, size_t info, std::set<size_t>& seen, int depth) const;
+    Block  whyAt(const Sim& s, size_t info, std::set<size_t>& seen, int depth) const;
+    bool   matters(size_t info, const Dialogs::State& st) const;
   };

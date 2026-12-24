@@ -482,6 +482,24 @@ class Viewer final : public Tempest::Window {
     // copy of the state of the talks - from the start of a new game, or from the state now ("here": the bag, the dead,
     // the talks and quests of this game). The log (STORY ...) and Gothic3Android/story.txt; the game is not touched
     void                     storyTest(const std::string& args, const char* from);
+    // (Fix 1205/1574) the options of the walk: from the start of a new game, or from the state of this game ("here")
+    StoryWalk::Options       storyOptions(bool here) const;
+    // (Fix 1574) the dialog tester: "test dialogs" and the button "Tester rozmów" - which infos this game has lost for good
+    // (reached by the walk from a new game, no longer from here, not told), grouped by the info where the chain stops,
+    // the running quests and how each ends, the infos open now; Gothic3Android/dialogs.txt and the log (DIALOGS ...).
+    // dialogWatch (every 2 s in the game): when the talk state changes and an info that others need closes for good
+    // (StoryWalk::closedForGood), the check runs at once and the new losses go to the log and a toast
+    void                     dialogTest(const std::string& args, const char* from);
+    void                     dialogWatch();
+    bool                     dialogPrepare();
+    // the infos reached from a new game that have closed for good now (StoryWalk::closedForGood), not found before
+    std::vector<std::pair<size_t,std::string>> dialogClosedNow();
+    std::unique_ptr<StoryWalk> dlgWalk;
+    const Dialogs*           dlgOf = nullptr;
+    std::vector<char>        dlgStart;           // reached by the walk from a new game (by info)
+    std::set<size_t>         dlgClosedSeen;      // infos dialogWatch found closed for good already
+    std::set<size_t>         dlgRootsSeen;       // roots of losses already written
+    uint64_t                 dlgSig = 0, dlgAt = 0;
     // whether the port carries out a command of the infos (kInfoCommandsDone of gamescript.cpp or a bound script)
     bool                     infoCommandDone(const std::string& command) const;
     void                     scenarioTick(float dt);

@@ -943,23 +943,7 @@ void Viewer::scenDual(float dt) {
     }
   }
 
-// (Fix 1205) The walk through the story (src/story.cpp, Fix 1204): "test story" from the start of a new game, "test
-// story here" from the state of this game (its talks and quests, the bag, the dead). It runs at once on copies - the
-// world and the talk state of the game are not touched - and writes the log (STORY ...) and Gothic3Android/story.txt
-void Viewer::storyTest(const std::string& args, const char* from) {
-  namespace fs = std::filesystem;
-  auto log = [this](const std::string& s) { if(world && world->onLog) world->onLog(s); };
-  if(world==nullptr || world->dialogs().size()==0) {
-    const std::string why = "najpierw rozpocznij albo wczytaj grę (rozmowy nie wczytane)";
-    log("STORY: not started - " + why + " (Fix 1205)");
-    if(screen==Screen::Console) conPrint("test story: " + why,3);
-    toast = "Przejście fabuły: " + why;
-    toastUntil = Application::tickCount()+3500;
-    return;
-    }
-  const bool here = lower(args)=="here";
-  const auto& D = world->dialogs();
-  StoryWalk walk(D);
+StoryWalk::Options Viewer::storyOptions(bool here) const {
   StoryWalk::Options opt;
   opt.eventSource = [this](const std::string& e) { return storyEventSource(e); };
   opt.commandDone = [this](const std::string& c) { return infoCommandDone(c); };
@@ -978,6 +962,27 @@ void Viewer::storyTest(const std::string& args, const char* from) {
     opt.start.day  = 1;
     opt.start.hour = 0;
     }
+  return opt;
+  }
+
+// (Fix 1205) The walk through the story (src/story.cpp, Fix 1204): "test story" from the start of a new game, "test
+// story here" from the state of this game (its talks and quests, the bag, the dead). It runs at once on copies - the
+// world and the talk state of the game are not touched - and writes the log (STORY ...) and Gothic3Android/story.txt
+void Viewer::storyTest(const std::string& args, const char* from) {
+  namespace fs = std::filesystem;
+  auto log = [this](const std::string& s) { if(world && world->onLog) world->onLog(s); };
+  if(world==nullptr || world->dialogs().size()==0) {
+    const std::string why = "najpierw rozpocznij albo wczytaj grę (rozmowy nie wczytane)";
+    log("STORY: not started - " + why + " (Fix 1205)");
+    if(screen==Screen::Console) conPrint("test story: " + why,3);
+    toast = "Przejście fabuły: " + why;
+    toastUntil = Application::tickCount()+3500;
+    return;
+    }
+  const bool here = lower(args)=="here";
+  const auto& D = world->dialogs();
+  StoryWalk walk(D);
+  const StoryWalk::Options opt = storyOptions(here);
   const uint64_t t0 = Application::tickCount();
   const auto branches = walk.branches();
   log("STORY: begins (" + std::string(from) + ", " + (here ? "from the state now" : "from the start of a new game") + "): " +
@@ -1019,3 +1024,203 @@ void Viewer::storyTest(const std::string& args, const char* from) {
   toastUntil = Application::tickCount()+6000;
   }
 
+
+// (Fix 1574) The dialog tester: which infos this game has lost for good, and why (StoryWalk::check). The walk from a new
+// game (once, ~0.3 s) gives what can be reached at all; the walk from the state now what is still reachable; an info
+// reached by the first, not by the second and not told is lost - grouped by the info where its chain stops (the root:
+// e.g. Hamlar's info of Ready (19) closed once Gorn_ShowReddock ended, and with it Hamlar_gotoReddock and Javier's report)
+bool Viewer::dialogPrepare() {
+  if(world==nullptr || world->dialogs().size()==0) return false;
+  const Dialogs* D = &world->dialogs();
+  if(dlgWalk && dlgOf==D && dlgStart.size()==D->all().size()) return true;
+  const uint64_t t0 = Application::tickCount();
+  dlgWalk = std::make_unique<StoryWalk>(*D);
+  dlgOf = D;
+  const auto R = dlgWalk->run(storyOptions(false),dlgWalk->branchAll());
+  dlgStart = R.got;
+  size_t n = 0;
+  for(char c:dlgStart) n += c!=0;
+  if(world->onLog)
+    world->onLog("DIALOGS: the walk from a new game reaches " + std::to_string(n) + " of " + std::to_string(D->all().size()) +
+                 " infos (" + std::to_string(Application::tickCount()-t0) + " ms, Fix 1574)");
+  return true;
+  }
+
+std::vector<std::pair<size_t,std::string>> Viewer::dialogClosedNow() {
+  std::vector<std::pair<size_t,std::string>> out;
+  if(!dlgWalk || world==nullptr) return out;
+  std::set<std::string> deadSet;
+  for(size_t i=0; i<world->npcCount(); ++i)
+    if(!world->npcAlive(i)) deadSet.insert(lower(world->npcEntity(i)));
+  const std::function<bool(const std::string&)> dead = [&](const std::string& e) { return deadSet.count(lower(e))>0; };
+  for(size_t i=0; i<dlgStart.size(); ++i) {
+    if(!dlgStart[i] || dlgClosedSeen.count(i)) continue;
+    std::string why;
+    if(!dlgWalk->closedForGood(i,talkState,dead,&why)) continue;
+    dlgClosedSeen.insert(i);
+    out.emplace_back(i,why);
+    }
+  return out;
+  }
+
+void Viewer::dialogWatch() {
+  if(world==nullptr || screen!=Screen::Game || !started) return;
+  const uint64_t now = Application::tickCount();
+  if(now<dlgAt) return;
+  dlgAt = now+2000;
+  // a cheap signature of the state of the talks: the known names, the quests, the dead
+  std::hash<std::string> hs;
+  uint64_t h = 1469598103934665603ull ^ uint64_t(talkState.known.size());
+  for(auto& [q,v]:talkState.quests) h = (h*1099511628211ull) ^ (uint64_t(hs(q)) + uint64_t(v)*31u);
+  for(auto& [k,v]:talkState.nums) if(k.rfind("qstatus.",0)==0) h = (h*1099511628211ull) ^ (uint64_t(hs(k)) + uint64_t(v)*7u);
+  size_t dead = 0;
+  for(size_t i=0; i<world->npcCount(); ++i) if(!world->npcAlive(i)) ++dead;
+  h ^= uint64_t(dead)*2654435761ull;
+  if(h==dlgSig) return;
+  const bool first = dlgSig==0;
+  dlgSig = h;
+  if(!dialogPrepare()) return;
+  const auto fresh = dialogClosedNow();
+  // the first look of a game (a new one, or loaded without a check): what is closed already is noted, not reported here
+  if(fresh.empty() || first) return;
+  if(world->onLog) {
+    std::string l;
+    for(size_t k=0; k<fresh.size() && k<12; ++k) l += (k ? "; " : " ") + dlgWalk->infoName(fresh[k].first) + ": " + fresh[k].second;
+    if(fresh.size()>12) l += "; ... +" + std::to_string(fresh.size()-12);
+    world->onLog("DIALOGS watch: closed for good just now (" + std::to_string(fresh.size()) + "):" + l + " - the check runs (Fix 1574)");
+    }
+  dialogTest("watch","the dialog watch");
+  }
+
+void Viewer::dialogTest(const std::string& args, const char* from) {
+  namespace fs = std::filesystem;
+  auto log = [this](const std::string& s) { if(world && world->onLog) world->onLog(s); };
+  const bool atLoad = args=="load", watch = args=="watch", manual = !atLoad && !watch;
+  if(!dialogPrepare()) {
+    if(manual) {
+      const std::string why = "najpierw rozpocznij albo wczytaj grę (rozmowy nie wczytane)";
+      log("DIALOGS: not started - " + why + " (Fix 1574)");
+      if(screen==Screen::Console) conPrint("test dialogs: " + why,3);
+      toast = "Tester rozmów: " + why;
+      toastUntil = Application::tickCount()+3500;
+      }
+    return;
+    }
+  const auto& D = world->dialogs();
+  const auto& all = D.all();
+  const auto& W = *dlgWalk;
+  const auto C = W.check(storyOptions(true),dlgStart);
+  if(atLoad) { dialogClosedNow(); dlgSig = 0; }       // what is closed in the loaded game is reported here, not by the watch
+  auto info = [&](size_t i) {
+    const auto& in = all[i];
+    return in.owner + "/" + in.name + " [c" + std::to_string(in.cond) + (in.quest.empty() ? std::string() : " " + in.quest) + "]";
+    };
+  auto cat = [](char c) -> std::string {
+    switch(c) {
+      case 'd': return "kolejność gry: zamknęła się, zanim została powiedziana";
+      case 'x': return "wybór w tej grze (zdarzenie, które ją zamyka)";
+      case 'c': return "osoba nie żyje albo założenie symulacji";
+      case 'a': return "PODEJRZANE: warunek nieznany portowi";
+      case 'b': return "tak samo w grze (nic tego nie ustawia)";
+      default:  return "?";
+      }
+    };
+  size_t chains = 0, singles = 0;
+  for(auto& g:C.lost) (g.chain ? chains : singles)++;
+  std::vector<std::string> lines, logLines;
+  const std::string head = "DIALOGS " + std::string(from) + ": rozmów " + std::to_string(all.size()) + ", osiągalnych z nowej gry " +
+                           std::to_string(C.fromStart) + ", powiedzianych " + std::to_string(C.told) + ", osiągalnych stąd " +
+                           std::to_string(C.reachHere) + ", UTRACONYCH " + std::to_string(C.lostAll) + " (łańcuchy " + std::to_string(chains) +
+                           ", pojedyncze " + std::to_string(singles) + "), otwartych teraz " + std::to_string(C.openNow.size()) +
+                           ", zadań aktywnych " + std::to_string(C.running.size()) + ", " + std::to_string(int(C.ms)) + " ms (Fix 1574)";
+  lines.push_back(head);
+  logLines.push_back(head);
+  lines.push_back("");
+  lines.push_back("== UTRACONE ŁAŃCUCHY: rozmowa, która zamknęła się na zawsze, i to, co straciło się razem z nią ==");
+  size_t newRoots = 0;
+  std::string firstNew;
+  for(auto& g:C.lost) {
+    if(!g.chain) continue;
+    const bool fresh = dlgRootsSeen.insert(g.root).second;
+    if(fresh) { ++newRoots; if(firstNew.empty()) firstNew = all[g.root].owner + " (" + (all[g.root].quest.empty() ? all[g.root].name : all[g.root].quest) + ")"; }
+    const bool rootLost = !g.infos.empty() && g.infos.front()==g.root;
+    std::vector<std::string> v;
+    v.push_back("UTRACONE " + info(g.root) + " - [" + std::string(1,g.why.cat) + "] " + cat(g.why.cat) + ": " + g.why.text +
+                (rootLost ? std::string() : std::string(" (ta rozmowa sama: ") +
+                 (!all[g.root].permanent && talkState.known.count(all[g.root].name) ? "powiedziana wcześniej" : "nieosiągalna z nowej gry") + ")"));
+    std::string with;
+    size_t n = 0;
+    for(size_t k=rootLost ? 1 : 0; k<g.infos.size(); ++k) {
+      if(++n>14) { with += "; ... +" + std::to_string(g.infos.size()-k); break; }
+      with += (with.empty() ? "" : "; ") + info(g.infos[k]);
+      }
+    if(!with.empty()) v.push_back("   razem z nią (" + std::to_string(g.infos.size()-(rootLost ? 1 : 0)) + "): " + with);
+    for(auto& c:g.chains) v.push_back("   łańcuch: " + c);
+    if(!g.quests.empty()) {
+      std::string q;
+      for(auto& x:g.quests) q += (q.empty() ? "" : ", ") + x;
+      v.push_back("   zadania, których już nie da się zacząć: " + q);
+      }
+    if(g.why.cat=='d' || g.why.cat=='a')
+      v.push_back("   sprawdzić na PC: czy w tym miejscu fabuły " + all[g.root].owner + " ma jeszcze tę rozmowę - jeśli tak, błąd portu");
+    for(auto& x:v) lines.push_back(x);
+    if(fresh || !watch) for(auto& x:v) logLines.push_back("DIALOGS " + x);
+    }
+  if(chains==0) lines.push_back("brak");
+  lines.push_back("");
+  lines.push_back("== POJEDYNCZE (nic innego od nich nie zależy: inne zakończenia, powitania, rozmowy po fakcie) ==");
+  {
+    size_t n = 0;
+    for(auto& g:C.lost) {
+      if(g.chain) continue;
+      if(++n>80) { lines.push_back("... +" + std::to_string(singles-80)); break; }
+      lines.push_back(info(g.root) + " - [" + std::string(1,g.why.cat) + "] " + g.why.text);
+      }
+    if(singles==0) lines.push_back("brak");
+  }
+  lines.push_back("");
+  lines.push_back("== ZADANIA AKTYWNE: czym kończy się każde z nich teraz ==");
+  for(auto& e:C.running) {
+    lines.push_back(e.quest + ": " + e.text);
+    if(!watch) logLines.push_back("DIALOGS quest " + e.quest + ": " + e.text);
+    }
+  if(C.running.empty()) lines.push_back("brak");
+  lines.push_back("");
+  lines.push_back("== OTWARTE TERAZ (gdyby bohater stał przy tej osobie; bez sytuacyjnych: handel, nauka, przestępstwa) ==");
+  {
+    std::map<std::string,std::vector<std::string>> byOwner;
+    for(size_t i:C.openNow) byOwner[all[i].owner].push_back(all[i].name + (all[i].quest.empty() ? std::string() : " (" + all[i].quest + ")"));
+    size_t n = 0;
+    for(auto& [o,v]:byOwner) {
+      if(++n>150) { lines.push_back("... +" + std::to_string(byOwner.size()-150) + " osób"); break; }
+      std::string l = o + ":";
+      for(auto& x:v) l += " " + x;
+      lines.push_back(l);
+      }
+  }
+  for(auto& l:logLines) log(l);
+  const fs::path dir = !saveDir.empty() ? fs::path(saveDir) : settingsFile.empty() ? fs::path(".") : fs::path(settingsFile).parent_path();
+  const fs::path file = dir/"dialogs.txt";
+  std::ofstream out(file,std::ios::trunc);
+  if(out) {
+    char when[32] = {};
+    const std::time_t t = std::time(nullptr);
+    std::strftime(when,sizeof(when),"%Y-%m-%d %H:%M",std::localtime(&t));
+    out << "Gothic 3 Android: tester rozmów (Fix 1574), " << when << ", " << from << "\n";
+    out << "Utracona = osiągalna w przejściu od nowej gry, nieosiągalna od stanu tej gry, nie powiedziana. Kategorie: [d] kolejność gry, "
+           "[x] wybór, [c] śmierć / założenie, [a] port, [b] tak samo w grze\n\n";
+    for(auto& l:lines) out << l << "\n";
+    }
+  log("DIALOGS: result -> " + file.string() + (out ? "" : " (cannot write)"));
+  if(manual) {
+    const std::string sum = "utracone " + std::to_string(C.lostAll) + " (łańcuchy " + std::to_string(chains) + "), otwarte teraz " +
+                            std::to_string(C.openNow.size()) + " (dialogs.txt)";
+    if(screen==Screen::Console) conPrint("tester rozmów: " + sum,2);
+    toast = "Tester rozmów: " + sum;
+    toastUntil = Application::tickCount()+6000;
+    }
+  else if(newRoots>0) {
+    toast = "Tester rozmów: utracone rozmowy (" + std::to_string(newRoots) + "): " + firstNew + " - dialogs.txt";
+    toastUntil = Application::tickCount()+6000;
+    }
+  }

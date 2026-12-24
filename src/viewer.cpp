@@ -1963,6 +1963,8 @@ void Viewer::render() {
         world->endHeroKneel(3);     // the talk with the statue over: he gets up     // the window of a body gone some other way (a loaded game): he gets up
       restAt(4);
       if(walk) { const auto t0 = pclk::now(); storyUpdate(); const auto us = uint64_t(std::chrono::duration_cast<std::chrono::microseconds>(pclk::now()-t0).count()); if(us>=40000 && world && world->onLog) world->onLog("profile: slow part storyUpdate took " + std::to_string(us/1000) + " ms (Fix 923)"); }
+      // (Fix 1574) the dialog tester's watch: every 2 s, the check only when an info others need closed for good
+      if(walk && !scen.active) dialogWatch();
       restAt(5);
       world->heroSwimming = heroWater==2;
       world->heroSprinting = heroSprint && heroSpeed>1.f;
@@ -3775,7 +3777,7 @@ namespace {
 enum MenuAction {
   ActNew=1, ActContinue, ActOptions, ActAbout, ActExit, ActResume, ActMainMenu, ActBack, ActSaveMenu, ActLoadMenu,
   ActGrass, ActTexFilter, ActShadows, ActDay, ActFps, ActFpsLimit, ActLook, ActMusic, ActTts, ActTtsSpeed, ActVolMaster, ActVolVoice, ActVolMusic, ActVolEffects, ActVolAmbient, ActUi, ActSpeed, ActTest, ActVideos, ActWait, ActAltBalance, ActDifficulty,
-  ActDistance, ActRelief, ActSpecular, ActFarZone, ActTextures, ActHints, ActConsole, ActQuality, ActBright, ActContrast, ActEffects, ActUiScale, ActScriptReport, ActPartyTeleport, ActWisp, ActLogMode, ActQuickBar, ActPotionButtons, ActThreads, ActRenderScale, ActWorldOnly, ActGpuSkin, ActCharButton, ActQuickSaveButtons, ActScenarios, ActStory, ActRain, ActFog, ActQuickLoot, ActSunLight, ActOcclusion, ActBench, ActRTest,
+  ActDistance, ActRelief, ActSpecular, ActFarZone, ActTextures, ActHints, ActConsole, ActQuality, ActBright, ActContrast, ActEffects, ActUiScale, ActScriptReport, ActPartyTeleport, ActWisp, ActLogMode, ActQuickBar, ActPotionButtons, ActThreads, ActRenderScale, ActWorldOnly, ActGpuSkin, ActCharButton, ActQuickSaveButtons, ActScenarios, ActStory, ActDialogs, ActRain, ActFog, ActQuickLoot, ActSunLight, ActOcclusion, ActBench, ActRTest,
   ActOptGroup = 100,     // + the group (7 of them)
   ActWispTake = 120      // (Fix 1020) + the option of what the wisp takes (10)      // + the group (6 of them): before, the next action after it was taken for a group
   };
@@ -4388,6 +4390,15 @@ void Viewer::menuAction(int a) {
         break;
         }
       storyTest("","the button of Testy i logi");
+      break;
+    case ActDialogs:
+      // (Fix 1574) the dialog tester from the options: at once, on copies (StoryWalk::check)
+      if(!started || world==nullptr) {
+        toast = "Tester rozmów: najpierw rozpocznij albo wczytaj grę";
+        toastUntil = Application::tickCount()+3000;
+        break;
+        }
+      dialogTest("","the button of Testy i logi");
       break;
     case ActScriptReport:
       settings.scriptReport = 1-settings.scriptReport; saveSettings();
@@ -6599,6 +6610,8 @@ void Viewer::resetStory(const char* why) {
   friendSpots.clear(); friendSpotT = friendSwapT = friendChatT = 0;
   storyAt = 0; gathered = false; shAt = 0; mobCheckAt = 0; mobFireclanLogged = false;
   guardTalkAt.clear();
+  // (Fix 1574) the dialog tester begins this game afresh (what was lost in the game before is not this game's)
+  dlgClosedSeen.clear(); dlgRootsSeen.clear(); dlgSig = 0; dlgAt = 0;
   if(world!=nullptr && world->onLog)
     world->onLog(std::string("story reset (") + why + ", Fix 1483): routines back to the first ones:" + (log.empty() ? std::string(" none changed") : log) +
                  "; " + std::to_string(towns) + " town states of the scripts (Switched, PoliticalAlignment) cleared, the friends' places at Ardea's fire forgotten");
@@ -7354,6 +7367,8 @@ bool Viewer::loadGame(int i, const std::string& path) {
   if(world->onLog)
     world->onLog("loaded game " + (path.empty() ? std::to_string(i+1) : path) + ": " + std::to_string(inventory.size()) + " items, " +
                  std::to_string(taken.size()) + " taken from the world");
+  // (Fix 1574) the dialog tester on the state just loaded: what this game has lost already
+  dialogTest("load","loaded game");
   return true;
   }
 
@@ -14923,6 +14938,8 @@ void Viewer::paintOptions(Painter& p) {
       add("Testy scenariuszy",{"uruchom"},nullptr,ActScenarios,true);
       // (Fix 1205) a button: the walk through the story without playing (story.txt)
       add("Przejście fabuły",{"uruchom"},nullptr,ActStory,true);
+      // (Fix 1574) a button: the dialog tester - lost infos of this game and how the running quests end (dialogs.txt)
+      add("Tester rozmów",{"uruchom"},nullptr,ActDialogs,true);
       // (Fix 1264/1265) a button: the performance test where the hero stands (the profiles and each option of the picture)
       add("Test wydajności",{"uruchom"},nullptr,ActBench,true);
       // (Fix 1279) the risky parts of the drawing one by one: errors, checks, crashes

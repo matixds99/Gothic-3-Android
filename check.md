@@ -205,6 +205,13 @@ Zasady:
   oddania: `quest-core: info … OnDelivery …` (Kill / Arena: „nothing for this type”); przyprowadzenie postaci (BringNpc)
   – rozmowa oddania otwiera się do 20 m od celu, z postacią w drużynie; stary zapis z wygraną areną – linia
   `loaded game: Arena quests Won -> Success`. Odesłać też `story.txt` z `test story` (liczby zadań i rozmów vs 21.12).
+- Fix 1573–1574 (zgłoszenie 24.12: brak raportu Javiera „Ardea wolna”): po wczytaniu gry linie `DIALOGS loaded game: …`
+  i `dialogs.txt` – czy łańcuch z korzeniem `Hamlar/FILLER864` (`Gorn_ShowReddock` Success) jest w „UTRACONE ŁAŃCUCHY”.
+  Nowa gra: wypytać Hamlara po uwolnieniu Ardei, iść z Gornem – w logu `entity FP_Reddock at …` (port znalazł cel)
+  albo `entity FP_Reddock: not in …` (nie znalazł: rozmowa Gorna czeka na dojście, Fix 1573), na miejscu
+  `quest-core: info … OnDelivery FollowNpc` dopiero w Reddock, potem rozmowa z Javierem (`FILLER938`). Bez rozmowy z
+  Hamlarem strażnik powinien zgłosić stratę od razu po zakończeniu zadania Gorna (`DIALOGS watch: closed for good just
+  now`) – porównać z PC, czy tam po dojściu z Gornem Hamlar nadal daje to zadanie.
 
 ## Interakcje i przedmioty
 

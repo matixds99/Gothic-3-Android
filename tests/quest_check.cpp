@@ -295,8 +295,9 @@ int main() {
     check(q.open(beat,st,{}),"Defeat's Delivery info stayed closed after the beating");
     // BringNpc: in the hero's party and within 2000 cm of the DestinationEntity
     float childDist = 2500.f, guideDist = 600.f;
+    bool destKnown = true;
     q.entityDistance = [&](const std::string& a, const std::string& b) -> float {
-      if(a==b) return 0.f;
+      if(a==b) return destKnown ? 0.f : -1.f;
       if(b=="Child") return childDist;
       if(b=="Guide") return guideDist;
       return -1.f;
@@ -313,6 +314,13 @@ int main() {
     check(!q.open(lead,st,{}),"FollowNpc opened beyond 500 cm");
     guideDist = 450.f;
     check(q.open(lead,st,{}),"FollowNpc stayed closed within 500 cm");
+    // (Fix 1573) the destination not found by the port: closed until the guide of the port arrived (Fix 1572 opened it)
+    destKnown = false;
+    check(!q.open(lead,st,{}),"FollowNpc opened with its destination not found by the port (Fix 1573)");
+    st.known.insert("G3A_Arrived_Lead");
+    check(q.open(lead,st,{}),"FollowNpc stayed closed after the guide arrived (Fix 1573)");
+    st.known.erase("G3A_Arrived_Lead");
+    destKnown = true;
     // Success (10) is status 2, Won (22) status 7
     st.quests["Fight"] = Dialogs::Success;
     st.nums["qstatus.fight"] = 7;
@@ -647,6 +655,58 @@ int main() {
     g3::rules::infoSpawnPosition(g,false,ref,pl,o);
     check(o[0]==1 && o[1]==2 && o[2]==3,"Spawn: lpos without Entity1 not from the zero vector");
     check(!infoSpawnPlan("",true,true).atEntity1,"Spawn: an empty ID1 took the first way");
+  }
+
+  {
+    // Fix 1574, the dialog tester on the report of 24.12: Hamlar's info of Ready (19) to the quest of Gorn's leading sets
+    // the event his quest needs; once Gorn's quest ended without it, Hamlar's quest and Javier's report are lost - one
+    // chain with its root at Hamlar's info, reason "quest over" (d)
+    auto info = [](const char* name, const char* owner, uint32_t cond, const char* quest = "") {
+      g3::Info in; in.name = name; in.owner = owner; in.cond = cond; in.type = 3; in.quest = quest; return in;
+      };
+    std::vector<g3::Info> v;
+    v.push_back(info("G1","Gorn",6,"QG"));
+    v.push_back(info("G2","Gorn",8,"QG"));
+    auto h1 = info("H1","Hamlar",19,"QG");
+    g3::InfoLine ev; ev.command = "SetGameEvent"; ev.id1 = "Hgib";
+    h1.lines.push_back(ev);
+    v.push_back(h1);
+    auto h2 = info("H2","Hamlar",6,"QH"); h2.knows = {"Hgib"}; v.push_back(h2);
+    v.push_back(info("J1","Javier",8,"QH"));
+    v.push_back(info("H4","Hamlar",10,"QH"));
+    v.push_back(info("K1","Kliff",3));
+    Dialogs d;
+    d.loadQuest("[Quest]\nName=QG\nType=7\nDestinationEntity=FP_X\nDeliveryEntities=Gorn\n");
+    d.loadQuest("[Quest]\nName=QH\nType=1\nDeliveryEntities=Javier\n");
+    d.load(v);
+    StoryWalk walk(d);
+    auto idx = [&](const char* n) { for(size_t i=0; i<d.all().size(); ++i) if(d.all()[i].name==n) return i; return size_t(0); };
+    StoryWalk::Options start;
+    const auto fromStart = walk.run(start,walk.branchAll()).got;
+    check(fromStart[idx("H1")] && fromStart[idx("J1")] && fromStart[idx("H4")],"dialog tester: the walk from a new game did not reach Hamlar's chain");
+    StoryWalk::Options here;
+    here.start.known = {"G1","G2"};
+    here.start.quests["QG"] = Dialogs::Success;
+    here.start.nums["qstatus.qg"] = 2;
+    check(walk.closedForGood(idx("H1"),here.start,nullptr),"dialog tester: Hamlar's info of Ready not closed for good after Gorn's quest ended");
+    check(!walk.closedForGood(idx("K1"),here.start,nullptr),"dialog tester: an open info was closed for good");
+    const auto c = walk.check(here,fromStart);
+    const StoryWalk::Lost* g = nullptr;
+    for(auto& l:c.lost) if(l.root==idx("H1")) g = &l;
+    check(g!=nullptr && g->chain && g->why.cat=='d' && g->infos.size()==4,"dialog tester: Hamlar's chain not one lost group of 4 rooted at H1");
+    check(g!=nullptr && std::find(g->quests.begin(),g->quests.end(),"QH")!=g->quests.end(),"dialog tester: Hamlar's quest not named as lost");
+    bool chainText = false;
+    if(g) for(auto& x:g->chains) chainText |= x=="Javier/J1 <- Hamlar/H2 <- Hamlar/H1";
+    check(chainText,"dialog tester: the way back from Javier's report to Hamlar's info not written");
+    check(std::find(c.openNow.begin(),c.openNow.end(),idx("K1"))!=c.openNow.end(),"dialog tester: an open info not listed as open now");
+    // Hamlar's quest running: Javier's report open now (the end of the running quest)
+    here.start.known.insert("H1"); here.start.known.insert("Hgib"); here.start.known.insert("H2");
+    here.start.quests["QH"] = Dialogs::Running;
+    here.start.nums["qstatus.qh"] = 1;
+    const auto c2 = walk.check(here,fromStart);
+    bool javier = false;
+    for(auto& e:c2.running) javier |= e.quest=="QH" && e.text.find("Javier/J1 [c8]: OTWARTA TERAZ")!=std::string::npos;
+    check(javier,"dialog tester: the open end of a running quest not reported");
   }
 
   int level = 1, xp = 0, lp = 0;

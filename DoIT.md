@@ -606,6 +606,11 @@ Spis sekcji: Walka: śmierć, ogłuszenie, ciosy, wartości · Statusy i ochrony
   w plikach świata, gdy nie jest postacią (`World::entityPos`, pierwsze znalezione miejsce o tej nazwie); drużyna
   bohatera = znacznik `G3A_Party_<postać>` portu (gra: `gCParty_PS` z przywódcą-graczem). **[nasze]** FollowNpc: rozmowa
   oddania otwarta także, gdy przewodnik portu skończył prowadzenie (`G3A_Arrived_`), choćby stanął dalej niż 500 cm.
+- **[nasze]** Fix 1573: FollowNpc, gdy port nie znajdzie `DestinationEntity` w plikach świata – rozmowa oddania czeka
+  na dojście przewodnika (`G3A_Arrived_`); gra przy braku celu otwiera ją od razu (u niej cel zawsze istnieje).
+- **[nasze]** Fix 1574: tester rozmów (`test dialogs`, strażnik co 2 s, sprawdzenie po wczytaniu) – narzędzie testowe
+  portu, gra go nie ma. Liczy na założeniach przejścia fabuły (Fix 1204); „zamknięta na zawsze” według przejść
+  `gCQuest_PS::SetStatus` (0x10157840) i warunków `AreConditionsFulfilled`.
 - **[zgad]** Fix 1207: podniesienie ze świata liczy w `OnReceiveItem` ilość stosu (gra w `InsertStack` podaje 1 – dla
   pojedynczych rzeczy świata to samo); czy podnoszenie idzie przez `InsertStack`, czy `TransferItemsTo` – nieodczytane.
   Zużycie przedmiotu (jedzenie, użycie) nie zmniejsza liczników (to nie przeniesienie – `DeleteItems`/zużycie nie woła

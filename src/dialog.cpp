@@ -478,7 +478,13 @@ bool Dialogs::open(const g3::Info& in, const State& st, const ItemCount& items) 
         // (ours) the guide of the port that ended its walk at the destination (G3A_Arrived_, ZS_GuidePlayer_Wait) counts
         // as there: the port's navigation can stop it farther than the game's
         if(!world || !entityDistance || st.known.count("G3A_Arrived_"+in.quest)) return itemsOk && st.known.count("G3A_Arrived_"+in.quest)>0;
-        if(entityDistance(d->destination,d->destination)<0) return itemsOk;
+        // (Fix 1573, ours) the destination not found: the game opens the info (its entity always exists in its world);
+        // not found by the port's search of the world files it only means the port does not know the place - the info
+        // waits for the guide's arrival as before Fix 1572. (Fix 1572 opened it at once: had the port not found
+        // FP_Reddock, Gorn could say his end of Gorn_ShowReddock in Ardea, the quest would end before the hero reached
+        // Reddock and Hamlar's info of Ready (19) would close with it, and with that Hamlar_gotoReddock and Javier's
+        // report - a possible cause of the user's report of 24.12, no log of that walk)
+        if(entityDistance(d->destination,d->destination)<0) return false;
         for(auto& e:d->delivery) {
           const float dist = entityDistance(d->destination,e);
           if(dist>500.f) return false;

@@ -79,6 +79,9 @@ Użytkownik gra na telefonie (Adreno 840) i odsyła:
 - **przejście fabuły** (Fix 1204–1205): konsola `test story` (od początku gry) albo `test story here` (od stanu tej gry), lub
   przycisk „Przejście fabuły” w „Testy i logi”; liczy kilka sekund na kopii stanu rozmów. Odesłać `Gothic3Android/story.txt`
   (i log, linie `STORY`). Opis: `docs/testy.md`;
+- **tester rozmów** (Fix 1574): konsola `test dialogs` albo przycisk „Tester rozmów” w „Testy i logi”; liczy się też sam po
+  wczytaniu gry i pilnuje w trakcie gry (`DIALOGS watch`). Odesłać `Gothic3Android/dialogs.txt` (utracone rozmowy z
+  przyczyną, czym kończą się trwające zadania) i log (linie `DIALOGS`). Opis: `docs/testy.md`;
 - **raport całej gry** z `tools/skan.py` (`python skan.py`, wynik `Download/skan.txt`): klasy i właściwości szablonów,
   encji i materiałów z wartościami, wyliczenia, ruchy według aktora, nagłówki plików. Najpierw tu szukać, zanim
   poprosi się o próbki.
