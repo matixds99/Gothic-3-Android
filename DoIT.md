@@ -565,6 +565,7 @@ Spis sekcji: Walka: śmierć, ogłuszenie, ciosy, wartości · Statusy i ochrony
 
 ## Drużyna, prowadzenie, arena
 
+- **[do sprawdzenia]** Arena (tester, 25.12): po wygranej walce rzucają się na bohatera wszyscy dookoła. W grze widzowie walki z powodem 17/18 tylko komentują (`AssessDefeat` 0x10029fb0 → `StartSayDefeatComment`), a po oklaskach obserwują (`ZS_Applaud` → `ZS_ObserveSuspect`, `IsTemporaryFriendlyToPlayer` wyłącza reakcję na broń). Przyczyny w porcie nie ustalono bez logu – w logu szukać linii `goes for PC_Hero` i `AssessTarget … reason` zaraz po `Defeat (0x10027510)`.
 - **[brak]** Fix 884: ~~w `OnTick` (0x100b0520) nie ma choroby (+1) ani temperatury miejsca (+2 bez `Perk_ResistHeat` /
   `Perk_ResistCold`) – port daje wtedy +10~~ – choroba Fix 1468, temperatura Fix 1474. Odnawianie życia (0x100b0360) i many (0x100b0790) przeniesione w Fix
   1085–1086; brak w nich bariery magicznej (−10) i zatrucia bohatera (−5), bo port ich nie ma u bohatera.

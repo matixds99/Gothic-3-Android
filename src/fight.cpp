@@ -1146,6 +1146,7 @@ struct World::FightImpl : combat::ICombatWorldQuery, combat::ICombatEvents {
     std::unique_ptr<Brain>   brain;
     bool                     waitingWas = false;   // the log: it began / stopped waiting for its token
     bool                     otherFloorLogged = false;
+    bool                     sitKeepLogged = false;     // (Fix 1603) "keeps ... while it sits" written once per sitting
     combat::FighterId        guarded = combat::kNone;
     bool                     guardSeeking = false;
     };
@@ -3543,7 +3544,16 @@ void World::fightUpdate(float dt, Float3& heroPos, float& heroYaw, HeroFight& hf
         }
       if(n.giveUpT>0.f && id==n.giveUpFoe) return;      // it ended that attack (WaitForFlee / WaitOnShore): not at once again
       const auto target = cs.view(id);
-      if(target.hp<=0.f || target.state==combat::State::Dead || target.state==combat::State::KnockDown) return;
+      // (Fix 1603) OnAttack (0x100147c0) ends ZS_Attack only when the target is None, dead (AIMode 9) or down (AIMode 8:
+      // Defeat - ZS_Unconscious / ZS_LieKnockDown, lying). One knocked to sitting by a blow (ZS_SitKnockDown) stays the
+      // target: it gets up and the fight goes on. Before, any KnockDown dropped it - the arena fighter who sat the hero
+      // down walked off out of the arena and came back when he got up (the tester, 25.12)
+      if(target.hp<=0.f || target.state==combat::State::Dead || (target.state==combat::State::KnockDown && target.unconscious)) return;
+      if(target.state==combat::State::KnockDown && id==was && !s.sitKeepLogged && onLog) {
+        s.sitKeepLogged = true;
+        onLog("fight: " + n.e.name + " keeps " + F.nameOf(id) + " as its target while it sits (ZS_SitKnockDown is no AIMode 8 - OnAttack 0x100147c0 goes on, Fix 1603)");
+        }
+      if(target.state!=combat::State::KnockDown && id==was) s.sitKeepLogged = false;
       const float dd = combat::length(combat::flat(p-cv(n.pos)));
       const float r = id==was ? range*2.f : range;
       if(dd<r && !combat::sameCombatArea(cv(n.pos),p)) {

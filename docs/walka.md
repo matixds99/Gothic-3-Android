@@ -6383,3 +6383,21 @@ wypadnięciu z 6 jednostek, kiedy przejęła go walka portu. Interpreter zgłasz
   - `X86_OLD=1` (stan sprzed Fix 1563): 0 ciosów u obu;
   - po Fix 1563–1565: 16 (człowiek) i 7 (ork) w 10 s.
 - Przy 500 cm: dojście i pierwszy cios po 0,3 s.
+
+## Cel posadzony ciosem a koniec ataku (Fix 1603)
+
+- **`OnAttack`** (0x100147c0), wołane w `ZS_Attack_Loop`: `FullStop` i `ZS_Attack_End`, gdy bieżący cel to None albo
+  ma `AIMode` 9 (Dead) lub 8 (Down – ustawia je `Defeat` w `ZS_Unconscious` / `ZS_LieKnockDown`). Posadzenie ciosem
+  (`ZS_SitKnockDown`) nie zmienia `AIMode`, więc atak trwa.
+- **`ZS_Attack_End`** (0x1001a610): przy celu w `AIMode` 8 i `HasAttackReasonToKill` – `ZS_Attack_FinishingAttack`;
+  inaczej następny wróg z `FUN_1000a070` (`AssessTarget` z powodem 9 / 12 Enemy / 14 / 19), a bez niego:
+  `StartSayAttackEnd`, `LastFightAgainstPlayer` 2 (gracz pokonany) albo 5, `LastFightTimestamp`, `_AI_StandUp`,
+  `_AI_HoldInventoryItems`, `ZS_RansackBody` (gdy `WantToRansack` 0x100117c0), inaczej czekanie 2000 ms i
+  `ContinueRoutine`.
+- **`AssessDefeat`** (0x10029fb0, widz): nic, gdy widz jest napastnikiem albo widz lub pokonany ma `AIMode` 4;
+  członek drużyny gracza – `AssessTarget` 16 poza pojedynkiem (17) i areną (18); w 2000 cm z linią wzroku:
+  `HasAttackReasonToWatch` pokonanego albo napastnika (17, 18, 20) – tylko `StartSayDefeatComment`; widz przyjazny (1)
+  pokonanemu, a nie napastnikowi – `AssessTarget` 8 StopFight na napastnika; panika (6) – `ZS_Flee`.
+- **`ZS_Applaud`** (0x1001f2c0): `AIMode` 1, gest oklasków, potem zawsze `ZS_ObserveSuspect`.
+- Port: wybór celu (`consider` w `fight.cpp`) odrzuca tylko cel nieprzytomny (`unconscious`), a nie każdy w stanie
+  `KnockDown`. Ślad w logu: `keeps … as its target while it sits`.
