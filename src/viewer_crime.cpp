@@ -71,7 +71,12 @@ bool Viewer::setAttackReason(size_t npc, int reason, const char* why) {
   return true;
   }
 
-void Viewer::theftCount(int amount, const std::string& what, long npc, bool looseItem) {
+bool Viewer::theftPlant(const std::string& item) {
+  const std::string n = g3::lowerName(item);
+  return n.starts_with("it_plant") || n.find("mushroom")!=std::string::npos;
+  }
+
+void Viewer::theftCount(int amount, const std::string& what, long npc, bool looseItem, bool plant) {
   // FUN_10060930 (Script_Game.dll; self the player): the engine setup flag 0x1ea (the alternative balancing) with
   // Perk_MasterThief - no crime; the other a person: its enclave; else the AI zone at the hero (FUN_1000af20) with a
   // SecurityLevel: the enclave of its owner (GetAIZoneOwner; here the town of the zone); CrimeCount(Theft 3) +=
@@ -95,6 +100,12 @@ void Viewer::theftCount(int amount, const std::string& what, long npc, bool loos
     if(zz!=nullptr && zz->security>0) {
       town  = zz->city.empty() ? world->cityAt(heroPos) : zz->city;
       where = "zone " + zz->name + " of " + (zz->owner.empty() ? "?" : zz->owner) + ", SecurityLevel " + std::to_string(zz->security);
+      }
+    else if(looseItem && plant && underRoof(heroPos)) {
+      // (Fix 1606) a herb or a mushroom: FUN_10060930 counts a theft only in an AI zone with a SecurityLevel - none here,
+      // so none (the user, 27.12: the guards of Reddock went for him for a plant picked under a roof)
+      log("theft count (FUN_10060930): " + what + " - a plant under a roof, no AI zone with a SecurityLevel: no theft (Fix 1606; Fix 1349 not for plants)");
+      return;
       }
     else if(!looseItem || underRoof(heroPos)) {
       // (Fix 1349) an item taken indoors (a roof above the hero) counts like a chest - the user's rule [nasze]; outdoors not
@@ -367,7 +378,8 @@ void Viewer::theftPerception(const g3::ItemTemplate& it, const Float3& at, bool 
   // AI zone (Reddock) is a theft the people in the house see - like the chest's fallback (10 m, 3 m in height, a free
   // line of sight), the reason Theft 4 (DirtyThief). Outdoors, a dropped item and ammunition (UseType 4 / 7, as
   // IsBotheredByPlayerTheftOf leaves arrows and bolts): nobody minds, as the script says
-  if(witnesses==0 && !dropped && zone<0 && it.useType!=4 && it.useType!=7 && underRoof(heroPos)) {
+  // (Fix 1606) not for herbs and mushrooms: the script's answer stands (the user, 27.12: a plant picked by the guards of Reddock)
+  if(witnesses==0 && !dropped && zone<0 && it.useType!=4 && it.useType!=7 && !theftPlant(it.name) && underRoof(heroPos)) {
     for(size_t i=0; i<world->npcCount(); ++i) {
       if(!world->npcAlive(i) || !world->npcPerson(i) || world->npcPartyMember(i) ||
          world->npcHostile(i) || world->npcFleeing(i) || world->heroFriend(i)) continue;

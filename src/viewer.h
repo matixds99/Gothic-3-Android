@@ -1111,7 +1111,9 @@ class Viewer final : public Tempest::Window {
     void                     useArrive(const World::Focus& f);
     void                     interactUpdate(float dt);
     void                     interactEnd(const std::string& why);
-    void                     theftCount(int amount, const std::string& what, long npc = -1, bool looseItem = false);
+    void                     theftCount(int amount, const std::string& what, long npc = -1, bool looseItem = false, bool plant = false);
+    // (Fix 1606) herbs and mushrooms (It_Plant_*, *Mushroom*, as World::focusIsPlant): no theft of Fix 1349 under a roof
+    static bool              theftPlant(const std::string& item);
     void                     itemReceived(const std::string& name);
     std::vector<std::pair<std::string,int>> fryList() const;
     Tempest::SoundEffect     jingle;             // a piece once over the music (the won revolution)

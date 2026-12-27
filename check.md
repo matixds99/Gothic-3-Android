@@ -11,6 +11,10 @@ Zasady:
 
 ## Postacie i walka
 
+- Fix 1606 (kradzież, log 27.12): zerwać roślinę w Reddock obok strażników, także pod drzewem lub daszkiem – nikt nie
+  atakuje; w logu `a plant under a roof, no AI zone with a SecurityLevel: no theft (Fix 1606 …)` zamiast `theft indoors: …`.
+  Przedmiot (nie roślina) zabrany w domu nadal widziany jak dotąd (Fix 1349).
+
 - Fix 1603–1604 (arena, tester 25.12): walka na arenie (zadanie typu Arena). Sprawdzić:
   - Fix 1603: przeciwnik, który posadzi bohatera mocnym ciosem, zostaje przy nim i walczy po wstaniu (log `keeps PC_Hero as
     its target while it sits`); nie wychodzi z areny;

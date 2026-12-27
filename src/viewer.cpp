@@ -4487,7 +4487,7 @@ void Viewer::takeItem(const World::Focus& what) {
   // PS_Normal_Take (0x10082240): an item other than It_Bradley_SlaveList counts as a theft (FUN_10060930, amount 1:
   // in an AI zone with a SecurityLevel), then SendPerceptionTakeItem, then _AI_TakeItem
   if(g3::lowerName(it.name)!="it_bradley_slavelist")
-    theftCount(1,"PS_Normal_Take " + it.name,-1,true);
+    theftCount(1,"PS_Normal_Take " + it.name,-1,true,theftPlant(it.name));
   theftPerception(it,at,dropped);
   addTaken(it,"taken");
   aiTakeItemEquip(it);
