@@ -16,7 +16,9 @@ Zasady:
     its target while it sits`); nie wychodzi z areny;
   - Fix 1604: nikt z widzów nie dołącza (log `arena: … watches it instead (ZS_WatchFight, Fix 1604)` zamiast `goes for
     PC_Hero` u innych niż przeciwnik); po napisie wygranej / przegranej `arena: the fight over - N watchers applaud …` i widzowie
-    wracają do swoich zajęć; nikt nie atakuje bohatera po walce.
+    wracają do swoich zajęć; nikt nie atakuje bohatera po walce. Log 27.12: widzowie OK (`watchers applaud`), ale
+    pokonany Copper stał bez upadku → Fix 1605;
+  - Fix 1605: pokonany przeciwnik pada i leży ok. 20 s (log `Copper lies beaten - stays down …`), nie chodzi zaraz po walce.
 
 - ~~Fix 1563–1567~~ (usunięte z gry w Fix 1568, test nieaktualny) (walka ze skryptów, przełącznik „Interpreter DLL” włączony): nowa gra, napad orków w Ardei, nie dotykać
   ekranu przez pierwsze 20 s. Na oko: Gorn, Milten, Diego i orkowie ruszają do siebie i walczą od razu, nikt nie stoi

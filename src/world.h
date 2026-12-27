@@ -728,6 +728,14 @@ class World {
     void           npcCalm(size_t i) {
       if(i>=npcs.size() || npcs[i].down()) return;
       auto& n = npcs[i];
+      // (Fix 1605) one lying beaten (ZS_Unconscious / ZS_LieKnockDown) keeps lying: ZS_Unconscious_Loop gets it up
+      // (ZS_Unconscious_End). Before, the end of an arena quest calmed the fighter the hero had just knocked out - it
+      // left its fight (the slot and its lying with it): it stood at once without its fall, came back with full life, and the hero's next blow knocked it out again before the watchers (the log, 27.12)
+      if(n.knocked || npcUnconscious(i)) {
+        n.hostile = false;
+        if(onLog) onLog("npc: " + n.e.name + " lies beaten - stays down, not calmed to its feet (Fix 1605)");
+        return;
+        }
       n.hostile = false; n.fight = 0; n.zone = 0; n.task = "ZS_HangAround"; n.taskSub = "Stand"; n.phase = -1;
       }
     int            npcSpecies(size_t i) const { return i<npcs.size() ? npcs[i].species : -1; }
