@@ -6401,3 +6401,8 @@ wypadnięciu z 6 jednostek, kiedy przejęła go walka portu. Interpreter zgłasz
 - **`ZS_Applaud`** (0x1001f2c0): `AIMode` 1, gest oklasków, potem zawsze `ZS_ObserveSuspect`.
 - Port: wybór celu (`consider` w `fight.cpp`) odrzuca tylko cel nieprzytomny (`unconscious`), a nie każdy w stanie
   `KnockDown`. Ślad w logu: `keeps … as its target while it sits`.
+- **Fix 1604 (prośba użytkownika):** w czasie walki bohatera na arenie (`ArenaFight` w fazie walki albo
+  `ZS_Attack_Arena_End`, bohater w strefie areny) `World::npcAttackHero` i cios bohatera w nie-wroga kierują postać do
+  `ZS_WatchFight` (część `_Spectator`) zamiast do walki – zgodnie z tym, że widzowie walk z powodem 17/18 w grze tylko
+  komentują; odstępstwo od gry: cios w widza nie daje `AssessAgressor`. Koniec walki: widzowie `ZS_Applaud`, potem
+  rutyna (gra: `ZS_ObserveSuspect`, który kończy się `ContinueRoutine` po oddaleniu bohatera na 700 cm).

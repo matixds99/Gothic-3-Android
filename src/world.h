@@ -443,6 +443,13 @@ class World {
     std::function<int()> heroAiMode;
     // the hero is in the zone of the arena (gCArena_PS) - ZS_WatchFight of an arena fight ends when he leaves it
     std::function<bool()> heroInArena;
+    // (Fix 1604) the person would turn against the hero while his arena fight goes on (the viewer's arenas): true and
+    // the fighter of that arena - it watches instead (arenaWatchInstead); arenaWatchEnd: the fight over, the watchers of
+    // it applaud the winner (-1 the hero, -2 none) and go back to their routines
+    std::function<bool(size_t, long&)> arenaSpectator;
+    std::function<bool()> arenaFightOn;    // an arena fight of the hero going on (or in its ZS_Attack_Arena_End)
+    void           arenaWatchInstead(size_t i, long fighter);
+    void           arenaWatchEnd(long fighter, long winner);
     // the places of the spectators (gEUseType 93 Spectator) of the towns loaded
     struct SpectatorSpot { Float3 pos; float yaw = 0; };
     std::vector<SpectatorSpot> spectatorSpots;
@@ -519,6 +526,11 @@ class World {
     void           npcAttackHero(size_t i) {
       if(i<npcs.size() && heroFriendSpares(i,npcAttackReason ? npcAttackReason(i) : 0)) {
         heroFriendSpared(i);
+        return;
+        }
+      // (Fix 1604) an arena fight of the hero going on: the others watch it, none joins (arenaSpectator gives its fighter)
+      if(long fighter = -2; i<npcs.size() && arenaSpectator && arenaSpectator(i,fighter)) {
+        arenaWatchInstead(i,fighter);
         return;
         }
       if(i<npcs.size() && !npcs[i].down() && !npcs[i].defender) {

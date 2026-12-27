@@ -1542,6 +1542,11 @@ struct World::FightImpl : combat::ICombatWorldQuery, combat::ICombatEvents {
           // Fix 808: AssessAgressor - calm and friendly to him (or watching a fight): ZS_ReactToDamage, no fight yet
           if(w.onLog) w.onLog("fight: " + n.e.name + " struck by the hero: AssessAgressor gives ZS_ReactToDamage (no fight)");
           }
+        else if(long af = -2; !n.hostile && !companion(n) && w.arenaSpectator && w.arenaSpectator(s->npc,af)) {
+          // (Fix 1604, the user's wish) a stray blow of the hero's arena fight: no crime, no fight - it watches
+          w.arenaWatchInstead(s->npc,af);
+          if(w.onLog) w.onLog("fight: " + n.e.name + " struck by the hero during his arena fight: no AssessAgressor, it watches (Fix 1604)");
+          }
         else if(!n.hostile && !companion(n) && !protectedRaidDefender(n)) {
           if(n.e.kind.empty() && !n.undead)
             w.addCrime(s->npc,2);
@@ -4595,4 +4600,21 @@ void World::startHeroBurnSmoke(const Float3& middle, const std::string& why) {
   if(const uint32_t id = particles.start(burnSmokeTpl,burnSmokeTex,fx::V3{middle.x,middle.y,middle.z},++partSeed,0.f,true))
     heroSmokeFx.push_back(id);
   if(onLog) onLog("burn smoke: the hero smokes (" + why + ", ours, Fix 1449)");
+  }
+
+// (Fix 1604, the user's wish) the hero's fight in an arena: whoever would join it against him (a perception of the fight,
+// a blow, his weapon) watches it instead - ZS_WatchFight with the arena's Spectator part, as HasAttackReasonToWatch
+// (0x10010550: 17 Duel, 18 Arena, 20 Kill) gives the watchers of such a fight in the game (AssessDefeat 0x10029fb0 only
+// comments on it). One that already fought him lets go of the fight first
+void World::arenaWatchInstead(size_t i, long fighter) {
+  auto& n = npcs[i];
+  const bool was = n.hostile;
+  if(n.hostile) {
+    n.hostile = false; n.fight = 0;
+    if(fightImpl && n.fid!=combat::kNone) { fightImpl->cs->setTarget(n.fid,combat::kNone); fightImpl->cs->clearInput(n.fid); }
+    }
+  if(n.zone==7 && ((n.watchT==-1 && n.watchA==fighter) || (n.watchT==fighter && n.watchA==-1))) return;
+  npcWatchFight(i,-1,fighter,true);
+  if(onLog) onLog("arena: " + n.e.name + " would go for the hero during his arena fight" + (was ? " (it fought him: lets go)" : "") +
+                  " - watches it instead (ZS_WatchFight, Fix 1604)");
   }

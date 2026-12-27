@@ -11,6 +11,13 @@ Zasady:
 
 ## Postacie i walka
 
+- Fix 1603–1604 (arena, tester 25.12): walka na arenie (zadanie typu Arena). Sprawdzić:
+  - Fix 1603: przeciwnik, który posadzi bohatera mocnym ciosem, zostaje przy nim i walczy po wstaniu (log `keeps PC_Hero as
+    its target while it sits`); nie wychodzi z areny;
+  - Fix 1604: nikt z widzów nie dołącza (log `arena: … watches it instead (ZS_WatchFight, Fix 1604)` zamiast `goes for
+    PC_Hero` u innych niż przeciwnik); po napisie wygranej / przegranej `arena: the fight over - N watchers applaud …` i widzowie
+    wracają do swoich zajęć; nikt nie atakuje bohatera po walce.
+
 - ~~Fix 1563–1567~~ (usunięte z gry w Fix 1568, test nieaktualny) (walka ze skryptów, przełącznik „Interpreter DLL” włączony): nowa gra, napad orków w Ardei, nie dotykać
   ekranu przez pierwsze 20 s. Na oko: Gorn, Milten, Diego i orkowie ruszają do siebie i walczą od razu, nikt nie stoi
   naprzeciw przeciwnika; orkowie z toporami. Sprawdzić w logu:

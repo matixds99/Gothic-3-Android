@@ -232,13 +232,32 @@ void World::npcGotoPlayerZone(size_t i) {
 // empty here) the overlay of gEAction 130 Applaud at a speed of 0.9..1.1 (rand/32767 x DAT_101075a8 0.2 + DAT_101075a0
 // 0.9 - the port plays it at its own speed), then ZS_ObserveSuspect of the winner. The port watches only the hero in
 // ZS_ObserveSuspect: a winner who is not the hero is applauded, then the routine goes on
+// (Fix 1604, the user's wish) the arena fight over (won, lost, the hero out): the watchers of it applaud the winner and
+// go back to their routines. The game: ZS_Applaud (0x1001f2c0) then ZS_ObserveSuspect of the winner, which ends in
+// ContinueRoutine once the hero is farther than 700 cm (ZS_ObserveSuspect_Loop 0x1001e8b0)
+void World::arenaWatchEnd(long fighter, long winner) {
+  int k = 0;
+  for(auto& n:npcs) {
+    if(n.off || n.down() || n.hostile) continue;
+    if(n.zone!=7 || !(n.watchT==fighter || n.watchA==fighter || n.watchT==-1 || n.watchA==-1)) continue;
+    ++k;
+    if(winner!=-2) { watchApplaud(n,winner==-1 ? -4 : winner); continue; }
+    n.zone = 0; n.zonePos = 0; n.walk = 2; n.action = 0; n.zoneFree = false; n.watchT = n.watchA = -2; n.applaudT = 0;
+    n.task = "ZS_HangAround"; n.taskSub = "Stand"; n.phase = -1;
+    }
+  if(onLog && k>0) onLog("arena: the fight over - " + std::to_string(k) + " watchers " +
+                         (winner==-2 ? std::string("back to their routines") : "applaud " + std::string(winner==-1 ? "the hero" : "the winner") + ", then their routines") + " (Fix 1604)");
+  }
+
 void World::watchApplaud(Npc& n, long winner) {
   const int m = taskMotion(n,"applaud");
   n.action = std::max(0,m);
   n.applaudT = m>0 && size_t(m)<npcMotions.size() && npcMotions[size_t(m)] ? npcMotions[size_t(m)]->duration : 0.f;
   n.walk = 2; n.path.clear();
   n.watchT = n.watchA = -2;
-  if(winner==-1) {
+  const bool arenaEnd = winner==-4;
+  if(arenaEnd) winner = -1;
+  if(winner==-1 && !arenaEnd) {
     n.zone = 1; n.zonePos = 0; n.zoneTaskT = 0; n.zoneStateT = 0; n.zoneFree = true;
     n.task = "ZS_ObserveSuspect";
     }
@@ -249,7 +268,8 @@ void World::watchApplaud(Npc& n, long winner) {
   if(onLog) onLog("watch: " + n.e.name + " ZS_Applaud (0x1001f2c0) for " + (winner==-1 ? std::string("the hero") :
                   winner>=0 && size_t(winner)<npcs.size() ? npcs[size_t(winner)].e.name : std::string("?")) + ": " +
                   (m>0 ? "the Applaud motion (" + std::to_string(n.applaudT).substr(0,4) + " s)" : std::string("no Applaud motion")) +
-                  (winner==-1 ? ", then ZS_ObserveSuspect of the hero" : ", then the routine (the port watches only the hero)"));
+                  (arenaEnd ? ", then the routine (the arena fight over, Fix 1604)" :
+                   winner==-1 ? ", then ZS_ObserveSuspect of the hero" : ", then the routine (the port watches only the hero)"));
   }
 
 // Fix 808, 809, 811: the parts of ZS_ReactToDamage (zone 6), ZS_WatchFight (7) and ZS_GotoPlayerZone (8)
@@ -367,7 +387,8 @@ bool World::reactStep(Npc& n, float dt, const Float3& hero) {
     else if(hasA && (mA==8 || mA==9)) winner = n.watchT;
     if(winner!=-3 && winner!=-2) {
       if(winner==-1) { setNpcLastFight(self,5); if(fightTimestamp) fightTimestamp(self); }
-      watchApplaud(n,winner);
+      // (Fix 1604) the hero won an arena fight: the applause, then the routine
+      watchApplaud(n,winner==-1 && arenaFightOn && arenaFightOn() ? -4 : winner);
       return true;
       }
     auto reason = [&](long f) { return f>=0 && npcAttackReason ? npcAttackReason(size_t(f)) : 0; };

@@ -746,6 +746,7 @@ class Viewer final : public Tempest::Window {
       long        zone = -1;      // the navigation zone of the arena (-1: none known, a radius instead)
       int         phase = 0;      // 0 going there, 1 waiting (ZS_Arena_Loop), 2 fighting, 3 over, 4 ZS_Attack_Arena_End
       uint64_t    endAt = 0;      // when ZS_Attack_Arena_End stops it (700 ms)
+      bool        heroBeaten = false;   // (Fix 1604) it beat the hero: the watchers applaud it when the fight ends
       };
     std::vector<ArenaFight>  arenas;
     std::unordered_map<std::string,bool> svmBlockSeen;   // HasSVMBlock answers by voice (Fix 807)

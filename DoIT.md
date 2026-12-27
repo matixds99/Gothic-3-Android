@@ -565,7 +565,7 @@ Spis sekcji: Walka: śmierć, ogłuszenie, ciosy, wartości · Statusy i ochrony
 
 ## Drużyna, prowadzenie, arena
 
-- **[do sprawdzenia]** Arena (tester, 25.12): po wygranej walce rzucają się na bohatera wszyscy dookoła. W grze widzowie walki z powodem 17/18 tylko komentują (`AssessDefeat` 0x10029fb0 → `StartSayDefeatComment`), a po oklaskach obserwują (`ZS_Applaud` → `ZS_ObserveSuspect`, `IsTemporaryFriendlyToPlayer` wyłącza reakcję na broń). Przyczyny w porcie nie ustalono bez logu – w logu szukać linii `goes for PC_Hero` i `AssessTarget … reason` zaraz po `Defeat (0x10027510)`.
+- **[nasze]** Fix 1604 (prośba użytkownika): w trakcie walki bohatera na arenie (walka `OnArena` albo jej `ZS_Attack_Arena_End`, bohater w strefie areny) nikt poza przeciwnikiem nie atakuje bohatera – każde „atakuj bohatera” (`npcAttackHero`) i przypadkowy cios bohatera w widza zamienia się w oglądanie (`ZS_WatchFight` z miejscem widza), bez przestępstwa. Gra: widzowie walki z powodem 17/18 tylko komentują (`AssessDefeat` 0x10029fb0), ale cios w widza dałby `AssessAgressor`. Po walce widzowie klaszczą zwycięzcy i wracają do rutyn (gra: `ZS_Applaud` → `ZS_ObserveSuspect`, koniec po odejściu bohatera na 700 cm). Przyczyna ataków „po wygranej” z 25.12 nieznana (brak logu) – ta reguła je wyłącza.
 - **[brak]** Fix 884: ~~w `OnTick` (0x100b0520) nie ma choroby (+1) ani temperatury miejsca (+2 bez `Perk_ResistHeat` /
   `Perk_ResistCold`) – port daje wtedy +10~~ – choroba Fix 1468, temperatura Fix 1474. Odnawianie życia (0x100b0360) i many (0x100b0790) przeniesione w Fix
   1085–1086; brak w nich bariery magicznej (−10) i zatrucia bohatera (−5), bo port ich nie ma u bohatera.

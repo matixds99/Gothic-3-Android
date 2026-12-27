@@ -10149,6 +10149,7 @@ void Viewer::arenaUpdate() {
       attackReasons[a.npc] = 0;
       log("arena: " + who + " ZS_Attack_Arena_End: AttackReason 0, ZS_Attack_End (" + a.quest + ")");
       a.phase = 3;
+      world->arenaWatchEnd(long(a.npc),talkState.status(a.quest)==6 && world->npcAlive(a.npc) && a.heroBeaten ? long(a.npc) : -2);
       continue;
       }
     const int st = talkState.status(a.quest);
@@ -10157,12 +10158,15 @@ void Viewer::arenaUpdate() {
       questStatus(a.quest,3,who + " killed (gCQuest_PS::OnNPCKilled)");
       log("arena: " + who + " killed: " + a.quest + " Failed (OnNPCKilled 0x10159110)");
       a.phase = 3;
+      world->arenaWatchEnd(long(a.npc),-2);
       continue;
       }
     if(st!=1 || !world->npcAlive(a.npc)) {
       if(a.phase==2 && world->npcAlive(a.npc)) world->npcCalm(a.npc);
       log("arena: " + who + " " + a.quest + " over (quest status " + std::to_string(st) + ")");
       a.phase = 3;
+      // (Fix 1604) the watchers: the hero won (Success) - they applaud him; else back to their routines
+      world->arenaWatchEnd(long(a.npc),st==2 ? -1L : -2L);
       continue;
       }
     const Float3 p = world->npcPos(a.npc);
@@ -10647,6 +10651,7 @@ void Viewer::scriptSelfTest() {
       if(f.phase!=2 || f.npc!=size_t(a)) continue;
       if(talkState.status(f.quest)!=1) continue;
       questStatus(f.quest,6,"the hero beaten by " + world->npcEntity(f.npc) + " in the arena (gCQuest_PS::OnNPCDefeated)");
+      f.heroBeaten = true;
       f.endAt = Application::tickCount()+700;
       f.phase = 4;
       if(world->onLog) world->onLog("arena: " + world->npcEntity(f.npc) + " beat the hero: " + f.quest + " Lost (OnNPCDefeated 0x10159490), ZS_Attack_Arena_End");
@@ -11434,6 +11439,17 @@ void Viewer::scriptSelfTest() {
   world->heroInArena = [this]() {
     for(auto& ar:arenas) if(ar.phase>=1 && ar.phase<=2) return inArena(ar,heroPos);
     return true;
+    };
+  // (Fix 1604, the user's wish) while the hero fights in an arena (OnArena's fight, or its ZS_Attack_Arena_End) and
+  // stands in it, nobody else turns against him: the one who would watches the fight instead
+  world->arenaSpectator = [this](size_t n, long& fighter) {
+    for(auto& ar:arenas)
+      if((ar.phase==2 || ar.phase==4) && ar.npc!=n && inArena(ar,heroPos)) { fighter = long(ar.npc); return true; }
+    return false;
+    };
+  world->arenaFightOn = [this]() {
+    for(auto& ar:arenas) if((ar.phase==2 || ar.phase==4) && inArena(ar,heroPos)) return true;
+    return false;
     };
   world->assessPlayerZone = [this](size_t n) {
     if(!scriptDll) return 0;
