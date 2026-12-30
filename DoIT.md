@@ -304,8 +304,8 @@ Spis sekcji: Walka: śmierć, ogłuszenie, ciosy, wartości · Statusy i ochrony
 - **[brak]** Nieprzeniesione:
   - stan bohatera `PS_Ranged` (gałąź `Perk_Sneak_2` u stworzeń);
   - efekty statusu 0x40/0x80;
-  - reakcje percepcji wobec innych postaci poza walką (sloty liczy DLL, port wykonuje te wobec gracza, przy czarach i
-    w percepcjach walki – Fix 1160).
+  - ~~reakcje percepcji wobec innych postaci poza walką (sloty liczy DLL, port wykonuje te wobec gracza, przy czarach i
+    w percepcjach walki – Fix 1160).~~ – Fix 1607–1608 (bez `ZS_Threaten` wobec NPC i wrogich ludzi poza walką).
 - **[częściowo]** Parada magii kosturem bohatera i maga NPC (`gEClass` 1) jest obsługiwana od Fix 892/895.
   Opcja +0x1ea: sprawdzone (Fix 955) – `AssessHit` czyta ją tylko przy sile ciosu, ochronie jako liczbie, połowie obrażeń areny i regeneracji; parady magii (kostur) nie dotyczy. Dotyczy wyboru `Cast`/`PowerCast` gatunku 6 (`FUN_10052a10`, zrobione).
 - **[zgad] Reakcje NPC (Fix 805–811):** `HasSVMBlock("Watchfight")` według próbek `SVM_<głos>_Cheer*` (bloki SVM nieczytane);
@@ -359,8 +359,8 @@ Spis sekcji: Walka: śmierć, ogłuszenie, ciosy, wartości · Statusy i ochrony
 
 - **[brak] Rutyny z DLL (reszta po Fix 820–827):**
   - `ZS_Guard_Loop`: broń z szablonu `FUN_1000b120`, akcja 122;
-  - percepcja wobec innych postaci (ofiara, wróg, ucieczka) poza czarami i percepcjami walki (Fix 1160) – walka portu
-    wiąże wrogość z bohaterem (`docs/walka.md`, „Rutyny, drużyny NPC, komentarze”).
+  - ~~percepcja wobec innych postaci (ofiara, wróg, ucieczka) poza czarami i percepcjami walki (Fix 1160) – walka portu
+    wiąże wrogość z bohaterem (`docs/walka.md`, „Rutyny, drużyny NPC, komentarze”).~~ – Fix 1607–1609.
 - **[brak]** Z `NavigationMap.xnav` nieużywane: strefa przedmiotów użytkowych (3e), nakładające się koła (3c).
   Użyte od Fix 1139–1143: siatka (1, `GetZone`), klastry (`CanGoto`), PrefPath (uproszczone), ujścia ścieżek (3d).
 - **[brak]** Rutyny zwierząt: tabela godzin jest (`World::routineTime`, Fix 628), ale zwierzęta nie przechodzą przez
