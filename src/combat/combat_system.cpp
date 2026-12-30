@@ -393,7 +393,7 @@ void CombatSystem::enter(Fighter& f, State s, const MoveData* m, bool loop) {
     bool combatMove = true;
     if(f.nextSpeed>0.f)                                         sp = f.nextSpeed;
     else if(m==&f.moves.paradeBegin)                            sp = rules::combatMoveSpeed(16,0,f.data.species);
-    else if(m==&f.moves.paradeStumble)                          sp = rules::combatMoveSpeed(21,0,f.data.species);
+    else if(m==&f.moves.paradeStumble || m==&f.moves.paradeStumbleR) sp = rules::combatMoveSpeed(21,0,f.data.species);
     else if(m==&f.moves.quickStumble)                           sp = rules::combatMoveSpeed(25,0,f.data.species);
     else if(m==&f.moves.stumbleL || m==&f.moves.stumbleR)      sp = rules::combatMoveSpeed(26,0,f.data.species);
     else if(s!=State::Dodge)                                    combatMove = false;
@@ -634,7 +634,7 @@ void CombatSystem::advance(Fighter& f, float dt) {
         break;
         }
       // raised: held (the pose of holding the parade, looped)
-      if((f.move==&f.moves.paradeBegin || f.move==&f.moves.paradeStumble) && f.t>=f.dur && f.anim &&
+      if((f.move==&f.moves.paradeBegin || f.move==&f.moves.paradeStumble || f.move==&f.moves.paradeStumbleR) && f.t>=f.dur && f.anim &&
          f.moves.paradeHold.valid) {
         f.move = &f.moves.paradeHold;
         f.anim->play(f.moves.paradeHold.clip,f.moves.paradeHold.rate,true);
@@ -1693,17 +1693,26 @@ Outcome CombatSystem::resolve(Fighter& att, Fighter& vic, const Vec3& point, boo
           (lack>0.f ? ", " + std::to_string(int(lack)) + " of it from its life" : "") + " (sp " + std::to_string(int(vic.res.sp())) +
           "), strength " + std::to_string(e.strength) + " -> " + (heavy ? "ZS_HeavyParadeStumble" : "ZS_ParadeStumble") +
           (e.guardContact ? (e.shield ? ", blade on its shield" : ", blade on its weapon") : ""));
+      // (Fix 1625) the side of both: the motion the parrying one plays now - "_L." in its file name: left, else right
+      // (_AI_ParadeStumble 0x10046f80 / _AI_HeavyParadeStumble 0x10043490 ask GetCurrentMovementAni of the parrying one,
+      // not the blow). Before, the side of the attacker's blow and always ParadeStumbleL
+      const bool left = vic.move && vic.move->side=='L';
       if(heavy) {
-        // HeavyParadeStumble (_AI_HeavyParadeStumble 0x10043490: gEAction 24, AniState 2 - out of the parade):
-        // its own motion is not read into the port, the stumble of the side of the blow plays
+        // HeavyParadeStumble (_AI_HeavyParadeStumble 0x10043490: gEAction 24, AniState 2 - out of the parade): no motion
+        // of its own - it plays the stumble, StumbleL (28) on the left, else StumbleR (27)
         vic.paradeT = 0.f;
         vic.nextSpeed = g3::rules::combatMoveSpeed(24,0,vic.data.species,false,vic.data.dualWield);   // (Fix 1165) two 1H 0.7
-        stagger(vic,Reel::Stumble,e.dir,att.move ? att.move->side : 0);
+        log("fight: " + vic.data.name + " HeavyParadeStumble -> " + (left ? "StumbleL (28)" : "StumbleR (27)") +
+            " by its own motion (0x10043490, Fix 1625)");
+        stagger(vic,Reel::Stumble,e.dir,left ? 'L' : 'R');
         return e.outcome;
         }
-      // ParadeStumble (_AI_ParadeStumble 0x10046f80: gEAction 21, L or R by the blow's motion, AniState 4 - the
-      // parade held): its motion played, the steps back with it, as far as it carries
-      const auto& ps = vic.moves.paradeStumble;
+      // ParadeStumble (_AI_ParadeStumble 0x10046f80: gEAction 21, AniState 4 - the parade held): ParadeStumbleL (23) on
+      // the left, else ParadeStumbleR (22); its motion played, the steps back with it, as far as it carries
+      const bool useR = !left && vic.moves.paradeStumbleR.valid;
+      const auto& ps = useR ? vic.moves.paradeStumbleR : vic.moves.paradeStumble;
+      log("fight: " + vic.data.name + " ParadeStumble -> " + (left ? "ParadeStumbleL (23)" : "ParadeStumbleR (22)") +
+          (left || useR ? "" : " - no file of it, ParadeStumbleL played") + " (0x10046f80, Fix 1625)");
       if(ps.valid) enter(vic,State::Block,&ps);
       vic.carryDir = e.dir; vic.carryEase = true;
       const float carryScale = tuning_.reelCarryScale*(vic.data.species==5 ? tuning_.orcReelCarryScale : 1.f)*

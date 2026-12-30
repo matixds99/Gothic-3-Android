@@ -235,6 +235,7 @@ combat::MoveSet World::fightMoves(const std::string& k, const std::vector<std::u
   ms.paradeBegin   = data(first(stand("parade_begin_n_fwd_")));
   ms.paradeHold    = data(first(parade("move_stand_n_fwd_")));
   ms.paradeStumble = data(first(parade("paradestumblel_hit_n_fwd_")));
+  ms.paradeStumbleR = data(first(parade("paradestumbler_hit_n_fwd_")));    // (Fix 1625)
   // walking holding the parade, and the walking of the stance (its legs where the first is missing)
   {
     const char* ways[4][2] = {{"fwd","fwd"},{"back","bwd"},{"left","left"},{"right","right"}};
@@ -431,7 +432,7 @@ combat::MoveSet World::fightMoves(const std::string& k, const std::vector<std::u
   log += " weapon " + ws[0] + ", poses:" + posedLog + " (attack" + poseChain + "), recovers " + std::to_string(ms.recovers.size()) + ", blows " + std::to_string(blows) + "/3, power " + has(ms.blows[1][0].hit) +
          ", quick " + has(ms.blows[2][0].hit) + has(ms.blows[2][1].hit) + ", recover " + has(ms.blows[0][0].recover) +
          ", pierce stumble " + has(ms.pierceStumble) +
-         ", parade " + has(ms.paradeBegin) + has(ms.paradeHold) + has(ms.paradeStumble) +
+         ", parade " + has(ms.paradeBegin) + has(ms.paradeHold) + has(ms.paradeStumble) + has(ms.paradeStumbleR) +
          ", parade walk " + has(ms.paradeWalk[0]) + has(ms.paradeWalk[1]) + has(ms.paradeWalk[2]) + has(ms.paradeWalk[3]) +
          ", stance walk " + has(ms.stanceWalk[0]) + has(ms.stanceWalk[1]) + has(ms.stanceWalk[2]) + has(ms.stanceWalk[3]) +
          ", reel " + has(ms.quickStumble) +
@@ -1745,11 +1746,16 @@ struct World::FightImpl : combat::ICombatWorldQuery, combat::ICombatEvents {
           continue;
           }
         // Fix 914/915: on the PC the gate guards (AttackReason 10) knock the hero down and go back to their routines; only
-        // the intruders (AttackReason 11, the people of a town the hero entered past its guards) finish him
+        // the intruders (AttackReason 11, the people of a town the hero entered past its guards) finish him. (Fix 1626:
+        // both by the attitude of the hero's zone, as HasAttackReasonToKill 0x100103b0 - see Viewer's wouldFinishHero)
         // (HasAttackReasonToKill, FinishingAttack - the port just kills him). Everyone lets go of the fight (Fix 882, 906)
         const bool kill = w.wouldFinishHero && w.wouldFinishHero(sl.npc);
         if(kill) {
-          if(w.onLog) w.onLog("fight: " + n.e.name + ": the hero down, AttackReason " + std::to_string(w.npcAttackReason ? w.npcAttackReason(sl.npc) : 0) + " + HasAttackReasonToKill: the hero is killed (Fix 915/938)");
+          // (Fix 1626) ZS_Attack_FinishingAttack (0x10018860): the hero is a humanoid - the SVM line FinishingMove first
+          // (one of them says it: the first that finishes him)
+          if(!w.heroKillPending) w.npcShout(sl.npc,"FinishingMove");
+          if(w.onLog) w.onLog("fight: " + n.e.name + ": the hero down, AttackReason " + std::to_string(w.npcAttackReason ? w.npcAttackReason(sl.npc) : 0) +
+                              " + HasAttackReasonToKill: the hero is killed (Fix 915/938)" + (w.heroKillPending ? "" : ", says FinishingMove (ZS_Attack_FinishingAttack, Fix 1626)"));
           w.heroKillPending = true;
           }
         n.hostile = false; n.fight = 0;
@@ -3733,9 +3739,16 @@ void World::fightUpdate(float dt, Float3& heroPos, float& heroYaw, HeroFight& hf
         // people must stay
         const bool killable = !npcs[foe].immortal;
         finishing = killable && combat::finishesLyingFoe(n.foeReason,motion,s.brain->finishWait,10.f);
-        if(finishing && s.brain->finishWait==0.f && onLog)
-          onLog("perception: " + n.e.name + " ZS_Attack_End: its foe " + npcs[foe].e.name + " lies (Defeat, AIMode 8), HasAttackReasonToKill "
-                "(AttackReason " + std::to_string(n.foeReason) + ") - ZS_Attack_FinishingAttack (0x10018860, Fix 1610)");
+        if(finishing && s.brain->finishWait==0.f) {
+          // (Fix 1626) ZS_Attack_FinishingAttack (0x10018860), its first step: a humanoid foe (IsHumanoid 0x10010f20) -
+          // the SVM line FinishingMove (0x1000baf0, self to the foe), then _AI_Parade, then _AI_FinishingAttack
+          const bool say = npcHumanoid(foe);
+          if(say) npcShout(s.npc,"FinishingMove");
+          if(onLog)
+            onLog("perception: " + n.e.name + " ZS_Attack_End: its foe " + npcs[foe].e.name + " lies (Defeat, AIMode 8), HasAttackReasonToKill "
+                  "(AttackReason " + std::to_string(n.foeReason) + ") - ZS_Attack_FinishingAttack (0x10018860, Fix 1610)" +
+                  (say ? ", says FinishingMove (Fix 1626)" : ", no line: not a humanoid (Fix 1626)"));
+          }
         else if(!finishing && onLog && (n.foeReason==12 || n.foeReason==13 || n.foeReason==19 || n.foeReason==20))
           onLog("perception: " + n.e.name + " would finish " + npcs[foe].e.name + " (HasAttackReasonToKill, AttackReason " +
                 std::to_string(n.foeReason) + "), but " + (!killable ? "it is Immortal (ours)" : motion ? "it did not get to it in 10 s (ours)" : "its kind has no FinishingAttack motion") +

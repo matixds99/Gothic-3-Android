@@ -144,7 +144,9 @@ struct MoveSet {
   // the special attacks (PierceAttack, HackAttack, SimpleWhirl, WhirlAttack, FinishingAttack; index action-PierceAttack):
   // their files are <Actor>_Parade_None_<W>_P0_<Act>_<Phase> (and _Stand_1H_1H_P0_WhirlAttack for a one-hander)
   std::array<Blow,5> special;
-  MoveData paradeBegin, paradeHold, paradeStumble;
+  // (Fix 1625) paradeStumble: ParadeStumbleL (gEAction 23), paradeStumbleR: ParadeStumbleR (22) - _AI_ParadeStumble
+  // (0x10046f80) plays L when the motion the parrying one plays now has "_L." in its file name, else R
+  MoveData paradeBegin, paradeHold, paradeStumble, paradeStumbleR;
   // walking holding the parade: <Kind>_Parade_None_<W>_P0_Move_Walk_N_<Fwd|Back|Left|Right>, per way (fwd back left
   // right); where the kind has none, the legs of walking in the stance (Stand_None_<W>_P0_Move_Walk_N_*) under the
   // arms of holding the parade (the caller mixes them)

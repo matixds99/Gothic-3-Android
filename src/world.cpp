@@ -5113,6 +5113,10 @@ void World::loadNpcs() {
   npcSitGround   = day("hero_sitground_none_none_p0_ambient_loop_n_fwd_");
   npcSleepBed    = day("hero_sleepbed_none_none_p0_ambient_loop_n_right_");
   npcSleepGround = day("hero_sleepground_none_none_p0_ambient_loop_n_fwd_");
+  // (Fix 1627) OnRansackBody (0x1001fd70): gEAction 66 Take, phase 4 (Begin: bending down to the body) and 6 (End: up)
+  // - the files of a man unarmed (as the hero's taking from the ground, bendBegin / bendEnd)
+  npcTakeBegin   = day("hero_stand_none_none_p0_take_begin_n_fwd_");
+  npcTakeEnd     = day("hero_stand_none_none_p0_take_end_n_fwd_");
   // the motions of the states at their points (ZS_Smith_Anvil, ZS_Digger_PickOre, ZS_HangAround_Stool ...): per
   // action word the looped one of a man (hero_*), unarmed and facing forward where there are several (which file
   // the game's interaction takes is not read: the loop of the action is our choice)

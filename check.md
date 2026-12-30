@@ -11,6 +11,18 @@ Zasady:
 
 ## Postacie i walka
 
+- Fix 1625–1627 (potknięcia w paradzie, dobijanie 10/11 i `FinishingMove`, przeszukiwanie z ruchem `Take`, 30.12):
+  kompiluje się, w grze nie sprawdzone. Do sprawdzenia (odesłać `Gothic3-log.txt`):
+  - parowanie ciosów przeciwnika: na początku walki `parade +++(+)` w linii ruchów (czwarty plus – `ParadeStumbleR`);
+    po sparowanym ciosie `ParadeStumble -> ParadeStumbleR (22)` albo `L (23)`, przy mocnym `HeavyParadeStumble -> StumbleR
+    (27)` / `L (28)` – obie strony powinny się pojawiać, zależnie od ruchu parującego;
+  - strażnik bramy (zaatakowany przy bramie): `GateGuard (10), the zone … attitude N` – przy 1 tylko powala, przy innej
+    dobija; poza strefą miasta `GateGuard (10), the hero in no zone … spares him`; porównać z PC;
+  - NPC dobija człowieka albo orka: `ZS_Attack_FinishingAttack … says FinishingMove (Fix 1626)` i słychać odzywkę; przy
+    zwierzęciu `no line: not a humanoid`; bohater dobity: `says FinishingMove (ZS_Attack_FinishingAttack, Fix 1626)`;
+  - przeszukiwanie ciała: `ransack: X bends down to … (gEAction 66 Take, phase 4 Begin, N ms …)` – schyla się, nie klęczy;
+    wstaje ruchem, nie skokiem; orkowie `kneels at … no Take file of its kind`.
+
 - Fix 1613–1616 (przeszukiwanie ciał, stanie NPC, groźba stworzeń, percepcja, 30.12): kompiluje się, w grze nie
   sprawdzone. Do sprawdzenia (odesłać `Gothic3-log.txt`):
   - daj się powalić (nie zabić) komuś w mieście albo bandytom: `ransack: X ZS_Attack_End, the hero down: WantToRansack the

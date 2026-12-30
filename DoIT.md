@@ -39,10 +39,14 @@ Spis sekcji: Walka: śmierć, ogłuszenie, ciosy, wartości · Statusy i ochrony
 - ~~Osobne animacje `ZS_Unconscious` (LieKnockOut), `ZS_LieKnockDown`, `ZS_PiercedKO`~~ – Fix 1397. **[zgad]** wybór
   ruchu upadku z bronią w ręku: `Defeat` wytrąca broń w tej samej chwili, port szuka najpierw ruchu z bronią, potem
   `None_None`; przesunięcie ciała ruchem upadku jak przy zachwianiu (`reelCarryScale`).
-- **[brak]** Własne ruchy `HeavyParadeStumble`, `ParadeStumbleR`, `SitKnockDown_GetUpAttack` / `_GetUpParade` (port
-  gra zachwianie z boku ciosu, `ParadeStumbleL` i zwykłe wstawanie); pozy P1–P3 (port stoi w P0, `HitDirection`
-  zwykłego ciosu zawsze 1);
-  akrobatyczne uniki `ZS_Evade*`; bajt opcji +0x1eb (parada po 0,3 s, efekty zderzenia, faza `Recover` reakcji).
+- **[brak]** ~~Własne ruchy `HeavyParadeStumble`, `ParadeStumbleR`, `SitKnockDown_GetUpAttack` / `_GetUpParade` (port
+  gra zachwianie z boku ciosu, `ParadeStumbleL` i zwykłe wstawanie)~~ – Fix 1625: `HeavyParadeStumble` (0x10043490) gra
+  `StumbleL` (28) / `StumbleR` (27), `ParadeStumble` (0x10046f80) `ParadeStumbleL` (23) / `R` (22) – strona z bieżącego
+  ruchu parującego (`_L.` w nazwie pliku), nie z ciosu; wstawanie z ciosem/paradą czytane od dawna (wpis był nieaktualny);
+  pozy P1–P3 (port stoi w P0, `HitDirection` zwykłego ciosu zawsze 1);
+  ~~akrobatyczne uniki `ZS_Evade*`~~ (Fix 1625: nic ich nie woła – `PS_Melee_Loop` bohatera nie ma polecenia 58 Evade,
+  `Game.dll` / `Engine.dll` nie znają nazw; ruchy `Hero_Evade*` i `Perk_Acrobatic` przy upadku to co innego); bajt opcji
+  +0x1eb (parada po 0,3 s, efekty zderzenia, faza `Recover` reakcji).
 - **[brak]** Numery slotów `gESlot` przyjęte po kolejności nazw w Game.dll (1 RightHand … 9 Armor); port zakłada
   przedmiot ze slotu po jego rodzaju (pancerz, tarcza, broń), nie po numerze slotu.
 - **[brak]** Nienauczone stosy umiejętności (wszystkie czary i perki z `InventoryAssureStartupItems`) – port liczy tylko
@@ -277,7 +281,8 @@ Spis sekcji: Walka: śmierć, ogłuszenie, ciosy, wartości · Statusy i ochrony
 
 - **[brak] Reakcje NPC (reszta):** `SendPerceptionCmdAttack` / `CmdFollow`: żaden DLL ich nie woła po nazwie (tylko
   rejestracja) – nie wiadomo, kiedy silnik je wysyła. `EnterZone` port wysyła sam (Fix 811), opis w Fix 1131.
-- **[brak]** Harmonogram `AssessActivePerception` – w `Game.dll` brak napisów harmonogramu; 0,5 s i 20 m portu są nasze.
+- **[brak]** Harmonogram `AssessActivePerception` – w `Game.dll` brak napisów harmonogramu; 0,5 s portu jest nasze (zasięg
+  od Fix 1616 to ROI 4000 cm, nie 20 m).
   `AssessPlayer`/`AssessCmdFollow`/`AssessPrey` to pusta funkcja 0x10056a80 – nie ma czego przenosić. Nadawca
   `SendPerceptionCmdAttack` (0x10031ff0) nieznany. (Percepcja walki NPC–NPC: Fix 1160.)
 - **[częściowo]** `SendPerceptionMurder` po zabiciu przez bohatera zwierzęcia lub potwora – Fix 1612 (gra wysyła ją przy
@@ -293,7 +298,7 @@ Spis sekcji: Walka: śmierć, ogłuszenie, ciosy, wartości · Statusy i ochrony
 - **[nasze]** Fix 1610: dobijanie NPC przez NPC (`ZS_Attack_End` → `ZS_Attack_FinishingAttack` przy `HasAttackReasonToKill`)
   czeka na podejście najwyżej 10 s, potem atak się kończy; bez ruchu `FinishingAttack` danego rodzaju – koniec ataku od razu;
   postaci `Immortal` nie dobija (`OnAI_FinishingAttack` nie pyta `CanBeKilled` – postacie fabuły muszą zostać).
-  Bez odzywki „FinishingMove” i `_AI_Parade` przed ciosem (0x10018860).
+  Bez ~~odzywki „FinishingMove”~~ (Fix 1626) i `_AI_Parade` przed ciosem (0x10018860).
 - **[brak]** Skradanie z zaklęciem w ręce: ~~`Hero_Sneak_None_Cast`~~ (Fix 1473); ~~`Staff_Cast` (kostur i runa naraz) – nie~~ (Fix 1476). Pochodni
   i kostura bohater nie nosi z własnymi ruchami (kostur gra jako broń 1H); zestawy skradania są podpięte (Fix 792).
 - **[brak]** ~~`Hero_Sneak_*_Ambient_Loop` nieużywany (port stoi w `Move_Stand`)~~ – Fix 1475 (reguła `Game.dll` 0x100d9940, każda
@@ -331,8 +336,9 @@ Spis sekcji: Walka: śmierć, ogłuszenie, ciosy, wartości · Statusy i ochrony
 - ~~**[zgad]** `ZS_RansackBody` (przeszukiwanie ciał, `world.cpp`): kto przeszukuje (przyjaciele bohatera, ludzie Ardei,
   towarzysze), jakie ciała (ludzie i orkowie z drugiej strony), zasięg 15 m, 3 s na kolanach i ruch klęczenia z
   modlitwy (nazwa ruchu `gEAction` 66 nieodczytana) – nasze.~~ – Fix 1613: kto i kogo według `WantToRansack` (0x100117c0)
-  z `ZS_Attack_End`, także bohater (połowa złota). Zostało **[zgad]**: 3 s na kolanach (port gra pętlę klęczenia, nie ruch
-  fazy `gEAction` 66, którego długości nie zna); **[nasze]**: ciało nieosiągnięte w 12 s porzucone, przeszukujący poza ROI
+  z `ZS_Attack_End`, także bohater (połowa złota). Zostało **[zgad]**: ~~3 s na kolanach (port gra pętlę klęczenia, nie ruch
+  fazy `gEAction` 66, którego długości nie zna)~~ (Fix 1627: `gEAction` 66 to `Take` – ludzie grają `Take_Begin` i `Take_End`
+  bohatera przez ich długość; 3 s klęczenia zostają tylko dla orków bez tych plików); **[nasze]**: ciało nieosiągnięte w 12 s porzucone, przeszukujący poza ROI
   odpuszcza, komunikat „N złota oddano” na ekranie (własnego tekstu gry nie odczytano); `ZS_FetchWeapon` po przeszukaniu
   tylko jako podniesienie własnej upuszczonej broni (`npcFetchWeapon`), cel zastępczy (ciało) nieużywany.
 - **[nasze/zgad] Ciosy specjalne `PS_Melee` (Fix 794-798):** silnik ma `PierceAttack`, `HackAttack`, `SimpleWhirl`, `WhirlAttack`,
@@ -344,8 +350,8 @@ Spis sekcji: Walka: śmierć, ogłuszenie, ciosy, wartości · Statusy i ochrony
   nie są przeniesione. Wybór ciosów przez NPC (`SelectCombatMove`): Fix 769.
 - **[nasze]** `kindParades` (fight.cpp): kto w ogóle trzyma parade – lista rodzajów. W grze rozstrzyga `IsInParadeMode`
   (AniState 4 + poza `IsInParadePose`) i `IsInFistMode`; poza główna (`GetPrimaryPose`) nie jest w porcie liczona z rąk.
-- **[nasze]** `AssessActivePerception` co 0.5 s tylko do 2000 cm od bohatera. Gra woła ją z pętli stanów dnia każdej
-  postaci w ROI. Strażnicy bram są pominięci (zostają w `guardsUpdate`).
+- **[nasze]** `AssessActivePerception` co 0.5 s ~~tylko do 2000 cm od bohatera~~ (od Fix 1616: w całym ROI, 4000 cm). Gra
+  woła ją z pętli stanów dnia każdej postaci w ROI. Strażnicy bram są pominięci (zostają w `guardsUpdate`).
 
 ## SI, rutyny, stworzenia, nawigacja
 

@@ -1389,6 +1389,29 @@ int main() {
     expect(d.ob.p.z>z0+8.f,"it steps back with it (no push: its own carry, an orc 35% of it)");
     expect(d.cs.view(d.orc).state==State::Block && d.oa.clips.back()==41,"then holds the parade again");
   }
+  // Fix 1625: _AI_ParadeStumble (0x10046f80) picks the side by the motion the parrying one plays now ("_L." in its
+  // file: ParadeStumbleL 23, else ParadeStumbleR 22), not by the blow
+  std::printf("-- Fix 1625: ParadeStumbleR / L by the parrying one's own motion\n");
+  for(int leftHold=0; leftHold<2; ++leftHold) {
+    MoveSet om;
+    om.paradeBegin.valid = true;    om.paradeBegin.clip = 43;    om.paradeBegin.duration = 0.05f;
+    om.paradeHold.valid = true;     om.paradeHold.clip = 41;     om.paradeHold.duration = 0.05f;
+    om.paradeBegin.side = om.paradeHold.side = leftHold ? 'L' : 0;
+    om.paradeStumble.valid = true;  om.paradeStumble.clip = 40;  om.paradeStumble.duration = 0.5f;
+    om.paradeStumbleR.valid = true; om.paradeStumbleR.clip = 42; om.paradeStumbleR.duration = 0.5f;
+    Duel d(200,80.f,false,om);
+    d.cs.input(d.orc,Action::BlockPress);
+    d.run(0.5f);
+    d.cs.input(d.hero,Action::Attack);
+    int played = -1;
+    for(int i=0; i<90 && played<0; ++i) {
+      d.cs.update(1.f/60.f);
+      if(!d.oa.clips.empty() && (d.oa.clips.back()==40 || d.oa.clips.back()==42)) played = d.oa.clips.back();
+      }
+    std::printf("  holding a parade motion %s: played clip %d\n",leftHold ? "ending _L" : "of no side",played);
+    expect(d.saw(Outcome::Blocked) && played==(leftHold ? 40 : 42),
+           leftHold ? "Fix 1625: a parade motion ending _L - ParadeStumbleL" : "Fix 1625: any other parade motion - ParadeStumbleR");
+    }
   std::printf("-- a parade without stamina\n");
   {
     Duel d;

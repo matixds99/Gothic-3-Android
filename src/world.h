@@ -932,6 +932,12 @@ class World {
       return n.species==0 || n.species==5 || (n.species<0 && (n.e.kind.empty() || n.e.kind=="orc"));   // IsHumanoid 0x10010f20
       }
     bool           npcStanding(size_t i) const { return i>=npcs.size() || npcs[i].walk==2; }
+    // (Fix 1626) IsHumanoid (Script_Game.dll 0x10010f20): gESpecies 0 Human or 5 Orc
+    bool           npcHumanoid(size_t i) const {
+      if(i>=npcs.size()) return false;
+      const auto& n = npcs[i];
+      return n.species==0 || n.species==5 || (n.species<0 && (n.e.kind.empty() || n.e.kind=="orc"));
+      }
     // beaten or killed (an enemy: dead; a friend: down for a while)
     bool           npcDefeated(size_t i) const { return i<npcs.size() && (npcs[i].down() || npcs[i].knocked); }
     bool           npcKilled(size_t i) const { return i<npcs.size() && npcs[i].down(); }
@@ -3180,6 +3186,7 @@ class World {
     size_t                            npcGestureEnd = 0;  // then the motions of the day: walking, sitting, sleeping
     std::vector<std::string>          npcGestureKind;     // per gesture (from npcIdleEnd): ambient, angry, point...
     int                               npcWalk = -1, npcRun = -1, npcSitBench = -1, npcSitGround = -1, npcSleepBed = -1, npcSleepGround = -1;
+    int                               npcTakeBegin = -1, npcTakeEnd = -1;   // (Fix 1627) gEAction 66 Take, phases 4 Begin / 6 End
     // the motions of the states at their points (anvil, forge, sitstool, pickore ...): the action word -> npcMotions
     std::unordered_map<std::string,int> npcTaskMotion;
     // (Fix 1332) the motions of sitting with a thing and of sitting down / standing up (seatedMotion)

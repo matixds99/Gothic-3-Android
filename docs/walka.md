@@ -20,8 +20,41 @@ zestaw rozszerzony. Obok `ExtendedContent=true` (prawdopodobnie `+0x1EA`, drugi 
 44 Cast, 45 PowerCast, 46 MagicParade, 47 QuickCast, 48 Summon, 49 Heal, 50 Wait, 51 JumpBack, 52 Fwd, 53 Back,
 54 Left, 55 Right, 56 Move, 57 Jump, 58 Evade, 59 Slide, 60 Fall, 61 Dive.
 
+Dalej (po 62 `COMBATACTIONS_END`): 63 Use, 64 Equip, 65 Reach, 66 Take, 67 Drop, 68 Hold, 69 HoldLeft, 70 HoldRight,
+71 Transfer, 72 FlameSword, 73 Fry, 74 Eat, 75 Drink, 76 Stand, 77 Sneak, 78 Kneel, 79 SitGround. Fazy `gEPhase`: 4 Begin,
+5 Loop, 6 End.
+
 `SelectCombatMove` zwraca właśnie te numery (np. 50 – czekaj, 51 – odskok, 7/8 – obrót, 9 – atak w sprincie).
 0x10004f80(akcja) sprawdza, czy postać może wykonać daną akcję (np. czy ma do niej ruch).
+
+### Potknięcia w paradzie, uniki, dobijanie (Fix 1625–1627)
+
+- `_AI_ParadeStumble` (0x10046f80): akcja 21, `AniState` 4 (parada trzymana). Strona z ruchu, który parujący gra
+  **teraz** (nazwa pliku z `_L.` – lewa): `ParadeStumbleL` (23), w przeciwnym razie `ParadeStumbleR` (22). Szybkość
+  z `FUN_100042a0`. Port (Fix 1625): `MoveSet::paradeStumbleR` z `<Rodzaj>_Parade_None_<W>_P0_ParadeStumbleR_Hit_N_Fwd`;
+  brak pliku R – gra L. Log: `fight: X ParadeStumble -> ParadeStumbleR (22) (0x10046f80, Fix 1625)`.
+- `_AI_HeavyParadeStumble` (0x10043490): akcja 24, `AniState` 2 (wyjście z parady), bez własnego ruchu – gra
+  `StumbleL` (28) przy `_L.` w bieżącym ruchu parującego, w przeciwnym razie `StumbleR` (27). Wcześniej port brał
+  stronę ciosu atakującego. Log: `fight: X HeavyParadeStumble -> StumbleR (27) by its own motion (0x10043490, Fix 1625)`.
+- `_AI_GetUpAttack` (0x10041bd0): `HitDirection` 1, akcja 30, wywołanie zwrotne `OnAI_GetUpAttack`. Ruchy wstawania
+  z ciosem / paradą (`SitKnockDown_GetUpAttack`, `_GetUpParade`) port czyta i gra od dawna.
+- `ZS_EvadeLoop` (0x1003fb00), `ZS_EvadeLeft/Right/Forward/Backward` (0x100401d0, 0x100405b0, 0x10040970,
+  0x10040d10, `AI_Evade.cpp`): ruchy `Hero_Evade<Kierunek>___P0________P1_` (wariant Spin przy pozie 2 lub 4), koszt
+  wytrzymałości, akcja 58 Evade, przesunięcie z ruchu z `TraceRayFirstHit`, na koniec `PS_Melee_Loop`. **Nic ich nie
+  woła**: `PS_Melee_Loop` (0x1007e750) nie ma przypadku 0x3a, `Game.dll` i `Engine.dll` nie znają tych nazw, w
+  `Script_Game.dll` są tylko ich własne funkcje i rejestracja (0x100d53e0..0x100d5500). Port ich nie dodaje (Fix 1625).
+- `HasAttackReasonToKill` (0x100103b0) przy 10 GateGuard i 11 Intruder: cel = gracz i `GetZoneAttitudeToPlayer`
+  (`FUN_1000f410`) strefy gracza ≠ 1. Strefa z właścicielem i jego miastem: `SecurityLevel` 3 – sława polityczna
+  frakcji właściciela < 75 → 3; `SecurityLevel` 2 – `PlayerFame` miasta < 75 → 3; `SecurityLevel` 1 → 2; inaczej 1.
+  Port (Fix 1626): 10 liczone jak 11 (wcześniej strażnik bramy nigdy nie dobijał – Fix 915, obserwacja z PC zgodna,
+  gdy bohater stał poza strzeżoną strefą). Log: `fight: X: GateGuard (10), the zone … attitude N - …`.
+- `ZS_Attack_FinishingAttack` (0x10018860): krok 1 – cel `IsHumanoid` (0x10010f20: gatunek 0 człowiek albo 5 ork) →
+  odzywka SVM `FinishingMove` (0x1000baf0, od siebie do celu), potem `_AI_Parade`; krok 2 – `_AI_FinishingAttack`;
+  krok 3 – `ZS_Attack_End`. Port (Fix 1626): odzywka przy dobijaniu NPC przez NPC i bohatera (jedna, od pierwszego).
+- `OnRansackBody` (0x1001fd70): `gEAction` 66 = **Take**, faza 4 (Begin, schylenie), złoto i odzywka, faza 6 (End,
+  wstanie), `sAIWaitInstr` 2000 ms, `ZS_FetchWeapon`. Port (Fix 1627): ludzie grają
+  `Hero_Stand_None_None_P0_Take_Begin_N_Fwd` / `_Take_End_N_Fwd` przez ich długość; orkowie (bez tych plików)
+  klęczą 3 s [zgad]. Log: `ransack: X bends down to Y (gEAction 66 Take, phase 4 Begin, N ms, …)`.
 
 ## Odległości
 
@@ -1419,7 +1452,7 @@ podmieniany adres powrotu, żeby zapisać wynik. Wywołania silnika (`PSRoutine:
   (`OnFlee_GotoFleePoint`). Ich przeciwnicy przeszli w `ZS_Attack_WaitForFlee` (Hamlar: `StandStill`), a potem
   w `ContinueRoutine`. Uwolnieni niewolnicy: `StartGoto Sit_Campfire` (tryb 1, krok) i `ZS_HangAround`.
   `WantToFlee` (0x100bd420) zawsze zwraca 0.
-- `OnRansackBody` (0x1001fd70): ruch `gEAction` 66, faza 4 (przyklęknięcie). Zabiera `It_Gold` z ciała, mówi
+- `OnRansackBody` (0x1001fd70): ruch `gEAction` 66 (`Take`, Fix 1627), faza 4 (schylenie). Zabiera `It_Gold` z ciała, mówi
   `RansackGold_00..02` albo `ShitNoGold`, potem faza 6 (wstaje) i ewentualnie `ZS_FetchWeapon`.
   `WantToRansack` (0x100117c0): ciało powalone i bez `PropertyRansacked`, które od razu ustawia.
 
@@ -2417,7 +2450,7 @@ pozycja suwaka, Anuluj → nic). Potem `OnPlayerTransformStack` (Script_Game 0x1
 | `_AI_Attack`, `_AI_QuickAttack`, `_AI_PierceAttack`, `_AI_SimpleWhirl` | 0x100381a0, 0x10048340, 0x10047210, 0x1004c4a0 | −10 (−12 przy Alternative Balancing, bajt ustawień +0x1ea) |
 | `_AI_PowerAttack`, `_AI_HackAttack` | 0x10047c30, 0x10042ee0 | −20 |
 | `_AI_WhirlAttack` | 0x1004dc20 | −40 |
-| `ZS_EvadeLeft/Right/Forward/Backward` | 0x100401d0–0x10040d10 | 0 |
+| `ZS_EvadeLeft/Right/Forward/Backward` | 0x100401d0–0x10040d10 | 0 (nikt ich nie woła – Fix 1625) |
 
 ### Szybkość ruchu walki (`FUN_100042a0`)
 

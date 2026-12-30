@@ -52,6 +52,9 @@ using namespace Tempest;
 // The port: the hero too (his purse, World::ransackHeroGold). Ours: a body out of reach is left after 12 s, the
 // ransacker out of the hero's reach gives up (the engine runs nobody there); the time on its knees (3 s) is GUESSED (the
 // port plays the loop of kneeling, not the motion of the phase of gEAction 66, whose length it does not know).
+// (Fix 1627) gEAction 66 is Take (Game.dll's gEAction names: 63 Use, 64 Equip, 65 Reach, 66 Take): a person bends down
+// with Take_Begin (phase 4) for its length, takes the gold and says its line, gets up with Take_End (phase 6) at once,
+// then waits 2000 ms - the 3 s on the knees only for the kinds without the files (the orcs: their loop of kneeling).
 bool World::ransackWish(size_t i, int body, const char* why) {
   if(i>=npcs.size()) return false;
   auto& n = npcs[i];
@@ -134,13 +137,19 @@ bool World::ransackStep(Npc& n, float dt, bool near) {
     if(std::fabs(at.y-n.pos.y)>200.f) { done("is farther than 200 cm from the body of " + bodyName + " (DAT_10107418)"); return true; }
     n.walk = 2; n.ransackT = 0; n.ransackStage = 1;
     n.yawTarget = std::atan2(dx,dz); n.turning = true;
-    n.action = std::max(0,taskMotion(n,"kneel"));     // gEAction 66, the phase of going down
-    if(onLog) onLog("ransack: " + n.e.name + " kneels at " + bodyName + " (gEAction 66, OnRansackBody; " + std::to_string(int(d)) + " cm)");
+    // (Fix 1627) gEAction 66 Take, phase 4 (Begin): a person its Take_Begin; the others the loop of kneeling (as before)
+    const bool take = n.e.kind.empty() && npcTakeBegin>=0;
+    n.action = take ? npcTakeBegin : std::max(0,taskMotion(n,"kneel"));
+    if(onLog) onLog("ransack: " + n.e.name + (take ? " bends down to " : " kneels at ") + bodyName + " (gEAction 66 Take, phase 4 Begin" +
+                    (take ? ", " + std::to_string(int(motionLen(npcTakeBegin)*1000.f)) + " ms" : ", no Take file of its kind: kneeling 3 s [zgad]") +
+                    ", OnRansackBody; " + std::to_string(int(d)) + " cm, Fix 1627)");
     return true;
     }
   n.ransackT += dt;
+  const bool takeMotions = n.e.kind.empty() && npcTakeBegin>=0;
   if(n.ransackStage==1) {
-    if(n.ransackT<3.f) return true;               // [zgad] its time on the knees
+    // the Begin plays out (its length), then the step of the gold; without the files [zgad] 3 s on the knees
+    if(n.ransackT<(takeMotions ? motionLen(npcTakeBegin) : 3.f)) return true;
     // It_Gold of the body: none - ShitNoGold; else RansackGold_00..02 and TransferAmountTo half of it (all when the half
     // is below 1) to the ransacker
     int had = 0, gold = 0;
@@ -174,12 +183,14 @@ bool World::ransackStep(Npc& n, float dt, bool near) {
     if(onLog) onLog("ransack: " + n.e.name + " took " + std::to_string(gold) + " gold of " + std::to_string(had) + " from " + bodyName +
                     (gold>0 ? " (TransferAmountTo half, " : " (") + key + "; Fix 1613)");
     n.ransackStage = 2; n.ransackT = 0;
-    n.action = 0;                                 // gEAction 66 again: up
+    n.action = takeMotions && npcTakeEnd>=0 ? npcTakeEnd : 0;   // gEAction 66 again, phase 6 (End): up
     return true;
     }
-  // sAIWaitInstr 2000 ms, then ZS_FetchWeapon (the body its alternative target; the port: its own weapon on the
-  // ground, when it dropped one, is fetched by npcFetchWeapon)
-  if(n.ransackT<2.f) return true;
+  // (Fix 1627) the End plays out, then sAIWaitInstr 2000 ms, then ZS_FetchWeapon (the body its alternative target; the
+  // port: its own weapon on the ground, when it dropped one, is fetched by npcFetchWeapon)
+  const float upLen = takeMotions && npcTakeEnd>=0 ? motionLen(npcTakeEnd) : 0.f;
+  if(upLen>0.f && n.action==npcTakeEnd && n.ransackT>=upLen) n.action = 0;
+  if(n.ransackT<upLen+2.f) return true;
   done(std::string("waited 2000 ms after ransacking ") + bodyName + ": ZS_FetchWeapon" + (n.fetchId ? " (its weapon lies on the ground)" : " (nothing to fetch)"));
   return true;
   }

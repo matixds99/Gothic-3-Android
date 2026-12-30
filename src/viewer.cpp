@@ -12128,7 +12128,7 @@ void Viewer::scriptSelfTest() {
   // Fix 938: the rest goes by HasAttackReasonToKill of Script_Game.dll (0x100103b0): 12 Enemy, 13 Murder, 19 Revolution, 20 Kill finish
   // him too (the user: the hero who struck an orc in the intruders' zone, or killed a person, dies; theft and a beating 4/5/8 only knock down)
   world->wouldFinishHero = [this](size_t n) {
-    if(const auto r = attackReasons.find(n); r!=attackReasons.end() && r->second==10) return false;
+    // (Fix 1626) GateGuard (10) is no more spared outright: HasAttackReasonToKill (0x100103b0) treats 10 as 11 - below
     // Fix 939: the user (PC): a shot or a blow that only knocks a person down brings the others in only to knock the hero down; the
     // Enemy reason (12) finishes him after a killing - the witness has memorised a Murder (LastPlayerCrime 4, MemorizePlayerCrime 13)
     if(const auto r = attackReasons.find(n); r!=attackReasons.end() && r->second==12) {
@@ -12148,19 +12148,25 @@ void Viewer::scriptSelfTest() {
     int kill = 0;
     if(!scriptDll || !scriptDll->callFunction("HasAttackReasonToKill",ScriptDll::npcHandle(n),ScriptDll::kHero,0,kill)) return false;
     if(kill!=0) return true;
-    // (Fix 1042) Intruder (11): HasAttackReasonToKill asks GetZoneAttitudeToPlayer (0x1000f410) of the hero's zone - the
+    // (Fix 1042, Fix 1626 for GateGuard 10 too) GateGuard (10) and Intruder (11): HasAttackReasonToKill asks, when its target is
+    // the player, GetZoneAttitudeToPlayer (0x1000f410) of the hero's zone - the
     // PSEnclave of the zone's owner: security 3 the political fame of its side, 2 the PlayerFame of the town, below 75
     // (0x4b) -> 3; security 1 -> 2; no owner with an enclave -> 1 (and only 1 spares him). The owners of the towns'
     // outdoor zones in the files are their bosses (Montera: Varek, Faring: Orc_Warrior_01): a person, no PSEnclave of
     // its own, so the script gave 1 and the intruder was only knocked down. [zgad] the owner stands for its town (its
     // enclave) - Entity::GetAIZoneOwner of Script.dll is not decompiled; the user (PC): the intruders are killed
-    if(auto r = attackReasons.find(n); r!=attackReasons.end() && r->second==11) {
+    if(auto r = attackReasons.find(n); r!=attackReasons.end() && (r->second==10 || r->second==11)) {
+      const char* why = r->second==10 ? "GateGuard (10)" : "Intruder (11)";
       const long z = world->ownerZoneAt(heroPos);
       const auto* oz = z>=0 ? world->ownerZone(size_t(z)) : nullptr;
-      if(oz==nullptr || oz->owner.empty()) return false;
+      if(oz==nullptr || oz->owner.empty() || world->npcByEntity(oz->owner)<0 || world->npcEnclave(size_t(world->npcByEntity(oz->owner))).empty()) {
+        if(world->onLog)
+          world->onLog("fight: " + world->npcEntity(n) + ": " + why + ", the hero in no zone of a town's owner: GetZoneAttitudeToPlayer 1 - "
+                       "HasAttackReasonToKill spares him (0x1000f410, Fix 1626)");
+        return false;
+        }
       const long boss = world->npcByEntity(oz->owner);
-      const std::string town = boss>=0 ? world->npcEnclave(size_t(boss)) : std::string();
-      if(town.empty()) return false;
+      const std::string town = world->npcEnclave(size_t(boss));
       int attitude = 1;
       if(oz->security==3) {
         // PSPlayerMemory::GetPoliticalFame of the town's PoliticalAlignment (as host.enclaveAlignment / politicalFame)
@@ -12180,9 +12186,9 @@ void Viewer::scriptSelfTest() {
         }
       else if(oz->security==1) attitude = 2;
       if(world->onLog)
-        world->onLog("fight: " + world->npcEntity(n) + ": Intruder (11), the zone " + oz->name + " of " + oz->owner + " (" + town +
+        world->onLog("fight: " + world->npcEntity(n) + ": " + why + ", the zone " + oz->name + " of " + oz->owner + " (" + town +
                      ", security " + std::to_string(oz->security) + "): GetZoneAttitudeToPlayer " + std::to_string(attitude) +
-                     (attitude!=1 ? " - HasAttackReasonToKill: finishes the hero (Fix 1042)" : " - spares him (Fix 1042)"));
+                     (attitude!=1 ? " - HasAttackReasonToKill: finishes the hero (Fix 1042/1626)" : " - spares him (Fix 1042/1626)"));
       return attitude!=1;
       }
     return false;
