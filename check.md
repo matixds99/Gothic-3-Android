@@ -358,6 +358,10 @@ Zasady:
 - Fix 1624: próg feedbacku = `Render.FeedbackHPThreshold` + 1/(maks. życia/100)³ – przy 200 życia ramka od ok. 33 %;
   porównać z PC, od ilu punktów życia pojawia się ramka.
 
+- Fix 1628 (pula dźwięków efektów, kompiluje się, w grze nie sprawdzone): dźwięk wyciągania i chowania broni znowu
+  słychać, także w obozie pełnym ludzi; log `sounds: 12 effect voices busy - the quietest one cut for … / dropped …`
+  (które dźwięki przepadają) i co 30 s suma; `fx sound: … beyond its MaxDistance` – dźwięki poza zasięgiem kamery.
+  Czy obcięcie cichego dźwięku nie trzeszczy.
 - Fix 1617–1620 (dźwięk i niebo, kompiluje się, w grze nie sprawdzone): log `frame effect (UpdateFrameEffects 0x1002eff0,
   Fix 1617)` – które ruchy mają efekty klatek i czy grają (jedzenie, picie, kowadło, piła, stęknięcia); czy nic nie gra
   podwójnie; `SetEffectsByMode (0x100e7c50, Fix 1618)` przy wejściu do wody – fale widoczne przy bohaterze; muzyka menu

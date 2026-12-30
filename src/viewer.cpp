@@ -15981,15 +15981,18 @@ void Viewer::playEffectSound(const World::FightSound& event) {
   const float dx = event.pos.x-camPos.x, dy = event.pos.y-camPos.y, dz = event.pos.z-camPos.z;
   const float distance = std::sqrt(dx*dx+dy*dy+dz*dz);
   float volume = std::max(0.f,event.volume);
-  if(event.maxDistance>0.f && distance>event.maxDistance)
+  if(event.maxDistance>0.f && distance>event.maxDistance) {
+    // (Fix 1628) the log: each sound once (the first 40) - out of hearing of the camera by its MaxDistance
+    if(world->onLog && fxFarLogged.size()<40 && fxFarLogged.insert(stem).second)
+      world->onLog("fx sound: " + sample + " not played: " + std::to_string(int(distance)) + " cm from the camera, beyond its MaxDistance " +
+                   std::to_string(int(event.maxDistance)) + " (Fix 1628: logged once)");
     return;
+    }
   if(event.minDistance>0.f && distance>event.minDistance)
     volume *= event.minDistance/distance;
   if(volume<=0.001f)
     return;
-  fightPlaying.erase(std::remove_if(fightPlaying.begin(),fightPlaying.end(),
-                                    [](const SoundEffect& e){ return e.isFinished(); }),fightPlaying.end());
-  if(fightPlaying.size()>=8)
+  if(!fightVoice(volume,file))
     return;
   try {
     auto& decoded = sfxCache[file];
@@ -16203,6 +16206,45 @@ std::string Viewer::playFrom(const std::string& pre, const std::string& tail, co
   return f;
   }
 
+// (Fix 1628) The sounds of the effects share kFightVoices voices: the steps of everyone near, the blows, and since Fix 1617
+// the frame effects of the motions of all the people and creatures around (eating, the lute, sighs, grunts). With 8 and
+// no order the pool stood full in a camp and the next sound was lost - the hero's drawing and putting away of the weapon
+// among them (the user, 30.12). Now the quietest one sounding gives way to a louder new one, as the voices of a sound
+// system are given by how loud they are; the cut and the dropped ones are counted in the log [nasze: the number and the
+// rule - the game's sound system (its channels and priorities) is not read]
+bool Viewer::fightVoice(float gain, const std::string& what) {
+  fightPlaying.erase(std::remove_if(fightPlaying.begin(),fightPlaying.end(),
+                                    [](const SoundEffect& e){ return e.isFinished(); }),fightPlaying.end());
+  if(fightPlaying.size()<kFightVoices)
+    return true;
+  size_t low = 0;
+  float lowGain = fightPlaying[0].volume();
+  for(size_t i=1; i<fightPlaying.size(); ++i)
+    if(const float g = fightPlaying[i].volume(); g<lowGain) { lowGain = g; low = i; }
+  const float want = gain*volOf(3);       // the volume the new one would get (as the ones sounding: with the options')
+  const bool take = want>lowGain;
+  if(take) { fightPlaying.erase(fightPlaying.begin()+std::ptrdiff_t(low)); ++fightVoicesCut; }   // stopped by its destructor
+  else     ++fightVoicesDropped;
+  // the log: the first 20, then a sum each 30 s
+  if(world!=nullptr && world->onLog) {
+    const uint64_t now = Application::tickCount();
+    if(fightVoicesLogged<20) {
+      ++fightVoicesLogged;
+      char b[160];
+      std::snprintf(b,sizeof(b),"sounds: %zu effect voices busy - %s (volume %.2f, the quietest sounding %.2f; Fix 1628)",
+                    kFightVoices,take ? "the quietest one cut for" : "dropped",double(want),double(lowGain));
+      world->onLog(std::string(b) + ": " + what);
+      fightVoicesLogAt = now;
+      }
+    else if(now>=fightVoicesLogAt+30000) {
+      world->onLog("sounds: effect voices busy (Fix 1628): " + std::to_string(fightVoicesCut) + " quieter ones cut for louder, " +
+                   std::to_string(fightVoicesDropped) + " new ones dropped so far");
+      fightVoicesLogAt = now;
+      }
+    }
+  return take;
+  }
+
 void Viewer::playFile(const std::string& f, const Float3& at, float loud, bool fight, bool voice) {
   if(!sound || world==nullptr || f.empty())
     return;
@@ -16224,7 +16266,7 @@ void Viewer::playFile(const std::string& f, const Float3& at, float loud, bool f
   if(vol<=0.02f)
     return;
   auto& list2 = fight ? fightPlaying : shoutsPlaying;
-  if(list2.size()>=8) return;
+  if(fight ? !fightVoice(vol,f) : list2.size()>=8) return;
   try {
     // decoded once (a blow decoded at each blow held the frames of a battle)
     auto& snd = sfxCache[f];

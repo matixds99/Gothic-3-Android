@@ -1140,6 +1140,10 @@ Spis sekcji: Walka: śmierć, ogłuszenie, ciosy, wartości · Statusy i ochrony
 
 ## Dźwięk
 
+- **[nasze]** (Fix 1628) Dźwięki efektów (kroki, ciosy, efekty klatek ruchów, wyciąganie broni) mają wspólnie 12 głosów;
+  przy pełnej puli nowy wypiera najcichszy grający, gdy jest głośniejszy, w przeciwnym razie przepada. Liczba i zasada
+  nasze – system dźwięku gry (kanały, priorytety) nieodczytany.
+
 - ~~**[brak]** Polecenia rozmów `PlayMusic` / `SaySound`: obsługi nie znaleziono w DLL (napis tylko w `Script_Game`).~~
   – nieaktualne: `SaySound` (2) gra dźwięk `ID1` (`viewer.cpp`), `PlayMusic` (47) to domyślna gałąź – w grze nic.
   **[brak]** ruch `Entity1` przy `SaySound`.

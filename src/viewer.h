@@ -1073,6 +1073,14 @@ class Viewer final : public Tempest::Window {
     void updateBookSpeech(float dt);
     void stopBookSpeech(bool finishAnimation);
     std::vector<Tempest::SoundEffect> fightPlaying;   // the blows and swishes sounding now
+    // (Fix 1628) a voice for one more sound of the effects (the blows, the steps, the frame effects of the motions, the
+    // hero's drawing of the weapon): at most kFightVoices at once; when full, the new one takes the place of the quietest
+    // one sounding if it is louder (gain: its volume before the options' volume), else it is dropped [nasze]
+    static constexpr size_t  kFightVoices = 12;
+    bool                     fightVoice(float gain, const std::string& what);
+    uint32_t                 fightVoicesCut = 0, fightVoicesDropped = 0, fightVoicesLogged = 0;
+    uint64_t                 fightVoicesLogAt = 0;
+    std::unordered_set<std::string> fxFarLogged;      // (Fix 1628) the effect sounds logged once as out of hearing
     std::unordered_map<std::string,std::unique_ptr<Tempest::Sound>> sfxCache;   // the short sounds, decoded once
     Tempest::SoundEffect     deathMusic;
     // who: the person whose mouth moves with the .xlip of the line (-1 the hero, -2 nobody; Fix 663)
