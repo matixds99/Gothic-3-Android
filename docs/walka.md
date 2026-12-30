@@ -2161,6 +2161,24 @@ pod stopami i efektów `EFF_Step_Human_*` co bohater. Pozostałe typy aktorów n
 `fx: effect eff_ani_fight_draw_1hsword_01 … (draw NAZWA, damage type N, use type N)`,
 `fx: effect eff_event_levelup_01 … (GiveXP: level up)`.
 
+**Fix 1633–1634 – ślady efektów i broń o świat** (`src/decals.cpp`):
+- `gCEffectCommandSpawnEntity` stawia szablon; gdy ma `eCDecal_PS`, jego `OnProcess`/`CreateDecals` (`Engine.dll`
+  0x100722a0): macierz encji (z `UseEntityDirection`, inaczej samo położenie) razy macierz lokalna z `DirectionOffset`
+  (obrót) i `Offset` (przesunięcie), skalowana przez `Size`; wiersze X (oś u), Y (kierunek rzutu), Z, ich długości to
+  rozmiary. `eCDecalAdmin::CreateDecals` (0x1006f7a0): encje z siatką w kuli o promieniu największego rozmiaru (ruchome
+  tylko z `CreateOnDynamicEntities`), dla każdej `eCDecal::Create` (0x1006e710): sześć płaszczyzn – wzdłuż X ± `Size.x`/2,
+  wzdłuż Y×X ± `Size.y`/2, wzdłuż Y ± `Size.z`/2 – przycina trójkąty siatki (0x1006e1d0); u = (p−środek)·X / `Size.x` + 0,5,
+  v = (p−środek)·(Y×X) / `Size.y` + 0,5 (0x10488548 = 0,5). Czasy `LifeTime`, `FadeInTime`, `FadeOutTime`, `AutoKill`.
+  `gCEffectCommandCreateDecal::Execute` – w grze przestarzałe („do not use”).
+- `gCItem_PS::OnTouch` (`Game.dll` 0x100ba810): przedmiot trzymany (grupa kolizji 6) dotyka poziomu → raz (flaga +0x159)
+  `OnItemTouchesLevel` (`Script_Game.dll` 0x100b5c20) z materiałem kształtu dotkniętego. Tam: grupa 6/7; właściciel nie
+  bohater i odległość² > 250000 (0x101073d8) – koniec; strzała → `eff_col_arrow_<materiał>_01` (zapas
+  `eff_col_arrow_earth_01`); inaczej `eff_col_weaponhitslevel_` + materiał przedmiotu (`PSCollisionShape::GetPhysicMaterial`)
+  + `_` + materiał poziomu + `_01`, gdy brak w `g3.efm` (`ExistsEffect`) – druga para nazw, potem `<przedmiot>_earth_01`.
+- Port: ostrze z animacji w trakcie ciosu (Windup/Strike/Recover) i droga czubka od poprzedniej klatki → promień
+  z kolizją świata; materiał broni z `Material` (`eEShapeMaterial`) szablonu przedmiotu. **[zgad]** tylko w ciosie, flaga
+  kasowana z końcem ciosu.
+
 ## Efekty wszędzie, część 2: emitery cząsteczek jak w Engine.dll i efekty świata (Fix 500–502)
 
 **Emiter `eCParticle_PS`** (`Engine.dll`, odczytane z dekompilacji; `src/particles.cpp`):

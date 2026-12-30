@@ -77,6 +77,7 @@ std::string Ambience::pick(const std::vector<std::string>& v) {
   }
 
 const Sound* Ambience::sound(const std::string& file) {
+  if(silencedByUser(file)) { silencedLog(file); return nullptr; }   // (Fix 1632)
   auto it = cache.find(file);
   if(it!=cache.end())
     return it->second.get();
@@ -101,6 +102,7 @@ const Sound* Ambience::sound(const std::string& file) {
 // the sound of a loop (the music, the backgrounds): decoded on a thread; null meanwhile (wait) or when missing
 const Sound* Ambience::soundLater(const std::string& file, bool& wait) {
   wait = false;
+  if(silencedByUser(file)) { silencedLog(file); return nullptr; }   // (Fix 1632)
   if(auto it = cache.find(file); it!=cache.end())
     return it->second.get();
   auto job = decoding.find(file);
@@ -123,6 +125,12 @@ const Sound* Ambience::soundLater(const std::string& file, bool& wait) {
   auto* r = s.get();
   cache[file] = std::move(s);
   return r;
+  }
+
+// (Fix 1632) a sound silenced on the player's wish: in the log once each
+void Ambience::silencedLog(const std::string& file) {
+  if(log && silencedLogged.insert(file).second)
+    log("sound " + file + ": silenced on the player's wish (seagulls, Fix 1632)");
   }
 
 SoundEffect Ambience::make(const std::string& file) {

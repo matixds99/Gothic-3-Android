@@ -136,4 +136,23 @@ bool loadAmbientLibrary(const std::vector<uint8_t>& data, AmbientLibrary& out, s
 // reads the eCParticle_PS of a template (.tple); false when it has none
 bool loadParticleTemplate(const std::vector<uint8_t>& data, ParticleTemplate& out, std::string& log);
 
+// (Fix 1633) eCDecal_PS of a template (Engine.dll: the members m_strImageOrMaterial, m_vecSize, m_vecOffset,
+// m_eulDirectionOffset, m_bUseEntityDirection, m_bCreateOnDynamicEntities, m_fLifeTime, m_fFadeInTime, m_fFadeOutTime,
+// AutoKill): a mark put on the meshes around the entity (eCDecal_PS::CreateDecals 0x100722a0 -> eCDecalAdmin::
+// CreateDecals 0x1006f7a0 -> eCDecal::Create 0x1006e710). The property names are those members without m_ and the
+// type letters (the way of the other classes) - each one read is in the log
+struct DecalTemplate {
+  std::string name;
+  std::string image;                 // ImageOrMaterial: a picture (.tga) or a material
+  float size[3]   = {100.f,100.f,100.f};
+  float offset[3] = {};
+  float direction[3] = {};           // DirectionOffset: bCEulerAngles (yaw, pitch, roll - the order GUESSED)
+  bool  useEntityDirection = false, onDynamic = false, autoKill = false;
+  float lifeTime = 0, fadeIn = 0, fadeOut = 0;
+  std::string read;                  // the properties found, for the log
+  };
+bool loadDecalTemplate(const std::vector<uint8_t>& data, DecalTemplate& out, std::string& log);
+// (Fix 1633) for the log of a template of neither particles nor a decal: the names of the properties of its blocks
+std::string templatePropertyNames(const std::vector<uint8_t>& data, size_t most = 40);
+
 }

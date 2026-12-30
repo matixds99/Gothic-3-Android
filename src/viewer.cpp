@@ -15973,6 +15973,12 @@ void Viewer::playEffectSound(const World::FightSound& event) {
     if(world->onLog) world->onLog("fx sound: no audio file for " + sample);
     return;
     }
+  // (Fix 1632, ours: the player's wish) the seagulls are not heard at all
+  if(silencedByUser(sample) || silencedByUser(event.name)) {
+    if(world->onLog && fxFarLogged.insert("silenced|"+stem).second)
+      world->onLog("fx sound: " + sample + " silenced on the player's wish (seagulls, Fix 1632, logged once)");
+    return;
+    }
   // (Fix 1631) nosound.ogg: the silent file the effects name where they have no sound (the cock's crow of the chickens):
   // it held a voice of the effects for nothing, among the steps
   if(stem.ends_with("nosound")) {
@@ -16251,7 +16257,7 @@ bool Viewer::fightVoice(float gain, const std::string& what) {
   }
 
 void Viewer::playFile(const std::string& f, const Float3& at, float loud, bool fight, bool voice) {
-  if(!sound || world==nullptr || f.empty())
+  if(!sound || world==nullptr || f.empty() || silencedByUser(f))     // (Fix 1632) the seagulls: not at all
     return;
   const float dx = at.x-heroPos.x, dz = at.z-heroPos.z, d = std::sqrt(dx*dx+dz*dz);
   auto drop = [](std::vector<SoundEffect>& v) {

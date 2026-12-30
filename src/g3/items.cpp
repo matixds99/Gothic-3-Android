@@ -168,6 +168,8 @@ bool g3::loadItemTemplate(const std::vector<uint8_t>& d, const std::string& file
         out.robe = pr.data[0]!=0;
       else if(pr.name=="MaterialSwitch" && pr.size==4)
         std::memcpy(&out.materialSwitch,pr.data,4);
+      else if(pr.name=="Material" && pr.size==6 && pr.type.find("eEShapeMaterial")!=std::string_view::npos && out.shapeMaterial<0)
+        out.shapeMaterial = int(pr.enumValue());     // (Fix 1634) its collision shape: what the blade is made of
       else if(pr.name=="ResourceFilePath" && pr.type=="bCAnimationResourceString" && pr.u16(id) && id<S.size()) {
         auto b = S[id];
         auto low = b;

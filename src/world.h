@@ -1149,6 +1149,7 @@ class World {
     void stopParticles(uint32_t id);
     bool heroInWaterLogged = false;
     bool hasEffectMap() const { return effectMapState>0; }
+    bool hasEffect(const std::string& name);         // (Fix 1634) the name is in g3.efm
     // footsteps of the hero: grows by one with each foot set down; gait of the last one (0 walk, 1 run, 2 sprint)
     uint32_t heroSteps() const { return heroAnim ? heroAnim->steps : 0; }
     int      heroStepGait() const { return heroAnim ? heroAnim->stepGait : 0; }
@@ -2720,6 +2721,9 @@ class World {
     void                      stepWeaponTrail(uint32_t key, const std::string& mesh, const std::string& who, bool on,
                                               const Float3& l, const Float3& r, float dt);
     void                      appendWeaponTrails();
+    // (Fix 1634) OnItemTouchesLevel of a held weapon: its blade this frame (on: a blow goes on)
+    void                      bladeTouchesLevel(uint32_t key, bool on, const Float3& a, const Float3& b, const std::string& weaponMesh,
+                                                const Float3& owner, bool hero, const std::string& who);
     bool                      weaponTrailsShown() const;
     Tempest::Texture2d        trailMaskTexture(bool dot);   // the ribbon / dot mask of the projectile trails (ranged.cpp)
     bool                      rayPerson(const Float3& o, const Float3& d, float maxT, float& t, int& who, bool& head, int skip = -1) const;
@@ -2902,6 +2906,31 @@ class World {
     std::unordered_set<std::string>   effectsLogged;      // effects started without logEach: written once
     std::unordered_set<int>           floorMaterialLogged; // (Fix 1631) the floor materials turned into Earth: written once
     std::unordered_map<std::string,std::unique_ptr<g3::ParticleTemplate>> vfxParticles;  // by GUID (null: none)
+    // (Fix 1633) the marks of the effects (eCDecal_PS) and (Fix 1634) the touch of a blade with the level (src/decals.cpp)
+    struct Decal {
+      int                     texture = 0;
+      std::vector<g3::Vertex> verts;            // triangles in the world, alpha 1
+      float                   age = 0, life = 0, fadeIn = 0, fadeOut = 0;   // age < 0: still waiting (TimeOffset)
+      bool                    autoKill = false;
+      };
+    std::deque<Decal>                 decals;
+    static constexpr size_t           kMaxDecals = 64, kDecalVerts = 12000, kDecalVertsEach = 1500;   // ours (the buffer)
+    std::unordered_map<std::string,std::unique_ptr<g3::DecalTemplate>> vfxDecals;   // by GUID (null: none)
+    std::unordered_map<std::string,int> decalSlots;
+    std::future<std::unordered_map<std::string,std::string>> allTemplatesJob;
+    std::chrono::steady_clock::time_point allTemplatesAsked;
+    bool                              allTemplatesStarted = false, allTemplatesReady = false;
+    std::unordered_map<std::string,std::string> allTemplateFiles;   // GUID -> file of the .tple not named vfx
+    Float3                            effectUp; bool effectUpOk = false;   // the up of the effect's entity (a surface touched)
+    struct BladeTouch { bool touched = false, had = false, seen = false; Float3 tip; };
+    std::unordered_map<uint32_t,BladeTouch> bladeTouches;        // fighter id * 2 + hand
+    std::unordered_set<std::string>   bladeTouchLogged;
+    void                              pollAllTemplates();
+    const g3::DecalTemplate*          decalTemplate(const std::string& guid, int& texSlot);
+    bool                              spawnDecal(const g3::DecalTemplate& d, int tex, const Float3& at, float delay);
+    void                              updateDecals(float dt);
+    void                              appendDecals(std::vector<g3::Vertex>& out, std::vector<fx::Particles::Batch>& batches) const;
+    void                              loadEffectMap();
     std::vector<const Tempest::Texture2d*> partTextures;    // a particle's texture slot -> texture
     std::unordered_map<std::string,int> partTextureSlot;
     const g3::ParticleTemplate*       vfxTemplate(const std::string& guid, int& texSlot);

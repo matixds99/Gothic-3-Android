@@ -152,6 +152,69 @@ bool g3::loadEffectMap(const std::vector<uint8_t>& d, std::unordered_map<std::st
   return p==table;
   }
 
+bool g3::loadDecalTemplate(const std::vector<uint8_t>& d, DecalTemplate& t, std::string& log) {
+  std::vector<std::string> S;
+  size_t table = 0;
+  if(!readStringTable(d,S,table)) { log = "no GENOMFLE string table"; return false; }
+  bool found = false;
+  scanPropertyBlocks(d,S,14,table,[&](size_t, const std::vector<Property>& props) {
+    if(found) return;
+    bool image = false, decal = false;
+    for(auto& pr:props) {
+      if(pr.name=="ImageOrMaterial") image = true;
+      if(pr.name=="UseEntityDirection" || pr.name=="CreateOnDynamicEntities" || pr.name=="DirectionOffset") decal = true;
+      }
+    if(!image || !decal) return;
+    found = true;
+    for(auto& pr:props) {
+      const auto& n = pr.name;
+      auto b = [&]() { return pr.size>=1 && pr.data[0]!=0; };
+      auto f = [&]() { return pr.size==4 ? rd<float>(pr.data) : 0.f; };
+      bool known = true;
+      if(n=="ImageOrMaterial") { uint16_t k = 0; if(pr.u16(k) && k<S.size()) t.image = S[k]; }
+      else if(n=="Size") floats(pr,t.size,3);
+      else if(n=="Offset") floats(pr,t.offset,3);
+      else if(n=="DirectionOffset") floats(pr,t.direction,3);
+      else if(n=="UseEntityDirection") t.useEntityDirection = b();
+      else if(n=="CreateOnDynamicEntities") t.onDynamic = b();
+      else if(n=="LifeTime") t.lifeTime = f();
+      else if(n=="FadeInTime") t.fadeIn = f();
+      else if(n=="FadeOutTime") t.fadeOut = f();
+      else if(n=="AutoKill") t.autoKill = b();
+      else known = false;
+      t.read += std::string(t.read.empty() ? "" : ", ") + std::string(n) + (known ? "" : "(?)");
+      }
+    });
+  if(!found) { log = "no eCDecal_PS"; return false; }
+  char b[240];
+  std::snprintf(b,sizeof(b),"decal %s, size %.0f %.0f %.0f, offset %.0f %.0f %.0f, direction %.2f %.2f %.2f, entity direction %d, life %.1f s (in %.1f, out %.1f), auto kill %d",
+                t.image.c_str(),double(t.size[0]),double(t.size[1]),double(t.size[2]),double(t.offset[0]),double(t.offset[1]),double(t.offset[2]),
+                double(t.direction[0]),double(t.direction[1]),double(t.direction[2]),int(t.useEntityDirection),double(t.lifeTime),
+                double(t.fadeIn),double(t.fadeOut),int(t.autoKill));
+  log = std::string(b) + " [" + t.read + "]";
+  return true;
+  }
+
+std::string g3::templatePropertyNames(const std::vector<uint8_t>& d, size_t most) {
+  std::vector<std::string> S;
+  size_t table = 0;
+  if(!readStringTable(d,S,table)) return "no GENOMFLE string table";
+  std::string out;
+  size_t n = 0;
+  scanPropertyBlocks(d,S,14,table,[&](size_t, const std::vector<Property>& props) {
+    if(n>=most) return;
+    out += out.empty() ? "[" : " | [";
+    bool first = true;
+    for(auto& pr:props) {
+      if(n++>=most) break;
+      out += (first ? "" : ",") + std::string(pr.name);
+      first = false;
+      }
+    out += "]";
+    });
+  return out;
+  }
+
 bool g3::loadParticleTemplate(const std::vector<uint8_t>& d, ParticleTemplate& t, std::string& log) {
   std::vector<std::string> S;
   size_t table = 0;

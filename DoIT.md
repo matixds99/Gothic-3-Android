@@ -1145,6 +1145,21 @@ Spis sekcji: Walka: śmierć, ogłuszenie, ciosy, wartości · Statusy i ochrony
 - **[nasze]** (Fix 1631) Pula dźwięków efektów: 32 głosy (gra: 64 kanały FMOD na wszystkie dźwięki, `System::init`
   w `eCAudioSystem::Create`); `nosound.ogg` (pusty plik efektów) nie zajmuje głosu.
 - **[zgad]** `drawFires` – zgadywane płomienie, używane tylko gdy brak mapy efektów.
+- **[nasze]** (Fix 1632) Mewy wyciszone na życzenie gracza: każdy dźwięk z „seagull” w nazwie (`silencedByUser`,
+  `src/ambience.h`). W grze ich słychać – do zdjęcia, gdy głośność dalekich dźwięków będzie jak na PC.
+- **[zgad]** (Fix 1633) Ślady efektów (`eCDecal_PS`): nazwy właściwości szablonu przyjęte jak nazwy pól `Engine.dll`
+  bez `m_` i liter typu (log wypisuje, które znalazł); kolejność kątów `DirectionOffset` (yaw, pitch, roll);
+  `UseEntityDirection` w porcie: obrót postaci (gdy efekt go podaje) albo normalna dotkniętej powierzchni (broń o świat),
+  inaczej sam punkt; `LifeTime` ≤ 0 – ślad zostaje do wyparcia przez nowsze.
+- **[nasze]** (Fix 1633) Ślady przycinane do trójkątów kolizji portu (gra: siatki widoczne encji statycznych, z
+  `CreateOnDynamicEntities` też ruchomych – port tego nie rozróżnia); najwyżej 64 ślady i 1500 wierzchołków na ślad,
+  12000 razem; ściany ustawione wzdłuż kierunku rzutu (|cos| < 0,2) pominięte; ślad uniesiony 1 cm nad powierzchnię.
+  Ślizg: port wznawia efekt co 0,4 s (Fix 1631 i wcześniej), więc każde wznowienie stawia nowy ślad – ciąg śladów.
+- **[zgad]** (Fix 1634) `OnItemTouchesLevel` broni w ręku: port sprawdza dotknięcie tylko w trakcie ciosu (gra: kształt
+  kolizji broni przez cały czas trzymania), flagę jednego dotknięcia (+0x159 `gCItem_PS`) kasuje koniec ciosu (gdzie
+  kasuje ją gra – nie odczytane); kolejność nazw drugiej próby (`<poziom>_<broń>`) i materiał broni bez `Material`
+  w szablonie (nazwa „none”, więc zostaje `..._earth_01`) zgadywane; efekt w punkcie dotknięcia, nie przy encji broni.
+
 
 ## Dźwięk
 

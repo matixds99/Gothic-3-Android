@@ -358,6 +358,18 @@ Zasady:
 - Fix 1624: próg feedbacku = `Render.FeedbackHPThreshold` + 1/(maks. życia/100)³ – przy 200 życia ramka od ok. 33 %;
   porównać z PC, od ilu punktów życia pojawia się ramka.
 
+- Fix 1632–1634 (mewy, ślady efektów, broń o świat, kompiluje się, w grze nie sprawdzone):
+  - mew nie słychać; w logu raz `sound …seagull…: silenced on the player's wish (seagulls, Fix 1632)` albo
+    `fx sound: … silenced …`;
+  - `fx: the other templates indexed for the marks of the effects (eCDecal_PS): N GUIDs in M ms on a thread (Fix 1633)`;
+  - przy ślizgu po zboczu, krwi, ciosie w ścianę: `fx: template NAZWA: decal OBRAZ, size …, picture … (Fix 1633)` i
+    w linii efektu `mark NAZWA` (albo `(no surface in its box)`); szablony bez śladu: `neither particles nor a mark …
+    its properties [...]` – odesłać te linie (czego jeszcze port nie czyta). Na ekranie: ślad ślizgu na ziemi, plama krwi,
+    rysa na ścianie, znikają po czasie szablonu;
+  - cios w ścianę albo ziemię: `OnItemTouchesLevel: the blade of … touched the level (material N) ->
+    eff_col_weaponhitslevel_… (Script_Game.dll 0x100b5c20, Fix 1634 …)`, iskry/pył i dźwięk; czy na PC broń też iskrzy
+    przy ciosie w ziemię i czy pojedynczo na cios;
+  - wydajność: brak przycięcia klatek przy wielu śladach (64 najwięcej).
 - Fix 1631 (materiał podłoża, głośność efektów, kompiluje się, w grze nie sprawdzone): kroki bohatera słychać w Reddock;
   w logu raz `steps: floor material 8 (clay) -> 5 Earth (… 0x100eb030 …; Fix 1631)` i linie `fx sound: … - Volume …,
   MinDistance …, MaxDistance …, N cm from the camera: volume …` (głośność kroków); mniej `sounds: 32 effect voices busy`.

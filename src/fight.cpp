@@ -4041,8 +4041,9 @@ void World::fightUpdate(float dt, Float3& heroPos, float& heroYaw, HeroFight& hf
   // (Fix 1442) the trails of the blows: eCStrip_PS of the weapon, on while an attack command goes on (src/weapon_trails.cpp)
   {
     for(auto& [k,t]:weaponTrails) t.seen = false;
+    for(auto& [k,t]:bladeTouches) t.seen = false;
     const auto trail = [&](combat::FighterId id, const combat::IAnimationDriver* drv, const std::string& mesh,
-                           const std::string& offMesh, const std::string& who) {
+                           const std::string& offMesh, const std::string& who, const Float3& owner, bool isHero) {
       if(id==combat::kNone || drv==nullptr || !cs.has(id)) return;
       const auto v = cs.view(id);
       const bool blow = v.action!=combat::Action::None && v.action!=combat::Action::BlockPress &&
@@ -4053,14 +4054,17 @@ void World::fightUpdate(float dt, Float3& heroPos, float& heroYaw, HeroFight& hf
       combat::Vec3 a, b;
       const bool right = blow && drv->weaponSegment(wd->bladeFrom,wd->bladeTo,a,b);
       if(right || weaponTrails.count(id*2u)) stepWeaponTrail(id*2u,mesh,who,right,fv(a),fv(b),dt);
+      bladeTouchesLevel(id*2u,right,fv(a),fv(b),mesh,owner,isHero,who);   // (Fix 1634) OnItemTouchesLevel
       const auto* fd = cs.dataOf(id);
       const bool left = blow && fd && fd->dualWield && !offMesh.empty() && drv->offWeaponSegment(wd->bladeFrom,wd->bladeTo,a,b);
       if(left || weaponTrails.count(id*2u+1u)) stepWeaponTrail(id*2u+1u,offMesh,who,left,fv(a),fv(b),dt);
+      if(left || bladeTouches.count(id*2u+1u)) bladeTouchesLevel(id*2u+1u,left,fv(a),fv(b),offMesh,owner,isHero,who);
       };
-    if(F.puppet==combat::kNone) trail(F.hero,&F.heroDrv,hf.weaponMesh,heroOffWeaponMesh,"PC_Hero");
+    if(F.puppet==combat::kNone) trail(F.hero,&F.heroDrv,hf.weaponMesh,heroOffWeaponMesh,"PC_Hero",heroPos,true);
     for(auto& sl:F.slots)
-      if(sl.npc<npcs.size()) trail(sl.id,sl.anim.get(),npcs[sl.npc].weaponMesh,std::string(),npcs[sl.npc].e.name);
+      if(sl.npc<npcs.size()) trail(sl.id,sl.anim.get(),npcs[sl.npc].weaponMesh,std::string(),npcs[sl.npc].e.name,npcs[sl.npc].pos,false);
     for(auto it = weaponTrails.begin(); it!=weaponTrails.end();) it = it->second.seen ? std::next(it) : weaponTrails.erase(it);
+    for(auto it = bladeTouches.begin(); it!=bladeTouches.end();) it = it->second.seen ? std::next(it) : bladeTouches.erase(it);
   }
   const auto tf2 = std::chrono::steady_clock::now();
   // the animal of a hero form: in a blow or a parade its fight motions play (n.fight 1: fightNpcMotion), else it walks

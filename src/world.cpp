@@ -2785,9 +2785,20 @@ void World::drawParticles(Encoder<CommandBuffer>& enc, const RenderPipeline (&ps
   const bool ribbons = trailRibbonSlot>=0 && std::any_of(projectiles.begin(),projectiles.end(),
                                                          [](const Projectile& p) { return p.trailCount>0 && !p.stuck; });
   const bool blades = weaponTrailsShown();   // (Fix 1442)
-  if(particles.size()==0 && !rain && !ribbons && !blades)
+  if(particles.size()==0 && !rain && !ribbons && !blades && decals.empty())
     return;
   particles.build({camPos.x,camPos.y,camPos.z},partVerts,partBatches);
+  // (Fix 1633) the marks first: on the surfaces, under the particles
+  if(!decals.empty()) {
+    std::vector<g3::Vertex> dv;
+    std::vector<fx::Particles::Batch> db;
+    appendDecals(dv,db);
+    if(!dv.empty()) {
+      for(auto& b:partBatches) b.first += dv.size();
+      partVerts.insert(partVerts.begin(),dv.begin(),dv.end());
+      partBatches.insert(partBatches.begin(),db.begin(),db.end());
+      }
+    }
   if(rain) {
     // after the effects, blended (CreateShader: BlendMode 2, no lighting)
     fx::Particles::Batch b;
@@ -2802,7 +2813,7 @@ void World::drawParticles(Encoder<CommandBuffer>& enc, const RenderPipeline (&ps
     return;
   auto& buf = partVbo[frame%partVbo.size()];
   // One buffer per frame in flight, sized for the effects, rain and projectile ribbons.
-  const size_t most = (fx::Particles::kMax+kTrailQuads+kWeaponTrailQuads+size_t(std::max(0,precip.setupOf().maxParticles)))*6;
+  const size_t most = (fx::Particles::kMax+kTrailQuads+kWeaponTrailQuads+size_t(std::max(0,precip.setupOf().maxParticles)))*6+kDecalVerts;
   if(buf.size()<most)
     buf = device.vbo(Tempest::BufferHeap::Upload,std::vector<g3::Vertex>(most));
   const size_t n = std::min(partVerts.size(),buf.size());
@@ -2835,6 +2846,7 @@ const g3::ParticleTemplate* World::vfxTemplate(const std::string& guid, int& tex
     const auto ms = std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now()-t0).count();
     if(onLog) onLog("fx: " + std::to_string(files) + " VFX templates indexed, " + std::to_string(vfxFiles.size()) + " GUIDs, " +
                     std::to_string(ms) + " ms");
+    pollAllTemplates();                                // (Fix 1633) the others on a thread: the marks of the effects
     }
   auto it = vfxParticles.find(guid);
   if(it==vfxParticles.end()) {
@@ -2891,33 +2903,42 @@ const g3::ParticleTemplate* World::vfxTemplateByName(const std::string& name, in
   return guid.empty() ? nullptr : vfxTemplate(guid,texSlot);
   }
 
+// g3.efm, read once (Fix 1633: out of startEffect, for hasEffect)
+void World::loadEffectMap() {
+  effectMapState = -1;
+  for(auto& f:vfs.find(".efm")) {
+    if(g3::lowerName(f).find("g3.efm")==std::string::npos) continue;
+    std::string log;
+    if(g3::loadEffectMap(vfs.read(f),effectMap,log)) effectMapState = 1;
+    if(onLog) onLog("fx: effect map " + f + ": " + log);
+    // (Fix 1029) the effects that speak with the voice of a person (gCEffectCommandPlayVoice) and those of the
+    // motions (eff_ani_*): which of them the hero should have (his pains, blows, death) is read from these names
+    if(onLog && effectMapState==1) {
+      std::string v, a;
+      for(auto& [k,e]:effectMap) {
+        if(!e.voices.empty() && v.size()<6000) { v += " " + k + "["; for(auto& x:e.voices) v += x.sample + ","; v += "]"; }
+        if(k.rfind("eff_ani_",0)==0 && a.size()<6000) a += " " + k;
+        }
+      onLog("fx: effects with a voice:" + v);
+      onLog("fx: effects of motions:" + a);
+      }
+    break;
+    }
+  if(effectMapState<0 && onLog) onLog("fx: no effect map (Library/g3.efm) - no effects");
+  }
+
+// (Fix 1634) EffectSystem::ExistsEffect: the name in g3.efm
+bool World::hasEffect(const std::string& name) {
+  if(effectMapState==0) loadEffectMap();
+  return effectMap.find(g3::lowerName(name))!=effectMap.end();
+  }
+
 bool World::startEffect(const std::string& name, const Float3& at, const std::string& why, bool logEach,
                         std::vector<uint32_t>* persistent, const std::string& voice, bool* soundQueued, bool smokeOnly) {
   if(soundQueued) *soundQueued = false;
   if(name.empty())
     return false;
-  if(effectMapState==0) {
-    effectMapState = -1;
-    for(auto& f:vfs.find(".efm")) {
-      if(g3::lowerName(f).find("g3.efm")==std::string::npos) continue;
-      std::string log;
-      if(g3::loadEffectMap(vfs.read(f),effectMap,log)) effectMapState = 1;
-      if(onLog) onLog("fx: effect map " + f + ": " + log);
-      // (Fix 1029) the effects that speak with the voice of a person (gCEffectCommandPlayVoice) and those of the
-      // motions (eff_ani_*): which of them the hero should have (his pains, blows, death) is read from these names
-      if(onLog && effectMapState==1) {
-        std::string v, a;
-        for(auto& [k,e]:effectMap) {
-          if(!e.voices.empty() && v.size()<6000) { v += " " + k + "["; for(auto& x:e.voices) v += x.sample + ","; v += "]"; }
-          if(k.rfind("eff_ani_",0)==0 && a.size()<6000) a += " " + k;
-          }
-        onLog("fx: effects with a voice:" + v);
-        onLog("fx: effects of motions:" + a);
-        }
-      break;
-      }
-    if(effectMapState<0 && onLog) onLog("fx: no effect map (Library/g3.efm) - no effects");
-    }
+  if(effectMapState==0) loadEffectMap();
   auto it = effectMap.find(g3::lowerName(name));
   // (logEach false: each name in the log once, the steps would fill it)
   const bool logIt = logEach || effectsLogged.insert(g3::lowerName(name)).second;
@@ -2968,7 +2989,23 @@ bool World::startEffect(const std::string& name, const Float3& at, const std::st
   for(auto& sp:e.spawns) {
     int tex = 0;
     const g3::ParticleTemplate* t = vfxTemplate(sp.templateGuid,tex);
-    if(!t) { what += " spawn " + sp.templateGuid + " (not found)"; continue; }
+    if(!t) {
+      // (Fix 1633) a mark (eCDecal_PS), put on the surfaces about the place at once (src/decals.cpp)
+      int dtex = 0;
+      const g3::DecalTemplate* dt = persistent || smokeOnly ? nullptr : decalTemplate(sp.templateGuid,dtex);
+      if(dt) {
+        Float3 p = at;
+        for(int k=0; k<3; ++k) {
+          const float o = sp.offset[k]+(sp.offset[k+3]-sp.offset[k])*rnd();
+          (k==0 ? p.x : k==1 ? p.y : p.z) += o;
+          }
+        const bool put = spawnDecal(*dt,dtex,p,sp.timeOffset);
+        what += " mark " + dt->name + (put ? "" : " (no surface in its box)");
+        continue;
+        }
+      what += " spawn " + sp.templateGuid + (allTemplatesReady || persistent || smokeOnly ? " (not found)" : " (not found yet: the other templates are being indexed)");
+      continue;
+      }
     // (Fix 1344) a torch by day: only the smoke of its effect (the templates named *smoke*)
     if(smokeOnly && g3::lowerName(t->name).find("smoke")==std::string::npos) continue;
     fx::V3 p{at.x,at.y,at.z};
@@ -8729,6 +8766,7 @@ void World::updateNpcs(const Float3& hero, float dt, uint8_t frame) {
   worldFxLog = std::max(0.f,worldFxLog-dt);
   if(dt>0 && particles.emitterCount()>0)
     particles.update(dt,[this](float x, float z, float from, float& y) { return groundHeight(x,z,from,y); });
+    updateDecals(dt);                                  // (Fix 1633)
   int built = 0;
   overlapLog  = std::max(0.f,overlapLog-dt);
   if(dt>0)

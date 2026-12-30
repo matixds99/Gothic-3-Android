@@ -7,11 +7,13 @@
 #include "g3/effects.h"
 
 #include <algorithm>
+#include <cctype>
 #include <array>
 #include <chrono>
 #include <functional>
 #include <future>
 #include <memory>
+#include <unordered_set>
 #include <string>
 #include <string_view>
 #include <unordered_map>
@@ -27,6 +29,14 @@ bool isReady(const std::future<T>& f) { return f.valid() && f.wait_for(std::chro
 // The sounds of the world, all from the game's own files: the background of day and night (birds, insects,
 // wind), birds and night birds calling around, the music of exploring by day and by night, the steps of the
 // hero on what he walks on.
+// (Fix 1632, ours: the player's wish) the sounds the port does not play at all, whatever asks for them: the seagulls
+// (their frame effects, ambient calls). True for a file or effect name with "seagull" in it (any case)
+inline bool silencedByUser(const std::string& name) {
+  std::string l = name;
+  for(auto& c:l) c = char(std::tolower(static_cast<unsigned char>(c)));
+  return l.find("seagull")!=std::string::npos;
+  }
+
 class Ambience {
   public:
     using Read = std::function<std::vector<uint8_t>(const std::string&)>;
@@ -83,6 +93,8 @@ class Ambience {
     Tempest::SoundEffect      make(const std::string& file);
     const Tempest::Sound*     sound(const std::string& file);
     const Tempest::Sound*     soundLater(const std::string& file, bool& wait);
+    void                      silencedLog(const std::string& file);            // (Fix 1632)
+    std::unordered_set<std::string> silencedLogged;
     void                      updateLoop(Loop& l, float dt, const float at[3]);
     float                     gainMusic = 1.f, gainAmbient = 1.f, gainEffects = 1.f;
     void                      oneShot(const std::string& file, const float at[3], float volume, float maxDist);

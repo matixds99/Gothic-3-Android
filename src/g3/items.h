@@ -28,6 +28,7 @@ struct ItemTemplate {
   int         prot[3]  = {};          // blade, impact, missile
   std::string body;                   // G3_Hero_Body_Paladin.fxa
   int         materialSwitch = 0;
+  int         shapeMaterial = -1;   // (Fix 1634) eCCollisionShape Material (eEShapeMaterial) - OnItemTouchesLevel
   // what using it does (gCItem_PS ModAttrib1..5): the attribute (HP, MP, SP; PROT_* for armour), the operation
   // (EAttribModOperation: 0 add to the value, 1 to the most, 2 a percentage of the most to the value, 3 a percentage
   // to the most, 4 set the value, 5 set the most, 6 set the value to a percentage) and the amount
