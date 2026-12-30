@@ -655,6 +655,16 @@ inline bool shouldDrinkHealthPotion(int npcClass, int hpPercent, int potions, fl
   return npcClass>=0 && npcClass!=1 && npcClass!=2 && hpPercent<40 && potions>0 && distance>range &&
          (meleeMode || !targetHasDangerousWeapon);
   }
+// (Fix 1613) WantToRansack (Script_Game.dll 0x100117c0): the body not ransacked yet; both human or orc (FUN_10010f20:
+// gESpecies 0 / 5); not the player by his Friend (gENPCType 3); the ransacker no Mage (gEClass 1) nor Paladin (2)
+inline bool wantToRansack(bool selfHumanoid, bool bodyHumanoid, int selfClass, bool bodyIsPlayer, int selfNpcType,
+                          bool bodyRansacked) {
+  if(bodyRansacked || !selfHumanoid || !bodyHumanoid) return false;
+  if(bodyIsPlayer && selfNpcType==3) return false;
+  return selfClass!=1 && selfClass!=2;
+  }
+// (Fix 1613) ZS_RansackBody (0x1001f7c0): TransferAmountTo half of the body's It_Gold - all of it when the half is below 1
+inline int ransackGold(int had) { return had<=0 ? 0 : (had/2<1 ? had : had/2); }
 // FAI_Active (0x1004ee00), the branch of the animals (species outside the list of 0x100067c0) - the rolls 51 / 70 / 40 of
 // the script. Flags as FUN_10006b30 sets them in the context: hasAction (+0x40: its last action 1..14), inRange (+0x43: the
 // foe within GetAttackRange(1) less the margin), mode (+0x48: 2 the fight against the one, 1 among several). Returns the gEAction

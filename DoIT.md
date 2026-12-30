@@ -295,7 +295,9 @@ Spis sekcji: Walka: śmierć, ogłuszenie, ciosy, wartości · Statusy i ochrony
   i kostura bohater nie nosi z własnymi ruchami (kostur gra jako broń 1H); zestawy skradania są podpięte (Fix 792).
 - **[brak]** ~~`Hero_Sneak_*_Ambient_Loop` nieużywany (port stoi w `Move_Stand`)~~ – Fix 1475 (reguła `Game.dll` 0x100d9940, każda
   postawa bohatera). **[zgad]** Próg ponownego wyboru: 0,2 s portu zamiast `AnimationBlending.DefaultFadeTime` z pliku
-  konfiguracji gry. **[brak]** NPC nadal stoją w `Move_Stand` z naszym odstępem `Ambient_Ambient` – ta sama reguła silnika ich dotyczy.
+  konfiguracji gry. ~~**[brak]** NPC nadal stoją w `Move_Stand` z naszym odstępem `Ambient_Ambient` – ta sama reguła silnika ich dotyczy.~~
+  – Fix 1614 (ludzie i każdy zestaw rodzaju z plikami `Ambient_Loop`; ten sam próg 0,2 s portu **[zgad]**; gesty mówienia
+  nadal nasze, zaczynają się od `Move_Stand`).
 - **[brak]** ~~`Staff_Cast` (kostur w lewej, runa w prawej – nazwy z użyć slotów 1 i 2 ręki, 0x100dac70): cały zestaw
   rzucania, chodu i potknięć bohatera (`Hero_Stand_Staff_Cast_*`, ~80 plików) nieprzeniesiony~~ – Fix 1476 (ruch, rzucanie,
   skradanie). Zostało: potknięcia, upadki i parada (`Staff_Cast_P0_*Stumble*`, `Fall_*`, `Parade_Begin`) – walka bohatera z runą
@@ -305,7 +307,7 @@ Spis sekcji: Walka: śmierć, ogłuszenie, ciosy, wartości · Statusy i ochrony
   - stan bohatera `PS_Ranged` (gałąź `Perk_Sneak_2` u stworzeń);
   - efekty statusu 0x40/0x80;
   - ~~reakcje percepcji wobec innych postaci poza walką (sloty liczy DLL, port wykonuje te wobec gracza, przy czarach i
-    w percepcjach walki – Fix 1160).~~ – Fix 1607–1608 (bez `ZS_Threaten` wobec NPC i wrogich ludzi poza walką).
+    w percepcjach walki – Fix 1160).~~ – Fix 1607–1608; `ZS_Threaten` stworzenia wobec NPC – Fix 1615; wrogie postacie-ludzie poza walką i cały zasięg ROI – Fix 1616.
 - **[częściowo]** Parada magii kosturem bohatera i maga NPC (`gEClass` 1) jest obsługiwana od Fix 892/895.
   Opcja +0x1ea: sprawdzone (Fix 955) – `AssessHit` czyta ją tylko przy sile ciosu, ochronie jako liczbie, połowie obrażeń areny i regeneracji; parady magii (kostur) nie dotyczy. Dotyczy wyboru `Cast`/`PowerCast` gatunku 6 (`FUN_10052a10`, zrobione).
 - **[zgad] Reakcje NPC (Fix 805–811):** `HasSVMBlock("Watchfight")` według próbek `SVM_<głos>_Cheer*` (bloki SVM nieczytane);
@@ -323,9 +325,13 @@ Spis sekcji: Walka: śmierć, ogłuszenie, ciosy, wartości · Statusy i ochrony
   (nazwa po rodzaju; nie znaleziono pliku). `ZS_MagicHypnosis` nie istnieje w porcie.
 - **[zgad]** Gest „warn” w `ZS_Threaten` to nazwa animacji zadania. Gra woła `gEAction` 121 Warn, nazwa ruchu
   nieodczytana.
-- **[zgad]** `ZS_RansackBody` (przeszukiwanie ciał, `world.cpp`): kto przeszukuje (przyjaciele bohatera, ludzie Ardei,
+- ~~**[zgad]** `ZS_RansackBody` (przeszukiwanie ciał, `world.cpp`): kto przeszukuje (przyjaciele bohatera, ludzie Ardei,
   towarzysze), jakie ciała (ludzie i orkowie z drugiej strony), zasięg 15 m, 3 s na kolanach i ruch klęczenia z
-  modlitwy (nazwa ruchu `gEAction` 66 nieodczytana) – nasze.
+  modlitwy (nazwa ruchu `gEAction` 66 nieodczytana) – nasze.~~ – Fix 1613: kto i kogo według `WantToRansack` (0x100117c0)
+  z `ZS_Attack_End`, także bohater (połowa złota). Zostało **[zgad]**: 3 s na kolanach (port gra pętlę klęczenia, nie ruch
+  fazy `gEAction` 66, którego długości nie zna); **[nasze]**: ciało nieosiągnięte w 12 s porzucone, przeszukujący poza ROI
+  odpuszcza, komunikat „N złota oddano” na ekranie (własnego tekstu gry nie odczytano); `ZS_FetchWeapon` po przeszukaniu
+  tylko jako podniesienie własnej upuszczonej broni (`npcFetchWeapon`), cel zastępczy (ciało) nieużywany.
 - **[nasze/zgad] Ciosy specjalne `PS_Melee` (Fix 794-798):** silnik ma `PierceAttack`, `HackAttack`, `SimpleWhirl`, `WhirlAttack`,
   `FinishingAttack` (koszty, opóźnienia `OnAI_*`, parady). Dotyk: przycisk ataku przytrzymany z parowaniem (> 100 ms) to
   Pierce (1H) / Hack / Finishing, krótkie dotknięcie to zwykły cios; Hack puszczony w 0,2 s to Whirl - **mapowanie jest nasze**
@@ -363,9 +369,13 @@ Spis sekcji: Walka: śmierć, ogłuszenie, ciosy, wartości · Statusy i ochrony
     wiąże wrogość z bohaterem (`docs/walka.md`, „Rutyny, drużyny NPC, komentarze”).~~ – Fix 1607–1609.
 - **[brak]** Z `NavigationMap.xnav` nieużywane: strefa przedmiotów użytkowych (3e), nakładające się koła (3c).
   Użyte od Fix 1139–1143: siatka (1, `GetZone`), klastry (`CanGoto`), PrefPath (uproszczone), ujścia ścieżek (3d).
-- **[brak]** Rutyny zwierząt: tabela godzin jest (`World::routineTime`, Fix 628), ale zwierzęta nie przechodzą przez
-  `planDay` (brak ich punktów). Pełne wiązanie punktów według `RoutineNames`.
-- **[brak]** Pełne stany i animacje `CurrentTask` dla postaci z mniej niż dwoma punktami.
+- ~~**[brak]** Rutyny zwierząt: tabela godzin jest (`World::routineTime`, Fix 628), ale zwierzęta nie przechodzą przez
+  `planDay` (brak ich punktów). Pełne wiązanie punktów według `RoutineNames`.~~ – wpis nieaktualny: punkty i rutyny stworzeń
+  są od Fix 949 (`readCreaturePlaces`, `creatures.cpp`, wpis „Stworzenia – punkty” niżej). `ZS_Herd` i `ZS_Goblin_*` gra
+  sama nie woła (wpisy niżej) – nie do przenoszenia.
+- **[brak]** Pełne stany i animacje `CurrentTask` dla postaci z mniej niż dwoma punktami. (Stan 30.12: we wszystkich logach
+  takie postacie mają z pliku świata tylko `ZS_HangAround`, który port już prowadzi stanami DLL – Fix 820; inne zadania
+  nie wystąpiły.)
 - **[częściowo] Stworzenia – punkty (Fix 949):** punkty rutyn stworzeń są szukane raz za ekranem ładowania
   (`readCreaturePlaces`); z co najmniej dwoma punktami działają `ZS_AnimalSleep` (+ `OnAnimalSleep`) i `ZS_Monster` /
   `ZS_Monster_Roam`. Ile stworzeń ma punkty i jakich typów – nieznane, dopóki log nie pokaże linii `creature places: …`.

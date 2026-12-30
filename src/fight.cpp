@@ -1719,6 +1719,9 @@ struct World::FightImpl : combat::ICombatWorldQuery, combat::ICombatEvents {
       }
     // Fix 809: ZS_Attack_End of the one who beat it (a person): StartSayAttackEnd (SendPerceptionDefeat: above)
     if(vi!=-2 && ai>=0 && w.attackEnd) w.attackEnd(ai,vi,false);
+    // (Fix 1613) ZS_Attack_End of the winner over a person it does not finish: WantToRansack (0x100117c0) - it goes to
+    // ransack the body once its fight is over (World::ransackStep; one it finishes is dead by then: OnRansackBody ends it)
+    if(vi>=0 && ai>=0) w.ransackWish(size_t(ai),vi,"ZS_Attack_End, its foe down (Defeat)");
     // Fix 882: the hero down (AIMode 8): ZS_Attack_Loop of everyone fighting him ends in ZS_Attack_End. One with an
     // attack reason to kill (HasAttackReasonToKill) would finish him in the game (FinishingAttack, not in the port): Fix 906
     if(e.victim==hero) {
@@ -1755,6 +1758,9 @@ struct World::FightImpl : combat::ICombatWorldQuery, combat::ICombatEvents {
         if(w.onAttackEndHeroDown) w.onAttackEndHeroDown(sl.npc);
         w.routineAfterFight(sl.npc,"ZS_Attack_End (the hero down)");   // Fix 909
         if(w.onLog) w.onLog("fight: " + n.e.name + ": the hero down (unconscious) - ZS_Attack_End, its fight is over (Fix 882)");
+        // (Fix 1613) WantToRansack (0x100117c0): the first of them that may goes to rob him (ZS_RansackBody); the others
+        // wait 2000 ms and ContinueRoutine
+        if(!kill) w.ransackWish(sl.npc,-1,"ZS_Attack_End, the hero down");
         }
       // Fix 978: everyone else in ZS_Attack against him too - ZS_Attack_Loop of each attacker looks at its target, not
       // at the port's combat slots. Before, only those with a slot aimed at him let go: one still on its way (Sobota,
@@ -1853,6 +1859,7 @@ struct World::FightImpl : combat::ICombatWorldQuery, combat::ICombatEvents {
     // talked with Kliff, struck him, and the orcs around joined in with AttackReason 12)
     auto& n = w.npcs[s->npc];
     if(n.foeReason!=0x11 && n.spellFoe>=0) { n.spellFoe = -1; n.foeReason = 0x11; }   // (Fix 1160: its target None)
+    n.ransacked = false;    // (Fix 1613) ContinueRoutine (0x100a5ea0) clears PSNpc::PropertyRansacked
     if(n.follow==0 && (n.hostile || n.fight!=0)) {
       n.hostile = false; n.fight = 0;
       if(w.onLog) w.onLog("fight: " + n.e.name + " gets up: out of the fight at once (ZS_Unconscious_End: AIMode 1, target None)");

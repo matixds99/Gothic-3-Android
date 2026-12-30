@@ -11297,6 +11297,18 @@ void Viewer::scriptSelfTest() {
             return;
             }
           }
+        // Fix 1615: AssessActivePerception's slot 4 (Angry) of a creature towards another NPC - ZS_Threaten as towards the
+        // hero (World::zoneStep): the Warn gesture, the attack (AssessTarget 7) after 5 s or nearer than 700 cm. Not
+        // towards a companion of the hero nor in a battle of the port (as Fix 1607's ZS_Attack)
+        if(activePerception && task=="ZS_Threaten" && ScriptDll::isNpc(it->second,t) && t<world->npcCount() && t!=n) {
+          const char* keep = world->npcInPortBattle(n) || world->npcInPortBattle(t) ? "a battle the port shares out itself" :
+                             world->npcCompanion(t) || world->npcPartyMember(t) ? "a companion of the hero (ours)" : nullptr;
+          if(!keep && world->npcThreatenNpc(n,t)) return;
+          if(perceptionLogged.insert("threat/" + world->npcEntity(n) + "/" + world->npcEntity(t)).second)
+            log("perception: " + world->npcEntity(n) + " ZS_Threaten towards " + world->npcEntity(t) + " (AssessActivePerception): not carried out - " +
+                (keep ? keep : "it is busy or not a creature") + " (Fix 1615)");
+          return;
+          }
         // Fix 1160: inside a perception of a fight (SendPerceptionFightSound / Defeat / Murder, also of two NPC) the
         // AssessTarget of AssessFightSound / AssessDefeat / AssessMurder sends the person against an NPC (helping a
         // friend, StopFight, Murder...) or makes it flee from one (Panic): carried out as towards the hero.
@@ -11334,11 +11346,11 @@ void Viewer::scriptSelfTest() {
         return;
         }
       }
-    // Fix 1608: the perception of a hostile creature acts only towards the others (its prey, its enemy, a body): towards
-    // the hero it is the port's fight (every hostile one near him is in it)
+    // Fix 1608: the perception of a hostile creature (Fix 1616: or person) acts only towards the others (its prey, its
+    // enemy, a body): towards the hero it is the port's fight (every hostile one near him is in it)
     if(activePerceptionNpcOnly) {
       if(perceptionLogged.insert("npcOnly/" + world->npcEntity(n) + "/" + task).second)
-        log("perception: " + world->npcEntity(n) + " " + task + " towards the hero: a hostile creature - the port's fight (Fix 1608)");
+        log("perception: " + world->npcEntity(n) + " " + task + " towards the hero: hostile to him - the port's fight (Fix 1608/1616)");
       return;
       }
     if(task=="ZS_Attack" && world->raidFriendOfHero(n)) {
@@ -11882,6 +11894,17 @@ void Viewer::scriptSelfTest() {
       return attitude!=1;
       }
     return false;
+    };
+  // (Fix 1613) OnRansackBody's step on the hero (ZS_RansackBody 0x1001f7c0): TransferAmountTo half of his It_Gold (all of
+  // it when the half is below 1) to the ransacker. The message on the screen is ours (the game's own line for it not read)
+  world->ransackHeroGold = [this](size_t n) {
+    if(gold<=0) return 0;
+    const int take = g3::rules::ransackGold(gold);
+    gold -= take;
+    printGameMessage(std::to_string(take) + " " + text("GO_GoldGiven","złota oddano"),2);
+    if(world->onLog) world->onLog("ransack: " + world->npcEntity(n) + " takes " + std::to_string(take) + " of the hero's " +
+                                  std::to_string(gold+take) + " gold (TransferAmountTo, Fix 1613)");
+    return take;
     };
   world->onAttackEndHeroDown = [this](size_t n) {
     attackReasons[n] = 0;

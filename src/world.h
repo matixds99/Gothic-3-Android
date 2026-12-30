@@ -419,6 +419,8 @@ class World {
     // (Fix 1314) ZS_ObserveSuspect for the hero at someone's chest where no owned zone lies (Reddock): it watches him
     // (seated: from its seat) while he stays by the chest (heroByChest)
     void           npcObserveHero(size_t i);   // (Fix 1314/1433)
+    // (Fix 1615) ZS_Threaten (0x10026290) towards another NPC: AssessActivePerception's slot 4 (Angry) of a creature
+    bool           npcThreatenNpc(size_t i, size_t foe);
     bool           heroByChest = false;
     int            npcZoneReaction(size_t i) const { return i<npcs.size() ? npcs[i].zone : 0; }
     // Fix 808: ZS_ReactToDamage (Script_Game.dll 0x10020820), set by AssessAgressor (0x10024490) for a calm person
@@ -716,7 +718,7 @@ class World {
     bool           npcIdleForPlace(size_t i) const {
       if(i>=npcs.size()) return false;
       const auto& n = npcs[i];
-      return !n.hostile && n.fight==0 && n.follow==0 && n.ransack<0 && !n.down();
+      return !n.hostile && n.fight==0 && n.follow==0 && n.ransack<0 && !n.ransackHero && !n.down();
       }
     bool           npcSitting(size_t i) const { return i<npcs.size() && npcs[i].walk==2 && seatedAction(npcs[i]); }
     // (Fix 1310) at the place it was given by setFollowPose (standing or sitting there)
@@ -1763,6 +1765,9 @@ class World {
       // its motions: those of the people (npcMotions) or of its kind of creature
       const std::vector<std::unique_ptr<g3::Motion>>* motions = nullptr;
       size_t                                idleEnd = 0;
+      // (Fix 1614) standing still (Game.dll 0x100d9940): its Ambient_Loop motions and its Ambient_Ambient ones (1 in 7)
+      const std::vector<int>*               standLoops = nullptr;
+      const std::vector<int>*               standFidgets = nullptr;
       bool                                  person = true;
       // the blade against the bones (combat/bone_hits.h, Fix 491): the capsules of its bones in the bind pose,
       // fitted once to its mesh, and the bend of the bones struck laid over its pose
@@ -1910,6 +1915,10 @@ class World {
       bool                                  ransacked = false;
       int                                   ransack = -1;
       float                                 ransackT = 0, ransackLookT = 0;
+      // (Fix 1613) the body it ransacks is the hero; its step of ZS_RansackBody: 0 _AI_Goto_Ext, 1 down on its knees
+      // (gEAction 66 phase 4), 2 up again and sAIWaitInstr 2000 ms
+      bool                                  ransackHero = false;
+      int                                   ransackStage = 0;
       bool                                  lootMade = false;
       std::vector<std::pair<std::string,int>> loot;            // what it carries (made at the first search)
       // the plan of the day: its places (work, rest, sleep: World::Place), home (where it stood in the file),
@@ -2079,6 +2088,7 @@ class World {
       // from ZS_Applaud / ZS_ObserveZonePlayer / ZS_ReactToWeapon_End (not only in a private house, as the game)
       int                                   zone = 0, zonePos = 0;
       float                                 zoneTaskT = 0, zoneStateT = 0;
+      int                                   zoneFoe = -1;       // (Fix 1615) ZS_Threaten towards this NPC (-1: the hero)
       // the life of a creature (Rtn_Monster 0x10086a10 = ContinueRoutine; with no point SelectRoutineTask gives
       // ZS_Ambient 0x10088610): life 0 not begun, 1 to its StartPosition (sAIGotoInstr, GetTravellingWalkMode),
       // 2 an action of ZS_Ambient_Loop (0x10088c40, GetAmbientAction: 117 EatGround / 122 Ambient), 3 to a random
@@ -3139,6 +3149,8 @@ class World {
     bool                              heroTorchGame() const { return heroAnim && heroAnim->torchOwn>0; }   // its motions there
     bool                              heroTorchInstance(Instance& out) const;
     size_t                            npcIdleEnd = 0;
+    std::vector<int>                  npcStandLoops, npcStandFidgets;   // (Fix 1614) Ambient_Loop / Ambient_Ambient of standing
+    int                               npcStandLogged = 0;
     size_t                            npcGestureEnd = 0;  // then the motions of the day: walking, sitting, sleeping
     std::vector<std::string>          npcGestureKind;     // per gesture (from npcIdleEnd): ambient, angry, point...
     int                               npcWalk = -1, npcRun = -1, npcSitBench = -1, npcSitGround = -1, npcSleepBed = -1, npcSleepGround = -1;
@@ -3312,6 +3324,7 @@ class World {
     struct MotionSet {
       std::vector<std::unique_ptr<g3::Motion>> list;
       size_t                                   idleEnd = 0;
+      std::vector<int>                         standLoops, standFidgets;   // (Fix 1614) its idles by gEPhase: Loop, Ambient
       std::unordered_map<std::string,int>      task;
       // running (the hostile ones), dying: the fall from standing, the dying on the ground, lying dead
       int walk = -1, run = -1, fall = -1, die = -1, dead = -1;
@@ -3524,6 +3537,14 @@ class World {
     void                              separateNpcs(const Float3& hero);
     float                             freedCheck = 0;
     bool                              ransackStep(Npc& n, float dt, bool near);
+  public:
+    // (Fix 1613) WantToRansack (Script_Game.dll 0x100117c0), asked by ZS_Attack_End (0x1001a610) of the one whose fight
+    // ended with its target down: body -1 the hero. True: it goes to ransack it (ZS_RansackBody 0x1001f7c0)
+    bool                              ransackWish(size_t i, int body, const char* why);
+    bool                              heroRansacked = false;     // PSNpc::PropertyRansacked of the hero (Rtn_Player 0x10086ba0 clears it)
+    // the gold taken from the hero by OnRansackBody's step (TransferAmountTo half of his It_Gold): the viewer's purse
+    std::function<int(size_t)>        ransackHeroGold;
+  private:
     bool                              fleeStep(Npc& n, float dt, const Float3& hero, bool near);
     bool                              findRetreatEscape(Npc& n, const Float3& attacker);
     void                              fleePick(Npc& n, const Float3& hero);

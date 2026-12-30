@@ -46,14 +46,17 @@ Zasady:
 - ~~`SendPerceptionMurder` przy zabiciu zwierzęcia lub potwora przez bohatera.~~ (Fix 1612; orkowie nadal bez niej – liczenie
   morderstwa dla miasta zamiast enklawy świadka)
 - ~~`ZS_Attack` NPC na NPC z `AssessActivePerception` poza walką (wróg, ofiara zwierzęcia).~~ (Fix 1607–1609)
-- `AssessActivePerception` w całym zasięgu ROI (4000 cm) – port pyta tylko postacie do 2000 cm od bohatera (nasze, koszt
-  interpretera); wrogie postacie-ludzie (bandyci) poza walką nie pytają wcale (Fix 1608 – tylko stworzenia).
-- `ZS_Threaten` stworzenia wobec NPC (slot 4: po 5 s albo bliżej niż 700 cm `AssessTarget` 7) – dziś zostawiony walce portu.
+- ~~`AssessActivePerception` w całym zasięgu ROI (4000 cm) – port pyta tylko postacie do 2000 cm od bohatera (nasze, koszt
+  interpretera); wrogie postacie-ludzie (bandyci) poza walką nie pytają wcale (Fix 1608 – tylko stworzenia).~~ (Fix 1616)
+- ~~`ZS_Threaten` stworzenia wobec NPC (slot 4: po 5 s albo bliżej niż 700 cm `AssessTarget` 7) – dziś zostawiony walce portu.~~ (Fix 1615)
 - Reakcje percepcji wobec innych postaci poza walką; efekty statusu 0x40/0x80; `PS_Ranged` bohatera w percepcji.
+- ~~`ZS_RansackBody` według DLL (kto przeszukuje, bohater też).~~ (Fix 1613) Zostało: ruch fazy `gEAction` 66 (klęknięcie i
+  wstanie) zamiast pętli klęczenia; `ZS_FetchWeapon` z ciałem jako celem zastępczym (port podnosi tylko własną broń).
 - Skradanie ~~z zaklęciem w ręce~~ (Fix 1473) i ~~z kosturem razem z runą (`Hero_Sneak_Staff_Cast`)~~ (Fix 1476); ~~pętla `Hero_Sneak_*_Ambient_Loop`~~ (Fix 1475).
 - ~~Kostur i runa naraz – cały zestaw `Hero_Stand_Staff_Cast_*` (rzucanie, chód, potknięcia; nazwy z użyć slotów rąk, `Game.dll` 0x100dac70).~~ – Fix 1476 (bez potknięć i upadków z runą).
-- Stanie NPC według reguły silnika (`Game.dll` 0x100d9940: `Ambient_Loop`, raz na 7 `Ambient_Ambient`) zamiast `Move_Stand`.
-- Rutyny zwierząt przez `planDay` (punkty według `RoutineNames`).
+- ~~Stanie NPC według reguły silnika (`Game.dll` 0x100d9940: `Ambient_Loop`, raz na 7 `Ambient_Ambient`) zamiast `Move_Stand`.~~ (Fix 1614)
+- ~~Rutyny zwierząt przez `planDay` (punkty według `RoutineNames`).~~ (wpis nieaktualny: są od Fix 949, `creatures.cpp`;
+  `ZS_Herd` i `ZS_Goblin_*` gra sama nie woła)
 - Pełne stany `CurrentTask` dla postaci z mniej niż dwoma punktami.
 - `NavigationMap.xnav`: strefy przedmiotów użytkowych (3e) i nakładające się koła (3c).
 

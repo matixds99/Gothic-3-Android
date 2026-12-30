@@ -124,6 +124,7 @@ void World::npcZoneReact(size_t i, int kind) {
   n.chatWith = -1; if(!wayOut) n.action = 0; n.walk = 2; n.path.clear();
   n.rtnWayOut = wayOut;
   n.zone = kind; n.zonePos = 0; n.zoneTaskT = 0; n.zoneStateT = 0;
+  n.zoneFoe = -1;
   static const char* tasks[6] = {"","ZS_ObserveSuspect","ZS_ReactToZone","ZS_Threaten","ZS_ReactToSneak","ZS_ReactToWeapon"};
   n.task = tasks[std::clamp(kind,1,5)]; n.taskSub.clear();
   // the first words of the state (StartSaySVM through 0x1000baf0): ZS_ReactToZone GetLost, ZS_ReactToSneak
@@ -506,20 +507,35 @@ bool World::zoneStep(Npc& n, float dt, const Float3& hero, bool near) {
     if(house<0) return end("the hero is not in a private house");
     if(!npcInHouse(size_t(&n-npcs.data()),house)) return end("not in the house of the hero");
     }
-  const float dx = hero.x-n.pos.x, dz = hero.z-n.pos.z, d = std::sqrt(dx*dx+dz*dz);
+  // (Fix 1615) ZS_Threaten towards another NPC: that one in the place of the hero
+  const bool foeNpc = n.zone==3 && n.zoneFoe>=0;
+  if(foeNpc && (size_t(n.zoneFoe)>=npcs.size() || npcs[size_t(n.zoneFoe)].off || npcs[size_t(n.zoneFoe)].down())) {
+    n.zoneFoe = -1;
+    return end("ZS_Threaten: its foe is gone or down");
+    }
+  const Float3 at = foeNpc ? npcs[size_t(n.zoneFoe)].pos : hero;
+  const std::string whom = foeNpc ? npcs[size_t(n.zoneFoe)].e.name : std::string("the hero");
+  const float dx = at.x-n.pos.x, dz = at.z-n.pos.z, d = std::sqrt(dx*dx+dz*dz);
   n.zoneTaskT += dt; n.zoneStateT += dt;
-  // SetAlignmentTarget: it faces the hero the whole state (seated: not its body, Fix 1002)
+  // SetAlignmentTarget: it faces the hero (its foe) the whole state (seated: not its body, Fix 1002)
   const float y = std::atan2(dx,dz);
   if(!n.zoneSeated && std::fabs(std::remainder(y-n.yaw,6.2831853f))>0.05f) { n.yawTarget = y; n.turning = true; }
   // ZS_Threaten_Loop (0x10026440): nearer than DAT_101074c4 (700) or TaskTime over DAT_101073f4 (5 s) - AssessTarget
   // with the reason 7 Angry; farther than DAT_10107588 (1000) - ContinueRoutine; else the Warn gesture again
   if(n.zone==3) {
     const size_t self = size_t(&n-npcs.data());
-    if(d>=zoneTimes.far && d>zoneTimes.warn) return end("the hero " + std::to_string(int(d)) + " cm away, over DAT_10107588");
+    if(d>=zoneTimes.far && d>zoneTimes.warn) { n.zoneFoe = -1; return end(whom + " " + std::to_string(int(d)) + " cm away, over DAT_10107588"); }
     if(d<zoneTimes.far || n.zoneTaskT>zoneTimes.threaten) {
-      if(onLog) onLog("zone: " + n.e.name + " ZS_Threaten_Loop: attacks (gEAttackReason 7 Angry; " + std::to_string(int(d)) + " cm, TaskTime " +
+      if(onLog) onLog("zone: " + n.e.name + " ZS_Threaten_Loop: attacks " + whom + " (gEAttackReason 7 Angry; " + std::to_string(int(d)) + " cm, TaskTime " +
                       std::to_string(n.zoneTaskT) + " s)");
       n.zone = 0; n.action = 0;
+      if(foeNpc) {
+        // AssessTarget 7 towards the NPC: the port's fight of two NPC (Fix 1160 / 1607)
+        const size_t foe = size_t(n.zoneFoe);
+        n.zoneFoe = -1;
+        npcForceFoe(self,foe,7,false,"ZS_Threaten_Loop (Fix 1615)");
+        return false;
+        }
       npcAttackHero(self);
       if(zoneAttack) zoneAttack(self,7);
       return false;
@@ -637,6 +653,27 @@ bool World::zoneStep(Npc& n, float dt, const Float3& hero, bool near) {
   }
 
 // (Fix 1314) the hero at a chest: those who would see him take from it watch him (ZS_ObserveSuspect)
+// (Fix 1615) ZS_Threaten (Script_Game.dll 0x10026290) of a creature towards another NPC: AssessActivePerception
+// (0x100295f0) slot 4 - the nearest within 1000 cm it is Angry with (GetAttitude 4); only the creatures threaten (not
+// the humanoids). The state as towards the hero (zoneStep, zone 3): _AI_HoldInventoryItems(-1, -1), the Warn gesture
+// (gEAction 121), facing it; ZS_Threaten_Loop (0x10026440) nearer than 700 cm or after 5 s AssessTarget 7 (Angry) -
+// the port's fight against it; farther than 1000 cm ContinueRoutine. Before, the port left it to its own fight (nothing)
+bool World::npcThreatenNpc(size_t i, size_t foe) {
+  if(i>=npcs.size() || foe>=npcs.size() || i==foe) return false;
+  auto& n = npcs[i];
+  auto& f = npcs[foe];
+  if(n.e.kind.empty() || n.e.kind=="orc" || n.species==0 || n.species==5) return false;   // the creatures only
+  if(f.off || f.down() || f.knocked) return false;
+  if(n.zone==3 && n.zoneFoe==int(foe)) return true;
+  if(n.zone!=0 || n.hostile || n.fight!=0) return false;
+  npcZoneReact(i,3);
+  if(n.zone!=3) return false;
+  n.zoneFoe = int(foe);
+  if(onLog) onLog("zone: " + n.e.name + " ZS_Threaten towards " + f.e.name + " (AssessActivePerception slot 4 Angry, " +
+                  std::to_string(int(std::hypot(f.pos.x-n.pos.x,f.pos.z-n.pos.z))) + " cm; Fix 1615)");
+  return true;
+  }
+
 void World::npcObserveHero(size_t i) {
   if(i>=npcs.size() || npcs[i].zone!=0) return;
   auto& n = npcs[i];

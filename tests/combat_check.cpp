@@ -599,6 +599,21 @@ int main() {
            "Fix 1610: the port gives up finishing after 10 s by the one lying");
   }
   {
+    // Fix 1613: WantToRansack (0x100117c0) and the gold of ZS_RansackBody (0x1001f7c0): half of It_Gold, all below 2
+    using g3::rules::wantToRansack;
+    using g3::rules::ransackGold;
+    expect(wantToRansack(true,true,0,true,0,false) && wantToRansack(true,true,3,false,3,false),
+           "Fix 1613: a warrior ransacks the hero it knocked down, a Friend ransacks an NPC");
+    expect(!wantToRansack(true,true,1,false,0,false) && !wantToRansack(true,true,2,false,0,false),
+           "Fix 1613: Mage (gEClass 1) and Paladin (2) do not ransack");
+    expect(!wantToRansack(true,true,0,true,3,false), "Fix 1613: the hero's Friend (gENPCType 3) does not ransack him");
+    expect(!wantToRansack(true,true,0,false,0,true) && !wantToRansack(false,true,0,false,0,false) &&
+           !wantToRansack(true,false,0,false,0,false),
+           "Fix 1613: a body ransacked already, a creature ransacker or a creature body - no");
+    expect(ransackGold(0)==0 && ransackGold(1)==1 && ransackGold(2)==1 && ransackGold(101)==50,
+           "Fix 1613: TransferAmountTo half of the gold (all when the half is below 1)");
+  }
+  {
     Floor floor;
     Events ev;
     CombatSystem cs(floor,ev);

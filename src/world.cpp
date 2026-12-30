@@ -5082,6 +5082,16 @@ void World::loadNpcs() {
       }
     }
   npcGestureEnd = npcMotions.size();
+  // (Fix 1614) standing still (Game.dll 0x100d9940, the hero's since Fix 1475): the Ambient_Loop variations of standing,
+  // each played to its end; the Ambient_Ambient ones (the idles above) one time in 7
+  npcStandLoops.clear(); npcStandFidgets.clear();
+  for(int k=1; k<int(npcIdleEnd); ++k) npcStandFidgets.push_back(k);
+  for(auto& f:vfs.find("hero_stand_none_none_p0_ambient_loop_n_fwd_"))
+    if(f.ends_with(".xmot")) {
+      const size_t before = npcMotions.size();
+      add(f);
+      if(npcMotions.size()>before) npcStandLoops.push_back(int(before));
+      }
   // the motions of the day: walking to a place, sitting on a bench or the ground, sleeping
   auto day = [&](const std::string& pre) {
     for(auto& f:vfs.findPrefix(pre))
@@ -5258,7 +5268,8 @@ void World::loadNpcs() {
   if(onLog)
     onLog("talk gestures: " + std::to_string(npcGestureEnd-npcIdleEnd) + gest + "; day motions: walk " +
           std::to_string(npcWalk) + ", run " + std::to_string(npcRun) + ", bench " + std::to_string(npcSitBench) + ", ground " + std::to_string(npcSitGround) +
-          ", bed " + std::to_string(npcSleepBed));
+          ", bed " + std::to_string(npcSleepBed) + "; standing still (Fix 1614, 0x100d9940): " + std::to_string(npcStandLoops.size()) +
+          " Ambient_Loop, " + std::to_string(npcStandFidgets.size()) + " Ambient_Ambient");
   {
     std::set<std::string> towns;
     for(auto& [c,v]:cityCentres) if(v.second>0) towns.insert(c);
@@ -5441,6 +5452,12 @@ const World::MotionSet* World::motionsOf(const std::string& kind) {
     for(auto& f:vfs.findPrefix(pre + "ambient_"))
       if(f.starts_with(pre) && f.ends_with(".xmot")) add(f);
   set.idleEnd = set.list.size();
+  // (Fix 1614) the idles by their phase: Ambient_Loop (standing still, 0x100d9940) and Ambient_Ambient (1 in 7)
+  for(size_t k=1; k<set.idleEnd; ++k) {
+    const std::string& nm = set.list[k]->name;
+    if(nm.find("_ambient_loop_")!=std::string::npos) set.standLoops.push_back(int(k));
+    else if(nm.find("_ambient_ambient_")!=std::string::npos) set.standFidgets.push_back(int(k));
+    }
   // the first motion found by each of the beginnings of names
   std::string lastFound;                  // the file the last role was found in (the log)
   auto role = [&](std::initializer_list<std::string> starts) {
@@ -5585,8 +5602,8 @@ std::unique_ptr<World::NpcChar> World::buildNpc(const g3::NpcEntry& e) {
     return nullptr;
   auto ch = std::make_unique<NpcChar>();
   ch->person = e.kind.empty();
-  if(kindSet) { ch->motions = &kindSet->list; ch->idleEnd = kindSet->idleEnd; }
-  else        { ch->motions = &npcMotions;    ch->idleEnd = npcIdleEnd; }
+  if(kindSet) { ch->motions = &kindSet->list; ch->idleEnd = kindSet->idleEnd; ch->standLoops = &kindSet->standLoops; ch->standFidgets = &kindSet->standFidgets; }
+  else        { ch->motions = &npcMotions;    ch->idleEnd = npcIdleEnd;     ch->standLoops = &npcStandLoops;     ch->standFidgets = &npcStandFidgets; }
   std::vector<g3::Vertex> vbo;
   std::vector<uint32_t>   ibo;
   std::vector<Part>       parts;
@@ -8707,6 +8724,8 @@ void World::updateNpcs(const Float3& hero, float dt, uint8_t frame) {
   overlapLog  = std::max(0.f,overlapLog-dt);
   if(dt>0)
     separateNpcs(hero);
+  // (Fix 1613) Rtn_Player (0x10086ba0) clears the hero's PropertyRansacked: he is up again
+  if(heroRansacked && !heroKnockedOut()) heroRansacked = false;
   // (Fix 1308) every person back to its routine once a fight, a skirmish, a chase of a thief (hostile for a crime), the
   // robbing of a body or a flight is over: ContinueRoutine (AIContinueRoutine, Game.dll 0x10164400) - the scripts end each
   // of these states with it; the port missed it in some of their ends (they stood where it was over). 2 s after the end,
@@ -8716,7 +8735,7 @@ void World::updateNpcs(const Float3& hero, float dt, uint8_t frame) {
     for(size_t i=0; i<npcs.size(); ++i) {
       Npc& n = npcs[i];
       if(!n.ch || n.off) continue;
-      const bool busy = n.fight!=0 || n.hostile || n.ransack>=0 || n.flee!=0 || n.down();
+      const bool busy = n.fight!=0 || n.hostile || n.ransack>=0 || n.ransackHero || n.flee!=0 || n.down();
       if(busy) { n.busyWas = true; n.afterBusyT = 2.f; n.resumed = false; continue; }
       if(!n.busyWas) continue;
       n.afterBusyT -= dt;
@@ -8990,8 +9009,10 @@ void World::updateNpcs(const Float3& hero, float dt, uint8_t frame) {
       else            planDay(n,dt,n.ch && d<=roi);
       }
     else if(!n.knocked && n.e.kind=="orc" && n.ch && d<=roi && !inRaid(n) && n.fight==0 &&
-            int(&n-npcs.data())!=talkNpc && dt>0 && n.follow==0)
-      planDay(n,dt,true);
+            int(&n-npcs.data())!=talkNpc && dt>0 && n.follow==0) {
+      if(!ransackStep(n,dt,true))      // (Fix 1613) the orcs ransack too (WantToRansack: gESpecies 0 or 5)
+        planDay(n,dt,true);
+      }
     else if(!n.knocked && !n.e.kind.empty() && n.e.kind!="orc" && n.fight==0 && n.fid==combat::kNone && !n.down() &&
             n.follow==0 && dt>0)
       creatureStep(n,dt,hero,n.ch && d<=roi);     // the creatures: ZS_Ambient, its sleep, ZS_EatBody (Fix 702)
@@ -9131,6 +9152,25 @@ void World::updateNpcs(const Float3& hero, float dt, uint8_t frame) {
       }
     if(n.fight==6 && (!fs || (fs->die<0 && fs->fall<0 && fs->dead<0))) c.t = 0.f;
     const float dur = motions[size_t(c.cur)]->duration;
+    // (Fix 1614) gCCharacterMovement_PS::ProcessMovementAnimation (Game.dll 0x100e1a50): not moving, not turning -
+    // 0x100d9940: GetAni of gEAction 122 in its AniState, the phase Loop (5), or one time in 7 (rand() % 7 == 6) the phase
+    // Ambient (0x10), the variation at random; as the hero's standing (Fix 1475)
+    auto standMotion = [&](int m) {
+      if(m<=0) return false;
+      if(c.standLoops && std::find(c.standLoops->begin(),c.standLoops->end(),m)!=c.standLoops->end()) return true;
+      return c.standFidgets && std::find(c.standFidgets->begin(),c.standFidgets->end(),m)!=c.standFidgets->end();
+      };
+    auto standPick = [&]() {
+      const bool fidget = c.standFidgets && !c.standFidgets->empty() && (int(rnd()*7.f)%7)==6;
+      const auto& from = fidget ? *c.standFidgets : *c.standLoops;
+      c.cur = from[size_t(rnd()*float(from.size()))%from.size()];
+      c.t   = 0;
+      if(onLog && npcStandLogged<8) {
+        ++npcStandLogged;
+        onLog("npc stands still (0x100d9940): " + n.e.name + " gEAction 122 Ambient_" + (fidget ? "Ambient " : "Loop ") +
+              motions[size_t(c.cur)]->name + " (Fix 1614)");
+        }
+      };
     if(n.down()) {
       c.t = std::clamp(c.t,0.f,dur);  // Never loop death or switch from it to a status animation.
       }
@@ -9253,12 +9293,24 @@ void World::updateNpcs(const Float3& hero, float dt, uint8_t frame) {
         c.t    = 0;
         c.wait = 0.f;
         }
+      else if(c.standLoops && !c.standLoops->empty()) {
+        // (Fix 1614) not speaking: the motion of standing still (0x100d9940) at once, no Move_Stand
+        if(c.gestureLeft<=0.8f) standPick();
+        }
       else if(c.wait<=0 && c.idleEnd>1) {
-        // now and then something of the idle ones
+        // now and then something of the idle ones (a set with no Ambient_Loop motions: the port's way)
         c.cur  = 1+int(rnd()*float(c.idleEnd-1))%int(c.idleEnd-1);
         c.t    = 0;
         c.wait = 6.f+rnd()*12.f;
         }
+      }
+    else if(c.standLoops && !c.standLoops->empty() && standMotion(c.cur)) {
+      // (Fix 1614) a motion of standing still: picked anew when it nears its end (left <= the fade, the port's 0.2 s,
+      // the motion longer than 2 fades + 0.1 s: 0x10308130) or is over. Speaking (the port's gestures of talks): back
+      // to Move_Stand, from which the gestures start
+      const size_t gestures = c.person && c.motions==&npcMotions ? npcGestureEnd-c.idleEnd : 0;
+      if(c.gestureLeft>0.8f && gestures>0) { c.cur = 0; c.t = 0; c.wait = 0.f; }
+      else if((dur-c.t<=0.2f && dur>2.f*0.2f+0.1f) || c.t>=dur) standPick();
       }
     else if(c.person && c.motions==&npcMotions && size_t(c.cur)>=c.idleEnd && size_t(c.cur)<npcGestureEnd && c.gestureLeft<=0.f && dur-c.t>0.6f) {
       c.cur = 0;      // the line is over: the hands down (not the rest of the gesture after it went quiet)

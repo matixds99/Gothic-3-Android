@@ -711,7 +711,9 @@ void Viewer::zonesUpdate() {
     // (Fix 1608) a hostile creature (the port's AIMode 3 for every hostile one) that fights nobody: in the game it is in
     // its ZS_Ambient with the callback OnGoto = AssessActivePerception (0x10086d50), and its slots 5/6 send it against
     // the NPCs near it (its enemy, its prey) - towards the hero the port's fight decides (setTask: activePerceptionNpcOnly)
-    const bool hostileIdle = world->npcHostile(i) && world->npcCreature(i) && !world->npcKnocked(i) && !world->npcFleeing(i) &&
+    // (Fix 1616) the hostile people too (bandits ...: humanoids in their routines have the same callback), not only the
+    // creatures
+    const bool hostileIdle = world->npcHostile(i) && !world->npcKnocked(i) && !world->npcFleeing(i) &&
                              world->npcFightTarget(i)==-2 && !world->npcInPortBattle(i) && !world->npcCompanion(i);
     if(!world->npcAlive(i) || (world->npcHostile(i) && !hostileIdle) || world->npcFleeing(i) || world->npcZoneReaction(i)!=0 ||
        world->npcPartyMember(i) || int(i)==world->talkNpc || (world->npcAiMode(i)!=0 && !hostileIdle)) continue;
@@ -724,7 +726,10 @@ void Viewer::zonesUpdate() {
       }
     const Float3 p = world->npcPos(i);
     const float dx = p.x-heroPos.x, dy = p.y-heroPos.y, dz = p.z-heroPos.z;
-    if(dx*dx+dz*dz>2000.f*2000.f || std::fabs(dy)>1000.f) continue;
+    // (Fix 1616) everyone the engine runs (Entity.ROI round the hero, World::roi - 4000 cm), not only those within 20 m
+    // (the port's limit before: the cost of the interpreter; the round is cut into 4 ms slices since Fix 991)
+    const float reach = std::max(2000.f,world->roi);
+    if(dx*dx+dz*dz>reach*reach || std::fabs(dy)>1000.f) continue;
     int r = 0;
     if(world->npcHasGuardPoint(i) && scriptDll->callFunction("IsGateGuard",ScriptDll::npcHandle(i),ScriptDll::kHero,0,r) && r!=0)
       continue;

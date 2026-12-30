@@ -5507,6 +5507,52 @@ Port:
     (`FUN_1000f620` = 1) → 8 StopFight; potem `Discovered` zabitego i `AssessTarget(świadek, zabójca, powód)`.
   Miasto liczy rodzaj z `LastPlayerCrime` świadków (1 Livestock, 4 Murder).
 
+## Przeszukiwanie, stanie, groźba wobec NPC (Fix 1613–1616)
+
+**`ZS_RansackBody` (Fix 1613).**
+- `ZS_Attack_End` (0x1001a610), przy `CombatState` 1 i celu różnym od None:
+  - najpierw dobijanie (`AIMode` celu 8, `HasAttackReasonToKill`, `CanBeKilled` → `ZS_Attack_FinishingAttack`, Fix 1610);
+  - potem przywołany stwór obcego (`PartyMemberType` 5, lider nie gracz) → `Kill`;
+  - potem `WantToRansack` (0x100117c0): przy zgodzie `CombatState` 0, `SetCurrentTarget` ciało, `SetTask ZS_RansackBody`;
+    inaczej `CombatState` 0, `sAIWaitInstr` 2000 ms i `ContinueRoutine`.
+- `WantToRansack` (0x100117c0) zwraca 1, gdy:
+  - cel nie jest None i nie ma `PSNpc::PropertyRansacked`;
+  - obaj spełniają `FUN_10010f20` (`gESpecies` 0 Human albo 5 Orc);
+  - nie (cel to gracz i przeszukujący ma `gENPCType` 3 Friend);
+  - `gEClass` przeszukującego różna od 1 (Mage) i 2 (Paladin).
+  Przy zgodzie od razu ustawia celowi `Ransacked = true` (jeden przeszukujący na ciało).
+- `ZS_RansackBody` (0x1001f7c0):
+  - `AIMode` 1, callback `OnRansackBody`, `_AI_Goto_Ext` do ciała;
+  - na miejscu dalej niż 200 cm (`DAT_10107418`) albo `AIMode` ciała różny od 8 → `ContinueRoutine`;
+  - inaczej `SetTaskTime` 0, ruch `GetAni` akcji 0x42 (66) i `sAIPlayAniInstr`;
+  - `It_Gold` ciała: brak → `ShitNoGold`; inaczej `RansackGold_00/01/02` (`GetRandomNumber(3)`) i `TransferAmountTo`
+    połowy (całość, gdy połowa < 1) do przeszukującego;
+  - znów ruch akcji 66 (wstanie), `sAIWaitInstr` 2000 ms, cel None, cel zastępczy = ciało, `SetTask ZS_FetchWeapon`.
+- `OnRansackBody` (0x1001fd70): woła `AssessActivePerception`. Gdy cel nie jest None i jego `AIMode` ≠ 8 (wstał albo zginął):
+  `FullStop`, cel None, `ZS_ObserveSuspect`. Bez celu ten od razu przechodzi w `ContinueRoutine`
+  (log PC: Ardea_OutNovice_03 wobec bohatera, 128,8 s).
+- `PropertyRansacked = false`: `Rtn_Player` (0x10086ba0, bohater wstaje) i `ContinueRoutine` (0x100a5ea0).
+- Port (`npc_flee.cpp`, `World::ransackWish` / `ransackStep`): wołane przy `Defeat` NPC przez NPC (`fight.cpp`, zdarzenie
+  powalenia) i przy powaleniu bohatera (pętla Fix 882, tylko gdy go nie dobijają). Złoto bohatera: `Viewer::gold`.
+  **[zgad]** 3 s na kolanach. **[nasze]** porzucenie ciała po 12 s, komunikat na ekranie.
+
+**Stanie NPC (Fix 1614).** Ta sama reguła `Game.dll` 0x100d9940 co u bohatera (Fix 1475): bez ruchu i obrotu
+`GetAni` akcji 122 (Ambient) w fazie Loop, a raz na 7 (`rand() % 7 == 6`) w fazie Ambient; nowy wybór, gdy zostało ≤ czasu
+przejścia i ruch jest dłuższy niż 2 przejścia + 0,1 s (0x10308130). Port: ludzie (`hero_stand_none_none_p0_ambient_loop_*`)
+i każdy zestaw rodzaju z plikami `<rodzaj>_stand_none_none_p0_ambient_loop_*`. **[zgad]** przejście 0,2 s portu.
+
+**`ZS_Threaten` wobec NPC (Fix 1615).** Slot 4 (Angry, 1000 cm) `AssessActivePerception` tylko u stworzeń. Stan jak wobec
+bohatera (`ZS_Threaten` 0x10026290, `ZS_Threaten_Loop` 0x10026440):
+- bliżej niż 700 cm (`DAT_101074c4`) albo `TaskTime` > 5 s (`DAT_101073f4`) → `AssessTarget` 7;
+- dalej niż 1000 cm (`DAT_10107588`) → `ContinueRoutine`.
+Port: `World::npcThreatenNpc`, `Npc::zoneFoe`; atak przez `npcForceFoe` (walka NPC z NPC, Fix 1160).
+
+**Zasięg percepcji (Fix 1616).** Runda `AssessActivePerception` portu obejmuje postacie do `Entity.ROI` (4000 cm, `ge3.ini`),
+a wrogie postacie-ludzie bez celu pytają jak wrogie stworzenia (Fix 1608).
+
+**Nie do przenoszenia.** `ZS_Herd` (0x100971d0) i `ZS_Goblin` (0x100920d0) nie są wołane przez żadną funkcję
+`Script_Game.dll` (zob. „Dzień stworzenia”).
+
 ## Nawigacja `gCNavigationMap` (`Game.dll`, Fix 1139–1144)
 
 **`GotoStatus`** (`gCNavigation_PS` +0x21c; `SetGotoStatus` 0x1010cf30, `GetGotoStatus` 0x1010cf50). Znaczenia z

@@ -11,6 +11,23 @@ Zasady:
 
 ## Postacie i walka
 
+- Fix 1613–1616 (przeszukiwanie ciał, stanie NPC, groźba stworzeń, percepcja, 30.12): kompiluje się, w grze nie
+  sprawdzone. Do sprawdzenia (odesłać `Gothic3-log.txt`):
+  - daj się powalić (nie zabić) komuś w mieście albo bandytom: `ransack: X ZS_Attack_End, the hero down: WantToRansack the
+    hero 1 … - ZS_RansackBody`, X podchodzi, klęka, `takes N of the hero's M gold`, `RansackGold_0…`, na ekranie
+    „N złota oddano”, złota o połowę mniej. Gdy bohater wstanie wcześniej: `OnRansackBody: the hero is up … ContinueRoutine`.
+    Mag albo paladyn: `WantToRansack … 0 - gEClass 1 Mage / 2 Paladin`; przyjaciel (Gorn, Diego…): `his Friend, gENPCType 3`;
+  - NPC powalający NPC (bez dobijania): `WantToRansack <ciało> 1`, potem `took N gold of M from …`; zabity: `… is dead
+    (AIMode not 8) … ContinueRoutine` bez podchodzenia. Hamlar po najeździe na Ardeę nie powinien już chodzić po ciałach orków;
+  - stanie: w logu po wczytaniu `standing still (Fix 1614, 0x100d9940): N Ambient_Loop, M Ambient_Ambient` i pierwsze
+    `npc stands still (0x100d9940): …`; na ekranie stojący ludzie i orkowie lekko się ruszają (oddech, przestępowanie),
+    a co kilka ruchów drapią się / przeciągają. Mówiący nadal gestykulują;
+  - stworzenie wobec NPC: `ZS_Threaten towards <NPC> (AssessActivePerception slot 4 Angry …; Fix 1615)`, gest ostrzeżenia,
+    potem `ZS_Threaten_Loop: attacks <NPC>` i walka (albo `… cm away, over DAT_10107588` – odejście);
+  - bandyci bez celu: `… towards the hero: hostile to him - the port's fight (Fix 1608/1616)` raz na postać; ich ataki na
+    zwierzęta i ludzi obok (`AssessTarget, AttackReason 12`); percepcja do 40 m od bohatera (Fix 1616) – czy klatka nie
+    zwalnia w miastach (`zones:` w logu – czas rundy).
+  Ryzyko: rabunek bohatera po każdym powaleniu (tak jak w grze), więcej walk NPC daleko od bohatera.
 - Fix 1607–1612 (SI NPC wobec NPC, 30.12): kompiluje się, w grze nie sprawdzone. Do sprawdzenia w logu po zwykłej grze
   (las, farmy, okolice miast; odesłać `Gothic3-log.txt`):
   - `perception: X ZS_Attack towards Y (AssessTarget, AttackReason 12, AssessActivePerception of X)` – człowiek lub ork
