@@ -1407,6 +1407,7 @@ class Viewer final : public Tempest::Window {
       float steepMax   = -1.f;
       float slideMax   = 0.f;       // SlideSpeedMax (cm/s; 0: not read)
       float walkDown   = 0.f;       // WalkDownSpeedScale (CalcGroundSlopeTransScale: going down a steep slope)
+      float slopeInertia = 0.15f;   // GroundSlopeTransInertia (the smoothing of the floor's normal, s)
       };
     HeroMove heroMove;
     void     readHeroMove();
@@ -1414,12 +1415,21 @@ class Viewer final : public Tempest::Window {
     // dir/len: where the stick pushes him
     float    groundSlope() const;
     void     slideUpdate(float dt, const Float3& dir, float len, bool hasGround);
+    // (Fix 1635) CalcGroundSlopeTransScale (0x100ebc80): the smoothed normal of the floor, its angle and the scale of his speed
+    void     slopeUpdate(float dt, const Float3& dir, float len);
+    void     slideEffect(bool on);
+    void     endSlide(const std::string& why);
+    Float3   slopeN{0,1,0}, slopeRaw{0,1,0};
+    float    slopeAng = 0, slopeScale = 1.f;
     // ZS_Slide (Script_Game.dll 0x100aee00, movement mode 12): sliding down a slope too steep, how fast (cm/s along
     // the slope), how long (the state time: PS_Slide_Jump after 0.6 s), down which way (x, z)
     bool     sliding    = false, slideFront = false;
     float    slideSpeed = 0, slideTime = 0;
-    Float3   slideDir;
-    float    slideFxAt  = 0;
+    float    slideStuck = 0, slideBrake = 0, slideWay = 0;   // +0x398, +0x3c4 of the movement; the way slid (the log)
+    float    slideBlock = 0;                                 // +0x3c8: no new slide that long
+    bool     slideBlockWait = false, slideLanded = false;    // +0x3d0; landed from a fall this frame
+    std::vector<uint32_t> slideFx;                           // the emitters held on him, of the floor's material
+    int      slideFxMat = -1;
     bool     turning    = false;
     float    fallSpeed = 0;       // > 0: down
     bool     onGround  = false;

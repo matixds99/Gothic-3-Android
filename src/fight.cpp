@@ -4054,11 +4054,12 @@ void World::fightUpdate(float dt, Float3& heroPos, float& heroYaw, HeroFight& hf
       combat::Vec3 a, b;
       const bool right = blow && drv->weaponSegment(wd->bladeFrom,wd->bladeTo,a,b);
       if(right || weaponTrails.count(id*2u)) stepWeaponTrail(id*2u,mesh,who,right,fv(a),fv(b),dt);
-      bladeTouchesLevel(id*2u,right,fv(a),fv(b),mesh,owner,isHero,who);   // (Fix 1634) OnItemTouchesLevel
+      const bool raising = v.state==combat::State::Windup;
+      bladeTouchesLevel(id*2u,right,raising,dt,fv(a),fv(b),mesh,owner,isHero,who);   // (Fix 1634) OnItemTouchesLevel
       const auto* fd = cs.dataOf(id);
       const bool left = blow && fd && fd->dualWield && !offMesh.empty() && drv->offWeaponSegment(wd->bladeFrom,wd->bladeTo,a,b);
       if(left || weaponTrails.count(id*2u+1u)) stepWeaponTrail(id*2u+1u,offMesh,who,left,fv(a),fv(b),dt);
-      if(left || bladeTouches.count(id*2u+1u)) bladeTouchesLevel(id*2u+1u,left,fv(a),fv(b),offMesh,owner,isHero,who);
+      if(left || bladeTouches.count(id*2u+1u)) bladeTouchesLevel(id*2u+1u,left,raising,dt,fv(a),fv(b),offMesh,owner,isHero,who);
       };
     if(F.puppet==combat::kNone) trail(F.hero,&F.heroDrv,hf.weaponMesh,heroOffWeaponMesh,"PC_Hero",heroPos,true);
     for(auto& sl:F.slots)

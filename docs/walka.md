@@ -2170,14 +2170,24 @@ pod stopami i efektów `EFF_Step_Human_*` co bohater. Pozostałe typy aktorów n
   wzdłuż Y×X ± `Size.y`/2, wzdłuż Y ± `Size.z`/2 – przycina trójkąty siatki (0x1006e1d0); u = (p−środek)·X / `Size.x` + 0,5,
   v = (p−środek)·(Y×X) / `Size.y` + 0,5 (0x10488548 = 0,5). Czasy `LifeTime`, `FadeInTime`, `FadeOutTime`, `AutoKill`.
   `gCEffectCommandCreateDecal::Execute` – w grze przestarzałe („do not use”).
-- `gCItem_PS::OnTouch` (`Game.dll` 0x100ba810): przedmiot trzymany (grupa kolizji 6) dotyka poziomu → raz (flaga +0x159)
-  `OnItemTouchesLevel` (`Script_Game.dll` 0x100b5c20) z materiałem kształtu dotkniętego. Tam: grupa 6/7; właściciel nie
+- `gCItem_PS::OnTouch` (`Game.dll` 0x100ba810): przedmiot dotyka poziomu → `OnItemTouchesLevel` (`Script_Game.dll`
+  0x100b5c20) z materiałem kształtu dotkniętego. Flaga +0x159 wycisza tylko grupę kolizji 6 (`Item_World`, rzecz leżąca);
+  broń w ciosie ma grupę 7 (`Item_Attack`) i woła przy każdym zetknięciu. Tam: grupa 6/7; właściciel nie
   bohater i odległość² > 250000 (0x101073d8) – koniec; strzała → `eff_col_arrow_<materiał>_01` (zapas
   `eff_col_arrow_earth_01`); inaczej `eff_col_weaponhitslevel_` + materiał przedmiotu (`PSCollisionShape::GetPhysicMaterial`)
-  + `_` + materiał poziomu + `_01`, gdy brak w `g3.efm` (`ExistsEffect`) – druga para nazw, potem `<przedmiot>_earth_01`.
-- Port: ostrze z animacji w trakcie ciosu (Windup/Strike/Recover) i droga czubka od poprzedniej klatki → promień
-  z kolizją świata; materiał broni z `Material` (`eEShapeMaterial`) szablonu przedmiotu. **[zgad]** tylko w ciosie, flaga
-  kasowana z końcem ciosu.
+  + `_` + materiał poziomu + `_01` (0x100b5eaa), gdy brak w `g3.efm` (`ExistsEffect`) – `<poziom>_<przedmiot>_01`
+  (0x100b5f47), potem `<przedmiot>_earth_01` (0x100b5feb).
+- (Fix 1638) `eCCollisionShape::GetMaterialName` (`Engine.dll` 0x1018a880): 1 wood, 2 metal, 3 water, 4 stone, 6 ice,
+  7 leather, 8 clay, 9 glass, 10 flesh, 11 snow, 12 debris, 13 foliage, 14 magic, 15 grass, 19 damage, 20 sand,
+  21 movement, **każda inna (też None) – earth**. `GetPhysicMaterial` (`Script.dll` 0x100036f0): pierwszy kształt bez
+  `DisableCollision` i `DisableResponse`.
+- (Fix 1638) Grupa 7 od 0,25 s stanu ciosu (`OnAI_Attack` 0x10038580, stała 0x10107428), z powrotem 5 na końcu
+  (`_AI_Attack` 0x100381a0). Log loggera z PC (bitwa w Ardei): kilka wywołań na jeden cios, o ziemię, schody, domy.
+- Port: ostrze z animacji od 0,25 s ciosu i droga czubka od poprzedniej klatki → promień z kolizją świata; zetknięcie
+  liczone, gdy ostrze wchodzi w poziom; materiał broni z `Material` (`eEShapeMaterial`) szablonu przedmiotu. **[nasze]**
+  sprawdzane jest ostrze (jak smugi), nie cały kształt kolizji broni; efekt w punkcie zetknięcia.
+- (Fix 1637) `gCEffectCommandSpawnEntity::Execute` (`Game.dll` 0x10054f40) bierze szablon po GUID, bez względu na nazwę
+  pliku: cząsteczki (`eCParticle_PS`) czytane też z plików bez „vfx” w nazwie.
 
 ## Efekty wszędzie, część 2: emitery cząsteczek jak w Engine.dll i efekty świata (Fix 500–502)
 
@@ -2406,7 +2416,9 @@ tego ruchu – nazwy nieodczytane). `ZS_Slide` (0x100aee00): `ResetAll`, `ResetI
 - `CalcGroundSlopeTransScale` (0x100ebc80) → +0x380: kąt normalnej podłoża do pionu `a`, `frac = (a − Min)/(Max −
   Min)`. W stronę spadku (iloczyn z kierunkiem celu ≥ 0): `a ≤ Min` 1, do Max `frac·WalkDownSpeedScale + 1`
   (0x10308018 = 1,0), ponad Max `2·WalkDownSpeedScale`. Pod górę: 1, `1 − frac`, 0. Bez zestawu 0x16 najmniej 0,3.
-  (Wygładzanie: `GroundSlopeTransInertia`, 0x103080a8 = 4, 0x103080b0 = 100000 – port bez wygładzania.)
+  Wygładzanie normalnej (Fix 1635): `n += (podłoże − n) · dt / GroundSlopeTransInertia` (0,15 s we wszystkich
+  szablonach), potem do długości 1; czynnik z 0x103080a8 = 4 i 0x103080b0 = 100000 dla normalnych jest równy 1.
+  `GetCurrentMaxSpeedOfDir` (0x100eb800) mnoży przez skalę prędkość ruchu.
   `GetGroundSlopeTransScale` w trybach 6, 7, 8, 13 daje 1.
 - `CanSlide` (0x100ea700): tylko z zestawem 0x16, bez flagi zestawu 5 (+0x1d0), +0x3c8 ≤ 0, nie w trybie 7, bez
   flagi +0xfc&4; podłoże wyżej niż stopy o > 2 (0x102bc524) → nie. `ratio = prędkość / ForwardSpeedMax` (w trybie 13
@@ -2416,10 +2428,18 @@ tego ruchu – nazwy nieodczytane). `ZS_Slide` (0x100aee00): `ResetAll`, `ResetI
 - `SetMovementMode(12)` (0x100e7630): `SlideStartedFrontally` = normalna podłoża · kierunek patrzenia < 0,
   `PutToGround`. `ProcessPhysicsMovements` (0x100e5110): prędkość powyżej `SlideSpeedMax` przycinana. Efekt
   (`SetEffectsByMode`): `eff_ani_slide_` + `GetMaterialName`, zapasowo `eff_ani_slide_earth_01`.
-- Port (`Viewer::slideUpdate`): kąt z normalnej trójkąta pod stopami, ten sam warunek; „cel zmieniony” = drążek
-  wychylony. Przyspieszenie na zboczu `kGravity·sin(a)` – nasze (fizyka PhysX nieodczytana); ruch poziomo w stronę
-  spadku z prędkością `v·cos(a)`; efekt odnawiany co 0,4 s w miejscu bohatera (gra trzyma go na postaci). Ruch
-  zsuwania: pliki bohatera z `slide` w nazwie (log `hero slide motions`), `front` dla zsuwania przodem.
+- `CheckChangedMovementStates` (0x100e5cd0), tryb 12: `CanSlide` już nie pytane. Czas utknięcia (+0x398) rośnie, gdy
+  postać przesunęła się w klatce o mniej niż 2,0 cm, inaczej 0. Koniec: utknięcie > 0,5 s, czas hamowania (+0x3c4)
+  > 0,2 s (0x10308168) albo wygładzony kąt < 10° (0x10308008). Po utknięciu +0x3c8 = 2,0 s bez nowego ślizgu, liczone
+  dopiero po przekroczeniu 50 cm/s (0x103084d8 = 2500, kwadrat). Podłoże do 2 × `StepHeight` niżej to jeszcze nie spadanie.
+- `ProcessPhysicsMovements`, tryb 12: obrót w stronę normalnej (przeciwnej, gdy zaczął przodem pod górę); na podłożu do
+  chodzenia i kącie < 0,7 · `SteepGroundAngleMax` (0x10308450) hamowanie: prędkość · (1 − t/0,2)²; na zbyt stromym czas
+  hamowania 0. Drążek dodaje ruch, gdy nie jest skierowany pod górę.
+- `ZS_Slide_Loop` (0x100aef10): `GetAni` akcji 59, faza 4 (Begin) albo 6 (End, gdy zaczął przodem pod górę), w pętli.
+- Port (`Viewer::slopeUpdate`, `slideUpdate`, Fix 1635–1636): jak wyżej; „cel zmieniony” = drążek wychylony. **[zgad]**
+  Przyspieszenie na zboczu `981·sin(a)` bez tarcia (fizyka PhysX nieodczytana); efekt po ślizgu gaśnie (żywe cząsteczki
+  dożywają). **[nasze]** próg utknięcia 2 cm liczony na 1/60 s, niezależnie od liczby klatek. Drążek w czasie ślizgu
+  nic nie robi (nieprzeniesione).
 
 **`PS_Interact` (0x1006da40) – warunki przed czynnością** (gracz; przy wrogach `HUD_NotDuringBattle` i
 `StartSayDoesntWork`). Komunikaty w linii gry tonem 13: `HUD_MissingItem_Interact` + nazwa, `HUD_MissingSkill` z

@@ -1147,6 +1147,7 @@ class World {
     int                               tinyLightTex = -1;
     void moveParticles(uint32_t id, const Float3& p);
     void stopParticles(uint32_t id);
+    void finishParticles(uint32_t id);               // no new ones, the living fade (Fix 1635)
     bool heroInWaterLogged = false;
     bool hasEffectMap() const { return effectMapState>0; }
     bool hasEffect(const std::string& name);         // (Fix 1634) the name is in g3.efm
@@ -1322,7 +1323,12 @@ class World {
     bool startHeroHeavyLand();
     // PS_Swim / ZS_DiveIn (Script_Game.dll 0x100af700 / 0x100af3e0): HoldStacks(-1, -1) - the hands are emptied at
     // once, the weapon goes back without the motion of putting it away; false when nothing was in the hands
-    bool heroHolsterNow();
+    // silent: PSInventory::HoldStacks alone (PS_Swim) or the weapon gone from the hand another way; else the sound of
+    // _AI_HoldInventoryItems through onHeroHold
+    bool heroHolsterNow(bool silent = false);
+    // (Fix 1639) _AI_HoldInventoryItems (Script_Game.dll 0x10043720): the hero's weapon drawn (true) or put away (false),
+    // whatever asked for it - the viewer plays eff_ani_fight_draw_ / undraw_
+    std::function<void(bool draw)> onHeroHold;
     // (Fix 1158) PSInventory::HoldStacks of PS_Interact (Game.dll gCInventory_PS::HoldStacks 0x100b8370: its first
     // stack to the left hand, its second to the right): the items held by the hero, drawn in Slot_LeftHand_Weapon /
     // Slot_RightHand_Weapon; nullptr none. PS_Interact_End (_AI_HoldInventoryItems -1 -1) clears them. Returns the log
@@ -2722,8 +2728,8 @@ class World {
                                               const Float3& l, const Float3& r, float dt);
     void                      appendWeaponTrails();
     // (Fix 1634) OnItemTouchesLevel of a held weapon: its blade this frame (on: a blow goes on)
-    void                      bladeTouchesLevel(uint32_t key, bool on, const Float3& a, const Float3& b, const std::string& weaponMesh,
-                                                const Float3& owner, bool hero, const std::string& who);
+    void                      bladeTouchesLevel(uint32_t key, bool on, bool raising, float dt, const Float3& a, const Float3& b,
+                                                const std::string& weaponMesh, const Float3& owner, bool hero, const std::string& who);
     bool                      weaponTrailsShown() const;
     Tempest::Texture2d        trailMaskTexture(bool dot);   // the ribbon / dot mask of the projectile trails (ranged.cpp)
     bool                      rayPerson(const Float3& o, const Float3& d, float maxT, float& t, int& who, bool& head, int skip = -1) const;
@@ -2917,15 +2923,10 @@ class World {
     static constexpr size_t           kMaxDecals = 64, kDecalVerts = 12000, kDecalVertsEach = 1500;   // ours (the buffer)
     std::unordered_map<std::string,std::unique_ptr<g3::DecalTemplate>> vfxDecals;   // by GUID (null: none)
     std::unordered_map<std::string,int> decalSlots;
-    std::future<std::unordered_map<std::string,std::string>> allTemplatesJob;
-    std::chrono::steady_clock::time_point allTemplatesAsked;
-    bool                              allTemplatesStarted = false, allTemplatesReady = false;
-    std::unordered_map<std::string,std::string> allTemplateFiles;   // GUID -> file of the .tple not named vfx
     Float3                            effectUp; bool effectUpOk = false;   // the up of the effect's entity (a surface touched)
-    struct BladeTouch { bool touched = false, had = false, seen = false; Float3 tip; };
+    struct BladeTouch { bool touched = false, had = false, seen = false, raising = false; float t = 0; Float3 tip; };
     std::unordered_map<uint32_t,BladeTouch> bladeTouches;        // fighter id * 2 + hand
     std::unordered_set<std::string>   bladeTouchLogged;
-    void                              pollAllTemplates();
     const g3::DecalTemplate*          decalTemplate(const std::string& guid, int& texSlot);
     bool                              spawnDecal(const g3::DecalTemplate& d, int tex, const Float3& at, float delay);
     void                              updateDecals(float dt);

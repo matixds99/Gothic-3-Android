@@ -1077,6 +1077,7 @@ void Viewer::tickWalk(float dt, float mx, float mz, bool run) {
     }
   heroSprint = run && heroDir==0;
   heroTurn   = 0;
+  if(placed) slopeUpdate(dt,dir,len);                  // (Fix 1635)
   if(placed && len>0.05f) {
     heroYaw = wrap(heroYaw + std::clamp(toCam,-10.f*dt,10.f*dt));
     Float3       n    = dir*(1.f/len);
@@ -1108,6 +1109,8 @@ void Viewer::tickWalk(float dt, float mx, float mz, bool run) {
       top *= heroMove.slow;
       heroSprint = false;
       }
+    // (Fix 1635) GetCurrentMaxSpeedOfDir (0x100eb800): slower up a slope, faster down it (not swimming)
+    if(heroWater!=2) top *= slopeScale;
     const float  step = top*len*dt;
     // walls: rays at the height of the knees and of the chest; only steep surfaces stop the hero (slopes and
     // stairs are walked on), and he slides along them. Surfaces he already stands in (t ~ 0) do not hold him.
@@ -1220,13 +1223,10 @@ void Viewer::tickWalk(float dt, float mx, float mz, bool run) {
           // PS_Swim (Script_Game.dll 0x100af700) and ZS_DiveIn (0x100af3e0): ResetAll, HoldStacks(-1, -1) - nothing
           // stays in the hands (the weapon back at once, without the motion of putting it away); a torch in the left
           // hand (UseType 24) is lost (DeleteItems) - the port holds no torch
-          const bool emptied = world->heroHolsterNow();
+          const bool emptied = world->heroHolsterNow(true);
           if(world->onLog) world->onLog(std::string("PS_Swim: HoldStacks(-1,-1)") + (emptied ? ", the weapon put back" : ", hands already empty"));
           }
-        if(sliding) {
-          sliding = false;
-          if(world->onLog) world->onLog("ZS_Slide: ends, into the water");
-          }
+        endSlide("into the water");
         heroWater = w;
         }
       if(inWater) heroWaterY = wy;
@@ -1254,8 +1254,7 @@ void Viewer::tickWalk(float dt, float mx, float mz, bool run) {
     else if(jumpReq && onGround && !busy && !world->heroFightBlocking()) {
       if(sliding) {
         // PS_Slide_Jump (0x100af1d0): FullStop and _AI_Jump out of the slide
-        sliding = false;
-        if(world->onLog) world->onLog("PS_Slide_Jump: jumps out of the slide after " + std::to_string(slideTime).substr(0,4) + " s");
+        endSlide("PS_Slide_Jump: the hero jumps");
         }
       fallSpeed  = -kJumpSpeed;
       onGround   = false;
@@ -1286,7 +1285,7 @@ void Viewer::tickWalk(float dt, float mx, float mz, bool run) {
       }
     else if(heroWater==2) {
       }
-    else if(onGround && hasGround && g>=heroPos.y-(heroJumped ? 40.f : 65.f) &&
+    else if(onGround && hasGround && g>=heroPos.y-(heroJumped ? 40.f : sliding ? 2.f*heroMove.stepHeight : 65.f) &&
             groundSlope()<=kCliffAngle) {
       heroPos.y = g;
       fallSpeed = 0;
@@ -1327,6 +1326,7 @@ void Viewer::tickWalk(float dt, float mx, float mz, bool run) {
         y = g;
         fallSpeed = 0;
         onGround  = true;
+        slideLanded = true;                             // CanSlide from the mode 13
         jumpArc   = false;
         heroPos.y = y;
         // (Fix 1037) down a cliff: touching ground steeper than kCliffAngle he falls on (the next frame), the fall
@@ -1359,7 +1359,7 @@ void Viewer::tickWalk(float dt, float mx, float mz, bool run) {
     }
 
   // standing: he turns after the camera once it looks well aside, with the motion of turning
-  if(placed && len<=0.05f && !busy) {
+  if(placed && len<=0.05f && !busy && !sliding) {
     if(std::fabs(toCam)>0.9f || (approach && std::fabs(toCam)>=0.05f))
       turning = true;
     if(turning) {
@@ -2926,10 +2926,8 @@ void Viewer::pointer(const MouseEvent& e, bool down, bool up) {
         runePutAway("the weapon key");
         }
       else if(walk && world!=nullptr) {
-        const bool armed = world->heroArmed();
         magicSel.clear();   // (Fix 1324) a choice of a rune never drawn (the weapon was in the hand) goes with it
-        if(world->heroToggleWeapon())
-          drawEffects(!armed);
+        world->heroToggleWeapon();                     // (its sound: onHeroHold, Fix 1639)
         }
       } else if(t.button>=BtnPotionHealth && t.button<=BtnPotionStamina) {
       // (Fix 1162) the touch stands for the keys 0x2d..0x2f (the session actions 0x8d..0x8f -> OnPlayerPotionQuickUse)
@@ -7563,6 +7561,7 @@ void Viewer::equipWeapon(const std::string& name) {
         if(e.count>0 && e.tmpl.useType==fits) return take(e);
       return false;
       };
+    world->onHeroHold = [this](bool draw) { drawEffects(draw); };   // (Fix 1639)
     world->spendAmmo = [this](const std::string& n) {
       giveItem(n,-1);
       if(itemCount(n)<=0 && ammoSlot==n) ammoSlot.clear();
@@ -7612,7 +7611,7 @@ void Viewer::dropHeroHandItems(const char* why) {
     for(auto& e:inventory) if(e.tmpl.name==weapon) { mesh = e.tmpl.mesh; ut = e.tmpl.useType; }
     if(!mesh.empty() && (ut<0 || g3::rules::dropsFromHand(ut)) && world->dropHeroItem(mesh,false,why)) {
       const std::string n = weapon;
-      world->heroHolsterNow();
+      world->heroHolsterNow(true);                     // (dropped, not put away)
       giveItem(n,-1);
       equipWeapon("");
       dropped += n + " (right hand) ";
@@ -9545,10 +9544,12 @@ void Viewer::readHeroMove() {
   rd("SteepGroundAngleMax",heroMove.steepMax);
   rd("SlideSpeedMax",heroMove.slideMax);
   rd("WalkDownSpeedScale",heroMove.walkDown);
+  rd("GroundSlopeTransInertia",heroMove.slopeInertia);
   // nonsense in the template: the values of nearly all templates back (and no sliding without both angles)
   if(!(heroMove.swimDepth>20.f)) heroMove.swimDepth = 200.f;
   if(!(heroMove.stepHeight>0.f)) heroMove.stepHeight = 65.f;
   if(!(heroMove.slow>0.f)) heroMove.slow = 0.375f;
+  if(!(heroMove.slopeInertia>0.f)) heroMove.slopeInertia = 0.15f;
   if(heroMove.steepMin<0.f || heroMove.steepMax<=heroMove.steepMin) heroMove.steepMax = -1.f;
   if(world->onLog)
     world->onLog("hero movement (gCCharacterMovement_PS of " + file + "):" + got +
@@ -9564,101 +9565,155 @@ float Viewer::groundSlope() const {
   return std::acos(std::clamp(nn.y,-1.f,1.f))*57.29578f;
   }
 
+// (Fix 1635) gCCharacterMovement_PS::CalcGroundSlopeTransScale (Game.dll 0x100ebc80), each frame: the normal of the floor
+// followed smoothly (n += (floor - n) * dt / GroundSlopeTransInertia, normalized; the factor beside it, of the square of
+// their difference over 1e5, is 1 for unit normals), then the scale of his speed by the way he is pushed - or, not pushed,
+// the way he looks: down the slope 1 up to SteepGroundAngleMin, frac * WalkDownSpeedScale + 1 up to Max, past it
+// 2 * WalkDownSpeedScale; up the slope 1, 1 - frac, 0 (frac = (angle - Min) / (Max - Min)). GetCurrentMaxSpeedOfDir
+// (0x100eb800) multiplies his speed by it. Before, the port had no such slowing: up a slope he never got slow enough to slide
+void Viewer::slopeUpdate(float dt, const Float3& dir, float len) {
+  slopeScale = 1.f;
+  if(world==nullptr || heroMove.steepMax<=0.f) return;
+  float  t = 0;
+  Float3 nn;
+  // (in the air the floor far below him too: its normal is followed on, ready when he lands; how far the game looks is
+  // not read - 10 m, ours)
+  if(!world->raycast(heroPos+Float3{0,40.f,0},Float3{0,-1,0},40.f+(onGround ? 2.f*heroMove.stepHeight : 1000.f),t,&nn) || nn.y<=0.05f) return;
+  slopeRaw = nn;
+  slopeN   = slopeN+(nn-slopeN)*std::min(1.f,dt/heroMove.slopeInertia);
+  slopeN   = normalize(slopeN);
+  slopeAng = std::acos(std::clamp(slopeN.y,-1.f,1.f))*57.29578f;
+  if(!onGround) return;                                // jumping, falling: 1 (GetGroundSlopeTransScale 0x100ebee0)
+  const Float3 way = len>0.05f ? dir*(1.f/len) : Float3{std::sin(heroYaw),0,std::cos(heroYaw)};
+  const float  mn = heroMove.steepMin, mx = heroMove.steepMax, frac = (slopeAng-mn)/(mx-mn);
+  if(dot(slopeN,way)>=0.f) slopeScale = slopeAng>mx ? 2.f*heroMove.walkDown : slopeAng>mn ? frac*heroMove.walkDown+1.f : 1.f;
+  else                     slopeScale = slopeAng>mx ? 0.f : slopeAng>mn ? 1.f-frac : 1.f;
+  }
+
+// SetEffectsByMode (Game.dll 0x100e7c50): the runtime effect started before stopped, then in mode 12 eff_ani_slide_<the
+// material of the floor>, else eff_ani_slide_earth_01, held on him; again when the material changes while he slides
+// (CheckChangedMovementStates 0x100e5cd0)
+void Viewer::slideEffect(bool on) {
+  for(uint32_t id:slideFx) world->finishParticles(id);   // StopRuntimeEffect: the living particles fade [zgad]
+  slideFx.clear();
+  slideFxMat = -1;
+  if(!on) return;
+  slideFxMat = world->floorMaterial(heroPos);            // (Fix 1631) the material of the floor as the movement keeps it
+  const char* m = World::materialName(slideFxMat);       // (GetMaterialName: None is "earth")
+  std::string name = std::string("eff_ani_slide_") + (m ? m : "earth");
+  if(!world->hasEffect(name)) name = "eff_ani_slide_earth_01";
+  const bool ok = world->startEffect(name,heroPos,"SetEffectsByMode 12 (slide)",false,&slideFx);
+  if(world->onLog)
+    world->onLog("SetEffectsByMode (0x100e7c50, Fix 1635): 12 slide, floor material " + std::to_string(slideFxMat) + " -> " + name +
+                 (ok ? ": " + std::to_string(slideFx.size()) + " emitters on the hero" : ": not in g3.efm"));
+  }
+
+void Viewer::endSlide(const std::string& why) {
+  if(!sliding) return;
+  sliding = false;
+  slideEffect(false);
+  if(world->onLog)
+    world->onLog("ZS_Slide: ends after " + std::to_string(slideTime).substr(0,4) + " s, " + std::to_string(int(slideWay)) + " cm, ground " +
+                 std::to_string(int(slopeAng)) + " deg: " + why);
+  }
+
 void Viewer::slideUpdate(float dt, const Float3& dir, float len, bool hasGround) {
-  if(world==nullptr || heroMove.steepMax<=0.f) {
-    sliding = false;
+  const bool landed = slideLanded;
+  slideLanded = false;
+  if(world==nullptr || heroMove.steepMax<=0.f)
     return;
+  // CheckChangedMovementStates: after a slide that got stuck no new one (+0x3c8 = 2.0 s), counted only once he has gone
+  // faster than 50 cm/s (0x103084d8 = 2500, the square)
+  if(slideBlock>0.f) {
+    if(slideBlockWait) { if(heroSpeed>50.f) slideBlockWait = false; }
+    else slideBlock = std::max(0.f,slideBlock-dt);
     }
-  // the ground under him: its slope (the angle of its normal to the vertical) and the way down it
-  float  ang = 0;
-  Float3 down{0,0,0};
-  bool   slope = false;
-  if(onGround && hasGround && heroWater==0) {
-    float  t = 0;
-    Float3 nn;
-    if(world->raycast(heroPos+Float3{0,40.f,0},Float3{0,-1,0},120.f,t,&nn) && nn.y>0.05f) {
-      ang = std::acos(std::clamp(nn.y,-1.f,1.f))*57.29578f;
-      const float hl = std::sqrt(nn.x*nn.x+nn.z*nn.z);
-      if(hl>1e-4f) { down = Float3{nn.x/hl,0,nn.z/hl}; slope = true; }
-      }
+  const bool busy = world->heroBusy() || world->heroFightBusy() || world->heroFightDead() || sleepBedOn;
+  // the way down the slope (the smoothed normal)
+  const float  hl   = std::sqrt(slopeN.x*slopeN.x+slopeN.z*slopeN.z);
+  const Float3 down = hl>1e-4f ? Float3{slopeN.x/hl,0,slopeN.z/hl} : Float3{0,0,0};
+  if(sliding) {
+    if(busy)              { endSlide("hit or busy"); return; }
+    if(heroWater!=0)      { endSlide("in the water"); return; }
+    if(!onGround || !hasGround) { endSlide("no ground within 2 x StepHeight: falling (mode 13)"); return; }
     }
-  const bool busy = world->heroBusy() || world->heroFightBusy() || world->heroFightDead();
-  // gCCharacterMovement_PS::CanSlide (Game.dll 0x100ea700) with CalcGroundSlopeTransScale (0x100ebc80): the scale
-  // of the way he is pushed - down the slope (or standing) 1 up to SteepGroundAngleMin, then
-  // frac * WalkDownSpeedScale + 1, past SteepGroundAngleMax 2 * WalkDownSpeedScale; up the slope 1, 1 - frac, 0
-  // (frac = (angle - min) / (max - min)). He slides when (pushed with a scale over 1, or not pushed) on ground
-  // steeper than Max; or pushed up with a scale below 0.3 at under 10% of ForwardSpeedMax (0x10308130); or a scale
-  // below 0.05 (0x103082b8); or going down with a scale over 1, frac over 0.7 (0x10308078) and a speed over 30% of
-  // ForwardSpeedMax (0x103080bc)
-  bool  can = false;
-  float scale = 1.f, frac = 0.f;
-  if(slope && !busy) {
-    const float mn = heroMove.steepMin, mxA = heroMove.steepMax;
-    frac = (ang-mn)/(mxA-mn);
-    const bool  pushed = len>0.05f && !sliding;
-    const float dm = pushed ? dot(dir*(1.f/len),down) : 0.f;
-    if(dm>=0.f) scale = ang>mxA ? 2.f*heroMove.walkDown : ang>mn ? frac*heroMove.walkDown+1.f : 1.f;
-    else        scale = ang>mxA ? 0.f : ang>mn ? 1.f-frac : 1.f;
-    const float fwd   = heroMove.fwdMax>0.f ? heroMove.fwdMax : kRunSpeed;
-    const float speed = sliding ? slideSpeed : heroSpeed;
-    if(!((pushed && scale<=1.f) || ang<=mxA)) can = true;
-    else if(pushed && scale<0.3f && speed<fwd*0.1f) can = true;
-    else if(scale<0.05f) can = true;
-    else if(scale<=1.f) can = false;
-    else can = frac>0.7f && speed>fwd*0.3f;
-    }
-  auto slideFx = [&]() {
-    // SetEffectsByMode (Game.dll 0x100e7c50), mode 12: eff_ani_slide_<the material>, else eff_ani_slide_earth_01
-    static const char* names[21] = {nullptr,"wood","metal","water","stone","earth","ice","leather","clay","glass","flesh",
-                                    "snow","debris","foliage","magic","grass",nullptr,nullptr,nullptr,"damage","sand"};
-    const uint8_t m = world->floorMaterial(heroPos);   // (Fix 1631) the material of the floor as the movement keeps it
-    const char* mat = m<21 ? names[m] : nullptr;
-    if(mat!=nullptr && (world->startEffect(std::string("eff_ani_slide_")+mat,heroPos,"ZS_Slide",false) ||
-                        world->startEffect(std::string("eff_ani_slide_")+mat+"_01",heroPos,"ZS_Slide",false)))
+  else {
+    if(busy || !onGround || !hasGround || heroWater!=0 || heroJumped || slideBlock>0.f || hl<=1e-4f)
       return;
-    world->startEffect("eff_ani_slide_earth_01",heroPos,"ZS_Slide",false);
-    };
-  if(can && !sliding) {
-    // SetMovementMode(12): SlideStartedFrontally = the normal of the ground against where he looks below 0 (he
-    // looks up the slope); ZS_Slide (0x100aee00): ResetAll, ResetInteraction, gEAction 59 -> ZS_Slide_Loop
+    // gCCharacterMovement_PS::CanSlide (Game.dll 0x100ea700), asked only to begin: he slides when (pushed with a scale over
+    // 1, or not pushed) on ground steeper than SteepGroundAngleMax; or pushed with a scale below 0.3 (0x103080bc) at under
+    // 10 % of ForwardSpeedMax (0x10308130); or with a scale below 0.05 (0x103082b8); or going down with frac over 0.7
+    // (0x10308078) and a speed over 30 % of ForwardSpeedMax - after a fall (mode 13) that share counts as 1
+    const bool  pushed = len>0.05f;
+    const float frac   = (slopeAng-heroMove.steepMin)/(heroMove.steepMax-heroMove.steepMin);
+    const float fwd    = heroMove.fwdMax>0.f ? heroMove.fwdMax : kRunSpeed;
+    const float ratio  = landed ? 1.f : heroSpeed/fwd;
+    bool can = true;
+    if((pushed && slopeScale<=1.f) || slopeAng<=heroMove.steepMax) {
+      if(pushed && slopeScale<0.3f && heroSpeed<fwd*0.1f) can = true;
+      else if(slopeScale>=0.05f) can = slopeScale>1.f && frac>0.7f && ratio>0.3f;
+      }
+    if(!can) return;
+    // SetMovementMode(12) (0x100e7630): SlideStartedFrontally = the normal against where he looks below 0 (he looks up the
+    // slope); ZS_Slide (Script_Game.dll 0x100aee00): ResetAll, ResetInteraction, gEAction 59 -> ZS_Slide_Loop
     sliding    = true;
-    slideTime  = 0;
-    slideSpeed = heroSpeed;
-    slideFront = dot(Float3{std::sin(heroYaw),0,std::cos(heroYaw)},down)<0.f;
-    slideFxAt  = 0;
+    slideTime  = slideStuck = slideBrake = slideWay = 0;
+    slideFront = dot(Float3{std::sin(heroYaw),0,std::cos(heroYaw)},slopeN)<0.f;
+    // the speed he had, as far as it went down the slope
+    const Float3 way = pushed ? dir*(1.f/len) : Float3{std::sin(heroYaw),0,std::cos(heroYaw)};
+    slideSpeed = std::max(0.f,heroSpeed*dot(way,down));
     if(world->onLog) {
-      char b[200];
-      std::snprintf(b,sizeof(b),"ZS_Slide: ground %.0f deg (SteepGroundAngleMin %.0f, Max %.0f), scale %.2f, %s, speed %.0f cm/s",
-                    double(ang),double(heroMove.steepMin),double(heroMove.steepMax),double(scale),
-                    slideFront ? "facing up (front)" : "facing down (back)",double(heroSpeed));
+      char b[260];
+      std::snprintf(b,sizeof(b),"ZS_Slide: ground %.0f deg (SteepGroundAngleMin %.0f, Max %.0f), scale %.2f, %s, %s, speed %.0f cm/s%s -> motion %s (CanSlide 0x100ea700, Fix 1635)",
+                    double(slopeAng),double(heroMove.steepMin),double(heroMove.steepMax),double(slopeScale),pushed ? "pushed" : "not pushed",
+                    slideFront ? "facing up" : "facing down",double(heroSpeed),landed ? ", landed from a fall" : "",slideFront ? "Slide_End" : "Slide_Begin");
       world->onLog(b);
       }
+    slideEffect(true);
     }
-  else if(!can && sliding) {
-    sliding = false;
-    if(world->onLog)
-      world->onLog("ZS_Slide: ends after " + std::to_string(slideTime).substr(0,4) + " s, ground " + std::to_string(int(ang)) + " deg");
-    }
-  if(!sliding)
-    return;
   slideTime += dt;
-  // the body goes down the slope by the physics of the game (PhysX in Engine.dll, not read): here our gravity along
-  // the slope, at most SlideSpeedMax (ProcessPhysicsMovements, Game.dll 0x100e5110, holds the speed to it)
-  slideSpeed += kGravity*std::sin(ang/57.29578f)*dt;
-  if(heroMove.slideMax>0.f) slideSpeed = std::min(slideSpeed,heroMove.slideMax);
-  const float  step = slideSpeed*std::cos(ang/57.29578f)*dt;
+  // ProcessPhysicsMovements (0x100e5110), mode 12: he turns down the slope (up it when the slide began facing up)
+  {
+    const float want = std::atan2(slideFront ? -down.x : down.x,slideFront ? -down.z : down.z);
+    if(hl>1e-4f) heroYaw = std::remainder(heroYaw+std::clamp(std::remainder(want-heroYaw,6.2831853f),-10.f*dt,10.f*dt),6.2831853f);   // (the turning of his walk)
+  }
+  // on ground he can walk on (CanWalkOnFloor: up to SteepGroundAngleMax) flatter than Max * 0.7 (0x10308450) the brake: its
+  // time up to 0.2 s (0x10308168), the speed times (1 - time / 0.2)^2; on ground too steep to walk the time back to 0.
+  // The pull down the slope is the engine's physics (PhysX, not read): 981 cm/s^2 along it, no friction [zgad]
+  slideSpeed += kFallGravity*std::sin(std::acos(std::clamp(slopeRaw.y,-1.f,1.f)))*dt;
+  if(slopeAng>heroMove.steepMax) slideBrake = 0;
+  else if(slopeAng<heroMove.steepMax*0.7f) {
+    slideBrake += dt;
+    const float k = 1.f-std::min(1.f,slideBrake/0.2f);
+    slideSpeed *= k*k;
+    }
+  if(heroMove.slideMax>0.f) slideSpeed = std::min(slideSpeed,heroMove.slideMax);   // SlideSpeedMax
+  const Float3 was  = heroPos;
+  const float  cosA = std::clamp(slopeRaw.y,0.05f,1.f);
+  const float  step = slideSpeed*cosA*dt;
   const Float3 next = heroPos+down*step;
   float  t = 0, g2 = 0;
   Float3 nn;
   if(world->raycast(heroPos+Float3{0,kStepHeight+10.f,0},down,step+kRadius,t,&nn) && std::fabs(nn.y)<0.6f)
-    slideSpeed = 0;            // a wall below him: stopped (the next frame decides again)
+    slideSpeed = 0;            // a wall below him
   else if(world->groundHeight(next.x,next.z,heroPos.y+kStepHeight,g2))
     heroPos = Float3{next.x,heroPos.y,next.z};
-  slideFxAt -= dt;
-  if(slideFxAt<=0.f) {
-    slideFx();
-    slideFxAt = 0.4f;          // the game holds the effect on him; here started again where he is (ours)
+  const float moved = (heroPos-was).length()/cosA;       // along the slope (the height follows in the next frame)
+  slideWay += moved;
+  // CheckChangedMovementStates (0x100e5cd0), mode 12: CanSlide is not asked again. The slide goes on until he is stuck for
+  // more than 0.5 s (moved less than 2 cm in the frame, 0x102bc524; ours: in 1/60 s, whatever the frame rate here), the
+  // brake is over (0.2 s) or the ground is flatter than 10 deg (0x10308008)
+  if(dt>1e-5f && moved/(dt*60.f)<2.f) slideStuck += dt;
+  else slideStuck = 0;
+  if(slideFxMat!=int(world->floorMaterial(heroPos))) slideEffect(true);
+  for(uint32_t id:slideFx) world->moveParticles(id,heroPos);
+  if(slideStuck>0.5f) {
+    slideBlock     = 2.f;
+    slideBlockWait = true;
+    endSlide("stuck for 0.5 s (no new slide for 2 s of walking)");
     }
+  else if(slideBrake>0.2f)  endSlide("braked on ground flatter than " + std::to_string(int(heroMove.steepMax*0.7f)) + " deg");
+  else if(slopeAng<10.f)    endSlide("ground flatter than 10 deg");
   }
 
 // (Fix 1618) gCCharacterMovement_PS::SetEffectsByMode (Game.dll 0x100e7c50), called when the movement mode changes: the
@@ -15837,7 +15892,8 @@ void Viewer::updateMusic() {
     }
   }
 
-// Drawing and putting away the weapons (Script_Game.dll 0x10043720): for the item in each hand, DamageType 2
+// Drawing and putting away the weapons (_AI_HoldInventoryItems, Script_Game.dll 0x10043720; from the button, the quick bar
+// and all the rest: World::onHeroHold, Fix 1639): for the item in each hand, DamageType 2
 // (Blade) eff_ani_fight_<draw|undraw>_1hsword_01, 1 (Impact) eff_..._1hwood_01 unless a fist (UseType 8) or, in the
 // right hand, a torch (24); no effect for the other kinds
 void Viewer::drawEffects(bool draw) {

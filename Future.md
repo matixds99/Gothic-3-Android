@@ -161,3 +161,5 @@ Od Fix 1553 plan pracy z DLL prowadzimy w `x86.md` (otwarte punkty niżej przeni
 - ~~Sześcienna tekstura odbić `eCColorSrcCubeSampler` (Fix 1429 rysuje zamiast niej światło nieba).~~ Fix 1432
 - Ragdoll jak w grze: stawy kuliste z ograniczeniami (`eCSphericalJointDesc`, `eCJointLimitPairDesc` w `Engine.dll`) i sprężyny `BoneJointSpring` 20050 / `BoneJointSpringDamping` 0.001 z `eCVisualAnimation_PS` zamiast przyciągania do pozy (Fix 1503); odczytać z `FUN_1003d120` (kontroler `eCNovodexPhysicsController`) ograniczenia kątów i masy. (Tryb DLL z Fix 1559 usunięty w Fix 1568.)
 - Polecenie rozmowy `Wear` u postaci (Diego: `Wear Body_Hunter_01` po oddaniu pancerza): port nie zmienia ubrania NPC (Fix 1530).
+- Sterowanie drążkiem w czasie ślizgu: `ProcessPhysicsMovements` (`Game.dll` 0x100e5110) dodaje ruch gracza, gdy nie pcha pod górę (Fix 1635 tego nie ma).
+- Skala prędkości na zboczach dla NPC i stworzeń (`CalcGroundSlopeTransScale` 0x100ebc80, najmniej 0,3) – dziś tylko bohater (Fix 1635).

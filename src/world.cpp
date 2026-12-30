@@ -945,18 +945,20 @@ void World::loadHeroMotions() {
     heroLog += "hero fall motions:" + names + "; heavy landing " + std::to_string(a.heavyLand) +
                ", recover " + std::to_string(a.heavyRecover) + "\n";
   }
-  // sliding (ZS_Slide, gEAction 59): the motions of the hero with Slide in the name, looped; one with Front in it
-  // for the slide begun facing up the slope (the names are not read from the game: all are logged)
+  // sliding (ZS_Slide, gEAction 59): ZS_Slide_Loop (Script_Game.dll 0x100aef10) asks GetAni(59, no use type, phase) and
+  // loops it (count -1): the phase 4 (_Begin_) for the slide begun facing down, 6 (_End_) for the one begun facing up
+  // (GetSlideStartedFrontally). Before, the word "front" was looked for, which no file has (Fix 1636)
   {
     std::string names;
     for(auto& f:vfs.find("slide")) {
       if(!f.starts_with("hero_") || !f.ends_with(".xmot")) continue;
       names += " " + f;
-      const int k = f.find("front")!=std::string::npos ? 1 : 0;
+      const int k = f.find("slide_end")!=std::string::npos ? 1 : f.find("slide_begin")!=std::string::npos ? 0 : -1;
+      if(k<0) continue;
       if(a.slide[k]<0) a.slide[k] = add(f,0,false);
       }
-    heroLog += "hero slide motions:" + names + "; used back " + std::to_string(a.slide[0]) + ", front " +
-               std::to_string(a.slide[1]) + "\n";
+    heroLog += "hero slide motions:" + names + "; facing down (Begin) " + std::to_string(a.slide[0]) + ", facing up (End) " +
+               std::to_string(a.slide[1]) + " (ZS_Slide_Loop 0x100aef10, Fix 1636)\n";
   }
   // the fight of src/combat: the blows of the combination, the parade, reeling, falling (looped ones: held poses)
   {
@@ -1612,10 +1614,14 @@ bool World::startHeroBoulder(int upTo) {
   return true;
   }
 
-bool World::heroHolsterNow() {
-  if(heroStaffLeft) { heroSetStaffLeft(false,"HoldStacks(-1, -1): the staff back"); if(heroAnim && !heroAnim->inHand) return true; }
+bool World::heroHolsterNow(bool silent) {
+  if(heroStaffLeft) {
+    heroSetStaffLeft(false,"HoldStacks(-1, -1): the staff back");
+    if(heroAnim && !heroAnim->inHand) { if(!silent && onHeroHold) onHeroHold(false); return true; }
+    }
   if(!heroAnim || (heroAnim->stance!=1 && heroAnim->drawing==0 && !heroAnim->inHand))
     return false;
+  if(!silent && onHeroHold && heroAnim->drawing!=2) onHeroHold(false);   // (put away already: its sound was)
   useSet(*heroAnim,0);
   heroAnim->inHand    = false;
   heroAnim->drawing   = 0;
@@ -1997,8 +2003,8 @@ void World::animateHero(float dt, const HeroState& st, uint8_t frame) {
                           a.fightClip==heroMoves.paradeHold.clip;
   bool paradeUpper = false;
   if(st.slide && !st.air && (a.slide[0]>=0 || a.slide[1]>=0)) {
-    // ZS_Slide_Loop (Script_Game.dll 0x100aef10): the motion of gEAction 59 looped while he slides; the one of the
-    // front when the slide began facing up the slope (GetSlideStartedFrontally), else the other
+    // ZS_Slide_Loop (Script_Game.dll 0x100aef10): the motion of gEAction 59 looped while he slides; that of the phase End
+    // when the slide began facing up the slope (GetSlideStartedFrontally), else that of Begin
     want = st.slideFront ? pick(a.slide[1],a.slide[0]) : pick(a.slide[0],a.slide[1]);
     }
   else if(paradeWalk) {
@@ -2846,27 +2852,32 @@ const g3::ParticleTemplate* World::vfxTemplate(const std::string& guid, int& tex
     const auto ms = std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now()-t0).count();
     if(onLog) onLog("fx: " + std::to_string(files) + " VFX templates indexed, " + std::to_string(vfxFiles.size()) + " GUIDs, " +
                     std::to_string(ms) + " ms");
-    pollAllTemplates();                                // (Fix 1633) the others on a thread: the marks of the effects
     }
   auto it = vfxParticles.find(guid);
   if(it==vfxParticles.end()) {
     std::unique_ptr<g3::ParticleTemplate> t;
-    if(auto f = vfxFiles.find(guid); f!=vfxFiles.end()) {
+    // (Fix 1637) gCEffectCommandSpawnEntity::Execute (Game.dll 0x10054f40) takes any template by its GUID: those whose file
+    // is not named "vfx" too (templateFileOf). Before, such an effect showed nothing
+    std::string file;
+    const auto f = vfxFiles.find(guid);
+    if(f!=vfxFiles.end()) file = f->second;
+    else file = templateFileOf(guid);
+    if(!file.empty()) {
       t = std::make_unique<g3::ParticleTemplate>();
       std::string log;
-      std::string base = f->second;
+      std::string base = file;
       if(auto sl = base.find_last_of("/\\"); sl!=std::string::npos) base = base.substr(sl+1);
-      if(!g3::loadParticleTemplate(vfs.read(f->second),*t,log)) {
+      if(!g3::loadParticleTemplate(vfs.read(file),*t,log)) {
         if(onLog) onLog("fx: template " + base + " (" + guid + ") has no particles: " + log);
         t.reset();
         }
       else {
         t->name = base;
-        if(onLog) onLog("fx: template " + base + ": " + log);
+        if(onLog) onLog("fx: template " + base + ": " + log + (f==vfxFiles.end() ? " (no vfx in its name, Fix 1637)" : ""));
         }
       }
     else if(onLog)
-      onLog("fx: no VFX template with GUID " + guid);
+      onLog("fx: no template with GUID " + guid);
     it = vfxParticles.emplace(guid,std::move(t)).first;
     }
   if(!it->second)
@@ -2921,6 +2932,10 @@ void World::loadEffectMap() {
         }
       onLog("fx: effects with a voice:" + v);
       onLog("fx: effects of motions:" + a);
+      // (Fix 1638) the names OnItemTouchesLevel can find
+      std::string w;
+      for(auto& [k,e]:effectMap) if(k.rfind("eff_col_weaponhitslevel_",0)==0) w += " " + k.substr(24);
+      onLog("fx: effects of a weapon on the level (eff_col_weaponhitslevel_):" + w);
       }
     break;
     }
@@ -3003,7 +3018,7 @@ bool World::startEffect(const std::string& name, const Float3& at, const std::st
         what += " mark " + dt->name + (put ? "" : " (no surface in its box)");
         continue;
         }
-      what += " spawn " + sp.templateGuid + (allTemplatesReady || persistent || smokeOnly ? " (not found)" : " (not found yet: the other templates are being indexed)");
+      what += " spawn " + sp.templateGuid + " (not found)";
       continue;
       }
     // (Fix 1344) a torch by day: only the smoke of its effect (the templates named *smoke*)
@@ -3787,6 +3802,7 @@ uint32_t World::startTinyLight(const std::string& effect, const Float3& at, int 
 
 void World::moveParticles(uint32_t id, const Float3& p) { particles.moveTo(id,fx::V3{p.x,p.y,p.z},true); }
 void World::stopParticles(uint32_t id) { particles.stop(id); }
+void World::finishParticles(uint32_t id) { particles.finish(id); }
 
 std::vector<World::Focus> World::weaponsNear(const Float3& at, float radius) const {
   std::vector<Focus> out;
@@ -4384,6 +4400,7 @@ bool World::heroToggleWeapon() {
   if(heroStaffLeft) heroSetStaffLeft(false,"the weapon drawn: the staff into the right hand");
   heroAnim->drawing   = heroAnim->stance==1 ? 2 : 1;
   heroAnim->drawPhase = 0;
+  if(onHeroHold) onHeroHold(heroAnim->drawing==1);     // (Fix 1639)
   return true;
   }
 

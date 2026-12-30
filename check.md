@@ -358,17 +358,29 @@ Zasady:
 - Fix 1624: próg feedbacku = `Render.FeedbackHPThreshold` + 1/(maks. życia/100)³ – przy 200 życia ramka od ok. 33 %;
   porównać z PC, od ilu punktów życia pojawia się ramka.
 
-- Fix 1632–1634 (mewy, ślady efektów, broń o świat, kompiluje się, w grze nie sprawdzone):
+- Fix 1635–1636 (ślizg po zboczu, kompiluje się, w grze nie sprawdzone): w logu `hero movement … SteepGroundAngleMin …
+  Max … GroundSlopeTransInertia …` i `hero slide motions: … facing down (Begin) N, facing up (End) N` (obie liczby ≥ 0).
+  Pod górę bohater zwalnia od 20°, a przy ok. 47° i więcej zjeżdża; biegiem w dół ślizg od ok. 40°. Linie `ZS_Slide: ground
+  … -> motion Slide_…`, `SetEffectsByMode (0x100e7c50, Fix 1635): 12 slide … N emitters`, `ZS_Slide: ends after … s, … cm …`
+  z przyczyną. Czy nie zwalnia za bardzo na schodach i nie ślizga się na kamieniach; porównać z PC prędkość zjazdu.
+- Fix 1637–1638 (efekty, broń o świat, kompiluje się, w grze nie sprawdzone): `fx: effects of a weapon on the level …`
+  (lista nazw – odesłać), `fx: template … (no vfx in its name, Fix 1637)`, cios w ścianę i w ziemię: `OnItemTouchesLevel: the
+  blade of PC_Hero (…, material N …) touched the level (material M …) -> eff_col_weaponhitslevel_…`; iskry albo pył i dźwięk.
+- Fix 1639 (dźwięk broni, kompiluje się, w grze nie sprawdzone): wyciąganie i chowanie z paska szybkiego wyboru słychać tak
+  jak z przycisku, pojedynczo; w logu `fx: effect eff_ani_fight_draw_… / undraw_…`.
+- Fix 1632–1634 (mewy, ślady efektów, broń o świat, kompiluje się; gracz: efektów ślizgu i broni o przeszkodę nie widać –
+  poprawki Fix 1635–1638):
   - mew nie słychać; w logu raz `sound …seagull…: silenced on the player's wish (seagulls, Fix 1632)` albo
     `fx sound: … silenced …`;
-  - `fx: the other templates indexed for the marks of the effects (eCDecal_PS): N GUIDs in M ms on a thread (Fix 1633)`;
+  - ~~`fx: the other templates indexed for the marks of the effects (eCDecal_PS): N GUIDs in M ms on a thread (Fix 1633)`~~
+    (Fix 1637: indeks usunięty, bierze go `templateFileOf`);
   - przy ślizgu po zboczu, krwi, ciosie w ścianę: `fx: template NAZWA: decal OBRAZ, size …, picture … (Fix 1633)` i
     w linii efektu `mark NAZWA` (albo `(no surface in its box)`); szablony bez śladu: `neither particles nor a mark …
     its properties [...]` – odesłać te linie (czego jeszcze port nie czyta). Na ekranie: ślad ślizgu na ziemi, plama krwi,
     rysa na ścianie, znikają po czasie szablonu;
   - cios w ścianę albo ziemię: `OnItemTouchesLevel: the blade of … touched the level (material N) ->
     eff_col_weaponhitslevel_… (Script_Game.dll 0x100b5c20, Fix 1634 …)`, iskry/pył i dźwięk; czy na PC broń też iskrzy
-    przy ciosie w ziemię i czy pojedynczo na cios;
+    przy ciosie w ziemię ~~i czy pojedynczo na cios~~ (Fix 1638: kilka zetknięć na cios, log z PC);
   - wydajność: brak przycięcia klatek przy wielu śladach (64 najwięcej).
 - Fix 1631 (materiał podłoża, głośność efektów, kompiluje się, w grze nie sprawdzone): kroki bohatera słychać w Reddock;
   w logu raz `steps: floor material 8 (clay) -> 5 Earth (… 0x100eb030 …; Fix 1631)` i linie `fx sound: … - Volume …,
@@ -382,7 +394,7 @@ Zasady:
   - bandyci: przy towarzyszu `… a companion of the hero, but GetOutlawAttitude 4 … (Fix 1630)`; bandyci atakują mieszkańców
     i orków (`perception: X ZS_Attack towards Y (AssessTarget, AttackReason 12 …)`) i dobijają leżących
     (`ZS_Attack_FinishingAttack`); mieszkańcy tak samo wobec bandytów. Wymaga `Script_Game.dll` w folderze gry.
-- Fix 1628 (pula dźwięków efektów, kompiluje się, w grze nie sprawdzone): dźwięk wyciągania i chowania broni znowu
+- Fix 1628 (pula dźwięków efektów; ~~wyciąganie i chowanie broni z przycisku~~ – słychać, z paska nie: Fix 1639): dźwięk wyciągania i chowania broni znowu
   słychać, także w obozie pełnym ludzi; log `sounds: 12 effect voices busy - the quietest one cut for … / dropped …`
   (które dźwięki przepadają) i co 30 s suma; `fx sound: … beyond its MaxDistance` – dźwięki poza zasięgiem kamery.
   Czy obcięcie cichego dźwięku nie trzeszczy.

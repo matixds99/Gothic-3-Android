@@ -1154,11 +1154,10 @@ Spis sekcji: Walka: śmierć, ogłuszenie, ciosy, wartości · Statusy i ochrony
 - **[nasze]** (Fix 1633) Ślady przycinane do trójkątów kolizji portu (gra: siatki widoczne encji statycznych, z
   `CreateOnDynamicEntities` też ruchomych – port tego nie rozróżnia); najwyżej 64 ślady i 1500 wierzchołków na ślad,
   12000 razem; ściany ustawione wzdłuż kierunku rzutu (|cos| < 0,2) pominięte; ślad uniesiony 1 cm nad powierzchnię.
-  Ślizg: port wznawia efekt co 0,4 s (Fix 1631 i wcześniej), więc każde wznowienie stawia nowy ślad – ciąg śladów.
-- **[zgad]** (Fix 1634) `OnItemTouchesLevel` broni w ręku: port sprawdza dotknięcie tylko w trakcie ciosu (gra: kształt
-  kolizji broni przez cały czas trzymania), flagę jednego dotknięcia (+0x159 `gCItem_PS`) kasuje koniec ciosu (gdzie
-  kasuje ją gra – nie odczytane); kolejność nazw drugiej próby (`<poziom>_<broń>`) i materiał broni bez `Material`
-  w szablonie (nazwa „none”, więc zostaje `..._earth_01`) zgadywane; efekt w punkcie dotknięcia, nie przy encji broni.
+  Raport `skan.txt` nie ma klasy `eCDecal_PS` w żadnym szablonie, więc ślady mogą w danych gry w ogóle nie występować
+  (Fix 1637).
+- **[nasze]** (Fix 1638) `OnItemTouchesLevel` broni w ręku: port sprawdza ostrze (odcinek smugi) i drogę jego czubka, gra
+  cały kształt kolizji broni; efekt w punkcie zetknięcia, nie przy encji broni.
 
 
 ## Dźwięk
@@ -1211,9 +1210,9 @@ Spis sekcji: Walka: śmierć, ogłuszenie, ciosy, wartości · Statusy i ochrony
   nad dnem pod bohaterem (gra pyta encję wody, pole +0x18c – odczyt niepewny).
 - **[zgad]** Głazy orków (Fix 523, 642): kolejność Tilt → Hold → Lift potwierdzona; kolejność faz Begin/Loop/End – po
   nazwach; głaz się nie rusza (ruchy `_I_` głazu nieodtwarzane); `FO_OrcBoulder` jako nazwa – zgadnięty klucz.
-- **[zgad]** Zsuwanie (Fix 638): przyspieszenie na zboczu z `kGravity·sin(kąt)` (gra: PhysX), bez wygładzania skali
-  (`GroundSlopeTransInertia`), efekt odnawiany co 0,4 s w miejscu bohatera. Ruch zsuwania wybierany po nazwie pliku
-  (`slide`, `front`) – sprawdzić w logu `hero slide motions`. Gdy szablon bohatera nie ma kątów – brak zsuwania.
+- **[zgad]** Zsuwanie (Fix 1635): przyspieszenie na zboczu `981·sin(kąt)` bez tarcia (gra: PhysX); efekt po ślizgu
+  gaśnie, zamiast znikać od razu; podłoże w locie szukane do 10 m niżej. **[nasze]** próg utknięcia 2 cm na 1/60 s. Gdy
+  szablon bohatera nie ma kątów – brak zsuwania i zwalniania na zboczach.
 - **[zgad]** Wytrych (Fix 520): ~~animacja otwierania zamka (`gEAction_Lockpick` = 100) nieodtwarzana – bohater klęka
   jak przy zwykłej skrzyni~~ – Fix 1472 (Begin+Loop+End po kolei i klękanie `Kneel_Begin` przed nim – zgadywane); `FUN_10032a90` (czy ktoś widzi włamanie) pominięte.
 - **[zgad]** Głębokość pływania i brodzenia z szablonu bohatera (Fix 639: `SwimDepth`, `StepHeight`); gdy go brak –

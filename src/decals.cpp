@@ -15,9 +15,10 @@
 // Script_Game.dll OnItemTouchesLevel 0x100b5c20 (called by gCItem_PS::OnTouch, Game.dll 0x100ba810, when an item of
 // collision group 6 or 7 touches the level; group 6 once until its flag +0x159 is cleared):
 //   - an owner that is not the player farther than 500 cm from him (DAT_101073d8 = 250000, squared) - nothing;
-//   - else EFF_Col_WeaponHitsLevel_<the item's PhysicMaterial>_<the level's material>_01, if not in g3.efm the second
-//     pair of names, then <the item's>_earth_01 (the strings 0x101066d8, 0x101065ec "_", 0x101065f0 "_01",
-//     0x101066f4 "_earth").
+//   - else EFF_Col_WeaponHitsLevel_<the item's PhysicMaterial>_<the level's material>_01 (0x100b5eaa), if not in g3.efm
+//     <the level's>_<the item's>_01 (0x100b5f47), then <the item's>_earth_01 (0x100b5feb).
+// The group 7 (eECollisionGroup_Item_Attack): OnAI_Attack 0x10038580 gives it to the weapon once the attack's state is older
+// than 0.25 s (0x10107428), _AI_Attack 0x100381a0 takes it back (5, Item_Equipped) when the attack ends.
 #include "world.h"
 #include "world_local.h"
 
@@ -31,9 +32,10 @@ const char* kMaterialNames[21] = {nullptr,"wood","metal","water","stone","earth"
                                   "snow","debris","foliage","magic","grass",nullptr,nullptr,nullptr,"damage","sand"};
 
 std::string materialName(int m) {
-  // Entity::GetMaterialName (Script.dll): the names of eEShapeMaterial; None and the gaps - "none" (no such effect:
-  // the next name is tried)
-  return m>0 && m<21 && kMaterialNames[m] ? kMaterialNames[m] : "none";
+  // eCCollisionShape::GetMaterialName (Engine.dll 0x1018a880; Entity::GetMaterialName of Script.dll calls it): a switch
+  // over eEShapeMaterial, 21 "movement", its default - None and the gaps too - "earth" (Fix 1638; before "none", taken for
+  // the name of None: no effect has it, and most weapons and many walls are of the material None)
+  return m==21 ? "movement" : m>0 && m<21 && kMaterialNames[m] ? kMaterialNames[m] : "earth";
   }
 
 Float3 cross3(const Float3& a, const Float3& b) { return {a.y*b.z-a.z*b.y,a.z*b.x-a.x*b.z,a.x*b.y-a.y*b.x}; }
@@ -45,44 +47,12 @@ Float3 norm3(const Float3& a) {
 
 }
 
-// (Fix 1633) every .tple whose name has no "vfx" (those the effects index already): their GUIDs on a thread of their own,
-// once - the marks of the effects (the slide on the earth, the blood) live in such files
-void World::pollAllTemplates() {
-  if(allTemplatesReady) return;
-  if(!allTemplatesStarted) {
-    allTemplatesStarted = true;
-    std::vector<std::string> files;
-    for(auto& f:vfs.find(".tple"))
-      if(f.ends_with(".tple") && g3::lowerName(f).find("vfx")==std::string::npos) files.push_back(f);
-    allTemplatesAsked = std::chrono::steady_clock::now();
-    allTemplatesJob = std::async(std::launch::async,[this,files=std::move(files)]() {
-      std::unordered_map<std::string,std::string> m;
-      for(auto& f:files) {
-        const auto d = vfs.read(f);
-        for(auto& g:g3::templateGuids(d,0,std::min<size_t>(d.size(),1200))) m.emplace(g,f);
-        }
-      return m;
-      });
-    return;
-    }
-  if(!allTemplatesJob.valid() || allTemplatesJob.wait_for(std::chrono::seconds(0))!=std::future_status::ready) return;
-  allTemplateFiles = allTemplatesJob.get();
-  allTemplatesReady = true;
-  const auto ms = std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now()-allTemplatesAsked).count();
-  if(onLog) onLog("fx: the other templates indexed for the marks of the effects (eCDecal_PS): " + std::to_string(allTemplateFiles.size()) +
-                  " GUIDs in " + std::to_string(ms) + " ms on a thread (Fix 1633)");
-  }
-
 const g3::DecalTemplate* World::decalTemplate(const std::string& guid, int& texSlot) {
   auto it = vfxDecals.find(guid);
   if(it==vfxDecals.end()) {
     std::string file;
     if(auto f = vfxFiles.find(guid); f!=vfxFiles.end()) file = f->second;
-    else {
-      pollAllTemplates();
-      if(!allTemplatesReady) return nullptr;          // not kept: asked again once the index is there
-      if(auto f = allTemplateFiles.find(guid); f!=allTemplateFiles.end()) file = f->second;
-      }
+    else file = templateFileOf(guid);                  // (Fix 1637) the index of all the templates, already there for the items
     std::unique_ptr<g3::DecalTemplate> t;
     int slot = -1;
     if(!file.empty()) {
@@ -232,17 +202,22 @@ void World::appendDecals(std::vector<g3::Vertex>& out, std::vector<fx::Particles
     }
   }
 
-// (Fix 1634) the blade of a held weapon against the level: its segment this frame and the way its tip went since the last
-// one. The touch fires once until the blow ends (the flag +0x159 of gCItem_PS: when the game clears it is not read - the
-// port clears it with the blow, GUESSED)
-void World::bladeTouchesLevel(uint32_t key, bool on, const Float3& a, const Float3& b, const std::string& weaponMesh,
-                              const Float3& owner, bool hero, const std::string& who) {
+// (Fix 1634, 1638) the blade of a held weapon against the level: its segment this frame and the way its tip went since the
+// last one, from 0.25 s after the attack began to its end (the collision group 7). gCItem_PS::OnTouch (Game.dll 0x100ba810)
+// calls OnItemTouchesLevel at every touch of a weapon in that group (its flag +0x159 stops only the group 6, a thing lying
+// in the world); a touch: the blade comes to the level (the contact of PhysX begins) - it goes on touching without another
+void World::bladeTouchesLevel(uint32_t key, bool on, bool raising, float dt, const Float3& a, const Float3& b,
+                              const std::string& weaponMesh, const Float3& owner, bool hero, const std::string& who) {
   if(!on) { bladeTouches.erase(key); return; }
   auto& bt = bladeTouches[key];
   bt.seen = true;
+  if(raising && !bt.raising) bt.t = 0;                 // the next blow of a combination: an attack of its own
+  bt.raising = raising;
+  bt.t += dt;
+  if(bt.t<=0.25f) { bt.touched = false; bt.tip = b; bt.had = true; return; }
   const Float3 tipWas = bt.had ? bt.tip : b;
   bt.tip = b; bt.had = true;
-  if(bt.touched || !col.valid) return;
+  if(!col.valid) return;
   // the blade, then the way of its tip
   auto hit = [&](const Float3& from, const Float3& to, float& t, Float3& nrm, uint8_t& m) {
     const Float3 d = to-from;
@@ -254,7 +229,8 @@ void World::bladeTouchesLevel(uint32_t key, bool on, const Float3& a, const Floa
   Float3 point;
   if(hit(a,b,t,nrm,m)) point = a+norm3(b-a)*t;
   else if(hit(tipWas,b,t,nrm,m)) point = tipWas+norm3(b-tipWas)*t;
-  else return;
+  else { bt.touched = false; return; }
+  if(bt.touched) return;                              // still in it
   bt.touched = true;
   // OnItemTouchesLevel: the owner not the player farther than 500 cm from him - nothing
   if(!hero) {
@@ -265,7 +241,7 @@ void World::bladeTouchesLevel(uint32_t key, bool on, const Float3& a, const Floa
   const int wm = ti!=itemsByMesh.end() ? ti->second.shapeMaterial : -1;
   const std::string w = materialName(wm), l = materialName(m);
   std::string name = "eff_col_weaponhitslevel_" + w + "_" + l + "_01";
-  if(!hasEffect(name)) name = "eff_col_weaponhitslevel_" + l + "_" + w + "_01";   // (the second pair: its order GUESSED)
+  if(!hasEffect(name)) name = "eff_col_weaponhitslevel_" + l + "_" + w + "_01";
   if(!hasEffect(name)) name = "eff_col_weaponhitslevel_" + w + "_earth_01";
   // the effect at the touch (the game: at the weapon's entity - the port has no entity for it); the marks of the effect
   // that follow its entity's direction lie on the surface touched
@@ -275,6 +251,6 @@ void World::bladeTouchesLevel(uint32_t key, bool on, const Float3& a, const Floa
   effectUpOk = false;
   if(onLog && bladeTouchLogged.insert(name).second)
     onLog("OnItemTouchesLevel: the blade of " + who + " (" + (ti!=itemsByMesh.end() ? ti->second.name : weaponMesh) + ", material " +
-          std::to_string(wm) + ") touched the level (material " + std::to_string(int(m)) + ") -> " + name + (ok ? "" : " (not in g3.efm)") +
-          " (Script_Game.dll 0x100b5c20, Fix 1634; logged once a name)");
+          std::to_string(wm) + " " + w + ") touched the level (material " + std::to_string(int(m)) + " " + l + ") -> " + name +
+          (ok ? "" : " (not in g3.efm)") + " (Script_Game.dll 0x100b5c20, Fix 1638; logged once a name)");
   }
