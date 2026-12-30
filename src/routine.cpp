@@ -322,6 +322,95 @@ void World::workEffect(const std::string& work, int step, const Float3& at, cons
     onLog("work effect (Fix 1334): " + who + " " + work + ": " + eff + (ok ? " started (its sound)" : " - not in the effect map g3.efm"));
   }
 
+// (Fix 1617) Engine.dll eCVisualAnimation_PS::UpdateFrameEffects (0x1002eff0), each frame for an actor with a motion:
+// the frame effects whose frame lies after the frame seen last (+0x154, -1 at the start of a motion) up to the frame now
+// (play time x 25, the time of this frame advanced by the play speed), in the direction of play. An effect is passed by
+// when its name holds "[F]" while the motion plays backwards, or "[R]" while forwards; a name with ':' only for the actor
+// whose name it holds before the ':'; on a golem's actor ("Golem") "specialgolem" in the name becomes icegolem /
+// firegolem / stonegolem by the entity's name (Ice, Fire, else stone: strings at 0x106033a0..b8). The effect module
+// (gCEffectModule, its system's first method) is given the whole name and the actor's entity. The port: the marks and
+// the actor's prefix are cut off before the name is looked up in g3.efm (how the effect module reads them is not read).
+void World::motionFrameEffects(const g3::Motion& m, int motion, float t, bool reverse, int& lastMotion, float& lastT,
+                               const Float3& at, float yaw, long npc, const std::string& who, const std::string& voice) {
+  const bool fresh = lastMotion!=motion;
+  const float t0 = lastT;
+  lastMotion = motion;
+  lastT = t;
+  if(m.frameFx.empty())
+    return;
+  if(frameFxSeen.insert(&m).second) ++frameFxMotions;
+  const float dur = std::max(m.duration,0.f);
+  auto passed = [&](float f) {
+    if(!reverse) {
+      if(fresh) return f<=t;
+      if(t>=t0) return f>t0 && f<=t;
+      return f>t0 || f<=t;                  // looped over its end
+      }
+    if(fresh) return f>=t;
+    if(t<=t0) return f<t0 && f>=t;
+    return f<t0 || f>=t;                    // looped backwards over its beginning
+    };
+  for(const auto& [f,name0]:m.frameFx) {
+    if(f>dur+0.04f || !passed(f)) continue;
+    if(name0.find(reverse ? "[F]" : "[R]")!=std::string::npos) continue;
+    std::string name = g3::lowerName(name0);
+    for(const char* mark:{"[f]","[r]"})
+      for(size_t p; (p = name.find(mark))!=std::string::npos;) name.erase(p,3);
+    if(const auto colon = name.find(':'); colon!=std::string::npos) {
+      // the actor's name before the ':' (the port: the person's name or kind - its actor's file is not kept)
+      const std::string actor = name.substr(0,colon);
+      const std::string self = g3::lowerName(who);
+      const std::string kind = npc>=0 && size_t(npc)<npcs.size() ? g3::lowerName(npcs[size_t(npc)].e.kind) : std::string("hero");
+      if(actor.empty() || (self.find(actor)==std::string::npos && kind.find(actor)==std::string::npos && actor.find(kind)==std::string::npos))
+        continue;
+      name = name.substr(colon+1);
+      }
+    while(!name.empty() && (name.back()==' ' || name.back()=='\t')) name.pop_back();
+    if(name.empty()) continue;
+    if(const auto sg = name.find("specialgolem"); sg!=std::string::npos) {
+      const std::string self = g3::lowerName(who);
+      const std::string kind = npc>=0 && size_t(npc)<npcs.size() ? g3::lowerName(npcs[size_t(npc)].e.kind) : std::string();
+      if(self.find("golem")!=std::string::npos || kind.find("golem")!=std::string::npos)
+        name.replace(sg,12,self.find("ice")!=std::string::npos ? "icegolem" : self.find("fire")!=std::string::npos ? "firegolem" : "stonegolem");
+      }
+    // those the port plays from its own triggers: not again ([nasze] until the frames replace them - the log names them)
+    //   all: the swishes of the blows (combat onActionStarted), the bow (Fix 1481), the steps (heroStepEffect /
+    //   humanStepEffect), the waves of swimming and wading (Fix 1618: SetEffectsByMode);
+    //   the hero: drawing and putting away the weapon (drawEffects), the door, the barrel of water (Fix 1463), sliding
+    auto starts = [&](const char* p) { return name.rfind(p,0)==0; };
+    std::string own;
+    if(starts("eff_ani_fight_whoosh")) own = "the swish of the blow (the fight's own)";
+    else if(starts("eff_ani_fight_bow_")) own = "the bow (Fix 1481)";
+    else if(starts("eff_step_")) own = "the steps (heroStepEffect / humanStepEffect)";
+    else if(starts("eff_ani_swim_waves") || starts("eff_ani_wade_waves")) own = "the waves (SetEffectsByMode, Fix 1618)";
+    else if(npc<0 && (starts("eff_ani_fight_draw_") || starts("eff_ani_fight_undraw_"))) own = "drawing the weapon (drawEffects)";
+    else if(npc<0 && (starts("eff_ani_door_") || starts("eff_ani_drinkwater") || starts("eff_ani_interact_drinkwater") ||
+                      starts("eff_ani_slide_") || starts("eff_ani_dropinwater"))) own = "the hero's own";
+    // the work at the anvil and the saw (Fix 1334): at the frame of the motion now, through workEffect (its place, Fix 1423)
+    if(own.empty() && npc>=0 && size_t(npc)<npcs.size() &&
+       (name=="eff_ani_anvil_01" || name=="eff_ani_saw_push_01" || name=="eff_ani_saw_pull_01")) {
+      auto& n = npcs[size_t(npc)];
+      if(n.rtnSub=="ZS_Smith_Anvil" || n.rtnSub=="ZS_Woodwork_SawLog") {
+        n.workFrameHit = name=="eff_ani_saw_pull_01" ? 1 : 0;
+        own = "the work (workEffect at this frame)";
+        }
+      }
+    bool ok = false;
+    if(own.empty()) {
+      effectYaw = yaw;                       // as Fix 1423: on the actor's entity, in its frame
+      ok = startEffect(name,at,"frame effect of " + m.name + " (" + who + ")",false,nullptr,voice);
+      effectYaw = NAN;
+      }
+    if(onLog && frameFxLogged.insert(name).second) {
+      char b[96];
+      std::snprintf(b,sizeof(b)," at %.2f of %.2f s",double(f),double(dur));
+      onLog("frame effect (UpdateFrameEffects 0x1002eff0, Fix 1617): " + who + " " + m.name + b + ": " + name0 + " -> " +
+            (!own.empty() ? "the port's own trigger: " + own : ok ? std::string("started") : std::string("not in g3.efm")) +
+            "; motions with frame effects so far " + std::to_string(frameFxMotions) + ", names " + std::to_string(frameFxLogged.size()));
+      }
+    }
+  }
+
 float World::heroActLen(const std::string& word, int k) const {
   if(!heroAnim || k<0 || k>3) return 0.f;
   auto it = heroAnim->act.find(word);
@@ -982,11 +1071,31 @@ bool World::routineStep(Npc& n, float dt, bool near) {
   // (Fix 1334) the smith's hammer on the anvil, the saw in the log: their effects of g3.efm in the loop of the motion,
   // near the hero (within 25 m; see workEffect - when in the loop is GUESSED)
   if(n.rtnQueue.empty() && n.rtnOutro==0 && n.action>0 && n.action==n.rtnLoop && (n.rtnSub=="ZS_Smith_Anvil" || n.rtnSub=="ZS_Woodwork_SawLog")) {
-    n.workSfxT -= dt;
-    if(n.workSfxT<=0.f) {
+    // (Fix 1617) the loop's motion with the frame effects of the work (eff_ani_anvil_01, eff_ani_saw_push_01 / _pull_01):
+    // at their frames (World::motionFrameEffects sets workFrameHit); without them the guessed times of Fix 1334
+    bool frames = false;
+    if(n.ch && n.ch->motions && size_t(n.action)<n.ch->motions->size() && (*n.ch->motions)[size_t(n.action)])
+      for(auto& [f,name]:(*n.ch->motions)[size_t(n.action)]->frameFx) {
+        const std::string l = g3::lowerName(name);
+        if(l.find("eff_ani_anvil")!=std::string::npos || l.find("eff_ani_saw_")!=std::string::npos) { frames = true; break; }
+        }
+    bool fire = false;
+    if(frames) {
+      fire = n.workFrameHit>=0;
+      if(fire) n.workSfxStep = n.workFrameHit;
+      n.workFrameHit = -1;
+      }
+    else {
+      n.workSfxT -= dt;
+      if(n.workSfxT<=0.f) {
+        const bool saw = n.rtnSub=="ZS_Woodwork_SawLog";
+        const float loop = std::max(0.5f,motionLen(n.action));
+        n.workSfxT = saw ? loop*0.5f : loop;
+        fire = true;
+        }
+      }
+    if(fire) {
       const bool saw = n.rtnSub=="ZS_Woodwork_SawLog";
-      const float loop = std::max(0.5f,motionLen(n.action));
-      n.workSfxT = saw ? loop*0.5f : loop;
       const float dx = n.pos.x-heroAt.x, dz = n.pos.z-heroAt.z;
       // (Fix 1423) as the game: the frame effect of the motion is started on the actor's entity (Engine.dll
       // UpdateFrameEffects 0x1002eff0: the effect module's start with the entity, the event's name in the motion) - at

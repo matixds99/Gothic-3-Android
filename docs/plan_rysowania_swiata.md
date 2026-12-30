@@ -307,6 +307,12 @@ Stan profili dziś (`Viewer::applyQualityProfile`): odległość {1,2,2,3}, teks
 **Stan (Fix 1301):** zrobione U1 (bez rysowania drzew za ostatnim LoD), U2 (bez lasów horyzontu), U3, U5. Zostało: U1.4,
 U2.3, U4 (tekstury 3, anizotropia). „Wysokie”/„Bardzo wysokie” znów same wartości gry.
 
+**Odczyt przy Fix 1617 (U4):** suwak `TextureQuality` gry ma zakres 1..3 i odpowiada etapowi `LOD-Quality` 0..2 pamięci
+obrazów (Game.dll 0x100af5f0: `GetLoDQualityStage` 1 → 2, 2 → 3, inaczej 1) – „pełnych” tekstur ponad `LOD-Quality.High`
+gra nie ma, a „Jakość tekstur: wysoka” portu to już `TextureQuality` 3. Filtrowanie „anizotropowe” portu idzie przez
+Tempest z `maxAnisotropy` urządzenia (Adreno: 16× = `TextureFilter` 4 gry); 2× / 4× gry wymagałyby zmiany Tempesta.
+Zostają U1.4 i U2.3.
+
 ### 13.1 Krok U1 – sam profil i drzewa
 
 1. `ActQuality` / „Jakość grafiki”: piąta pozycja „ultra” (`q` 0..4, `settings.quality` zapisywane jak dotąd; stare

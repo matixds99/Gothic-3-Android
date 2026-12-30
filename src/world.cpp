@@ -2267,6 +2267,11 @@ void World::animateHero(float dt, const HeroState& st, uint8_t frame) {
 
   // (played backwards: the time from the end)
   const float tc = a.reverse ? std::max(0.f,dur(a.cur)-a.t) : std::min(a.t,dur(a.cur));
+  // (Fix 1617) the frame effects of his motion (UpdateFrameEffects), at his feet (heroModel), with the voice Player
+  if(dt>0.f && a.cur>=0 && size_t(a.cur)<a.motions.size() && a.motions[size_t(a.cur)] && heroVisible)
+    motionFrameEffects(*a.motions[size_t(a.cur)],a.cur,tc,a.reverse,a.fxMotion,a.fxT,
+                       Float3{heroModel.m[12],heroModel.m[13],heroModel.m[14]},std::atan2(heroModel.m[8],heroModel.m[10]),
+                       -1,"the hero","Player");
   const float tp = a.prevReverse && a.prev>=0 ? std::max(0.f,dur(a.prev)-a.tPrev) : a.tPrev;
   // taking with the left hand: the motion of the right hand mirrored (whole pose: M' = S * M(other side) * S,
   // S the mirror across the middle plane x = 0 of the body)
@@ -9359,6 +9364,10 @@ void World::updateNpcs(const Float3& hero, float dt, uint8_t frame) {
       }
     c.tShown = std::min(c.t,motions[size_t(c.cur)]->duration);
     if(n.actionReverse && c.cur==n.action && c.cur>0) c.tShown = std::max(0.f,motions[size_t(c.cur)]->duration-c.t);   // (Fix 1425)
+    // (Fix 1617) the frame effects of its motion (UpdateFrameEffects): not while the ragdoll holds the body
+    if(dt>0.f && !c.rag.on)
+      motionFrameEffects(*motions[size_t(c.cur)],c.cur,c.tShown,n.actionReverse && c.cur==n.action && c.cur>0,c.fxMotion,c.fxT,
+                         n.pos,n.yaw,long(&n-npcs.data()),n.e.name,n.voice);
     if(!fightHeld)
       c.fade = std::min(1.f,c.fade+dt/std::max(0.05f,c.fadeTime));
     // Saving the processor (the phone grew hot): one out of the view (with 5 m to spare: its shadow) is not posed

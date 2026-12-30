@@ -38,6 +38,11 @@ struct Motion {
   float              duration = 0;
   float              move = 0;     // how far the motion carries the body (cm), from the end of its file name
   char               side = 0;     // 'L', 'R' or 'U' at the very end of its file name (..._L.xmot), else 0
+  // (Fix 1617) the frame effects of the motion (eCResourceAnimationMotion_PS, Engine.dll DoLoad 0x10025bc0): in the
+  // header of the compiled .xmot, before the data of EMotion FX - each the time (s; the file keeps frames of 25 per
+  // second) and the name of an effect of g3.efm, started on the actor when its motion passes that frame
+  // (eCVisualAnimation_PS::UpdateFrameEffects 0x1002eff0)
+  std::vector<std::pair<float,std::string>> frameFx;
   };
 // The motions of the game do not move their root: how far the body goes during one is the number at the end of its
 // file name (..._P<n>_<cm>[_L|_R|_U].xmot): a blow 118, an orc reeling from a blow in front 200 (0.8 s), the hero 100

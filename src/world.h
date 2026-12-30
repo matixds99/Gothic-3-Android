@@ -1222,6 +1222,15 @@ class World {
     // the frame effects of the motion (Engine.dll UpdateFrameEffects, not read) - the port: the anvil once a loop, the
     // saw pushed at its start and pulled at its half (GUESSED)
     void workEffect(const std::string& work, int step, const Float3& at, const std::string& who, float yaw = NAN, const Float3* fallback = nullptr);
+    // (Fix 1617) the frame effects of a motion (g3::Motion::frameFx; Engine.dll eCVisualAnimation_PS::UpdateFrameEffects
+    // 0x1002eff0) passed between the time seen last (lastMotion, lastT) and t: each started on the actor (at its feet,
+    // in its frame) through startEffect - the eating, drinking, coughing, the swimming, the grunts of a stumble ... -
+    // except those the port starts itself from its own triggers (logged). npc: the person (-1 the hero)
+    void motionFrameEffects(const g3::Motion& m, int motion, float t, bool reverse, int& lastMotion, float& lastT,
+                            const Float3& at, float yaw, long npc, const std::string& who, const std::string& voice);
+    std::set<std::string> frameFxLogged;      // (Fix 1617) each name once in the log
+    int frameFxMotions = 0;                   // (Fix 1617) motions seen with frame effects
+    std::set<const g3::Motion*> frameFxSeen;
     float effectYaw = NAN;
     Float3 effectFallback; bool effectFallbackOk = false;   // (Fix 1423) the place when the template gives no offset
     std::set<std::string> workFaceLogged;   // (Fix 1423)   // (Fix 1423) set while startEffect runs: its emitters in the frame of an entity of this yaw
@@ -1689,6 +1698,8 @@ class World {
       bool                                  speaking = false;
       int                                   cur = -1, prev = -1;
       float                                 t = 0, tPrev = 0, fade = 1;
+      int                                   fxMotion = -1;     // (Fix 1617) the motion and time of its frame effects last seen
+      float                                 fxT = 0;
       float                                 idleWait = 8;
       // the motion the fight plays (src/combat; -1: his own motions)
       int                                   fightClip = -1;
@@ -1743,6 +1754,8 @@ class World {
       float                                 t = 0, wait = 6;
       int                                   stepMotion = -1;
       float                                 stepTime = 0;
+      int                                   fxMotion = -1;     // (Fix 1617) the motion and time of its frame effects last seen
+      float                                 fxT = 0;
       // the motion before, faded out over a fifth of a second (no jump from one pose to the next)
       int                                   shown = -1, prev = -1;
       float                                 tShown = 0, tPrev = 0, fade = 1;
@@ -2125,6 +2138,7 @@ class World {
       int                                   rtnLoop = 0, rtnOutro = 0;
       float                                 workSfxT = 0;          // (Fix 1334) the next effect of its work (anvil, saw)
       int                                   workSfxStep = 0;
+      int                                   workFrameHit = -1;     // (Fix 1617) a frame effect of the work passed: 0 anvil / push, 1 pull
       bool                                  rtnItemsHidden = false;
       std::string                           rtnStance;
       Float3                                rtnDest;

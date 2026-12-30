@@ -548,9 +548,11 @@ void Viewer::updateWeather() {
                   w.ambientGeneral[0],w.ambientGeneral[1],w.ambientGeneral[2],w.ambientIntensity,
                   w.ambientBackLight[0],w.ambientBackLight[1],w.ambientBackLight[2],w.shadowDensity,
                   w.hazeColor[0],w.hazeColor[1],w.hazeColor[2],w.skyColor[0],w.skyColor[1],w.skyColor[2],w.fogStart,w.fogEnd);
-    char fb[200];
-    std::snprintf(fb,sizeof(fb),"; eCWeatherAdmin::Process fog: FogColor %.2f %.2f %.2f, drawn %.0f-%.0f cm (far plane %.0f)",
-                  w.fogColor[0],w.fogColor[1],w.fogColor[2],fogNow[0],fogNow[1],drawDistance());
+    char fb[320];
+    std::snprintf(fb,sizeof(fb),"; eCWeatherAdmin::Process fog: FogColor %.2f %.2f %.2f, drawn %.0f-%.0f cm (far plane %.0f); "
+                  "clouds (eCSkydome_PS, Fix 1620): CloudColor %.2f %.2f %.2f, CloudThickness %.2f, GlowIntensity %.2f (not used)",
+                  w.fogColor[0],w.fogColor[1],w.fogColor[2],fogNow[0],fogNow[1],drawDistance(),
+                  w.cloudColor[0],w.cloudColor[1],w.cloudColor[2],w.cloudThickness,w.glowIntensity);
     world->onLog(std::string(buf) + ", precipitation " + std::to_string(world->precipitationAlive()) + " drops" + fb);
     }
   }
@@ -688,6 +690,18 @@ void Viewer::drawSky(Encoder<CommandBuffer>& enc, float aspect) {
     }
   gammaRamp(push.ramp[0],push.ramp[1]);
   push.ramp[2] = feedbackGrayNow();   // (Fix 1410)
+  // (Fix 1620) the clouds of the weather: eCSkydome_PS::OnRender (Engine.dll 0x102709c0) tints its two cloud textures (CloudTexture1/2, scrolled by CloudDirection, scaled 1/CloudSize1/2) with the colour
+  // constant (CloudColor rgb, CloudThickness alpha) that eCWeatherAdmin::Process gives it from the state of the weather
+  // (SetCloudColor 0x100887c0 +0x60..+0x6c, SetCloudThickness 0x10088790 +0x5c). The textures of the skydome entity are
+  // not read by the port: its noise of clouds stays, coloured CloudColor and as opaque as CloudThickness. Packed in
+  // ramp.w (4 x 8 bits: the colour / 2, then 1 + 124 x the thickness - never a NaN nor a denormal); 0: no weather
+  if(world!=nullptr && weatherOn) {
+    const auto& w = weatherNow;
+    auto byte = [](float v, float scale) { return uint32_t(std::lround(std::clamp(v*scale,0.f,1.f)*255.f)); };
+    uint32_t bits = byte(w.cloudColor[0],0.5f) | byte(w.cloudColor[1],0.5f)<<8 | byte(w.cloudColor[2],0.5f)<<16 |
+                    uint32_t(1+std::lround(std::clamp(w.cloudThickness,0.f,1.f)*124.f))<<24;
+    std::memcpy(&push.ramp[3],&bits,4);
+    }
   enc.setPipeline(psoSky);
   enc.setPushData(push);
   enc.draw(nullptr,0,3);
@@ -1191,6 +1205,10 @@ void Viewer::tickWalk(float dt, float mx, float mz, bool run) {
         heroWater = w;
         }
       if(inWater) heroWaterY = wy;
+      if(heroWater!=waveFxMode) heroWaveEffect(heroWater);
+      // (Fix 1618) the waves go along with him, on the surface of the water [zgad: the place - see heroWaveEffect]
+      if(!waveFx.empty())
+        for(uint32_t id:waveFx) world->moveParticles(id,Float3{heroPos.x,heroWaterY,heroPos.z});
     }
     heroJumped = false;
     if(heroWater==2) {
@@ -9408,6 +9426,30 @@ void Viewer::slideUpdate(float dt, const Float3& dir, float len, bool hasGround)
     }
   }
 
+// (Fix 1618) gCCharacterMovement_PS::SetEffectsByMode (Game.dll 0x100e7c50), called when the movement mode changes: the
+// runtime effect started before (its name kept at +0x3d8) is stopped (StopRuntimeEffect); then mode 7 (swimming), only for
+// the player (property set 0x16): StartRuntimeEffect eff_ani_swim_waves_01 with the offset (0, -128, 0) (0x103084cc);
+// mode 10 (wading): eff_ani_wade_waves_01 with (0, 113, 0) for the player (0x103084c8), for another SwimDepth - 50
+// (0x10308268), 85 when below 0 (0x10308278); mode 12: the slide (done by the port since Fix 638). Each only when g3.efm
+// holds it. The port: the emitters of the effect (persistent, World::startEffect) moved along with him on the surface
+// of the water [zgad: the offsets are from the entity's origin, which the port does not have the same - the surface
+// instead]; the effect's own sounds are not played for a runtime effect (as the world's effects, World::startEffect)
+void Viewer::heroWaveEffect(int mode) {
+  if(world==nullptr) return;
+  for(uint32_t id:waveFx) world->stopParticles(id);
+  const bool had = !waveFx.empty();
+  waveFx.clear();
+  waveFxMode = mode;
+  const char* name = mode==2 ? "eff_ani_swim_waves_01" : mode==1 ? "eff_ani_wade_waves_01" : nullptr;
+  bool ok = false;
+  if(name) ok = world->startEffect(name,Float3{heroPos.x,heroWaterY,heroPos.z},
+                                   std::string("SetEffectsByMode ") + (mode==2 ? "7 (swim)" : "10 (wade)"),false,&waveFx);
+  if(world->onLog)
+    world->onLog(std::string("SetEffectsByMode (0x100e7c50, Fix 1618): ") + (had ? "the effect before stopped, " : "") +
+                 (name ? std::string(name) + (ok ? ": " + std::to_string(waveFx.size()) + " emitters on the water surface"
+                                                  : ": not in g3.efm") : std::string("on land, none")));
+  }
+
 bool Viewer::interactAllowed(int useType, const std::string& title) {
   // PS_Interact (Script_Game.dll 0x1006da40) before the state of the use: the texts of the game in the message line
   // (tone 13) - HUD_MissingItem_Interact followed by the name of the thing (the order a guess, as of the chests),
@@ -15298,7 +15340,7 @@ void Viewer::updateSounds(float dt) {
   if(screen==Screen::Loading) {
     // Don't choose new tracks from the partially loaded world. Keep the old playback running.
     ambience->update(dt,hour,lis,fw,false,started && settings.music!=0 && !musicSeq,true);
-    if(musicSeq) musicSeq->process(started && settings.music!=0 ? 0.4f*volOf(2) : 0.f,lis);
+    if(musicSeq) musicSeq->process((started || menuMusicSeq) && settings.music!=0 ? 0.4f*volOf(2) : 0.f,lis);
     return;
     }
   {
@@ -15407,6 +15449,17 @@ void Viewer::updateSounds(float dt) {
         else                                         musicSeq->triggerExplore();
         }
       }
+    else if(!started && !musicPlaying && !menuMusicSeq) {
+      // (Fix 1619) the main menu before a game (gCHUDMenuMain2, Game.dll 0x100905e0, shown with no world of a session):
+      // gCMusicModule::SetLocation "myrtana" (0x10100ee0: MatchingConnector, NextExit, RandomEntrance) and SetSituation
+      // "title" (0x10100e90: the trigger's defaults, from the beginning); the game is muted under the menu. Closing it
+      // (-1) gives SetSituation "explore" - HandleMusicSituation of the game does that here each tick
+      menuMusicSeq = true;
+      musicSeq->setLocation("myrtana");
+      musicSeq->triggerSituation("title");
+      if(world->onLog) world->onLog("music: the main menu by the sequencer - SetLocation myrtana, SetSituation title (0x100905e0, Fix 1619)");
+      }
+    if(started) menuMusicSeq = false;
     for(auto& t:world->takeMusicTriggers()) {
       MusicSequencer::Trigger trigger;
       trigger.location = t.location;
@@ -15426,7 +15479,7 @@ void Viewer::updateSounds(float dt) {
     // the volume of the music: OURS 0.4 (the game's music volume of its options not read); quiet in the menus
     // (Fix 1180) Keep the world music audible in the console too.
     const bool musicOn = worldOn || screen==Screen::Console;
-    musicSeq->process(musicOn && started && settings.music!=0 ? 0.4f*volOf(2) : 0.f,lis);
+    musicSeq->process(((musicOn && started) || menuMusicSeq) && settings.music!=0 ? 0.4f*volOf(2) : 0.f,lis);
     }
   else if(world!=nullptr) {
     const auto triggers = world->takeMusicTriggers();
@@ -15470,7 +15523,9 @@ void Viewer::updateMusic() {
     titleMusicDone = true;
     musicPlaying = false;
     }
-  const bool want = !titleMusicDone && settings.music && res()!=nullptr &&
+  // (Fix 1619) once the sequencer of the game is there before a game, it plays the menu (myrtana / title): the file
+  // alone only until then (one already playing goes on to its end)
+  const bool want = !titleMusicDone && settings.music && res()!=nullptr && (musicPlaying || !(musicSeq && musicSeq->works() && !started)) &&
                     screen!=Screen::Game && screen!=Screen::Dialog && screen!=Screen::Video;
   if(want && !musicTried) {
     musicTried = true;

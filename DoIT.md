@@ -418,9 +418,14 @@ Spis sekcji: Walka: śmierć, ogłuszenie, ciosy, wartości · Statusy i ochrony
   - wejście/wyjście z czynności w rutynach (Fix 1332): `_Begin`/`_End` jak u bohatera; przy kilku wariantach pliku wybór
     nasz (bez broni, przodem); przerwanie rutyny reakcją (rozmowa, walka) nie gra wstawania; korzeń ruchu siadania nie
     przesuwa postaci (stoi już w pozie `gCNavOffset_PS`) – do sprawdzenia, czy nie „skacze”;
-  - efekty klatek ruchu (Fix 1334): port nie czyta, w której klatce ruchu gra uruchamia efekt (`UpdateFrameEffects`);
+  - ~~efekty klatek ruchu (Fix 1334): port nie czyta, w której klatce ruchu gra uruchamia efekt (`UpdateFrameEffects`);
     kowadło raz na pętlę, piła w połowie pętli – zgadywane; pozostałe prace (rąbanie, kilof, miotła, bęben orków) bez
-    dźwięku; `PS_Interact_SawLog` wzorowane na innych pracach, treść nieodczytana;
+    dźwięku~~ – Fix 1617: efekty klatek z nagłówka `.xmot` (kowadło i piła w klatkach ruchu, gdy je ma; zgadywane czasy
+    tylko bez nich); `PS_Interact_SawLog` wzorowane na innych pracach, treść nieodczytana;
+  - **[nasze]** (Fix 1617) efekty klatek, które port dalej uruchamia sam (świst ciosu, łuk Fix 1481, kroki, fale Fix 1618,
+    wyciąganie broni, drzwi, beczka i zsuwanie bohatera), są w klatkach pomijane (linia `the port's own trigger` w logu);
+    znaczniki `[F]`/`[R]` i przedrostek `aktor:` port obcina przed szukaniem w `g3.efm` (jak czyta je moduł efektów gry –
+    nieodczytane); aktor z `aktor:` porównywany z nazwą/rodzajem postaci (pliku aktora port nie trzyma);
   - `HasSVMBlock("Speech")`: według próbek `svm_<głos>_speech*`;
   - `OnSleep`: „strefa SI typu 1” = dom prywatny bohatera;
   - akcja 122 Ambient = stanie;
@@ -1071,7 +1076,9 @@ Spis sekcji: Walka: śmierć, ogłuszenie, ciosy, wartości · Statusy i ochrony
   współrzędne mapy połysku = współrzędne mapy koloru (próbnik ma własny `eCTexCoordSrcProxy`); materiał z
   `EnableSpecular` bez źródła `Specular` lub ze źródłem innym niż próbnik/stała (mieszanie, kombinator) – bez połysku.
   Rozmiar `bCGuid` w strumieniu (16 albo 20 B) rozpoznawany z pliku. Opcja „Połysk powierzchni” – nasza.
-- **[brak]** Z `WeatherStates.g3ws` nieużywane: chmury (grubość, kolor), Glow.
+- ~~**[brak]** Z `WeatherStates.g3ws` nieużywane: chmury (grubość, kolor), Glow.~~ – Fix 1620: `CloudColor` i
+  `CloudThickness` barwią i kryją chmury. **[zgad]** kształt chmur dalej z szumu portu (tekstury `CloudTexture1/2` encji
+  `eCSkydome_PS` nieczytane), jaśniejsza strona od słońca – nasza; kolor do 2,0 (zapis 8-bitowy). Glow nieużywany.
 - **[zgad]** Mgła (Fix 1168): odległość = głębokość widoku (D3D bez mgły zasięgowej; bajt `eCWeatherAdmin` +0x294 →
   `eSGfxFogData` +1 nieustalony), daleka płaszczyzna = odległość widzenia portu (gra: `FarClippingPlaneLowPoly`
   25000/50000/100000 cm). Czy mgła D3D obejmuje kopułę nieba – nieodczytane (port nie mgli nieba; możliwy szew, gdy
@@ -1121,19 +1128,25 @@ Spis sekcji: Walka: śmierć, ogłuszenie, ciosy, wartości · Statusy i ochrony
 
 ## Dźwięk
 
-- **[brak]** Polecenia rozmów `PlayMusic` / `SaySound`: obsługi nie znaleziono w DLL (napis tylko w `Script_Game`).
-- **[brak]** Dźwięk pływania `eff_ani_swim_sound_01` (wyzwalacz w DLL nieodczytany; nie dodano zgadywanego czasu).
-- **[brak]** Kto uruchamia `eff_voi_fight_stumble_01..03` (stęknięcia przy zachwianiu) i `eff_ani_eat_*`/`drink_*`:
-  tych nazw nie ma w `Script_Game.dll` ani `Game.dll` – pewnie zdarzenia ruchów `.xmot`, nieczytane.
-- **[brak]** Przerwy między kwestiami SVM według rodzaju (0x1000bc20: kategorie z różnymi czasami) – nieodczytane,
-  port mówi każdą.
+- ~~**[brak]** Polecenia rozmów `PlayMusic` / `SaySound`: obsługi nie znaleziono w DLL (napis tylko w `Script_Game`).~~
+  – nieaktualne: `SaySound` (2) gra dźwięk `ID1` (`viewer.cpp`), `PlayMusic` (47) to domyślna gałąź – w grze nic.
+  **[brak]** ruch `Entity1` przy `SaySound`.
+- ~~**[brak]** Dźwięk pływania `eff_ani_swim_sound_01` (wyzwalacz w DLL nieodczytany; nie dodano zgadywanego czasu).~~
+  – Fix 1617: efekt klatek ruchu (jeśli ruch pływania go ma – log `frame effect`); fale `SetEffectsByMode` – Fix 1618.
+- **[zgad]** (Fix 1618) Fale przy pływaniu/brodzeniu: emitery na powierzchni wody pod bohaterem (gra: przesunięcie
+  −128 / 113 cm od początku encji); dźwięki efektu czasu trwania (runtime) nieodtwarzane; u NPC brak (port nie każe im pływać).
+- ~~**[brak]** Kto uruchamia `eff_voi_fight_stumble_01..03` (stęknięcia przy zachwianiu) i `eff_ani_eat_*`/`drink_*`:
+  tych nazw nie ma w `Script_Game.dll` ani `Game.dll` – pewnie zdarzenia ruchów `.xmot`, nieczytane.~~ – Fix 1617
+  (efekty klatek z nagłówka `.xmot`, `UpdateFrameEffects` 0x1002eff0).
+- ~~**[brak]** Przerwy między kwestiami SVM według rodzaju (0x1000bc20: kategorie z różnymi czasami) – nieodczytane,
+  port mówi każdą.~~ – nieaktualne: zrobione w Fix 807 (`ScriptDll::svmPause`).
 - **[nasze]** Muzyka (Fix 1176): ponowione `TriggerFollow` dostaje nowy stan, a pusta kolejka przy grającym fragmencie
   ponawia jego następstwo. Gra ma tu błąd (zdarzenia ze starym stanem usuwane jako nieaktualne → fragment dogrywa do
   końca i startuje od wstępu); port go nie odtwarza.
 - **[nasze]** Muzyka gra dalej za błyskiem teleportu i w konsoli (Fix 1180); głośność muzyki 0,4 (opcji gry nie czytamy).
-- **[brak]** Muzyka w menu przed grą: gra robi to sekwencerem (`myrtana`/`title`, potem `explore` przy zamknięciu menu,
-  `Game.dll` FUN_100905e0); port gra plik `myrtana_title_day_01` w pętli od początku. Na ekranie wczytywania utwór
-  tytułowy – zgadywane (Fix 1108).
+- ~~**[brak]** Muzyka w menu przed grą: gra robi to sekwencerem (`myrtana`/`title`, potem `explore` przy zamknięciu menu,
+  `Game.dll` FUN_100905e0); port gra plik `myrtana_title_day_01` w pętli od początku.~~ – Fix 1619 (sekwencer, gdy jest
+  gotowy; wcześniej plik). Na ekranie wczytywania utwór tytułowy – zgadywane (Fix 1108).
 - **[częściowo]** Muzyka miast: `gCEffectCommandMusicTrigger` z `g3.efm` trafia teraz do sekwencera; lokacja
   `cityAt` nadal jest ustawiana co klatkę jako fallback. Zwycięstwo (`TriggerVictory`) przy uwolnieniu miasta
   nadal wynika z historii portu, a nie stanu enklawy 2 i `MusicPlayed`.
@@ -1166,8 +1179,8 @@ Spis sekcji: Walka: śmierć, ogłuszenie, ciosy, wartości · Statusy i ochrony
   jak przy zwykłej skrzyni~~ – Fix 1472 (Begin+Loop+End po kolei i klękanie `Kneel_Begin` przed nim – zgadywane); `FUN_10032a90` (czy ktoś widzi włamanie) pominięte.
 - **[zgad]** Głębokość pływania i brodzenia z szablonu bohatera (Fix 639: `SwimDepth`, `StepHeight`); gdy go brak –
   200 / 65 cm z większości szablonów. Powierzchnia wody = części modeli z materiałem wody (po nazwie materiału: `water`, `ocean`, `river`) – nasze.
-- **[nasze]** Muzyka menu: osobny utwór `myrtana_title_day_01.ogg`, nie przez sekwencer (gra: lokacja `myrtana`,
-  sytuacja `title`). Stare pętle muzyki w `Ambience` grają tylko bez `g3.mul` / dekodera Ogg.
+- **[nasze]** Muzyka menu: osobny utwór `myrtana_title_day_01.ogg` tylko do chwili, gdy sekwencer jest gotowy (Fix 1619;
+  gra: od razu sekwencer). Stare pętle muzyki w `Ambience` grają tylko bez `g3.mul` / dekodera Ogg.
 - **[nasze]** Stare tła portu (dzień, noc, wiatr) i losowe ptaki – grają tylko bez `g3.ams`; do usunięcia, gdy
   `g3.ams` zawsze działa.
 
@@ -1219,8 +1232,12 @@ Spis sekcji: Walka: śmierć, ogłuszenie, ciosy, wartości · Statusy i ochrony
   z zestawu obiektu, do 16 w scenie), bo nie odczytano, jak gra rysuje obiekt z większą liczbą świateł.
 
 - **[brak]** Fix 1063: bohater, skrzynie i drzwi nadal animowane na procesorze (tylko NPC na karcie graficznej).
-- **[brak]** Głębia ostrości (`DepthOfField`, `Render.DOFStart` / `DOFEnd`), `Noise`, `Feedback`, `Antialiasing`,
-  `LensFlare`, `ColorGrading` opcji gry; `ShadowQuality` 1–4 – poziomy silnika nieodczytane (port: 1024 / 2048).
+- **[brak]** Głębia ostrości (`DepthOfField`, `Render.DOFStart` / `DOFEnd`; filtr `eCIPImageFilterDOF::Create` 0x10115ab0
+  z shaderem `IP_DOF.fx`), `Noise`, `Antialiasing`, `LensFlare`, `ColorGrading` opcji gry (`Feedback` od Fix 1410);
+  `ShadowQuality` 1–4 – poziomy silnika nieodczytane (port: 1024 / 2048). Do DOF potrzebne próbki shaderów `IP_*.fx`.
+- (Fix 1617, odczyt) `TextureQuality` 1..3 gry = etap `LOD-Quality` 0..2 (Game.dll 0x100af5f0: `GetLoDQualityStage` 1 → 2,
+  2 → 3, inaczej 1; suwak 1..3) – „Jakość tekstur: wysoka” portu to już poziom 3 gry. Filtrowanie „anizotropowe” portu:
+  Tempest ustawia `maxAnisotropy` urządzenia (Adreno 16× = `TextureFilter` 4 gry); 2× / 4× gry niedostępne.
 - **[zgad]** (Fix 1168) Zanikanie roślin: stałe `FadeOutStart` 0,65–0,75 (`DAT_10488730`, `DAT_105ef9ac` – druga w
   `.data`) i K = 255 (`_DAT_10488480`) nieodczytane ponownie z DLL (brak DLL pod ręką); wzór `ge_vegetation.fx` (alfa ×
   saturate((END − odległość) / (d + ext))) i odległość do kamery przyjęte; części roślin bez testu alfy nie zanikają.

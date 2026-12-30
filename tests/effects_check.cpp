@@ -1,4 +1,5 @@
 #include "g3/effects.h"
+#include "g3/animation.h"
 
 #include <cmath>
 #include <cstdio>
@@ -146,5 +147,39 @@ int main() {
       near(it->second.spawns[0].offset[0],1.f) && near(it->second.spawns[0].offset[5],6.f);
   std::printf("%s effect sound, voice, music trigger, SpawnEntity and TimeOffset properties\n",ok ? "[ok]  " : "[FAIL]");
   if(!ok) std::printf("parser: %s\n",log.c_str());
-  return ok ? 0 : 1;
+  // (Fix 1617) the frame effects in the header of a compiled .xmot (eCResourceAnimationMotion_PS::DoLoad 0x10025bc0):
+  // version 5, two dates, two effects at frames 25 and 50 (of 25 per second), then the size and "LMA " - a made-up file
+  bool okFx = false;
+  {
+    std::vector<uint8_t> m;
+    m.insert(m.end(),{'G','E','N','O','M','F','L','E'});
+    append(m,uint16_t(1));
+    const size_t tabAt = m.size();
+    append(m,uint32_t(0));                    // the string table: patched below
+    append(m,uint16_t(5));                    // version
+    append(m,uint32_t(0));
+    append(m,uint32_t(0));
+    append(m,uint64_t(1));                    // the date of the source
+    append(m,uint32_t(100));
+    append(m,uint64_t(2));                    // version >= 3: a second date
+    append(m,uint16_t(2));                    // version >= 2: the frame effects
+    append(m,uint16_t(25)); append(m,uint16_t(1));
+    append(m,uint16_t(50)); append(m,uint16_t(0));
+    append(m,uint32_t(4));
+    m.insert(m.end(),{'L','M','A',' '});
+    const uint32_t tab = uint32_t(m.size());
+    std::memcpy(m.data()+tabAt,&tab,4);
+    append(m,uint32_t(0xDEADBEEFu));
+    append(m,uint8_t(1));
+    append(m,uint32_t(2));
+    for(const char* n:{"eff_ani_eat_test_01","eff_voi_test_[F]"}) {
+      append(m,uint16_t(std::strlen(n)));
+      m.insert(m.end(),n,n+std::strlen(n));
+      }
+    const g3::Motion mo = g3::loadMotion(m);
+    okFx = mo.frameFx.size()==2 && near(mo.frameFx[0].first,1.f) && mo.frameFx[0].second=="eff_voi_test_[F]" &&
+           near(mo.frameFx[1].first,2.f) && mo.frameFx[1].second=="eff_ani_eat_test_01";
+    std::printf("%s .xmot frame effects (Fix 1617): %zu read\n",okFx ? "[ok]  " : "[FAIL]",mo.frameFx.size());
+  }
+  return ok && okFx ? 0 : 1;
   }

@@ -163,8 +163,51 @@ std::vector<g3::ActorNode> g3::loadActorNodes(const std::vector<uint8_t>& d) {
   return out;
   }
 
+// (Fix 1617) eCResourceAnimationMotion_PS::DoLoad (Engine.dll 0x10025bc0) reads after the GENOMFLE header (char[8],
+// u16, u32 offset of the string table): u16 version, u32, u32 (a float), u64 the date of the source, u32 its size,
+// [version >= 3] u64 a second date, [version >= 2] u16 count and per frame effect u16 frame + u16 index of its name
+// in the string table (0xDEADBEEF, u8, u32 count, count x (u16 length, characters)), then u32 the size of the data of
+// EMotion FX ("LMA "). DoSave (0x10025fd0) turns the frames of the source (its own frames per second, 25 when none)
+// into frames of 25 per second (the constant 25.0 at 0x10488868); UpdateFrameEffects compares them with the play
+// time x 25.
+static void frameEffects(const std::vector<uint8_t>& d, g3::Motion& m) {
+  if(d.size()<14+2 || std::memcmp(d.data(),"GENOMFLE",8)!=0)
+    return;
+  uint32_t tab = 0;
+  get(d,10,tab);
+  std::vector<std::string> names;
+  {
+    uint32_t magic = 0, n = 0;
+    if(!get(d,tab,magic) || magic!=0xDEADBEEFu || !get(d,size_t(tab)+5,n) || n>100000)
+      return;
+    size_t q = size_t(tab)+9;
+    for(uint32_t i=0; i<n; ++i) {
+      uint16_t len = 0;
+      if(!get(d,q,len) || q+2+len>d.size()) return;
+      names.emplace_back(reinterpret_cast<const char*>(d.data()+q+2),len);
+      q += 2+len;
+      }
+  }
+  uint16_t ver = 0;
+  if(!get(d,14,ver) || ver<2)
+    return;
+  size_t q = 16+4+4+8+4;
+  if(ver>=3) q += 8;
+  uint16_t count = 0;
+  if(!get(d,q,count))
+    return;
+  q += 2;
+  for(uint16_t i=0; i<count; ++i, q+=4) {
+    uint16_t frame = 0, idx = 0;
+    if(!get(d,q,frame) || !get(d,q+2,idx)) return;
+    if(idx<names.size() && !names[idx].empty())
+      m.frameFx.emplace_back(float(frame)/25.f,names[idx]);
+    }
+  }
+
 g3::Motion g3::loadMotion(const std::vector<uint8_t>& d) {
   Motion m;
+  frameEffects(d,m);
   chunks(d,"LMA ",3,[&](uint32_t id, uint32_t /*ver*/, size_t b, size_t size) {
     if(id==1 && size>=84) {
       // pose: position, rotation (x,y,z,w), scale; 40 bytes not used; the name of the node

@@ -1139,6 +1139,7 @@ class Viewer final : public Tempest::Window {
     bool                     musicTried = false;
     bool                     musicPlaying = false;
     bool                     titleMusicDone = false;
+    bool                     menuMusicSeq = false;   // (Fix 1619) the sequencer set to myrtana / title for the menu before a game
     bool                     resetMusicAfterLoad = false;
     std::unique_ptr<Ambience> ambience;
     float                    ambientTreesT = 0;
@@ -1345,6 +1346,11 @@ class Viewer final : public Tempest::Window {
     // 2 swimming (7); the surface over him (valid while heroWater > 0)
     int      heroWater  = 0;
     float    heroWaterY = 0;
+    // (Fix 1618) gCCharacterMovement_PS::SetEffectsByMode (Game.dll 0x100e7c50): the runtime effect of swimming (7:
+    // eff_ani_swim_waves_01) / wading (10: eff_ani_wade_waves_01) on him, the one before stopped at each change of the mode
+    std::vector<uint32_t> waveFx;
+    int      waveFxMode = 0;
+    void     heroWaveEffect(int mode);
     // ZS_Fall: how long he has been falling (s, mode 13: from the moment he goes down)
     float    fallTime   = 0;
     float fallTop = 0;   // (Fix 1030) where the fall began (the height that sets ZS_Fall's time)

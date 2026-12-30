@@ -107,17 +107,19 @@ Zasady:
 - ~~Światło wypalone w wierzchołkach (`vCol1 × 4`) – Fix 1392/1393: kolory `.xlmp` dla każdego postawionego obiektu (GUID encji z komórki).~~
 - Obrazki lightmap typu Mixed (`eCLightmapBitmap`: kawałki tekstury na współrzędnych lightmapy, `CreateLightmapUVGroups`) – w nich większość światła ścian lochów (`…SP01_S01_01`: 4079 obrazków); kierunek padania światła (`vTex7`, połysk ze światła statycznego).
 - ~~Rim light (`XFX_PS_RIMLIGHT`)~~ (Fix 1391; bez koloru skóry); połysk od świateł punktowych.
-- Chmury (grubość, kolor) i Glow z `WeatherStates.g3ws`.
+- ~~Chmury (grubość, kolor) z `WeatherStates.g3ws`~~ – Fix 1620 (kolor i krycie; tekstury chmur encji `eCSkydome_PS` nieczytane). Glow (`GlowIntensity`, `Render.HDRGlowIntensity`) dalej nieużywany.
+- Tekstury chmur nieba (`eCSkydome_PS`: `CloudTexture1/2`, `CloudSize1/2`, `CloudDirection`) – gdzie leży encja nieba (lista `probki.py`).
 - Burza piaskowa Varantu i mgła z cząsteczkami.
 - Światło własne materiałów z bardziej złożonym grafem (log 22.12, `not drawn`): kryształy (`g3_nature_crystal_green_01_b`), kocioł (`g3_objects_interact_cauldron_01_a`), beczka metalowa, przedmioty (`g3_objects_items_02_a`), śnieg (`SelfIllumination` z osobnego obrazka – maska). Potrzebne: ogólne liczenie grafu (sampler z innym obrazkiem, łącznik z próbką) w shaderze albo wypiekanie do tekstury; log był ograniczony do 60 materiałów (Fix 1390 zostawia w nim tylko te ciekawe).
 
 ## Dźwięk
 
-- `PlayMusic` / `SaySound` z rozmów.
-- Dźwięk pływania `eff_ani_swim_sound_01`.
-- Stęknięcia przy zachwianiu i dźwięki jedzenia/picia (zdarzenia ruchów `.xmot`).
-- Przerwy między kwestiami SVM według rodzaju.
-- Muzyka menu sekwencerem gry (`myrtana`/`title`, potem `explore`).
+- ~~`PlayMusic` / `SaySound` z rozmów.~~ – już były: `SaySound` gra dźwięk `ID1`, `PlayMusic` to domyślna gałąź `IS_Running_ProcessInfo` (w grze nic) – sprawdzone przy Fix 1617.
+- ~~Dźwięk pływania `eff_ani_swim_sound_01`.~~ – Fix 1617 (efekt klatek ruchu pływania) i Fix 1618 (fale `SetEffectsByMode`).
+- ~~Stęknięcia przy zachwianiu i dźwięki jedzenia/picia (zdarzenia ruchów `.xmot`).~~ – Fix 1617 (efekty klatek z nagłówka `.xmot`).
+- Efekty klatek, które port dalej uruchamia sam (świst ciosu, łuk, kroki, wyciąganie broni bohatera, drzwi, beczka): przejść na klatki ruchów, gdy log Fix 1617 pokaże, które ruchy je mają.
+- ~~Przerwy między kwestiami SVM według rodzaju.~~ – już było (Fix 807, `ScriptDll::svmPause`, tablica 0x1000bc20).
+- ~~Muzyka menu sekwencerem gry (`myrtana`/`title`, potem `explore`).~~ – Fix 1619.
 
 ## Interpreter i skrypty na żywo (plan z Fix 1531–1536)
 
@@ -144,9 +146,9 @@ Od Fix 1553 plan pracy z DLL prowadzimy w `x86.md` (otwarte punkty niżej przeni
 
 - Drzewa za ostatnim poziomem LoD do końca odległości widzenia (U1.4 – najpierw sprawdzić `eCSpeedTreeRenderBuffer`).
 - Lasy horyzontu na łatach `.xlmsh` (U2.3).
-- Tekstury poziomu 3 („pełne”, `TextureQuality` 3) i anizotropia 16× (U4).
+- ~~Tekstury poziomu 3 („pełne”, `TextureQuality` 3) i anizotropia 16× (U4).~~ – odczyt przy Fix 1617: suwak `TextureQuality` gry 1..3 to etap `LOD-Quality` 0..2 (Game.dll 0x100af5f0), więc „wysoka” portu = poziom 3 gry; „anizotropowe” portu = maksimum urządzenia (Tempest `maxAnisotropy`, Adreno 16×). Poziomów 2×/4× Tempest nie daje.
 - Progi odcinania gry `fScreenObjectDistanceCulling` / `fGlobalVisualLoDFactor` zamiast naszego `sizeCull`.
-- Głębia ostrości, `Noise`, `Feedback`, `LensFlare`, `ColorGrading`, poziomy `ShadowQuality` 1–4 z silnika.
+- Głębia ostrości, `Noise`, `LensFlare`, `ColorGrading`, poziomy `ShadowQuality` 1–4 z silnika. DOF to filtr `eCIPImageFilterDOF` z shaderem `IP_DOF.fx` (Engine.dll 0x10115ab0) – potrzebne próbki shaderów `IP_*.fx` (`Feedback` jest od Fix 1410).
 
 ## Wydajność
 

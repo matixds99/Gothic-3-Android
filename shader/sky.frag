@@ -9,6 +9,7 @@ layout(push_constant, std140) uniform Push {
   vec4 zenith;    // w: fBSThreshold
   vec4 sunColor;  // w: fBSIntensity
   vec4 ramp;      // the options Jasność / Kontrast: x brightness, y exp(3 x contrast) (shader/common.glsl gammaRamp); z (Fix 1410) the grey of IP_Feedback.fx
+                  // w (Fix 1620): the clouds of the weather, 4 x 8 bits (CloudColor / 2, 1 + 124 x CloudThickness); 0 none
   } push;
 
 // IP_HDRI.fx PS_HDRIBloom, as shader/common.glsl toneMap (the whole picture of the game goes through it)
@@ -64,6 +65,15 @@ vec3 withClouds(vec3 sky, vec3 d, vec3 sunD, float time, vec3 tint, float day) {
     return sky;
   float c  = cloudCover(d, time);
   float lit = 0.75 + 0.25 * max(dot(d, sunD), 0.0);
+  // (Fix 1620) the weather's CloudColor and CloudThickness (eCSkydome_PS: its cloud textures x (colour, thickness) - the
+  // textures not read: the noise above stands for them, the lighter side towards the sun ours)
+  uint cb = floatBitsToUint(push.ramp.w);
+  if(cb != 0u) {
+    vec4  k     = unpackUnorm4x8(cb);
+    float thick = clamp((k.a * 255.0 - 1.0) / 124.0, 0.0, 1.0);
+    vec3  col   = k.rgb * 2.0 * mix(0.85, 1.0, (lit - 0.75) * 4.0);
+    return mix(sky, col, c * thick);
+    }
   vec3  col = mix(vec3(0.70, 0.73, 0.78), vec3(1.0, 0.98, 0.95), lit) * mix(vec3(0.10, 0.12, 0.18), tint, day);
   return mix(sky, col, c * mix(0.6, 0.9, day));
   }

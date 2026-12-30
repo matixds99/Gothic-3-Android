@@ -305,7 +305,17 @@ Narzędzie: `tools/xact.py`.
 
 ## Ruchy `.xmot` (animacje postaci)
 
-GENOMFLE, potem blok `LMA ` (EMotion FX), 3 bajty wersji, dalej fragmenty `u32 id, u32 rozmiar, u32 wersja`:
+Nagłówek (Fix 1617, `eCResourceAnimationMotion_PS::DoLoad` Engine.dll 0x10025bc0; zapis `DoSave` 0x10025fd0): `GENOMFLE`,
+`u16` wersja, `u32` położenie tablicy napisów (`0xDEADBEEF`, `u8`, `u32` liczba, napisy `u16` długość + znaki), potem
+`u16` wersja zasobu (5), `u32`, `u32` (`float`), `u64` data źródła, `u32` jego rozmiar, przy wersji ≥ 3 drugie `u64`
+(data), przy wersji ≥ 2 **efekty klatek**: `u16` liczba i dla każdego `u16` klatka (25 kl./s – `DoSave` przelicza klatki
+źródła, 25 gdy plik ich nie podaje) i `u16` indeks nazwy efektu (`g3.efm`) w tablicy napisów; na końcu `u32` rozmiar
+danych EMotion FX, które zaczynają się od `LMA `. `eCVisualAnimation_PS::UpdateFrameEffects` (0x1002eff0) uruchamia
+efekty, których klatka leży między klatką widzianą ostatnio a obecną (czas × 25), na encji aktora: nazwa z `[F]` tylko
+przy odtwarzaniu wstecz pomijana, z `[R]` – w przód; nazwa z `:` tylko dla aktora o tej nazwie przed `:`; w aktorze
+`Golem` napis `specialgolem` zamieniany na `icegolem` / `firegolem` / `stonegolem` (nazwa encji z `Ice` / `Fire`).
+
+Dalej blok `LMA ` (EMotion FX), 3 bajty wersji, dalej fragmenty `u32 id, u32 rozmiar, u32 wersja`:
 - `1` (wersja 3): węzeł ruchu: pozycja `float3`, obrót kwaternion `x,y,z,w`, skala `float3`, 40 B nieużywanych, nazwa (`u32` długość + tekst).
 - `2` (wersja 1): klucze poprzedniego węzła: `u32` liczba, 4 znaki rodzaju, klucze. `LR` obrót: `float` czas (s) + kwaternion (20 B). `LP` pozycja: czas + `float3` (16 B).
 

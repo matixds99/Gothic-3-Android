@@ -336,6 +336,12 @@ Zasady:
 
 ## Świat i grafika
 
+- Fix 1617–1620 (dźwięk i niebo, kompiluje się, w grze nie sprawdzone): log `frame effect (UpdateFrameEffects 0x1002eff0,
+  Fix 1617)` – które ruchy mają efekty klatek i czy grają (jedzenie, picie, kowadło, piła, stęknięcia); czy nic nie gra
+  podwójnie; `SetEffectsByMode (0x100e7c50, Fix 1618)` przy wejściu do wody – fale widoczne przy bohaterze; muzyka menu
+  głównego (`music: the main menu by the sequencer`); niebo – linia `weather:` z `CloudColor`/`CloudThickness` i wygląd
+  chmur przy różnej pogodzie (porównać z PC).
+
 - Jasność Reddock (jaskinia) po strefach pogody (Fix 546) – porównać z PC.
 - Encja opadów `eCPrecipitation_PS`: gdy log mówi `weather: precipitation entity not found`, lista
   `python probki.py swiat "\.wrldat$" "\.wrldatasc$"`.
