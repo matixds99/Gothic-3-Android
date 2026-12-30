@@ -336,6 +336,16 @@ Zasady:
 
 ## Świat i grafika
 
+- Fix 1621–1624 (przebieg końcowy, kompiluje się, w grze nie sprawdzone): log `post effects: pictures` – czy
+  `G3_Noisy_Urban.tga` (128x128), `G3_Color_LUT_HDR/LDR.tga` (256x16) i `G3_Masked_Urban.dds` (512..1024) wczytane;
+  `post effects (Fix 1621): ...` – które etapy działają i ile przebiegów; `ge3.ini: post effects` – wartości DOF/bloom/szumu
+  i presety gracza. Na oko porównać z PC (Winlator): bloom przy jasnym niebie i ogniu, rozmycie dali (DOFStart 2000 cm z
+  ge3.ini gracza), ziarno w ciemnych miejscach, ramka feedbacku przy małym życiu i truciźnie (czerwona/zielona, rozmycie
+  ku środkowi). Wydajność: test „Testy i logi” z włączonymi i wyłączonymi efektami (5–7 przebiegów pełnoekranowych
+  na Adreno). Czy na PC niebo jest rozmyte przez głębię ostrości.
+- Fix 1624: próg feedbacku = `Render.FeedbackHPThreshold` + 1/(maks. życia/100)³ – przy 200 życia ramka od ok. 33 %;
+  porównać z PC, od ilu punktów życia pojawia się ramka.
+
 - Fix 1617–1620 (dźwięk i niebo, kompiluje się, w grze nie sprawdzone): log `frame effect (UpdateFrameEffects 0x1002eff0,
   Fix 1617)` – które ruchy mają efekty klatek i czy grają (jedzenie, picie, kowadło, piła, stęknięcia); czy nic nie gra
   podwójnie; `SetEffectsByMode (0x100e7c50, Fix 1618)` przy wejściu do wody – fale widoczne przy bohaterze; muzyka menu

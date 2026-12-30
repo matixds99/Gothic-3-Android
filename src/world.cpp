@@ -10193,6 +10193,36 @@ void World::readGameIni(const std::string& dir, int quality) {
     feedbackGreen = ge3.getF("Engine.Setup","Render.FeedbackGreenIntensity",feedbackGreen);
     feedbackGray  = ge3.getF("Engine.Setup","Render.FeedbackGrayIntensity",feedbackGray);
     if(feedbackHP>1.f) feedbackHP *= 0.01f;     // [zgad] a percentage in the file
+    // (Fix 1621) the post effects (shader/post.frag)
+    dofStart        = ge3.getF("Engine.Setup","Render.DOFStart",dofStart);
+    dofEnd          = ge3.getF("Engine.Setup","Render.DOFEnd",dofEnd);
+    dofMaxBlur      = ge3.getF("Engine.Setup","Render.DOFMaxBlur",dofMaxBlur);
+    bloomThreshold  = ge3.getF("Engine.Setup","Render.BloomThreshold",bloomThreshold);
+    bloomIntensity  = ge3.getF("Engine.Setup","Render.BloomIntensity",bloomIntensity);
+    bloomAberration = ge3.getF("Engine.Setup","Render.BloomAberration",bloomAberration);
+    glowThreshold   = ge3.getF("Engine.Setup","Render.HDRGlowThreshold",glowThreshold);
+    glowIntensity   = ge3.getF("Engine.Setup","Render.HDRGlowIntensity",glowIntensity);
+    glowAberration  = ge3.getF("Engine.Setup","Render.HDRGlowAberration",glowAberration);
+    noiseThreshold  = ge3.getF("Engine.Setup","Render.NoiseThreshold",noiseThreshold);
+    noiseIntensity  = ge3.getF("Engine.Setup","Render.NoiseIntensity",noiseIntensity);
+    {
+      static const char* sec[] = {"Options.Low","Options.Medium","Options.High","Options.VeryHigh"};
+      static const char* key[] = {"DepthOfField","Antialiasing","Noise","ColorGrading"};
+      std::string pl = "ge3.ini: post effects (Fix 1621): DOF " + std::to_string(int(dofStart)) + "-" + std::to_string(int(dofEnd)) +
+                       " cm, max blur " + std::to_string(dofMaxBlur) + " px; bloom " + std::to_string(bloomThreshold) + " / " +
+                       std::to_string(bloomIntensity) + " / " + std::to_string(bloomAberration) + ", HDR glow " +
+                       std::to_string(glowThreshold) + " / " + std::to_string(glowIntensity) + " / " + std::to_string(glowAberration) +
+                       "; noise " + std::to_string(noiseThreshold) + " / " + std::to_string(noiseIntensity) + "; presets DOF/AA/Noise/ColorGrading:";
+      for(int q=0; q<4; ++q) {
+        pl += std::string(" ") + (sec[q]+8);
+        for(int k=0; k<4; ++k) {
+          const std::string v = ge3.get(sec[q],key[k],"");
+          presetPost[q][k] = v.empty() ? -1 : std::atoi(v.c_str());
+          pl += (k ? "/" : " ") + (v.empty() ? std::string("?") : v);
+          }
+        }
+      if(onLog) onLog(pl);
+    }
     if(onLog) {
       char b[240];
       std::snprintf(b,sizeof(b),"ge3.ini: feedback (IP_Feedback.fx) HPThreshold %.2f, red %.2f, green %.2f, gray %.2f%s (Fix 1410)",

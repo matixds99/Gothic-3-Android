@@ -1023,6 +1023,50 @@ po `bCVector::Invert` (od słońca), GroundLight z (0, −1, 0). Domyślne pół
   obraz sceny + bloom, saturate) – bez mapowania tonów, ekspozycji, gammy i winiety. Presety w `ge3.ini`:
   `Low` 0, `Medium` 1, `High` 1, `VeryHigh` 2.
 
+### Przebieg końcowy obrazu (`eCPostProcessingEffectMain`, Engine.dll) – Fix 1621–1624
+
+Odczyt z `Engine.dll` / `Game.dll` i próbek `IP_*.fx` (wersje Community Patch); port ma własne shadery
+(`shader/post.frag`, `post_bloom.frag`) z tymi wzorami i liczbami.
+
+- **Łańcuch** (`Create` 0x1019c090): obraz → [maska jasnych (¼ szer. × ¼ wys., `shr 2`) → rozmycie poziome → pionowe]
+  → HDRI (obraz + bloom) → DOF (+ obraz głębi) → EdgeBlur → Noise/ColorLUT → Feedback → złożenie. Flagi z ustawień
+  aplikacji: +0xa0 DOF, +0xa1 Bloom, +0xa2 HDR (wymusza bloom), +0xa4 EdgeBlur (int), +0xa8 Noise, +0xa9 Feedback,
+  +0xaa ColorLUT.
+- **Obrazy** (`_compiledImage.pak`, folder `_special`, zwykłe `.tga`/`.dds`): `G3_Noisy_Urban.tga` – tylko 128×128;
+  `G3_Masked_Urban.dds` – 512..1024; `G3_Color_LUT_HDR.tga` (z HDR) / `G3_Color_LUT_LDR.tga` – tylko 256×16. Inny rozmiar:
+  efekt pominięty.
+- **Wartości domyślne** (`Invalidate` 0x1019bdc0 i `eSSetupEngine`): `Render.DOFStart` 1000, `DOFEnd` 12000,
+  `DOFMaxBlur` 2; `Render.BloomThreshold` 0,59, `BloomIntensity` 1,6, `BloomAberration` 2,75; `Render.HDRGlowThreshold`
+  0,69, `HDRGlowIntensity` 3,0, `HDRGlowAberration` 2,75 (z HDR maska bloomu bierze te – `CreateEngine`);
+  `Render.NoiseThreshold` 7, `NoiseIntensity` 0,15; feedback: natężenia 0, czerwień 0,6, zieleń 0,4, szarość 0,5.
+  Pogoda nie zmienia tych wartości.
+- **Maska jasnych**: c · max(c·(0,3 0,59 0,11) − próg, 0) · mnożnik, nasycone (wariant HDR najpierw mapuje tony).
+- **Rozmycie**: 13 tekseli w 7 odczytach liniowych, przesunięcia 0, ±1,4117647, ±3,2941176, ±5,1764706 teksela, wagi
+  0,19648255 / 0,29690696 / 0,09447040 / 0,01038136; najpierw w poziomie, potem w pionie, krok = 1 / rozmiar ¼ obrazu.
+- **Złożenie bloomu**: przesunięcie = aberracja × (1/szer., 1/wys. bloomu) × jasność bloomu; czerwień bloomu czytana
+  przesunięta w jedną stronę, błękit w drugą; c += b·(1 − c), nasycone.
+- **DOF**: materiały piszą głębię d = (z − near)/(far − near) (`SetDepthOutputOffset`, `Game.dll` 0x100acac0);
+  `SetFocalRange` (0x1019cc90) = (1/(e − s), −s/(e − s)) dla s = DOFStart/(far − near), e = DOFEnd/(far − near), więc
+  rozmycie = nasycone(((z − near) − DOFStart)/(DOFEnd − DOFStart)). `PreExecuteFilterShader` (0x10115740): promień
+  = rozmycie × `DOFMaxBlur` pikseli, 8 punktów dysku (x, y): (−0,286573 0,763830), (0,527837 −0,085868),
+  (−0,040088 0,536087), (−0,670445 −0,179949), (−0,419418 −0,616039), (0,440453 −0,639399), (−0,757088 0,349334),
+  (0,574619 0,685879) × (1/szer., 1/wys.). Dla każdego: kolor zmieszany ze środkiem według rozmycia punktu, waga 1, gdy
+  punkt nie ostrzejszy od środka, inaczej jego rozmycie; suma / suma wag.
+- **EdgeBlur** (opcja `Antialiasing`): filtr wygładzania po jasności (kanał zielony), progi: kontrast 0,375 najjaśniejszego
+  sąsiada, minimum 0,0625, wygładzenie pojedynczego piksela 0,25; port ma własny, prostszy filtr z tymi progami.
+- **Noise** (`PreExecuteFilterShader` 0x1011a3b0): powtórzenia = rozmiar obrazu / 128, przesunięcie co klatkę o kolejną
+  z 32 par (0x104267d8: (0 0), (0,01001 4,508683), (1,546434 6,469924), …, (5,417646 0,449721)); c += (szum − 0,5) ·
+  max(1 − jasność, 1e‑5)^NoiseThreshold · NoiseIntensity.
+- **ColorLUT**: 16 plasterków 16×16 obok siebie, czerwień w poziomie, zieleń w pionie, plasterek według błękitu (dwa
+  sąsiednie mieszane).
+- **Feedback** (`G3_Masked_Urban.dds`, kanał zielony): rozmycie ku środkowi, 10 odczytów, skala 1 + maska·(−0,1·I1)·(i/11);
+  potem odbarwienie o min(Gray, I1 − I2) i mieszanie z barwą lerp((0,9 0 0)·Red, (0,4 0,9 0,2)·Green, I2) o maska·I1.
+  Natężenia co klatkę z paska życia (`Game.dll` 0x100a5a50, tylko gdy feedback włączony): f = maks. życia / 100
+  (0x10308028 = 100,0), próg = `Render.FeedbackHPThreshold` + 1/f³; I1 = życie/maks. < próg ? 1 − życie/(maks.·próg) : 0;
+  zatruty (bit 4 statusu encji paska, pasek wtedy zielony 0x103f2a94): I2 = 1 − I1, I1 = max(I1, I2).
+- `IP_CreateLightmaps.fx` – wypalanie świateł w edytorze (zanik światła punktowego (natężenie/odległość)·(1 − (d/R)²),
+  cienie PCF); w grze nieużywany.
+
 Kolejność stref pogody: `eCWeatherAdmin::Process` sortuje je `qsort` (FUN_1028cff0) po `bCBox::GetVolume` pudełka
 encji; `eCWeatherZone_PS::GetBoundary` (0x10295f80): koło i kula – pudełko o połowie boku `OuterRadius`, prostokąt
 i pudełko – `OuterExtends`, a kształty płaskie (koło, prostokąt) mają wysokość od −g_fHuge do +g_fHuge, więc

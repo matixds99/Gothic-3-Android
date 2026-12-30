@@ -1193,6 +1193,18 @@ class World {
     // file lacks them: a quarter of the life (as the user's recording, Fix 1033) and 1.0
     float feedbackHP = 0.25f, feedbackRed = 1.f, feedbackGreen = 1.f, feedbackGray = 1.f;
     bool  feedbackFromIni = false;
+    // (Fix 1621) the post effects, ge3.ini [Engine.Setup] (defaults of Engine.dll OnInitializeEngine 0x1000c3e0 and the
+    // eSSetupEngine constructor): Render.DOFStart 1000 (0x1048850c), DOFEnd 12000 (0x1048881c), DOFMaxBlur 2 (0x10488524);
+    // Render.BloomThreshold 0.59, BloomIntensity 1.6, BloomAberration 2.75 (the bloom without HDR); with HDR the
+    // Render.HDRGlowThreshold 0.69, HDRGlowIntensity 3.0, HDRGlowAberration 2.75 (eCApplication::CreateEngine, Engine.dll
+    // ~0x10011900); Render.NoiseThreshold 7, NoiseIntensity 0.15
+    float dofStart = 1000.f, dofEnd = 12000.f, dofMaxBlur = 2.f;
+    float bloomThreshold = 0.59f, bloomIntensity = 1.6f, bloomAberration = 2.75f;
+    float glowThreshold = 0.69f, glowIntensity = 3.f, glowAberration = 2.75f;
+    float noiseThreshold = 7.f, noiseIntensity = 0.15f;
+    // (Fix 1621) the player's [Options.Low/Medium/High/VeryHigh] DepthOfField, Antialiasing, Noise, ColorGrading (-1: not
+    // in the file)
+    int   presetPost[4][4] = {{-1,-1,-1,-1},{-1,-1,-1,-1},{-1,-1,-1,-1},{-1,-1,-1,-1}};
     // ge3.ini [Options.Gamma]: slider x 0.01 x these = the gamma ramp's brightness / contrast (src/viewer.cpp
     // Viewer::gammaRamp); defaults of Game.dll (0x103d8604, 0x103d8730)
     float brightnessScaling = 0.2f, contrastScaling = 0.075f;

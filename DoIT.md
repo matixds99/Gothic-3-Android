@@ -183,7 +183,10 @@ Spis sekcji: Walka: śmierć, ogłuszenie, ciosy, wartości · Statusy i ochrony
 - **[zgad]** Fix 1410: ramka `IP_Feedback.fx` – kształt to nasza maska z szumu dopasowana do zrzutów PC (tekstur i kodu
   shadera gry nie użyto), narastanie od progu `Render.FeedbackHPThreshold` do zera życia, szarość już 35 % przy progu,
   bicie ~1/s; kto co klatkę ustawia natężenia (`SetFeedbackIntensity1/2`) – `Game.dll`. Gdy `ge3.ini` nie ma kluczy:
-  próg 0,25 i natężenia 1,0. Brak rozmycia krawędzi (`IP_EdgeBlur.fx`).
+  próg 0,25 i natężenia 1,0. Brak rozmycia krawędzi (`IP_EdgeBlur.fx`). Fix 1621: natężenia według `Game.dll`
+  0x100a5a50 (próg + 1/(maks. życia/100)³, przy truciźnie I2 = 1 − I1, I1 = max), a przy włączonym przebiegu końcowym
+  feedback rysuje `shader/post.frag` z maską gry `G3_Masked_Urban.dds` (rozmycie ku środkowi, szarość, barwa) – nasza
+  ramka zostaje tylko bez przebiegu końcowego albo bez tej tekstury.
 - **[brak]** Alternatywny balans: połowa obrażeń w walce z powodem `Arena` (18) i mnożnik pocisków na trudnym poziomie –
   port nie ma powodu ataku Arena ani pocisków w walce.
 - **[brak]** Hełmy: do `PROT_*` bohatera liczone są pancerz, tarcza i biżuteria; port nie ma osobnego slotu hełmu.
@@ -1112,12 +1115,15 @@ Spis sekcji: Walka: śmierć, ogłuszenie, ciosy, wartości · Statusy i ochrony
   stan krainy, gra nie dodaje nic (czynnik liczony do sumy – ciemniej) – nie przeniesione. Sekwencery środowisk innych niż
   bieżące port przelicza tylko, gdy strefa ich używa (gra: wszystkie co klatkę); zapis gry trzyma tylko sekwencer krainy.
 - **[zgad]** HDR (Fix 550): nie wiadomo, czy gra na PC ma HDR włączony (`EnableHDR`, opcje) – port zawsze mapuje tony
-  z `IP_HDRI.fx`. Bloom (`IP_MaskHighLights`, `BloomImage`) nierysowany. Ogień i cząsteczki (`fire.frag`,
+  z `IP_HDRI.fx`. ~~Bloom (`IP_MaskHighLights`, `BloomImage`) nierysowany.~~ Fix 1621: bloom rysowany (maska jasnych
+  miejsc na ¼ ekranu, rozmycie 13 tekseli, aberracja). Ogień i cząsteczki (`fire.frag`,
   `particle.frag`) bez mapowania tonów. Sekcja `ge3.ini` wartości `Render.HDR*` przyjęta jako `Engine.Setup`.
-- **[zgad]** Efekty (Fix 557): opcja jak suwak Bloom gry (0 wył., 1 Bloom, 2 HDR); bloom nierysowany, więc „Bloom”
-  = obraz bez mapowania tonów (`PS_Bloom`: tylko saturate). Nie wiadomo, czy przy wyłączonym HDR silnik zmienia
+- **[zgad]** Efekty (Fix 557): opcja jak suwak Bloom gry (0 wył., 1 Bloom, 2 HDR); ~~bloom nierysowany, więc „Bloom”
+  = obraz bez mapowania tonów (`PS_Bloom`: tylko saturate).~~ Fix 1621: „Bloom” = bloom z `Render.Bloom*`, „HDR” = mapowanie
+  tonów i bloom z `Render.HDRGlow*`. Nie wiadomo, czy przy wyłączonym HDR silnik zmienia
   natężenie świateł – port bierze te same wartości. Domyślnie HDR (preset `VeryHigh`; `High` i `Medium` mają Bloom 1).
-  `ColorGrading` = 0 we wszystkich presetach `ge3.ini` gracza – tablica kolorów `G3_Color_LUT_*` nieprzeniesiona.
+  `ColorGrading` = 0 we wszystkich presetach `ge3.ini` gracza – ~~tablica kolorów `G3_Color_LUT_*` nieprzeniesiona~~
+  (Fix 1621: przeniesiona, opcja „Korekcja kolorów”, domyślnie wyłączona jak w presetach).
   Rampa gamma bez suwaka gamma (g = 1), nie obejmuje HUD ani ognia / cząsteczek.
 - **[zgad]** Osie BackLight / SunLight półkuli (Fix 548/551) przybliżone kierunkiem słońca; GroundLight (encja
   `eCHemisphere_PS`) nieczytany. Skybox gry (`ge_skydome.fx`) nieprzeniesiony – niebo portu.
@@ -1232,9 +1238,15 @@ Spis sekcji: Walka: śmierć, ogłuszenie, ciosy, wartości · Statusy i ochrony
   z zestawu obiektu, do 16 w scenie), bo nie odczytano, jak gra rysuje obiekt z większą liczbą świateł.
 
 - **[brak]** Fix 1063: bohater, skrzynie i drzwi nadal animowane na procesorze (tylko NPC na karcie graficznej).
-- **[brak]** Głębia ostrości (`DepthOfField`, `Render.DOFStart` / `DOFEnd`; filtr `eCIPImageFilterDOF::Create` 0x10115ab0
-  z shaderem `IP_DOF.fx`), `Noise`, `Antialiasing`, `LensFlare`, `ColorGrading` opcji gry (`Feedback` od Fix 1410);
-  `ShadowQuality` 1–4 – poziomy silnika nieodczytane (port: 1024 / 2048). Do DOF potrzebne próbki shaderów `IP_*.fx`.
+- **[brak]** ~~Głębia ostrości (`DepthOfField`, `Render.DOFStart` / `DOFEnd`; filtr `eCIPImageFilterDOF::Create` 0x10115ab0
+  z shaderem `IP_DOF.fx`), `Noise`, `Antialiasing`,~~ (Fix 1621) `LensFlare` ~~, `ColorGrading`~~ opcji gry (`Feedback` od Fix 1410);
+  `ShadowQuality` 1–4 – poziomy silnika nieodczytane (port: 1024 / 2048). ~~Do DOF potrzebne próbki shaderów `IP_*.fx`.~~
+- **[zgad]** Fix 1621, przebieg końcowy (`shader/post.frag`): maska bloomu liczona z obrazu po mapowaniu tonów i rampie
+  gamma (gra: przed rampą); rozmycie krawędzi to nasz uproszczony filtr z progami gry (0,375 / 0,0625 / 0,25), nie pełny
+  algorytm gry; skala szumu = rozmiar ekranu / 128 (gra: rozmiar bufora); niebo ma głębię dalekiej płaszczyzny, więc jest
+  całkiem rozmyte (jak w grze, jeśli niebo pisze tam głębię – niesprawdzone). Kolejność etapów jak gra, ale gdy w jednym
+  przebiegu są szum/tablica i rozmycie feedbacku, rozmycie czyta obraz sprzed szumu. Antialiasing i Noise presetów
+  Medium/High: gdy `ge3.ini` gracza ich nie ma – 0 (zgadywane).
 - (Fix 1617, odczyt) `TextureQuality` 1..3 gry = etap `LOD-Quality` 0..2 (Game.dll 0x100af5f0: `GetLoDQualityStage` 1 → 2,
   2 → 3, inaczej 1; suwak 1..3) – „Jakość tekstur: wysoka” portu to już poziom 3 gry. Filtrowanie „anizotropowe” portu:
   Tempest ustawia `maxAnisotropy` urządzenia (Adreno 16× = `TextureFilter` 4 gry); 2× / 4× gry niedostępne.

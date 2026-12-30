@@ -168,8 +168,10 @@ w sensie szczegółów działania; ogólnie gra po nich działa (logi z 15.12).
 | VegetationQuality / ViewRange | 0 / 1 / 3 / 3 i 1 / 2 / 3 / 4 | co n-ta kępa, 4000–7500 cm | „Trawa” (Fix 1056) | tak |
 | ShadowQuality | 0 / 1 / 3 / 4 | (poziomy cieni silnika – nieodczytane) | „Cienie” wył. / mapa 1024 / 2048 | częściowo (0 → wył., reszta nasza) |
 | Bloom | 0 / 1 / 1 / 2 | wył. / Bloom / HDR | od Fix 1057 profil ustawia „Efekty” | tak |
-| DepthOfField | 0 / 0 / 1 / 1 | głębia ostrości (`Render.DOFStart` 2000, `DOFEnd` 12000) | brak | **brak** |
-| LensFlare, Antialiasing, Noise, Feedback, ColorGrading | 0,0,0,0,0 / … / VeryHigh: 0,1,1,1,0 | – | brak | **brak** |
+| DepthOfField | 0 / 0 / 1 / 1 | głębia ostrości (`Render.DOFStart` 2000, `DOFEnd` 12000) | „Głębia ostrości” (Fix 1622) | tak |
+| Antialiasing, Noise, ColorGrading | 0,0,0 / … / VeryHigh: 1,1,0 | EdgeBlur, ziarno, tablica kolorów | „Wygładzanie krawędzi”, „Szum obrazu”, „Korekcja kolorów” (Fix 1622–1623) | tak (Medium/High z `ge3.ini` gracza, bez niego 0) |
+| Feedback | VeryHigh: 1 | ramka małego życia i trucizny | zawsze (Fix 1410, Fix 1624 w przebiegu końcowym) | częściowo (bez opcji) |
+| LensFlare | 0 we wszystkich | – | brak | **brak** |
 | – | – | – | „Relief tekstur”, „Strefa daleka”, „Rozdzielczość 3D” | nasze (gra ich nie ma) |
 
 Największa rozbieżność to odległości: gra rysuje szczegółowe obiekty tylko do 60–100 m, a dalej świat niskiej

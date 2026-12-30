@@ -117,6 +117,23 @@ class Viewer final : public Tempest::Window {
     Tempest::VectorImage     sceneBlit;
     std::array<Tempest::VectorImage::Mesh,MaxFramesInFlight> sceneBlitMesh;
     void                     resizeBuffers();
+    // (Fix 1621) the post effects of eCPostProcessingEffectMain (shader/post.frag): the 3D picture in sceneRT (also at
+    // 100 %), the bloom at a quarter of its width and height, a second picture for a stage that reads the neighbours of
+    // the one before it; the pictures of the game's _special folder (G3_Noisy_Urban.tga, G3_Color_LUT_HDR / _LDR.tga,
+    // G3_Masked_Urban.dds)
+    Tempest::Attachment      postRT, bloomA, bloomB;
+    uint32_t                 bloomW = 1, bloomH = 1;
+    Tempest::RenderPipeline  psoPost, psoPostBloom;
+    std::unique_ptr<Tempest::Texture2d> postNoise, postLut[2], postMask, postBlank;
+    bool                     postTexTried = false;
+    uint32_t                 postNoiseFrame = 0;
+    std::string              postLogged;
+    bool                     postWanted() const;
+    void                     postTextures();
+    void                     drawPost(Tempest::Encoder<Tempest::CommandBuffer>& enc);
+    // (Fix 1621) the intensities of the feedback (Game.dll 0x100a5a50, from the life bar): 1 low life, 2 poison
+    void                     feedbackIntensities(float& i1, float& i2) const;
+    bool                     feedbackInPost() const;
     Tempest::RenderPipeline  pso;
     Tempest::RenderPipeline  psoWater;
     Tempest::RenderPipeline  psoBlend, psoAdd;   // parts blended by their material (BlendMode 2, 7)
@@ -894,6 +911,12 @@ class Viewer final : public Tempest::Window {
       int bright   = 2;    // 0..4: the game's slider at -100, -50, 0, +50, +100 (Viewer::gammaRamp)
       int contrast = 1;    // 0..2: the slider at -100, 0, +100
       int effects  = 2;    // the game's slider Bloom: 0 off, 1 Bloom (IP_HDRI.fx PS_Bloom), 2 HDR (PS_HDRIBloom)
+      // (Fix 1621) the post effects of the game's options (ge3.ini [Options.*] DepthOfField, Antialiasing, Noise,
+      // ColorGrading): 0 off, 1 on - set by the quality profile from the player's ge3.ini
+      int dof      = 0;
+      int edgeBlur = 0;
+      int noise    = 0;
+      int colorGrading = 0;
       // ours: the size of the windows of the game (the choices of a talk, its lines, the files screen) 100, 115, 130, 150 %
       int uiScale  = 0;
       // Fix 975 (ours, as mods of the game do): 1 - the party goes along with a teleport (the game: they stay and wait)

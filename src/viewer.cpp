@@ -114,8 +114,17 @@ constexpr float kShadowHalf   = 4000.f;  // the shadow map covers 80 x 80 m arou
 constexpr float kShadowDepth  = 30000.f;
 }
 
+// (Fix 1621) the post effects of the player's ge3.ini presets (World::presetPost, read before the viewer), for the static
+// applyQualityProfile; -1: not in the file
+static int  gPresetPost[4][4] = {{-1,-1,-1,-1},{-1,-1,-1,-1},{-1,-1,-1,-1},{-1,-1,-1,-1}};
+static bool gPresetFromIni = false;
+
 Viewer::Viewer(Device& device, World* world, const Float3& start, float startYaw)
   : device(device), world(world), swapchain(device,hwnd()), atlas(device), camPos(start), heroPos(start) {
+  if(world!=nullptr) {
+    std::memcpy(gPresetPost,world->presetPost,sizeof(gPresetPost));
+    for(auto& row:gPresetPost) for(int v:row) if(v>=0) gPresetFromIni = true;
+    }
   yaw       = startYaw;
   heroYaw   = startYaw;
   startPos  = start;
@@ -232,6 +241,22 @@ Viewer::Viewer(Device& device, World* world, const Float3& start, float startYaw
     auto bvs = device.shader(AppShader::bink_vert_sprv.data,AppShader::bink_vert_sprv.len);
     auto bfs = device.shader(AppShader::bink_frag_sprv.data,AppShader::bink_frag_sprv.len);
     psoBink = device.pipeline(Topology::Triangles,sb,bvs,bfs);
+  }
+
+  // (Fix 1621) the post effects of the picture (shader/post.frag, post_bloom.frag): a triangle over the target, no depth
+  {
+    RenderState sp;
+    sp.setCullFaceMode(RenderState::CullMode::NoCull);
+    sp.setZTestMode(RenderState::ZTestMode::Always);
+    sp.setZWriteEnabled(false);
+    auto pvs = device.shader(AppShader::post_vert_sprv.data,AppShader::post_vert_sprv.len);
+    auto pfs = device.shader(AppShader::post_frag_sprv.data,AppShader::post_frag_sprv.len);
+    auto bfs = device.shader(AppShader::post_bloom_frag_sprv.data,AppShader::post_bloom_frag_sprv.len);
+    psoPost      = device.pipeline(Topology::Triangles,sp,pvs,pfs);
+    psoPostBloom = device.pipeline(Topology::Triangles,sp,pvs,bfs);
+    Pixmap blank(1,1,TextureFormat::RGBA8);
+    std::memset(blank.data(),255,4);
+    postBlank = std::make_unique<Texture2d>(device.texture(blank,false));
   }
 
   // pictures of the items in the inventory: their models drawn into small textures
@@ -1538,6 +1563,11 @@ void Viewer::render() {
   try {
     if(worldLater!=nullptr)
       attachWorld(false);     // (Fix 1258) the world loaded behind the menu: taken in once its job is done
+    // (Fix 1621) the pictures of the post effects follow the options (made or freed when they change)
+    {
+      const bool post = postWanted(), bloom = post && settings.effects>=1;
+      if(post==postRT.isEmpty() || bloom==bloomA.isEmpty()) { device.waitIdle(); resizeBuffers(); }
+    }
     const uint64_t now = Application::tickCount();
     const bool hadLastTick = lastTick!=0;
     const uint64_t frameMs = lastTick!=0 && now>=lastTick ? now-lastTick : 0;
@@ -2129,7 +2159,9 @@ void Viewer::render() {
     const Light Lc = lighting();
     const Vec4 clear = world!=nullptr ? Vec4(Lc.horizon[0],Lc.horizon[1],Lc.horizon[2],1) : Vec4(0.6f,0.1f,0.1f,1);
     // (Fix 1047) the 3D picture: into sceneRT at the lower resolution, else straight into the screen
-    const bool toRT = sceneScaled && !film && !sceneRT.isEmpty();
+    // (Fix 1621) also with the post effects: their passes read the picture and its depth
+    const bool postOn = !film && !postRT.isEmpty() && !sceneRT.isEmpty();
+    const bool toRT = (sceneScaled || postOn) && !film && !sceneRT.isEmpty();
     Tempest::Attachment& target = toRT ? sceneRT : swapchain[swapchain.currentImage()];
     enc.setFramebuffer({{target,clear,Tempest::Preserve}},
                        {zbuffer,0.f,Tempest::Preserve});
@@ -2173,7 +2205,11 @@ void Viewer::render() {
     profSplit.world += usSince(tD); tD = pclk::now();
     // the controls and the menus over everything
     dbg::step("draw: the picture and the menus");
-    if(toRT) {
+    if(postOn) {
+      // (Fix 1621) the post effects put the 3D picture on the screen (stretched as below), the HUD drawn over it
+      drawPost(enc);
+      }
+    else if(toRT) {
       // (Fix 1047) the 3D picture stretched over the whole screen (linear filtering), the HUD drawn over it sharp
       enc.setFramebuffer({{swapchain[swapchain.currentImage()],Vec4(0,0,0,1),Tempest::Preserve}});
       sceneBlit.clear();
@@ -2309,7 +2345,16 @@ void Viewer::resizeBuffers() {
     hizBuf[i]  = device.ssbo(Tempest::BufferHeap::Readback,Tempest::Uninitialized,size_t(hizW)*hizH*sizeof(float));
     hizSlot[i].valid = false;
     }
-  sceneRT      = sceneScaled ? device.attachment(TextureFormat::RGBA8,sceneW,sceneH) : Tempest::Attachment();
+  // (Fix 1621) with the post effects the 3D picture goes into sceneRT also at 100 %; postRT: the picture of a stage whose
+  // neighbours the next one reads; the bloom at a quarter of the width and height (eCPostProcessingEffectMain::Create:
+  // the size of the back buffer >> 2)
+  const bool post = postWanted();
+  sceneRT      = sceneScaled || post ? device.attachment(TextureFormat::RGBA8,sceneW,sceneH) : Tempest::Attachment();
+  postRT       = post ? device.attachment(TextureFormat::RGBA8,sceneW,sceneH) : Tempest::Attachment();
+  bloomW = std::max(1u,sceneW/4); bloomH = std::max(1u,sceneH/4);
+  const bool bloom = post && settings.effects>=1;
+  bloomA       = bloom ? device.attachment(TextureFormat::RGBA8,bloomW,bloomH) : Tempest::Attachment();
+  bloomB       = bloom ? device.attachment(TextureFormat::RGBA8,bloomW,bloomH) : Tempest::Attachment();
   if(world!=nullptr && world->onLog)
     world->onLog("render: 3D picture " + std::to_string(sceneW) + "x" + std::to_string(sceneH) + " of the screen " +
                  std::to_string(w()) + "x" + std::to_string(h()) + " (" + std::to_string(int(s*100.f+0.5f)) + "%, Fix 1047" +
@@ -3441,6 +3486,10 @@ void Viewer::setSettingsFile(const std::string& file) {
     if(k=="bright")   settings.bright   = std::clamp(v,0,4);
     if(k=="contrast") settings.contrast = std::clamp(v,0,2);
     if(k=="effects")  settings.effects  = std::clamp(v,0,2);
+    if(k=="dof")      settings.dof      = std::clamp(v,0,1);      // (Fix 1621)
+    if(k=="edgeblur") settings.edgeBlur = std::clamp(v,0,1);
+    if(k=="noise")    settings.noise    = std::clamp(v,0,1);
+    if(k=="colorgrading") settings.colorGrading = std::clamp(v,0,1);
     if(k=="uiscale")  settings.uiScale  = std::clamp(v,0,3);
     // place<i>=x y scale (layout of the controls), quick<i>=template (the quick bar)
     if(k.rfind("place",0)==0) {
@@ -3544,6 +3593,8 @@ void Viewer::saveSettings() const {
       << "bright="  << settings.bright  << "\n"
       << "contrast=" << settings.contrast << "\n"
       << "effects=" << settings.effects << "\n"
+      << "dof=" << settings.dof << "\n" << "edgeblur=" << settings.edgeBlur << "\n"
+      << "noise=" << settings.noise << "\n" << "colorgrading=" << settings.colorGrading << "\n"
       << "uiscale=" << settings.uiScale << "\n"
       << "layout=3\n";
   for(int i=0; i<kPlaces; ++i)
@@ -3795,7 +3846,7 @@ namespace {
 enum MenuAction {
   ActNew=1, ActContinue, ActOptions, ActAbout, ActExit, ActResume, ActMainMenu, ActBack, ActSaveMenu, ActLoadMenu,
   ActGrass, ActTexFilter, ActShadows, ActDay, ActFps, ActFpsLimit, ActLook, ActMusic, ActTts, ActTtsSpeed, ActVolMaster, ActVolVoice, ActVolMusic, ActVolEffects, ActVolAmbient, ActUi, ActSpeed, ActTest, ActVideos, ActWait, ActAltBalance, ActDifficulty,
-  ActDistance, ActRelief, ActSpecular, ActFarZone, ActTextures, ActHints, ActConsole, ActQuality, ActBright, ActContrast, ActEffects, ActUiScale, ActScriptReport, ActPartyTeleport, ActWisp, ActLogMode, ActQuickBar, ActPotionButtons, ActThreads, ActRenderScale, ActWorldOnly, ActGpuSkin, ActCharButton, ActQuickSaveButtons, ActScenarios, ActStory, ActDialogs, ActRain, ActFog, ActQuickLoot, ActSunLight, ActOcclusion, ActBench, ActRTest,
+  ActDistance, ActRelief, ActSpecular, ActFarZone, ActTextures, ActHints, ActConsole, ActQuality, ActBright, ActContrast, ActEffects, ActDof, ActEdgeBlur, ActNoise, ActColorGrading, ActUiScale, ActScriptReport, ActPartyTeleport, ActWisp, ActLogMode, ActQuickBar, ActPotionButtons, ActThreads, ActRenderScale, ActWorldOnly, ActGpuSkin, ActCharButton, ActQuickSaveButtons, ActScenarios, ActStory, ActDialogs, ActRain, ActFog, ActQuickLoot, ActSunLight, ActOcclusion, ActBench, ActRTest,
   ActOptGroup = 100,     // + the group (7 of them)
   ActWispTake = 120      // (Fix 1020) + the option of what the wisp takes (10)      // + the group (6 of them): before, the next action after it was taken for a group
   };
@@ -4338,6 +4389,9 @@ void Viewer::menuAction(int a) {
         static const char* names[] = {"Low","Medium","High","VeryHigh"};
         static const int gDH[] = {1,2,3,3}, gDL[] = {1,2,3,3}, gOD[] = {1,2,3,4}, gTQ[] = {1,2,2,3}, gTF[] = {0,1,2,4}, gVQ[] = {0,1,3,3}, gVR[] = {1,2,3,4},
                          gSQ[] = {0,1,3,4}, gBL[] = {0,1,1,2}, gDOF[] = {0,0,1,1};
+        world->onLog("quality profile: post effects (Fix 1621) DOF " + std::to_string(settings.dof) + ", edge blur " + std::to_string(settings.edgeBlur) +
+                     ", noise " + std::to_string(settings.noise) + ", colour table " + std::to_string(settings.colorGrading) +
+                     (gPresetFromIni ? " (from the player's ge3.ini presets)" : " (ge3.ini presets not found: the defaults of the game's own file, Medium/High guessed)"));
         const int q = std::min(settings.quality,3);   // (Fix 1301) Ultra: the game's VeryHigh and ours above it
         if(settings.quality==4) world->onLog("quality profile Ultra (ours, Fix 1301): VeryHigh + distance 2 km, 3D 100%, grass 100 m, trees LoD x3, shadow map 4096");
         world->onLog(std::string("quality profile ") + names[q] + " (ge3.ini [Options." + names[q] + "]: DistanceHigh " + std::to_string(gDH[q]) +
@@ -4355,6 +4409,11 @@ void Viewer::menuAction(int a) {
     case ActBright:   settings.bright   = (settings.bright+1)%5;   saveSettings(); logGammaRamp(); break;
     case ActContrast: settings.contrast = (settings.contrast+1)%3; saveSettings(); logGammaRamp(); break;
     case ActEffects:  settings.effects  = (settings.effects+1)%3; settings.quality = -1; saveSettings(); logGammaRamp(); break;
+    // (Fix 1621) the post effects of the game's options (shader/post.frag); the pictures follow in render()
+    case ActDof:      settings.dof = 1-settings.dof; settings.quality = -1; saveSettings(); break;
+    case ActEdgeBlur: settings.edgeBlur = 1-settings.edgeBlur; settings.quality = -1; saveSettings(); break;
+    case ActNoise:    settings.noise = 1-settings.noise; settings.quality = -1; saveSettings(); break;
+    case ActColorGrading: settings.colorGrading = 1-settings.colorGrading; settings.quality = -1; saveSettings(); break;
     case ActRain:     settings.rain = 1-settings.rain; saveSettings(); break;
     case ActFog:      settings.fog = 1-settings.fog; saveSettings(); break;
     case ActPotionButtons:
@@ -8824,21 +8883,212 @@ void Viewer::paintBars(Painter& p) {
     }
   }
 
+// (Fix 1621) the post effects of eCPostProcessingEffectMain (Engine.dll Create 0x1019c090): on when the bloom (the slider
+// Efekty at Bloom or HDR), the depth of field, the edge blur, the noise or the colour table is chosen. Not in the safe
+// drawing from its third level (the 3D picture at 100 %, no extra targets)
+bool Viewer::postWanted() const {
+  if(world==nullptr || psoPost.isEmpty() || (safeRender && safeLevel>=3)) return false;
+  return settings.effects>=1 || settings.dof!=0 || settings.edgeBlur!=0 || settings.noise!=0 || settings.colorGrading!=0;
+  }
+
+// the feedback drawn by the post pass (IP_Feedback.fx, with the game's mask) - else, as before, the frame of the HUD
+// and the grey of the shaders of the world (Fix 1410)
+bool Viewer::feedbackInPost() const {
+  return postMask!=nullptr && !postRT.isEmpty() && walk;
+  }
+
+// (Fix 1621) Game.dll 0x100a5a50 (the life bar of the HUD) sets the feedback each frame: the threshold is
+// Render.FeedbackHPThreshold + 1 / (max life / 100)^3 (100.0 at 0x10308028: with 200 life 0.2 + 0.125); under it the
+// intensity 1 = 1 - life / (max life x threshold), else 0. Poisoned (the bit 4 of the status of the bar's entity - the
+// bar then green, colours 0x103f2a94): intensity 2 = 1 - intensity 1, and intensity 1 the larger of the two
+void Viewer::feedbackIntensities(float& i1, float& i2) const {
+  i1 = i2 = 0.f;
+  if(!walk || stats.hpMax<=0.f || stats.hp<=0.f) return;
+  i1 = feedbackLowNow();
+  if(world!=nullptr && world->heroHasStatus("poisoned")) {
+    i2 = 1.f-i1;
+    if(i1<i2) i1 = i2;
+    }
+  }
+
+// (Fix 1621) the pictures of the post effects from the game's _special folder (_compiledImage.pak: plain .tga / .dds,
+// read by Tempest), with the sizes eCPostProcessingEffectMain::Create accepts: the noise 128 x 128, the colour tables
+// 256 x 16, the feedback mask 512..1024 - another size and the game leaves the effect out
+void Viewer::postTextures() {
+  if(postTexTried || world==nullptr) return;
+  postTexTried = true;
+  std::string report = "post effects: pictures (eCPostProcessingEffectMain::Create 0x1019c090, Fix 1621):";
+  auto load = [&](const char* name, uint32_t minW, uint32_t maxW, uint32_t minH, uint32_t maxH, std::unique_ptr<Texture2d>& out) {
+    report += std::string(" ") + name;
+    const auto data = world->readFile(name);
+    if(data.empty()) { report += " not in the archives (the effect off);"; return; }
+    try {
+      MemReader rd(reinterpret_cast<const char*>(data.data()),data.size());
+      Pixmap pm(rd);
+      if(pm.w()<minW || pm.w()>maxW || pm.h()<minH || pm.h()>maxH) {
+        report += " " + std::to_string(pm.w()) + "x" + std::to_string(pm.h()) + " - not the size the game takes (the effect off);";
+        return;
+        }
+      out = std::make_unique<Texture2d>(device.texture(pm,false));
+      report += " " + std::to_string(pm.w()) + "x" + std::to_string(pm.h()) + " read;";
+      }
+    catch(const std::exception& e) {
+      report += std::string(" not read (") + e.what() + ");";
+      }
+    };
+  load("G3_Noisy_Urban.tga",128,128,128,128,postNoise);
+  load("G3_Color_LUT_HDR.tga",256,256,16,16,postLut[0]);
+  load("G3_Color_LUT_LDR.tga",256,256,16,16,postLut[1]);
+  load("G3_Masked_Urban.dds",512,1024,512,1024,postMask);
+  if(world->onLog) world->onLog(report);
+  }
+
+// (Fix 1621) the post passes, after the 3D picture is in sceneRT: the bloom (a quarter of the size: the mask, blurred
+// along x, along y), then the picture on the screen through shader/post.frag. A stage that reads the neighbours of an
+// earlier one that is not a plain read (the edge blur or the blur of the feedback after the depth of field or the
+// bloom; the blur of the feedback after the edge blur) gets the earlier one drawn into a picture of its own first
+void Viewer::drawPost(Encoder<CommandBuffer>& enc) {
+  postTextures();
+  const World& wd = *world;
+  const bool hdr   = settings.effects==2;
+  const bool bloom = settings.effects>=1 && !bloomA.isEmpty();
+  const bool dof   = settings.dof!=0;
+  const bool edge  = settings.edgeBlur!=0;
+  const bool noise = settings.noise!=0 && postNoise!=nullptr;
+  const Texture2d* lut = settings.colorGrading!=0 ? postLut[hdr ? 0 : 1].get() : nullptr;
+  float i1 = 0.f, i2 = 0.f;
+  if(feedbackInPost()) feedbackIntensities(i1,i2);
+  const bool fb = i1>0.f;
+  const Sampler lin = Sampler::bilinear(ClampMode::ClampToEdge);
+  const Sampler pt  = Sampler::nearest(ClampMode::ClampToEdge);
+
+  if(bloom) {
+    struct { float p[4]; } bp = {{0.f,hdr ? wd.glowThreshold : wd.bloomThreshold,hdr ? wd.glowIntensity : wd.bloomIntensity,0.f}};
+    enc.setFramebuffer({{bloomA,Tempest::Discard,Tempest::Preserve}});
+    enc.setPipeline(psoPostBloom);
+    enc.setBinding(0,sceneRT,lin);
+    enc.setPushData(&bp,sizeof(bp));
+    enc.draw(nullptr,0,3);
+    bp = {{1.f,1.f/float(bloomW),0.f,0.f}};
+    enc.setFramebuffer({{bloomB,Tempest::Discard,Tempest::Preserve}});
+    enc.setPipeline(psoPostBloom);
+    enc.setBinding(0,bloomA,lin);
+    enc.setPushData(&bp,sizeof(bp));
+    enc.draw(nullptr,0,3);
+    bp = {{1.f,0.f,1.f/float(bloomH),0.f}};
+    enc.setFramebuffer({{bloomA,Tempest::Discard,Tempest::Preserve}});
+    enc.setPipeline(psoPostBloom);
+    enc.setBinding(0,bloomB,lin);
+    enc.setPushData(&bp,sizeof(bp));
+    enc.draw(nullptr,0,3);
+    }
+
+  struct Push { float on[4], on2[4], texel[4], dof[4], dof2[4], noise[4], noise2[4], fb[4]; };
+  static_assert(sizeof(Push)<=128, "push constants");
+  Push base = {};
+  base.texel[0] = 1.f/float(sceneW); base.texel[1] = 1.f/float(sceneH);
+  base.texel[2] = (hdr ? wd.glowAberration : wd.bloomAberration)/float(bloomW);
+  base.texel[3] = (hdr ? wd.glowAberration : wd.bloomAberration)/float(bloomH);
+  base.dof[0] = 20.f; base.dof[1] = drawDistance()*1.5f;     // the planes of render()
+  base.dof[2] = wd.dofStart; base.dof[3] = 1.f/std::max(1.f,wd.dofEnd-wd.dofStart);
+  base.dof2[0] = wd.dofMaxBlur;
+  {
+    // eCIPImageFilterNoise::PreExecuteFilterShader (0x1011a3b0): the noise repeated (the size of the picture / its
+    // own) and shifted each frame by the next of 32 pairs (0x104267d8)
+    static const float shift[32][2] = {
+      {0.f,0.f},{0.01001f,4.508683f},{1.546434f,6.469924f},{4.680075f,3.838984f},{2.802332f,7.167699f},{6.58272f,5.972838f},
+      {1.392865f,6.871548f},{5.684011f,4.10828f},{2.431959f,0.119877f},{0.731223f,2.915616f},{1.178503f,1.327189f},{7.9082f,3.565538f},
+      {0.952666f,0.037355f},{0.071291f,3.023041f},{4.253304f,4.569475f},{1.329875f,5.304361f},{3.606311f,2.816981f},{0.456313f,4.861476f},
+      {6.266549f,6.42085f},{4.159062f,2.415601f},{7.007782f,5.81341f},{7.647206f,7.405744f},{4.314829f,1.138707f},{3.696646f,1.882626f},
+      {6.897915f,1.676809f},{6.237251f,6.749229f},{7.974364f,7.997559f},{4.891995f,3.1395f},{2.129704f,2.378246f},{6.721152f,0.189947f},
+      {3.006928f,0.740989f},{5.417646f,0.449721f}};
+    const uint32_t k = postNoiseFrame++ & 31u;
+    base.noise[0] = float(w())/128.f; base.noise[1] = float(h())/128.f;
+    base.noise[2] = shift[k][0]; base.noise[3] = shift[k][1];
+    base.noise2[0] = wd.noiseThreshold; base.noise2[1] = wd.noiseIntensity;
+  }
+  base.fb[0] = wd.feedbackRed; base.fb[1] = wd.feedbackGreen; base.fb[2] = wd.feedbackGray;
+
+  auto bindAll = [&](Attachment& src, bool bloomOn) {
+    enc.setPipeline(psoPost);
+    enc.setBinding(0,src,lin);
+    enc.setBinding(1,zbuffer,pt);
+    if(bloomOn) enc.setBinding(2,bloomA,lin); else enc.setBinding(2,*postBlank,lin);
+    enc.setBinding(3,noise ? *postNoise : *postBlank,Sampler::nearest(ClampMode::Repeat));
+    enc.setBinding(4,lut!=nullptr ? *lut : *postBlank,lin);
+    enc.setBinding(5,postMask!=nullptr ? *postMask : *postBlank,Sampler::bilinear(ClampMode::Repeat));
+    };
+
+  // the stages before the last pass, each into the other picture
+  Attachment* src = &sceneRT;
+  Attachment* other = &postRT;
+  bool bloomLeft = bloom, dofLeft = dof, edgeLeft = edge;
+  int passes = 0;
+  auto stage = [&](bool withDof, bool withEdge) {
+    Push pp = base;
+    pp.on[0] = bloomLeft ? 1.f : 0.f;
+    pp.on[1] = withDof ? 1.f : 0.f;
+    pp.on[2] = withEdge ? 1.f : 0.f;
+    enc.setFramebuffer({{*other,Tempest::Discard,Tempest::Preserve}});
+    bindAll(*src,bloomLeft);
+    enc.setPushData(&pp,sizeof(pp));
+    enc.draw(nullptr,0,3);
+    std::swap(src,other);
+    bloomLeft = false;
+    if(withDof) dofLeft = false;
+    if(withEdge) edgeLeft = false;
+    ++passes;
+    };
+  if((edgeLeft || fb) && (dofLeft || bloomLeft))
+    stage(dofLeft,false);
+  if(edgeLeft && fb)
+    stage(false,true);
+
+  // the last pass: onto the screen, stretched from the 3D picture's size (as the blit of Fix 1047), the HUD after it
+  enc.setFramebuffer({{swapchain[swapchain.currentImage()],Vec4(0,0,0,1),Tempest::Preserve}});
+  Push pp = base;
+  pp.on[0] = bloomLeft ? 1.f : 0.f;
+  pp.on[1] = dofLeft ? 1.f : 0.f;
+  pp.on[2] = edgeLeft && !dofLeft ? 1.f : 0.f;
+  pp.on[3] = noise ? 1.f : 0.f;
+  pp.on2[0] = lut!=nullptr ? 1.f : 0.f;
+  pp.on2[1] = i1; pp.on2[2] = i2;
+  pp.on2[3] = !dofLeft && !(edgeLeft && !dofLeft) ? 1.f : 0.f;
+  bindAll(*src,bloomLeft);
+  enc.setPushData(&pp,sizeof(pp));
+  enc.draw(nullptr,0,3);
+  ++passes;
+
+  const std::string state = std::string(bloom ? (hdr ? "HDR glow" : "bloom") : "no bloom") + (dof ? ", depth of field" : "") +
+                            (edge ? ", edge blur" : "") + (noise ? ", noise" : (settings.noise ? ", noise (no picture)" : "")) +
+                            (lut ? ", colour table" : (settings.colorGrading ? ", colour table (no picture)" : "")) +
+                            (fb ? ", feedback" : "") + "; passes " + std::to_string(passes + (bloom ? 3 : 0));
+  if(state!=postLogged && world->onLog) {
+    postLogged = state;
+    char b[260];
+    std::snprintf(b,sizeof(b),"post effects (Fix 1621): %s; picture %ux%u, bloom %ux%u, DOF %.0f-%.0f cm blur %.1f px, feedback %.2f / %.2f",
+                  state.c_str(),sceneW,sceneH,bloomW,bloomH,double(wd.dofStart),double(wd.dofEnd),double(wd.dofMaxBlur),double(i1),double(i2));
+    world->onLog(b);
+    }
+  }
+
 // (Fix 1410) IP_Feedback.fx of the post effects (Engine.dll eCPostProcessingEffectMain: FeedbackIntensity1/2, Red, Green,
 // Gray; ge3.ini Render.FeedbackHPThreshold and the intensities). As the PC shows it (the user's screenshots, 22.12): at
 // low life a ragged red frame round the screen and the picture grey; poisoned the same frame green, the colours kept.
 // Who sets the intensities each frame is in Game.dll (not read): the frame grows from the threshold to no life [zgad],
 // beats about once a second [zgad, Fix 944]; the frame is a mask of our own (noise drawn once) - the textures and the
 // blur of IP_Feedback.fx / IP_EdgeBlur.fx are not used (the port has no post pass)
+// (Fix 1621) the threshold as Game.dll 0x100a5a50: Render.FeedbackHPThreshold + 1 / (max life / 100)^3
 float Viewer::feedbackLowNow() const {
   if(stats.hpMax<=0.f || stats.hp<=0.f) return 0.f;
-  const float thr = world!=nullptr ? std::clamp(world->feedbackHP,0.01f,1.f) : 0.25f;
+  const float f = stats.hpMax/100.f;
+  const float thr = std::max(0.01f,(world!=nullptr ? world->feedbackHP : 0.25f) + 1.f/std::max(f*f*f,0.001f));
   const float frac = stats.hp/stats.hpMax;
   return frac>=thr ? 0.f : std::clamp(1.f-frac/thr,0.f,1.f);
   }
 
 float Viewer::feedbackGrayNow() const {
-  if(!walk) return 0.f;
+  if(!walk || feedbackInPost()) return 0.f;   // (Fix 1621) the post pass takes the colours away itself
   const float low = feedbackLowNow();
   if(low<=0.f) return 0.f;
   const float gray = world!=nullptr ? world->feedbackGray : 1.f;
@@ -8846,7 +9096,7 @@ float Viewer::feedbackGrayNow() const {
   }
 
 void Viewer::paintBloodScreen(Painter& p) {
-  if(stats.hpMax<=0.f || stats.hp<=0.f) return;
+  if(stats.hpMax<=0.f || stats.hp<=0.f || feedbackInPost()) return;   // (Fix 1621) drawn by shader/post.frag then
   const bool poisoned = world!=nullptr && world->heroHasStatus("poisoned");
   const float low = feedbackLowNow();
   if(low<=0.f && !poisoned) return;
@@ -15053,6 +15303,11 @@ void Viewer::paintOptions(Painter& p) {
       add("Kontrast",{"niski","normalny","wysoki"},&st.contrast,ActContrast);
       add("Oświetlenie świata",{"słońce x1","słońce x2","słońce x2,5","słońce x3 (jak w grze)"},&st.sunLight,ActSunLight);
       add("Efekty",{off,text("HUD_Slider_Value_Bloom","Bloom"),"HDR"},&st.effects,ActEffects);
+      // (Fix 1621) the post effects of the game's options (Options.* DepthOfField, Antialiasing, Noise, ColorGrading)
+      add("Głębia ostrości",onoff,&st.dof,ActDof);
+      add("Wygładzanie krawędzi",onoff,&st.edgeBlur,ActEdgeBlur);
+      add("Szum obrazu",onoff,&st.noise,ActNoise);
+      add("Korekcja kolorów",onoff,&st.colorGrading,ActColorGrading);
       add("Deszcz",onoff,&st.rain,ActRain);
       add("Mgła",onoff,&st.fog,ActFog);
       add("Trawa",{"brak","rzadka, 50 m","pełna, 65 m","pełna, 75 m","ultra, 100 m"},&st.grass,ActGrass,true);
@@ -16689,6 +16944,13 @@ void Viewer::applyQualityProfile(Opts& o, int q) {
   static const int rscale[] = {3,2,2,1,0};    // 55%, 70%, 70%, 85%, 100%
   o.distance = dist[q]; o.textures = tex[q]; o.grass = grass[q]; o.shadows = shad[q]; o.relief = rel[q];
   o.effects = fx[q]; o.texFilter = tf[q]; o.renderScale = rscale[q];
+  // (Fix 1621) the post effects as the game's preset (ge3.ini [Options.*] DepthOfField, Antialiasing, Noise, ColorGrading)
+  // of the player's file; without it the values of the game's own ge3.ini (DOF 0/0/1/1; Antialiasing and Noise 0 at Low,
+  // 1 at VeryHigh - Medium and High there not known: 0 [zgad]; ColorGrading 0). Ultra (ours) as VeryHigh
+  static const int defPost[4][4] = {{0,0,0,0},{0,0,0,0},{1,0,0,0},{1,1,1,0}};
+  const int g = std::min(q,3);
+  auto pick = [&](int k) { const int v = gPresetPost[g][k]; return v>=0 ? std::clamp(v,0,1) : defPost[g][k]; };
+  o.dof = pick(0); o.edgeBlur = pick(1); o.noise = pick(2); o.colorGrading = pick(3);
   }
 
 void Viewer::benchApply(const Opts& o) {

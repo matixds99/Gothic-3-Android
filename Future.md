@@ -107,7 +107,7 @@ Zasady:
 - ~~Światło wypalone w wierzchołkach (`vCol1 × 4`) – Fix 1392/1393: kolory `.xlmp` dla każdego postawionego obiektu (GUID encji z komórki).~~
 - Obrazki lightmap typu Mixed (`eCLightmapBitmap`: kawałki tekstury na współrzędnych lightmapy, `CreateLightmapUVGroups`) – w nich większość światła ścian lochów (`…SP01_S01_01`: 4079 obrazków); kierunek padania światła (`vTex7`, połysk ze światła statycznego).
 - ~~Rim light (`XFX_PS_RIMLIGHT`)~~ (Fix 1391; bez koloru skóry); połysk od świateł punktowych.
-- ~~Chmury (grubość, kolor) z `WeatherStates.g3ws`~~ – Fix 1620 (kolor i krycie; tekstury chmur encji `eCSkydome_PS` nieczytane). Glow (`GlowIntensity`, `Render.HDRGlowIntensity`) dalej nieużywany.
+- ~~Chmury (grubość, kolor) z `WeatherStates.g3ws`~~ – Fix 1620 (kolor i krycie; tekstury chmur encji `eCSkydome_PS` nieczytane). Glow: ~~`Render.HDRGlowIntensity` dalej nieużywany~~ (Fix 1621: `Render.HDRGlow*` to bloom przy HDR); `GlowIntensity` stanów pogody dalej nieużywany.
 - Tekstury chmur nieba (`eCSkydome_PS`: `CloudTexture1/2`, `CloudSize1/2`, `CloudDirection`) – gdzie leży encja nieba (lista `probki.py`).
 - Burza piaskowa Varantu i mgła z cząsteczkami.
 - Światło własne materiałów z bardziej złożonym grafem (log 22.12, `not drawn`): kryształy (`g3_nature_crystal_green_01_b`), kocioł (`g3_objects_interact_cauldron_01_a`), beczka metalowa, przedmioty (`g3_objects_items_02_a`), śnieg (`SelfIllumination` z osobnego obrazka – maska). Potrzebne: ogólne liczenie grafu (sampler z innym obrazkiem, łącznik z próbką) w shaderze albo wypiekanie do tekstury; log był ograniczony do 60 materiałów (Fix 1390 zostawia w nim tylko te ciekawe).
@@ -148,7 +148,8 @@ Od Fix 1553 plan pracy z DLL prowadzimy w `x86.md` (otwarte punkty niżej przeni
 - Lasy horyzontu na łatach `.xlmsh` (U2.3).
 - ~~Tekstury poziomu 3 („pełne”, `TextureQuality` 3) i anizotropia 16× (U4).~~ – odczyt przy Fix 1617: suwak `TextureQuality` gry 1..3 to etap `LOD-Quality` 0..2 (Game.dll 0x100af5f0), więc „wysoka” portu = poziom 3 gry; „anizotropowe” portu = maksimum urządzenia (Tempest `maxAnisotropy`, Adreno 16×). Poziomów 2×/4× Tempest nie daje.
 - Progi odcinania gry `fScreenObjectDistanceCulling` / `fGlobalVisualLoDFactor` zamiast naszego `sizeCull`.
-- Głębia ostrości, `Noise`, `LensFlare`, `ColorGrading`, poziomy `ShadowQuality` 1–4 z silnika. DOF to filtr `eCIPImageFilterDOF` z shaderem `IP_DOF.fx` (Engine.dll 0x10115ab0) – potrzebne próbki shaderów `IP_*.fx` (`Feedback` jest od Fix 1410).
+- ~~Głębia ostrości, `Noise`,~~ `LensFlare`, ~~`ColorGrading`,~~ poziomy `ShadowQuality` 1–4 z silnika. ~~DOF to filtr `eCIPImageFilterDOF` z shaderem `IP_DOF.fx` (Engine.dll 0x10115ab0) – potrzebne próbki shaderów `IP_*.fx` (`Feedback` jest od Fix 1410).~~ – Fix 1621 (głębia ostrości, bloom, rozmycie krawędzi, szum, tablica kolorów, feedback z maską gry). Zostaje `LensFlare` i poziomy cieni.
+- Wypalanie świateł edytora (`IP_CreateLightmaps.fx` z próbek `ipfx`): zanik światła punktowego (natężenie / odległość) × (1 − (d/R)²) i cienie PCF – porównać ze światłami punktowymi portu (`nearLights`), które mają własny zanik.
 
 ## Wydajność
 
