@@ -2141,8 +2141,21 @@ pod stopami i efektów `EFF_Step_Human_*` co bohater. Pozostałe typy aktorów n
   `EFF_Step_<Human|Orc|Default>_Land_<materiał>_01` (w wodzie materiał Water); `_Stop_` (0x100dd590) gra tylko wczytuje
   w `GetDependencies`, nie gra;
 - bohater miał kroki z dwóch dróg naraz (kontakty z ruchu 0,1 / 0,6 i licznik drogi Fix 1030 co 75 / 115 / 150 cm) –
-  zostały kontakty z ruchu, jak w grze; zastępcze `earth_01` dla materiału bez efektu (skóra, glina) usunięte – gra go
-  nie szuka (`gCEffectSystem::StartEffect` 0x10060850: brak w mapie – nic).
+  zostały kontakty z ruchu, jak w grze.
+
+**Fix 1631 – materiał podłoża i głośność:**
+- `gCCharacterMovement_PS::FindFloorWaterCeiling` (`Game.dll` 0x100eb030) bierze materiał trafionego podłoża z raportu
+  `eCPhysicsScene::TraceRayNearestHit` (+100) i zostawia tylko 1 Wood, 3 Water, 4 Stone, 5 Earth, 11 Snow, 15 Grass,
+  19 Damage, 20 Sand; każdy inny (Metal, Ice, Leather, Clay, Glass, Flesh, Debris, Foliage, Magic, None) to 5 Earth.
+  Bez trafienia – 0, nazwa wtedy według klimatu (0x100dd870). Ten sam materiał (pole +0xf8) biorą kroki, lądowanie
+  i ślizg (`SetEffectsByMode` 12). Port tego nie robił: na glinie (Reddock) bohater szedł bezgłośnie. **[zgad]** None
+  w porcie dalej według klimatu (teren z siatek sektorów nie ma materiału);
+- `gCEffectCommandPlaySound::Execute` (0x100582c0) → `eCAudioModule::PlaySample3D` (`Engine.dll` 0x10054f80; grupa 3,
+  `Volume`, `MinDistance`, `MaxDistance`): dźwięk 3D bez własnego spadku – domyślny logarytmiczny FMOD: pełny do
+  `MinDistance`, dalej `MinDistance / odległość`, od `MaxDistance` już nie cichnie (`MinDistance / MaxDistance`);
+  słuchacz przy kamerze (`eCAudioModule::UpdateListener` 0x100547b0). Port wcześniej nie grał dźwięku dalej niż
+  `MaxDistance` i OpenAL ściszał go drugi raz (liniowo do zera przy `MaxDistance`);
+- FMOD: 64 kanały (`FMOD::System::init`, `eCAudioSystem::Create`), `set3DSettings` z 100 (jednostek na metr).
 
 **Log:** `fx: effect eff_step_human_walk_left_earth_01 … (step, material N)` (każda nazwa raz),
 `fx: effect eff_ani_fight_draw_1hsword_01 … (draw NAZWA, damage type N, use type N)`,

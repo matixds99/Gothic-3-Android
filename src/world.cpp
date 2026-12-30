@@ -11348,7 +11348,13 @@ bool World::stepEffect(const char* kind, int gait, bool right, const Float3& fee
   // the world files (only the ambient sounds .ams have one): Varant taken as 2, Nordmar as 1 - ours
   static const char* names[21] = {nullptr,"wood","metal","water","stone","earth","ice","leather","clay","glass","flesh",
                                   "snow","debris","foliage","magic","grass",nullptr,nullptr,nullptr,"damage","sand"};
-  uint8_t m = groundMaterial(feet);
+  const uint8_t raw = groundMaterial(feet);
+  uint8_t m = floorMaterial(feet);
+  // (Fix 1631) each material of the floors turned into Earth by FindFloorWaterCeiling: in the log once
+  if(m!=raw && onLog && floorMaterialLogged.insert(raw).second)
+    onLog(std::string("steps: floor material ") + std::to_string(int(raw)) + (raw<21 && names[raw] ? std::string(" (") + names[raw] + ")" : std::string()) +
+          " -> 5 Earth (gCCharacterMovement_PS::FindFloorWaterCeiling 0x100eb030 keeps only Wood, Water, Stone, Earth, Snow, Grass, "
+          "Damage, Sand; Fix 1631)");
   // gCCharacterMovement_PS::CheckChangedMovementStates (Game.dll 0x100e5cd0): feet more than 1 cm under a water
   // surface: the floor material is Water (OnFloorMaterialChanged(3)) - the steps splash (eff_step_human_*_water)
   float wy = 0;
@@ -11399,6 +11405,22 @@ uint8_t World::groundMaterial(const Float3& feet) const {
   if(raycast(feet+Float3{0,30.f,0},Float3{0,-1,0},80.f,t,nullptr,&s))
     return s;
   return 0;
+  }
+
+// gCCharacterMovement_PS::FindFloorWaterCeiling (Game.dll 0x100eb030): the material of the floor hit (the query report
+// of TraceRayNearestHit, +100) is kept when it is 1 Wood, 3 Water, 4 Stone, 5 Earth, 11 Snow, 15 Grass, 19 Damage or
+// 20 Sand - any other becomes 5 Earth (Clay, Leather, Metal, Ice, Glass, Flesh, Debris, Foliage, Magic: g3.efm has no
+// steps of them); no floor hit - 0, the name then by the climate (0x100dd870). The port's floors whose material it does
+// not know (the meshes of the sectors, shapes without Material) are 0 too: by the climate as before - ours (the game
+// would say Earth for a None of a floor it hit)
+uint8_t World::floorMaterial(const Float3& feet) const {
+  const uint8_t m = groundMaterial(feet);
+  switch(m) {
+    case 0: case 1: case 3: case 4: case 5: case 11: case 15: case 19: case 20:
+      return m;
+    default:
+      return 5;
+    }
   }
 
 // (Fix 1071) the ObjectDetails of the options: the values of ge3.ini (none read: the engine's defaults 1.0 and the

@@ -358,8 +358,13 @@ Zasady:
 - Fix 1624: próg feedbacku = `Render.FeedbackHPThreshold` + 1/(maks. życia/100)³ – przy 200 życia ramka od ok. 33 %;
   porównać z PC, od ilu punktów życia pojawia się ramka.
 
+- Fix 1631 (materiał podłoża, głośność efektów, kompiluje się, w grze nie sprawdzone): kroki bohatera słychać w Reddock;
+  w logu raz `steps: floor material 8 (clay) -> 5 Earth (… 0x100eb030 …; Fix 1631)` i linie `fx sound: … - Volume …,
+  MinDistance …, MaxDistance …, N cm from the camera: volume …` (głośność kroków); mniej `sounds: 32 effect voices busy`.
+  Porównać z PC, czy dalekie dźwięki (kury, mewy) nie są za głośne.
 - Fix 1629–1630 (kroki, bandyci, kompiluje się, w grze nie sprawdzone):
-  - kroki bohatera pojedyncze (nie dublowane), na skórze i glinie cisza jak w grze (porównać z PC, np. dywan w namiocie);
+  - kroki bohatera pojedyncze (nie dublowane), ~~na skórze i glinie cisza jak w grze~~ (Fix 1631: błąd – gra daje tam
+    Earth);
     stworzenia (dzik, wilk, pełzacz) słychać przy chodzie; lądowanie po skoku: `hero landed after … EFF_Step_Human_Land_…
     started` (albo `not in g3.efm`);
   - bandyci: przy towarzyszu `… a companion of the hero, but GetOutlawAttitude 4 … (Fix 1630)`; bandyci atakują mieszkańców

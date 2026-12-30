@@ -1136,9 +1136,14 @@ Spis sekcji: Walka: śmierć, ogłuszenie, ciosy, wartości · Statusy i ochrony
 - **[zgad]** Kształt łuku słońca i księżyca portu (gra: nachylenie 60°/50° względem encji `World_MCP`); czas zgodny.
 - **[zgad]** Ziemia pod opadami szukana pionowo (`groundHeight`), gra śledzi promień wzdłuż `Direction`.
 - **[zgad]** Klimat materiału kroków (efekty `eff_step_*`) dalej według krainy, nie z pogody.
-- (Fix 1629, odczyt) Kroki na skórze (materiał 7) i glinie (8) – cisza: `g3.efm` nie ma tych efektów, a gra nie szuka
+- ~~(Fix 1629, odczyt) Kroki na skórze (materiał 7) i glinie (8) – cisza: `g3.efm` nie ma tych efektów, a gra nie szuka
   zastępstwa (`gCEffectSystem::StartEffect` 0x10060850). Zastępcze `earth_01` portu (Fix 1030) usunięte razem z podwójną
-  drogą kroków bohatera.
+  drogą kroków bohatera.~~ – błędny odczyt, poprawione w Fix 1631: materiał zamienia wcześniej
+  `FindFloorWaterCeiling` (0x100eb030) – poza Wood, Water, Stone, Earth, Snow, Grass, Damage, Sand każdy to Earth.
+- **[zgad]** (Fix 1631) Podłoże z materiałem 0 (None) w porcie: według klimatu (Varant piasek, Nordmar śnieg). Gra przy
+  trafionym podłożu z None dałaby Earth, ale port nie zna materiału terenu z siatek sektorów (też 0), więc klimat zostaje.
+- **[nasze]** (Fix 1631) Pula dźwięków efektów: 32 głosy (gra: 64 kanały FMOD na wszystkie dźwięki, `System::init`
+  w `eCAudioSystem::Create`); `nosound.ogg` (pusty plik efektów) nie zajmuje głosu.
 - **[zgad]** `drawFires` – zgadywane płomienie, używane tylko gdy brak mapy efektów.
 
 ## Dźwięk

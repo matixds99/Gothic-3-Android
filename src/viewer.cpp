@@ -9611,7 +9611,7 @@ void Viewer::slideUpdate(float dt, const Float3& dir, float len, bool hasGround)
     // SetEffectsByMode (Game.dll 0x100e7c50), mode 12: eff_ani_slide_<the material>, else eff_ani_slide_earth_01
     static const char* names[21] = {nullptr,"wood","metal","water","stone","earth","ice","leather","clay","glass","flesh",
                                     "snow","debris","foliage","magic","grass",nullptr,nullptr,nullptr,"damage","sand"};
-    const uint8_t m = world->groundMaterial(heroPos);
+    const uint8_t m = world->floorMaterial(heroPos);   // (Fix 1631) the material of the floor as the movement keeps it
     const char* mat = m<21 ? names[m] : nullptr;
     if(mat!=nullptr && (world->startEffect(std::string("eff_ani_slide_")+mat,heroPos,"ZS_Slide",false) ||
                         world->startEffect(std::string("eff_ani_slide_")+mat+"_01",heroPos,"ZS_Slide",false)))
@@ -15973,18 +15973,23 @@ void Viewer::playEffectSound(const World::FightSound& event) {
     if(world->onLog) world->onLog("fx sound: no audio file for " + sample);
     return;
     }
+  // (Fix 1631) nosound.ogg: the silent file the effects name where they have no sound (the cock's crow of the chickens):
+  // it held a voice of the effects for nothing, among the steps
+  if(stem.ends_with("nosound")) {
+    if(world->onLog && fxFarLogged.insert(stem).second)
+      world->onLog("fx sound: " + sample + " is the silent file - not played (no voice taken; Fix 1631, logged once)");
+    return;
+    }
   const float dx = event.pos.x-camPos.x, dy = event.pos.y-camPos.y, dz = event.pos.z-camPos.z;
   const float distance = std::sqrt(dx*dx+dy*dy+dz*dz);
   float volume = std::max(0.f,event.volume);
-  if(event.maxDistance>0.f && distance>event.maxDistance) {
-    // (Fix 1628) the log: each sound once (the first 40) - out of hearing of the camera by its MaxDistance
-    if(world->onLog && fxFarLogged.size()<40 && fxFarLogged.insert(stem).second)
-      world->onLog("fx sound: " + sample + " not played: " + std::to_string(int(distance)) + " cm from the camera, beyond its MaxDistance " +
-                   std::to_string(int(event.maxDistance)) + " (Fix 1628: logged once)");
-    return;
-    }
+  // (Fix 1631) eCAudioModule::PlaySample3D (Engine.dll 0x10054f80; gCEffectCommandPlaySound::Execute, Game.dll
+  // 0x100582c0): the sound 3D (ModifyMode 8 -> 0x10) with no rolloff of its own - FMOD's default, the logarithmic one:
+  // full up to MinDistance, MinDistance / distance past it, and from MaxDistance on it stops getting quieter (it stays at
+  // MinDistance / MaxDistance); the listener at the camera (eCAudioModule::UpdateListener 0x100547b0). Before, a sound
+  // past its MaxDistance was not played and OpenAL made it quieter once more (linear to 0 at MaxDistance)
   if(event.minDistance>0.f && distance>event.minDistance)
-    volume *= event.minDistance/distance;
+    volume *= event.minDistance/(event.maxDistance>event.minDistance ? std::min(distance,event.maxDistance) : distance);
   if(volume<=0.001f)
     return;
   if(!fightVoice(volume,file))
@@ -16006,11 +16011,16 @@ void Viewer::playEffectSound(const World::FightSound& event) {
       }
     fightPlaying.push_back(sound->load(*decoded));
     auto& playing = fightPlaying.back();
-    playing.setPosition(event.pos.x,event.pos.y,event.pos.z);
-    if(event.maxDistance>0.f)
-      playing.setMaxDistance(event.maxDistance);
+    playing.setPosition(event.pos.x,event.pos.y,event.pos.z);   // (Fix 1631) only for the side: its distance is in volume
     playing.setVolume(volume*volOf(3));   // (Fix 1318) effects
     playing.play();
+    // (Fix 1631) the first 60 files played: their values of g3.efm and the volume they got (the steps' loudness)
+    if(world->onLog && fxVolumeLogged.size()<60 && fxVolumeLogged.insert(stem).second) {
+      char b[200];
+      std::snprintf(b,sizeof(b)," - Volume %.2f, MinDistance %d, MaxDistance %d, %d cm from the camera: volume %.3f x effects %.2f (Fix 1631, once)",
+                    double(event.volume),int(event.minDistance),int(event.maxDistance),int(distance),double(volume),double(volOf(3)));
+      world->onLog("fx sound: " + file + b);
+      }
     }
   catch(const std::exception& e) {
     if(world->onLog) world->onLog("fx sound " + file + ": " + e.what());

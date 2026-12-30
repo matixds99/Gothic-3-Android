@@ -187,9 +187,12 @@ class World {
     // First hit of the segment o + d*t, t in [0,maxT] (d normalized); false: nothing hit
     bool raycast(const Float3& o, const Float3& d, float maxT, float& t, Float3* normal = nullptr,
                  uint8_t* surface = nullptr) const;
-    // what the ground is made of (by the name of its texture): for the sound of the steps
     // the eEShapeMaterial under the feet: of the collision shape of the entity whose mesh it is (0 None: none known)
     uint8_t groundMaterial(const Float3& feet) const;
+    // (Fix 1631) the floor material of a movement as gCCharacterMovement_PS::FindFloorWaterCeiling (Game.dll 0x100eb030)
+    // keeps it: Wood, Water, Stone, Earth, Snow, Grass, Damage, Sand as they are, any other of the floor hit - Earth (5);
+    // 0 no floor or none known
+    uint8_t floorMaterial(const Float3& feet) const;
     // (Fix 1400) gCDamage_PS of a static entity (the lava of the furnace in Nordmar): the damager of AssessHit when the
     // feet are on its mesh (DoLogicalDamage 0x100b4f50 with no inflictor). groundDamage: 1 + the one under the feet, 0 none
     struct EnvDamage { int type = 0; int amount = 0; float mult = 1.f; std::string mesh; };
@@ -2897,6 +2900,7 @@ class World {
     bool                              vfxIndexed = false;
     std::unordered_map<std::string,std::string> vfxByName;  // (Fix 1213) lower case VFX template name -> GUID ("" none)
     std::unordered_set<std::string>   effectsLogged;      // effects started without logEach: written once
+    std::unordered_set<int>           floorMaterialLogged; // (Fix 1631) the floor materials turned into Earth: written once
     std::unordered_map<std::string,std::unique_ptr<g3::ParticleTemplate>> vfxParticles;  // by GUID (null: none)
     std::vector<const Tempest::Texture2d*> partTextures;    // a particle's texture slot -> texture
     std::unordered_map<std::string,int> partTextureSlot;
