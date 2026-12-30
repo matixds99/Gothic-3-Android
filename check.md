@@ -11,6 +11,23 @@ Zasady:
 
 ## Postacie i walka
 
+- Fix 1607–1612 (SI NPC wobec NPC, 30.12): kompiluje się, w grze nie sprawdzone. Do sprawdzenia w logu po zwykłej grze
+  (las, farmy, okolice miast; odesłać `Gothic3-log.txt`):
+  - `perception: X ZS_Attack towards Y (AssessTarget, AttackReason 12, AssessActivePerception of X)` – człowiek lub ork
+    atakuje potwora obok (12 Enemy), drapieżnik zdobycz (14 Prey, np. wilk ścierwojada); `ZS_Flee from Y (AssessActivePerception …)`
+    – ucieczka (6 Panic). Czy walka wygląda jak na PC (nikt nie stoi, ofiara się broni, potem `ZS_EatBody`);
+  - wrogie stworzenie bez celu: `… towards the hero: a hostile creature - the port's fight (Fix 1608)` tylko raz na stworzenie;
+    czy dziki / gobliny nie odciągają się od bohatera dziwnie;
+  - `left to the port's fight - a battle the port shares out itself (Fix 1607)` w najeździe na Ardeę i bitwach miast: walka
+    jak dotąd, bez nowych przepychanek celów (najazd przejść do końca);
+  - `dropped: N cm from the hero, outside the region of interest 4000` zamiast 2500 (Fix 1609);
+  - dobijanie: `ZS_Attack_End: its foe X lies … - ZS_Attack_FinishingAttack (0x10018860, Fix 1610)`, potem
+    `FinishingAttack kills X lying down`; albo `would finish …, but …` z przyczyną;
+  - `leaves its foe … for …, who struck it (OnTouchDamage 0x100b47b0, Fix 1611)` – uderzony przez bohatera porzuca zdobycz;
+  - zabicie zwierzęcia: `crime: <zwierzę> killed by the hero: SendPerceptionMurder …` (Fix 1612); kura, świnia albo krowa
+    przy chłopie – `Livestock of … in <miasto>` i atak właściciela (`AttackReason 2`), jak na PC.
+  Ryzyko: więcej walk przy bohaterze (koszt klatki), mieszkańcy miast rzucający się na potwory, które bohater przyprowadzi.
+
 - Fix 1606 (kradzież, log 27.12): zerwać roślinę w Reddock obok strażników, także pod drzewem lub daszkiem – nikt nie
   atakuje; w logu `a plant under a roof, no AI zone with a SecurityLevel: no theft (Fix 1606 …)` zamiast `theft indoors: …`.
   Przedmiot (nie roślina) zabrany w domu nadal widziany jak dotąd (Fix 1349).

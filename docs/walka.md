@@ -767,7 +767,8 @@ Tekst w interpreterze ma przed sobą dword licznika (niski short); `~bCString` z
 - Port (Fix 564): zabicie osoby przez bohatera trafia do `World::takeCrimes` jako 4; `crimesUpdate` woła
   `SendPerceptionMurder` (zabójca = bohater). Świadek: `LastPlayerCrime` 4, `ZS_Attack` na bohatera; miasto liczy
   morderstwo raz, gdy ktoś je zapamiętał. Bez DLL: morderstwo tylko pokojowej osoby (nasze). Log `crime: … killed by
-  the hero: SendPerceptionMurder …`.
+  the hero: SendPerceptionMurder …`. Fix 1612: także zabite stworzenie (bez orków), miasto liczy rodzaj z
+  `LastPlayerCrime` świadków (1 Livestock, 4 Murder) – opis w „SI NPC wobec NPC poza walką”.
 - **`GetPlayerSkillDamageBonus`** (0x1002e410, self = broń bohatera, other = trafiony, param = cios przed premią):
   czar – premia równa ciosowi przy perku maga bóstwa czaru; pocisk (`FUN_1002af70`: zadający to przedmiot) – według
   `GetUseType` zadającego, czyli **pocisku**: 4 Arrow → `Perk_Bow_3` 25, `_2` +25, łowca + cios (`Perk_Hunter_1`, gdy
@@ -782,8 +783,8 @@ Tekst w interpreterze ma przed sobą dword licznika (niski short); `~bCString` z
   `guardContext`, z porównaniem w logu.
 - **`HasAttackReasonToKill`** (0x100103b0): cel = drugi i powód 12 Enemy, 13 Murder, 19 Revolution, 20 Kill (10
   GateGuard / 11 Intruder wobec gracza – gdy postawa strefy ≠ 1). **`HasAttackReasonToWatch`** (0x10010550): 17
-  Duel, 18 Arena, 20 Kill. Port (Fix 566): przy ogłuszeniu przez postać tylko log, co zrobiłaby gra (dobijanie nie
-  istnieje w porcie).
+  Duel, 18 Arena, 20 Kill. Port (Fix 566): przy ogłuszeniu przez postać tylko log, co zrobiłaby gra; od Fix 1610 NPC
+  dobija NPC (`ZS_Attack_FinishingAttack`), opis w „SI NPC wobec NPC poza walką”.
 - `gEAttackReason`: 0 None, 1 LeaveZone, 2 Livestock, 3 StopThief, 4 Theft, 5 UseInteractObject, 6 ReactToWeapon,
   7 Angry, 8 StopFight, 9 ReactToDamage, 10 GateGuard, 11 Intruder, 12 Enemy, 13 Murder, 14 Prey, 15 DriveAway,
   16 PlayerCommand, 17 Duel, 18 Arena, 19 Revolution, 20 Kill. `gEAIMode` (wartości z rejestracji
@@ -5462,14 +5463,49 @@ Port:
 - Śmierć zadana przez NPC → `SendPerceptionMurder(ofiara, zabójca)` po klatce walki (`onNpcKilled`), tak jak dla
   gracza, bez liczenia przestępstw miasta (`LastPlayerCrime` dotyczy tylko gracza).
 - `GetCurrentTarget` NPC walczącego z innym NPC zwraca tego NPC (wcześniej gracza albo None).
-- **[zgad]** Koniec takiego `ZS_Attack`: przeciwnik leży (AIMode 8) albo nie żyje → `ZS_Attack_End` i rutyna; dobijania
-  (`HasAttackReasonToKill`, `FinishingAttack`) port dla NPC nie ma. Przeciwnik dalej niż 2500 cm od bohatera (9000 w
-  najeździe) albo poza walką portu → zlecenie odrzucone (walka portu działa tylko przy bohaterze).
+- **[zgad]** Koniec takiego `ZS_Attack`: przeciwnik leży (AIMode 8) albo nie żyje → `ZS_Attack_End` i rutyna; dobijanie
+  przy `HasAttackReasonToKill` – Fix 1610 (niżej). Przeciwnik dalej od bohatera niż `Entity.ROI` (4000; do Fix 1609:
+  2500 cm portu; 9000 w najeździe) albo poza walką portu → zlecenie odrzucone.
 - Koszt: percepcja idzie jak w grze, raz na cios; odbiorcy to `GetNPCs` portu (do 64 najbliższych bohatera w ROI).
   Pętle przerywa sam skrypt: odbiorca w `AIMode` 3 (walczy) albo 2 (ogląda) nie dostaje `AssessFightSound` drugi raz.
 - Log: `perception: <ofiara> SendPerceptionFightSound (gEAction N, attacker <napastnik>) = …`, `perception: X ZS_Attack
   towards Y (AssessTarget, AttackReason R, SendPerceptionFightSound of A vs V)`, `perception: X ZS_Flee from Y (…)`,
   `perception: V killed by K: SendPerceptionMurder …`, `perception: X ZS_Attack_End: its foe Y is down/dead/gone`.
+
+## SI NPC wobec NPC poza walką (Fix 1607–1612)
+
+- **`AssessActivePerception` wobec NPC (Fix 1607):** gałęzie slotów (tabela percepcji wyżej) z celem innym niż gracz są
+  wykonywane jak percepcje walki (Fix 1160): slot 7 (Panic) → `ZS_Flee` od niego, slot 6 (Predator, zdobycz) →
+  `AssessTarget(…, 14 Prey)`, slot 5 (Hostile) poza drużyną gracza → `AssessTarget(…, 12 Enemy)` (członek drużyny typu 5:
+  cel z innego slotu). Wynik `AssessTarget` (0x10031470) – `ZS_Attack` (`World::npcForceFoe`, cel w walce portu) albo
+  `ZS_Flee` (`World::npcFlee`). Postawy z `GetAttitude` (0x1000e3b0, gatunki wyżej): ludzie i orkowie wobec potworów 4,
+  wilk wobec 9/11 – 5, jaszczur (17, 39) wobec 6 – 5, T-rex wobec 14/15 – 5.
+  **[nasze]** Pominięte: bitwy, które port rozdziela sam (`World::npcInPortBattle`: najeźdźca, milicja, obrońca, ork miasta
+  w trwającej bitwie) i towarzysz bohatera jako cel. Zasięg pytania: postacie do 2000 cm od bohatera (gra: całe ROI).
+- **Wrogie stworzenia (Fix 1608):** w grze stworzenie w `ZS_Ambient` ma wywołanie zwrotne `OnGoto` = `AssessActivePerception`
+  (0x10086d50). Port daje każdemu wrogiemu `AIMode` 3, więc pętla percepcji je pomijała. Teraz pyta te, które nie mają celu
+  w walce (`World::npcFightTarget` = −2), z `AIMode` 0 dla skryptu (`aiModeHint`). Wykonywane są tylko reakcje wobec NPC
+  i ciał (`ZS_EatBody`); wobec gracza decyduje walka portu (bierze każde wrogie stworzenie do 2500 cm).
+- **Zasięg (Fix 1609):** walka z percepcji (przeciwnik `spellFoe` i jego przeciwnik) obejmuje postacie do `Entity.ROI`
+  od bohatera (`World::roi`, `ge3.ini`, domyślnie 4000), utrzymywane do ROI + 500 cm.
+- **Dobijanie (Fix 1610):** `ZS_Attack_End` (0x1001a610) z celem w `AIMode` 8 i `HasAttackReasonToKill` (0x100103b0:
+  własny cel, powód 12, 13, 19, 20) → `ZS_Attack_FinishingAttack` (0x10018860: odzywka „FinishingMove” przy człekokształtnym,
+  `_AI_Parade`, potem cios). Port: atakujący trzyma leżący cel (`combat::finishesLyingFoe`), podchodzi i w 300 cm
+  (`0x10107478`) zadaje `FinishingAttack` (`OnAI_FinishingAttack` 0x10041900: po `_DAT_101077a0` zabija leżącego, `FUN_10032720`).
+  **[nasze]** 10 s na dojście; rodzaj bez ruchu `FinishingAttack` kończy atak; postaci `Immortal` nie dobija. Zwierzęta i potwory i tak nie ogłuszają
+  (`AssessHit`: któryś nie jest człekokształtny → śmierć).
+- **Cel zmieniony ciosem (Fix 1611):** `OnTouchDamage` (0x100b47b0 → 0x100b4a38) – uderzony podczas walki z innym, gdy
+  uderzający nie jest dalej niż obecny cel, bierze go za cel; port przenosi to też na `spellFoe` (bohater: cel z drużyn).
+- **Zabite zwierzę (Fix 1612):** `SendPerceptionMurder` (0x10032720) także po zabiciu przez bohatera stworzenia (bez orków –
+  **[nasze]**, liczenie przestępstw dla miasta zamiast enklawy). `AssessMurder` (0x1002eee0), w skrócie:
+  - postawa świadka do zabójcy 6 → `ZS_Flee`; do zabójcy 1 i zabitego ≠ 1, albo do zabójcy 2 i zabitego 3/4, albo zabójca
+    None → `FUN_10051040` (odzywka: tylko gdy zabity był celem świadka, 80 %: `StupidMotherFucker`, `NotBad`, `FriendLost` …);
+  - nic, gdy `HasAttackReasonToKill(zabójca, zabity)`, zabity ze stronnictwem 0 i gatunku 0/5/29, zabity z `AttackReason` 20,
+    albo świadek z drużyny gracza (lub `gENPCType` 3) a zabójca to gracz;
+  - świadek nieczłekokształtny: zabity mu przyjazny → 13 Murder; świadek człekokształtny i zabity nie: zabity przyjazny albo
+    `IsLivestock(zabity, świadek)` → 2 Livestock; obaj człekokształtni: przyjazny → 13, ta sama enklawa i strona
+    (`FUN_1000f620` = 1) → 8 StopFight; potem `Discovered` zabitego i `AssessTarget(świadek, zabójca, powód)`.
+  Miasto liczy rodzaj z `LastPlayerCrime` świadków (1 Livestock, 4 Murder).
 
 ## Nawigacja `gCNavigationMap` (`Game.dll`, Fix 1139–1144)
 

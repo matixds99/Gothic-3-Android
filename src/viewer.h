@@ -678,6 +678,9 @@ class Viewer final : public Tempest::Window {
     bool                     scriptActs = false;
     // Fix 1160: which perception of a fight runs now ("" none): its SetTask towards an NPC (ZS_Attack, ZS_Flee) is carried out
     std::string              fightPerceiving;
+    // Fix 1607-1608: AssessActivePerception of the round (zonesUpdate) runs now: its SetTask towards another NPC (its
+    // enemy, its prey, one it panics at) is carried out; npcOnly - a hostile creature: towards the hero it is the port's fight
+    bool                     activePerception = false, activePerceptionNpcOnly = false;
     // Fix 708: the timers MagicSpeedUp / MagicKeepStamina set on the hero (seconds; ticked down by the frame)
     float                    heroSpellTimer = 0.f, heroKeepStaminaT = 0.f;
     bool                     heroSpeedUp = false;      // PSInteraction UsedByPlayer of the hero (MagicSpeedUp)

@@ -5,6 +5,7 @@
 #include <stdint.h>
 #include <minivorbis/minivorbis.h>
 #endif
+#include <cstdlib>
 #include <limits>
 #include <sstream>
 #include <tuple>
@@ -302,6 +303,8 @@ void Viewer::crimesUpdate() {
     // a peaceful person (one that was not his enemy before he struck it - ours)
     if(c.type==4) {
       if(scriptDll) { murderPerception(c.npc); continue; }
+      // (Fix 1612) a creature killed by the hero: only the script's AssessMurder judges it (Livestock)
+      if(!world->npcPerson(c.npc)) continue;
       if(!world->npcNonlethal(c.npc)) {
         if(world->onLog) world->onLog("crime: " + who + " killed by the hero: an enemy, no murder (ours: Script_Game.dll not loaded)");
         continue;
@@ -439,10 +442,15 @@ void Viewer::murderPerception(size_t victim, size_t killer) {
   scriptActs = false;
   scriptDll->attackers.erase(hv);
   std::string d;
-  int witnesses = 0;
+  int witnesses = 0, crime = 0;
   for(auto& x:scriptDll->did) {
     d += " [" + x + "]";
-    if(x.rfind("LastPlayerCrime ",0)==0) ++witnesses;
+    if(x.rfind("LastPlayerCrime ",0)==0) {
+      ++witnesses;
+      // (Fix 1612) "LastPlayerCrime <who> <gEPlayerCrime>": 1 Livestock (a chicken, pig or cow), 4 Murder
+      const size_t sp = x.find_last_of(' ');
+      if(sp!=std::string::npos) crime = std::max(crime,std::atoi(x.c_str()+sp+1));
+      }
     }
   const std::string who = world->npcEntity(victim);
   if(!byHero) {
@@ -458,10 +466,12 @@ void Viewer::murderPerception(size_t victim, size_t killer) {
       (scriptDll->missingInCall.empty() ? std::string() : "; engine functions missing: " + scriptDll->missingInCall));
   if(witnesses>0) {
     const std::string town = world->cityAt(world->npcPos(victim));
+    // (Fix 1612) the kind the witnesses kept: a person's death is a Murder (4), a beast of the farm Livestock (1)
+    const int type = crime>0 && crime<=4 ? crime : 4;
     if(!town.empty()) {
-      const int n = ++talkState.nums["crime."+town+".4"];
-      log("crime: Murder of " + who + " in " + town + ", seen by " + std::to_string(witnesses) + "; count " + std::to_string(n) +
-          ", level " + std::to_string(crimeLevel(town,4)));
+      const int n = ++talkState.nums["crime."+town+"."+std::to_string(type)];
+      log(std::string("crime: ") + crimeName(type) + " of " + who + " in " + town + ", seen by " + std::to_string(witnesses) + "; count " + std::to_string(n) +
+          ", level " + std::to_string(crimeLevel(town,type)));
       }
     }
   sayAttackReasons();
@@ -698,8 +708,13 @@ void Viewer::zonesUpdate() {
   size_t i = zonesCursor;
   for(; i<world->npcCount(); ++i) {
     if(i>zonesCursor && std::chrono::steady_clock::now()-sliceStart>std::chrono::milliseconds(4)) break;
-    if(!world->npcAlive(i) || world->npcHostile(i) || world->npcFleeing(i) || world->npcZoneReaction(i)!=0 ||
-       world->npcPartyMember(i) || int(i)==world->talkNpc || world->npcAiMode(i)!=0) continue;
+    // (Fix 1608) a hostile creature (the port's AIMode 3 for every hostile one) that fights nobody: in the game it is in
+    // its ZS_Ambient with the callback OnGoto = AssessActivePerception (0x10086d50), and its slots 5/6 send it against
+    // the NPCs near it (its enemy, its prey) - towards the hero the port's fight decides (setTask: activePerceptionNpcOnly)
+    const bool hostileIdle = world->npcHostile(i) && world->npcCreature(i) && !world->npcKnocked(i) && !world->npcFleeing(i) &&
+                             world->npcFightTarget(i)==-2 && !world->npcInPortBattle(i) && !world->npcCompanion(i);
+    if(!world->npcAlive(i) || (world->npcHostile(i) && !hostileIdle) || world->npcFleeing(i) || world->npcZoneReaction(i)!=0 ||
+       world->npcPartyMember(i) || int(i)==world->talkNpc || (world->npcAiMode(i)!=0 && !hostileIdle)) continue;
     const int sp = world->npcSpecies(i);
     // the people and the orcs (IsHumanoid), and the creatures: their ZS_Ambient's callback OnGoto (0x10086d50) is
     // AssessActivePerception too - not of an ambient creature (IsAmbientCreature: ZS_Ambient sets no callback), not
@@ -716,7 +731,17 @@ void Viewer::zonesUpdate() {
     ++asked;
     infoOf(i);          // (Fix 970: its infos asked before the script, which only reads them)
     scriptActs = true;
-    const bool ok = scriptDll->callFunction("AssessActivePerception",ScriptDll::npcHandle(i),ScriptDll::kHero,0,r);
+    // (Fix 1607) its SetTask towards another NPC is carried out (setTask: the branch of the perceptions of a fight)
+    activePerception = true;
+    activePerceptionNpcOnly = hostileIdle;
+    fightPerceiving = "AssessActivePerception of " + world->npcEntity(i);
+    // (Fix 1608) a hostile creature out of the fight is in its routine for the script (AIMode 0, not the port's 3)
+    const uint32_t hi = ScriptDll::npcHandle(i);
+    if(hostileIdle) scriptDll->aiModeHint[hi] = 0;
+    const bool ok = scriptDll->callFunction("AssessActivePerception",hi,ScriptDll::kHero,0,r);
+    if(hostileIdle) scriptDll->aiModeHint.erase(hi);
+    fightPerceiving.clear();
+    activePerception = activePerceptionNpcOnly = false;
     scriptActs = false;
     std::string d;
     for(auto& x:scriptDll->did)

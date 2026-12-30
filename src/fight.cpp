@@ -698,6 +698,7 @@ struct World::FightImpl : combat::ICombatWorldQuery, combat::ICombatEvents {
     int      rangedKind = 0;               // a bow (1) / a crossbow (2) in its hands: FAI_Ranged (0x10050370) instead of FAI_Active
     bool     losFree = true;               // Entity::IsFreeLOS to the foe
     float    rayT = 0.f;                   // (Fix 1000) the next look along the rays (LOS, CanEvade) in s
+    float    finishWait = 0.f;             // (Fix 1610) s it waits to finish its foe lying (ZS_Attack_FinishingAttack)
     bool     shotFired = false, fireNow = false;   // ZS_Attack_Shoot: the arrow of _AI_Shoot goes now (the update spawns it)
     bool     drawn = false, drawNow = false;       // (Fix 1481) the string drawn: its sound (the update plays it)
     int      shootPhase = -1;
@@ -956,9 +957,11 @@ struct World::FightImpl : combat::ICombatWorldQuery, combat::ICombatEvents {
       if(self.state!=State::Idle) { if(mv!=AM::Loop && self.state!=State::Dodge) mv = AM::Loop; return Action::None; }
       // HasAttackReasonToKill (Script_Game.dll 0x100103b0): only the confirmed
       // unconditional reasons may finish this NPC's own unconscious target.
+      // (Fix 1610) within the reach of the FinishingAttack (300 cm, 0x10107478) - farther it only comes nearer (the
+      // movement takes it to its target; an ordinary blow would pass over the one lying)
       if(canFinishDownedTarget && foe->unconscious && foe->state==combat::State::KnockDown &&
          foe->id==self.target && hasSpecial(15))
-        return act(15,dist,"HasAttackReasonToKill: own unconscious target");
+        return dist<=300.f ? act(15,dist,"HasAttackReasonToKill: own unconscious target") : Action::None;
       return loopStep(self,*foe,dist,coming);     // (the classic A.I. too: its FAI_Active is classicMove)
       // ---- the earlier classic A.I. (engine option +0x1eb off): ours, as before
       if(coming) {
@@ -1345,10 +1348,18 @@ struct World::FightImpl : combat::ICombatWorldQuery, combat::ICombatEvents {
     if(auto* attacker = slotOf(e.attacker); attacker && companion(w.npcs[attacker->npc]))
       if(auto* victim = slotOf(e.victim); victim && companion(w.npcs[victim->npc]))
         cs->setTarget(e.victim,combat::kNone);
-    // the hero killed a person: the murder is judged by its witnesses (SendPerceptionMurder; World::takeCrimes)
+    // the hero killed a person: the murder is judged by its witnesses (SendPerceptionMurder; World::takeCrimes).
+    // (Fix 1612) a creature too: DoLogicalDamage (0x100b4f50) sends SendPerceptionMurder for every death, and AssessMurder
+    // (0x1002eee0) of a witness gives Livestock (AttackReason 2) for a chicken, pig or cow (IsLivestock 0x10011010) and
+    // a comment (FUN_10051040) to one that fought the beast - crimesUpdate leaves it to the script (no DLL: persons only).
+    // The orcs stay out as before (ours: the port counts a murder for the town where it happened, not for the enclave of
+    // the witness - a raider killed in Ardea would count as a murder in Ardea)
     if(e.attacker==hero && e.outcome==combat::Outcome::Killed)
-      if(auto* s = slotOf(e.victim); s && w.npcs[s->npc].e.kind.empty() && !w.npcs[s->npc].undead)
-        w.addCrime(s->npc,4);
+      if(auto* s = slotOf(e.victim)) {
+        const auto& vn = w.npcs[s->npc];
+        if((vn.e.kind.empty() && !vn.undead) || (!vn.e.kind.empty() && vn.e.kind!="orc"))
+          w.addCrime(s->npc,4);
+        }
     // AssessHit (Script_Game.dll 0x1002b580, 0x1002c8a0): a blow that took life and left some sets the status effect 4
     // when CanBePoisoned (0x1002d180) says so: never the undead (0x10010aa0), the hero with Perk_ImmuneToPoison, an
     // NPC by a weapon not the hero's; a weapon of quality 0x4 poisons when it is a bow or a crossbow (gEUseType 5, 6), its damage not
@@ -3065,6 +3076,9 @@ void World::fightUpdate(float dt, Float3& heroPos, float& heroYaw, HeroFight& hf
   // Fix 1160: a person a perception of a fight sent against another (AssessTarget: spellFoe) fights, and so does its
   // foe (it is struck and fights back)
   std::vector<bool> foeOfSomeone(npcs.size(),false);
+  // (Fix 1609) a fight a perception began (AssessActivePerception, AssessFightSound, AssessMurder...) runs within the
+  // region of interest of the engine (Entity.ROI, World::roi), as the game processes every NPC there
+  const float perceptionFightRange = std::max(2500.f,roi);
   for(size_t i=0; i<npcs.size(); ++i) {
     auto& n = npcs[i];
     if(n.spellFoe<0) continue;
@@ -3074,11 +3088,14 @@ void World::fightUpdate(float dt, Float3& heroPos, float& heroYaw, HeroFight& hf
       }
     if(n.spellFoe<0) continue;
     if(size_t(n.spellFoe)<npcs.size()) foeOfSomeone[size_t(n.spellFoe)] = true;
-    // dead, not loaded or too far from the hero to be in the fight of the port (the engine runs the fights in its region of interest)
+    // dead, not loaded or too far from the hero to be in the fight of the port (the engine runs the fights in its region of
+    // interest: Entity.ROI of ge3.ini, 4000 by default - Fix 1609; before, the port's 2500 cm)
     const float dx = n.pos.x-heroPos.x, dz = n.pos.z-heroPos.z;
-    if(n.foeReason!=0x11 && n.fid==combat::kNone && (!n.ch || n.down() || dx*dx+dz*dz>=(inRaid(i) ? 9000.f*9000.f : 2500.f*2500.f))) {
+    const float reach = inRaid(i) ? 9000.f : perceptionFightRange;
+    if(n.foeReason!=0x11 && n.fid==combat::kNone && (!n.ch || n.down() || dx*dx+dz*dz>=reach*reach)) {
       if(onLog) onLog("perception: " + n.e.name + " ZS_Attack towards " + (size_t(n.spellFoe)<npcs.size() ? npcs[size_t(n.spellFoe)].e.name : std::string("?")) +
-                      " dropped: " + std::to_string(int(std::sqrt(dx*dx+dz*dz))) + " cm from the hero, outside the fight (Fix 1160)");
+                      " dropped: " + std::to_string(int(std::sqrt(dx*dx+dz*dz))) + " cm from the hero, outside the region of interest " +
+                      std::to_string(int(reach)) + " (Fix 1160, 1609)");
       n.spellFoe = -1; n.foeReason = 0x11;
       }
     }
@@ -3101,7 +3118,9 @@ void World::fightUpdate(float dt, Float3& heroPos, float& heroYaw, HeroFight& hf
       if(onLog) onLog("fight: " + n.e.name + " before the hero's blow (" + std::to_string(int(std::sqrt(d2))) +
                       " cm) - in the fight to be struck, not hostile (Fix 1192, ours)");
       }
-    const float range = inRaid(i) ? 9000.f : 2500.f;
+    // (Fix 1609) one in a fight a perception began (its foe, or the foe of someone): the region of interest
+    const bool perceived = (n.spellFoe>=0 && n.foeReason!=0x11) || foeOfSomeone[i];
+    const float range = inRaid(i) ? 9000.f : perceived ? perceptionFightRange : 2500.f;
     // Drawing a weapon is a perception reaction (ZS_ReactToWeapon), not a reason to enlist every nearby peaceful
     // NPC into the combat simulation. Otherwise a person who was only defending against an earlier theft wakes,
     // sees the hero's sword and is silently re-added to the fight (and chased as hostile).
@@ -3112,12 +3131,13 @@ void World::fightUpdate(float dt, Float3& heroPos, float& heroYaw, HeroFight& hf
   for(size_t k=F.slots.size(); k-->0;) {
     auto& n = npcs[F.slots[k].npc];
     const float dx = n.pos.x-heroPos.x, dz = n.pos.z-heroPos.z;
-    const float range = inRaid(F.slots[k].npc) ? 9500.f : 3000.f;
+    const bool perceived = (n.spellFoe>=0 && n.foeReason!=0x11) || foeOfSomeone[F.slots[k].npc];
+    const float range = inRaid(F.slots[k].npc) ? 9500.f : perceived ? perceptionFightRange+500.f : 3000.f;
     n.shotKeep = std::max(0.f,n.shotKeep-dt);
     const bool keep = !n.off && n.ch && !n.down() && (!n.knocked || n.knockedInCombat) &&
                       (dx*dx+dz*dz<range*range || n.knockedInCombat || (n.shotKeep>0.f && dx*dx+dz*dz<9500.f*9500.f)) &&
                       (n.hostile || n.ally || n.militia || F.companion(n) || n.fight==1 || n.shotKeep>0.f || n.spellFoe>=0 ||
-                       (companionNear && F.isOrc(n)));
+                       foeOfSomeone[F.slots[k].npc] || (companionNear && F.isOrc(n)));
     if(!keep) F.dismiss(k);
     }
 
@@ -3343,6 +3363,8 @@ void World::fightUpdate(float dt, Float3& heroPos, float& heroYaw, HeroFight& hf
       b.ac = attackConst;
       const int ar = npcAttackReason ? npcAttackReason(s.npc) : 0;
       b.attackReason = ar>0 ? ar : 12;
+      // (Fix 1610) the foe a perception gave (AssessTarget): its AttackReason is the one of that foe
+      if(n.spellFoe>=0 && n.foeReason!=0x11 && n.foeReason>0) b.attackReason = n.foeReason;
       b.gatePursuit = n.hostile && gateFightLethal && gateFightLethal(s.npc);
       // (Fix 1450) [nasze] also the hero 5 m or more outside the owned zones (the town's intruder of the port lasts to its gate)
       b.intruderGone = b.attackReason==11 && cs.target(s.id)==F.hero && (!heroTownIntruder || heroOutsideOwnedZones(2)>=500.f);
@@ -3465,6 +3487,15 @@ void World::fightUpdate(float dt, Float3& heroPos, float& heroYaw, HeroFight& hf
           cs.setTarget(s.id,att);
           b.go(g3::rules::AttackMove::ChangePosition,"struck by " + F.nameOf(att) + " while fighting " + F.nameOf(cur) + " (OnTouchDamage 0x100b47b0)");
           b.mvT = 0;
+          // (Fix 1611) the foe a perception gave it (spellFoe, Fix 1160 / 1607) is that current target: OnTouchDamage
+          // replaces it, else the next frame took the old foe back (a wolf hunting a scavenger let the hero strike it)
+          if(n.spellFoe>=0 && n.foeReason!=0x11) {
+            const auto* as = F.slotOf(att);
+            if(onLog) onLog("perception: " + n.e.name + " leaves its foe " + F.nameOf(cur) + " for " + F.nameOf(att) +
+                            ", who struck it (OnTouchDamage 0x100b47b0, Fix 1611)");
+            if(as) n.spellFoe = int(as->npc);
+            else { n.spellFoe = -1; n.foeReason = 0x11; }
+            }
           }
         }
       if(rayDue && n.ch && n.fid!=combat::kNone) {
@@ -3684,7 +3715,29 @@ void World::fightUpdate(float dt, Float3& heroPos, float& heroYaw, HeroFight& hf
     if(n.spellFoe>=0) {
       const size_t foe = size_t(n.spellFoe);
       const bool spell = n.foeReason==0x11;
-      if(foe<npcs.size() && !npcs[foe].off && !npcs[foe].down() && (spell || !foeLies(foe)) &&
+      // (Fix 1610) ZS_Attack_End (0x1001a610): its foe lies (AIMode 8) and HasAttackReasonToKill (0x100103b0) - it
+      // finishes it (ZS_Attack_FinishingAttack 0x10018860: the brain plays the FinishingAttack at it, below 300 cm).
+      // Before, the attack of every NPC ended when its foe lay, and the foe got up after 30 s
+      bool finishing = false;
+      if(!spell && foe<npcs.size() && !npcs[foe].off && !npcs[foe].down() && foeLies(foe) && npcs[foe].fid!=combat::kNone &&
+         n.fid!=combat::kNone) {
+        const bool motion = s.brain->hasSpecial(15);
+        // (ours) an Immortal one (CanBeKilled false) is not finished: OnAI_FinishingAttack asks no CanBeKilled, the story's
+        // people must stay
+        const bool killable = !npcs[foe].immortal;
+        finishing = killable && combat::finishesLyingFoe(n.foeReason,motion,s.brain->finishWait,10.f);
+        if(finishing && s.brain->finishWait==0.f && onLog)
+          onLog("perception: " + n.e.name + " ZS_Attack_End: its foe " + npcs[foe].e.name + " lies (Defeat, AIMode 8), HasAttackReasonToKill "
+                "(AttackReason " + std::to_string(n.foeReason) + ") - ZS_Attack_FinishingAttack (0x10018860, Fix 1610)");
+        else if(!finishing && onLog && (n.foeReason==12 || n.foeReason==13 || n.foeReason==19 || n.foeReason==20))
+          onLog("perception: " + n.e.name + " would finish " + npcs[foe].e.name + " (HasAttackReasonToKill, AttackReason " +
+                std::to_string(n.foeReason) + "), but " + (!killable ? "it is Immortal (ours)" : motion ? "it did not get to it in 10 s (ours)" : "its kind has no FinishingAttack motion") +
+                " - the attack ends (Fix 1610)");
+        if(finishing) s.brain->finishWait += dt;
+        }
+      if(!finishing) s.brain->finishWait = 0.f;
+      if(finishing) best = npcs[foe].fid;
+      else if(foe<npcs.size() && !npcs[foe].off && !npcs[foe].down() && (spell || !foeLies(foe)) &&
          npcs[foe].fid!=combat::kNone && n.fid!=combat::kNone) best = npcs[foe].fid;
       else {
         if(onLog) onLog(spell ? "magic: " + n.e.name + " has no spell's foe any more (ZS_Attack ends)"

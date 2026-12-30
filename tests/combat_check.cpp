@@ -587,6 +587,18 @@ int main() {
            "companions and peaceful people can still retaliate against enemies");
   }
   {
+    // Fix 1610: ZS_Attack_End (0x1001a610) with the target lying (AIMode 8) - ZS_Attack_FinishingAttack only for
+    // HasAttackReasonToKill (0x100103b0: 12 Enemy, 13 Murder, 19 Revolution, 20 Kill), with the motion of its kind,
+    // until the port gives up (10 s, ours)
+    bool ok = true;
+    for(int r:{12,13,19,20}) ok = ok && finishesLyingFoe(r,true,0.f,10.f);
+    for(int r:{0,2,7,8,9,10,11,14,15,17,18}) ok = ok && !finishesLyingFoe(r,true,0.f,10.f);
+    expect(ok,"Fix 1610: only the kill reasons of HasAttackReasonToKill finish a foe lying (Prey 14, StopFight 8, Duel 17 do not)");
+    expect(!finishesLyingFoe(12,false,0.f,10.f),"Fix 1610: a kind without the FinishingAttack motion ends the attack");
+    expect(finishesLyingFoe(12,true,9.9f,10.f) && !finishesLyingFoe(12,true,10.f,10.f),
+           "Fix 1610: the port gives up finishing after 10 s by the one lying");
+  }
+  {
     Floor floor;
     Events ev;
     CombatSystem cs(floor,ev);

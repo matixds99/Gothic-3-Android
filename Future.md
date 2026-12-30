@@ -22,7 +22,10 @@ Zasady:
 - ~~Korekta lidera drużyny i wyjątek Talchefa przy `Kill`.~~ (Fix 1482)
 - ~~Osobne animacje `ZS_Unconscious`, `ZS_LieKnockDown`, `ZS_PiercedKO`~~ (Fix 1397).
 - Ruchy `HeavyParadeStumble`, `ParadeStumbleR`, `SitKnockDown_GetUpAttack/_GetUpParade`; pozy P1–P3; uniki `ZS_Evade*`.
-- `FinishingAttack` (dobijanie, `Action` 15) i `LastFightAgainstPlayer`.
+- ~~`FinishingAttack` (dobijanie, `Action` 15) i `LastFightAgainstPlayer`.~~ (wpis nieaktualny: bohater dobija od Fix 1289,
+  `LastFightAgainstPlayer` jest w `ZS_Attack_End`; dobijanie NPC przez NPC – Fix 1610)
+- Dobijanie przy powodach 10/11 (`GateGuard`, `Intruder` – postawa strefy wobec gracza, `FUN_1000f410`) i odzywka
+  „FinishingMove” z `ZS_Attack_FinishingAttack` (0x10018860).
 - Sloty `gESlot` po numerze (dziś po rodzaju przedmiotu); osobny slot hełmu.
 - Nienauczone stosy czarów i perków z `InventoryAssureStartupItems`.
 - Iskry i krew w miejscu trafienia (punkt trafienia jest tylko w logu).
@@ -40,8 +43,12 @@ Zasady:
 
 ## Percepcja, SI, rutyny
 
-- `SendPerceptionMurder` przy zabiciu zwierzęcia lub potwora przez bohatera.
-- `ZS_Attack` NPC na NPC z `AssessActivePerception` poza walką (wróg, ofiara zwierzęcia).
+- ~~`SendPerceptionMurder` przy zabiciu zwierzęcia lub potwora przez bohatera.~~ (Fix 1612; orkowie nadal bez niej – liczenie
+  morderstwa dla miasta zamiast enklawy świadka)
+- ~~`ZS_Attack` NPC na NPC z `AssessActivePerception` poza walką (wróg, ofiara zwierzęcia).~~ (Fix 1607–1609)
+- `AssessActivePerception` w całym zasięgu ROI (4000 cm) – port pyta tylko postacie do 2000 cm od bohatera (nasze, koszt
+  interpretera); wrogie postacie-ludzie (bandyci) poza walką nie pytają wcale (Fix 1608 – tylko stworzenia).
+- `ZS_Threaten` stworzenia wobec NPC (slot 4: po 5 s albo bliżej niż 700 cm `AssessTarget` 7) – dziś zostawiony walce portu.
 - Reakcje percepcji wobec innych postaci poza walką; efekty statusu 0x40/0x80; `PS_Ranged` bohatera w percepcji.
 - Skradanie ~~z zaklęciem w ręce~~ (Fix 1473) i ~~z kosturem razem z runą (`Hero_Sneak_Staff_Cast`)~~ (Fix 1476); ~~pętla `Hero_Sneak_*_Ambient_Loop`~~ (Fix 1475).
 - ~~Kostur i runa naraz – cały zestaw `Hero_Stand_Staff_Cast_*` (rzucanie, chód, potknięcia; nazwy z użyć slotów rąk, `Game.dll` 0x100dac70).~~ – Fix 1476 (bez potknięć i upadków z runą).

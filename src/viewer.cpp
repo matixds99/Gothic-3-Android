@@ -11283,9 +11283,24 @@ void Viewer::scriptSelfTest() {
           world->npcFlee(n,int(t),true);
           return;
           }
+        // Fix 1607: AssessActivePerception of the round (zonesUpdate) towards another NPC - slot 5 (Hostile) AssessTarget
+        // 12 Enemy, slot 6 (Predator) 14 Prey, slot 7 (Panic) ZS_Flee: carried out as the perceptions of a fight below.
+        // Not in a battle the port shares out itself (the raid on Ardea, a town's battle), not against a companion of
+        // the hero (ours: the port keeps its party out of the others' quarrels)
+        if(activePerception && (task=="ZS_Attack" || task=="ZS_Flee") && ScriptDll::isNpc(it->second,t) && t<world->npcCount() && t!=n) {
+          const char* keep = world->npcInPortBattle(n) || world->npcInPortBattle(t) ? "a battle the port shares out itself" :
+                             task=="ZS_Attack" && (world->npcCompanion(t) || world->npcPartyMember(t)) ? "a companion of the hero (ours)" : nullptr;
+          if(keep) {
+            if(perceptionLogged.insert("keep/" + world->npcEntity(n) + "/" + world->npcEntity(t) + "/" + task).second)
+              log("perception: " + world->npcEntity(n) + " " + task + " towards " + world->npcEntity(t) + " (AssessActivePerception): left to the port's fight - " +
+                  keep + " (Fix 1607)");
+            return;
+            }
+          }
         // Fix 1160: inside a perception of a fight (SendPerceptionFightSound / Defeat / Murder, also of two NPC) the
         // AssessTarget of AssessFightSound / AssessDefeat / AssessMurder sends the person against an NPC (helping a
-        // friend, StopFight, Murder...) or makes it flee from one (Panic): carried out as towards the hero
+        // friend, StopFight, Murder...) or makes it flee from one (Panic): carried out as towards the hero.
+        // (Fix 1607: AssessActivePerception of the round too - fightPerceiving names it)
         if(!fightPerceiving.empty() && ScriptDll::isNpc(it->second,t) && t<world->npcCount() && t!=n) {
           if(task=="ZS_Attack") {
             const auto ar = attackReasons.find(n);
@@ -11318,6 +11333,13 @@ void Viewer::scriptSelfTest() {
             (ScriptDll::isNpc(it->second,t) ? world->npcEntity(t) : std::string("a thing")) + ": left to the port's fight");
         return;
         }
+      }
+    // Fix 1608: the perception of a hostile creature acts only towards the others (its prey, its enemy, a body): towards
+    // the hero it is the port's fight (every hostile one near him is in it)
+    if(activePerceptionNpcOnly) {
+      if(perceptionLogged.insert("npcOnly/" + world->npcEntity(n) + "/" + task).second)
+        log("perception: " + world->npcEntity(n) + " " + task + " towards the hero: a hostile creature - the port's fight (Fix 1608)");
+      return;
       }
     if(task=="ZS_Attack" && world->raidFriendOfHero(n)) {
       log("scriptdll: " + world->npcEntity(n) + " ZS_Attack against the hero dropped: a person of Ardea during the raid (Fix 1489, ours)");

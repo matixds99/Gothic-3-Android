@@ -40,6 +40,17 @@ inline FighterId pickRaidOpponent(const std::vector<RaidOpponent>& options, Figh
   return best ? best->id : kNone;
   }
 
+// (Fix 1610) ZS_Attack_End (Script_Game.dll 0x1001a610): its target lies in AIMode 8 (Defeat: ZS_Unconscious /
+// ZS_LieKnockDown) and HasAttackReasonToKill (0x100103b0: the target is its own and the reason 12 Enemy, 13 Murder,
+// 19 Revolution or 20 Kill; 10 GateGuard / 11 Intruder only against the player) -> ZS_Attack_FinishingAttack: the
+// attacker keeps that target to finish it off. Else the attack ends. The port also needs the FinishingAttack motion
+// of its kind (the game's _AI_FinishingAttack has nothing to play without it) and gives up after giveUp seconds of
+// waiting by the one lying (ours: the port's way to it may be blocked)
+inline bool finishesLyingFoe(int attackReason, bool hasFinishingMotion, float waited, float giveUp) {
+  const bool kill = attackReason==12 || attackReason==13 || attackReason==19 || attackReason==20;
+  return kill && hasFinishingMotion && waited<giveUp;
+  }
+
 inline bool canRetaliate(int team, int otherTeam, bool companion, bool otherCompanion) {
   return (team==kBystanders || team!=otherTeam) &&
          !(companion && otherTeam==kBystanders) &&

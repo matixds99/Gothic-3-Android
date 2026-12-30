@@ -660,6 +660,14 @@ class World {
     // role, the nearest thing of a gEUseType (the campfire); read only, nothing changed by them
     bool           npcRaider(size_t i) const { return i<npcs.size() && npcs[i].raider; }
     bool           npcMilitia(size_t i) const { return i<npcs.size() && npcs[i].militia; }
+    // (Fix 1607) in a battle the port shares out itself (battles.cpp, fight.cpp: the raid on Ardea, a town's battle):
+    // a raider, the militia, a defender, an orc of a town whose battle goes on
+    bool           npcInPortBattle(size_t i) const {
+      if(i>=npcs.size()) return false;
+      const auto& n = npcs[i];
+      return n.raider || n.militia || n.defender ||
+             (n.battle>=0 && size_t(n.battle)<battles.size() && battles[size_t(n.battle)].state==1);
+      }
     bool           npcDefender(size_t i) const { return i<npcs.size() && npcs[i].defender; }
     std::string    heroFightStateName() const;          // combat::stateName of the hero ("none" outside the fight)
     bool           heroFightDualMoves() const { return heroMovesAreDual; }

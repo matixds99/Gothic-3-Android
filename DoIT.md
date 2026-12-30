@@ -277,13 +277,20 @@ Spis sekcji: Walka: śmierć, ogłuszenie, ciosy, wartości · Statusy i ochrony
 - **[brak]** Harmonogram `AssessActivePerception` – w `Game.dll` brak napisów harmonogramu; 0,5 s i 20 m portu są nasze.
   `AssessPlayer`/`AssessCmdFollow`/`AssessPrey` to pusta funkcja 0x10056a80 – nie ma czego przenosić. Nadawca
   `SendPerceptionCmdAttack` (0x10031ff0) nieznany. (Percepcja walki NPC–NPC: Fix 1160.)
-- **[brak]** `SendPerceptionMurder` po zabiciu przez bohatera zwierzęcia lub potwora: gra wysyła ją przy każdej śmierci
-  (`DoLogicalDamage`), port tylko przy osobie (`addCrime` 4). Przy zabójcy-NPC: każda ofiara (Fix 1160).
-- **[brak]** `ZS_Attack` z celem-NPC z `AssessActivePerception` (wróg, ofiara zwierzęcia poza walką): nadal zostawiony walce
-  portu; wykonywany jest tylko w percepcjach walki (Fix 1160) i przy Żądzy krwi.
-- **[zgad]** Fix 1160: `ZS_Attack` z percepcji walki kończy się, gdy przeciwnik leży (dobijania NPC przez NPC –
-  `HasAttackReasonToKill` – port nie ma); zlecenie odrzucane dalej niż 2500 cm od bohatera (9000 w najeździe), bo walka
-  portu działa tylko przy nim; `GetCurrentAttacker` NPC bez przypisanego napastnika = jego cel w walce.
+- **[częściowo]** `SendPerceptionMurder` po zabiciu przez bohatera zwierzęcia lub potwora – Fix 1612 (gra wysyła ją przy
+  każdej śmierci, `DoLogicalDamage`). **[nasze]** Orkowie zabici przez bohatera nadal bez niej: port liczy morderstwo dla
+  miasta, w którym się stało (`crime.<miasto>.4`), a nie dla enklawy świadka – raider zabity w Ardei liczyłby się jako
+  morderstwo w Ardei. Przy zabójcy-NPC: każda ofiara (Fix 1160).
+- **[częściowo]** `ZS_Attack` / `ZS_Flee` z celem-NPC z `AssessActivePerception` – Fix 1607 (wróg 12, zdobycz 14, panika).
+  **[nasze]** Bez bitew, które port rozdziela sam (najazd na Ardeę, bitwy miast: `World::npcInPortBattle`), i bez ataku na
+  towarzysza bohatera. **[nasze]** Wrogie stworzenia bez celu pytają percepcję tylko wobec NPC (Fix 1608: wobec bohatera
+  decyduje walka portu, która bierze każde wrogie stworzenie do 2500 cm); wrogie postacie-ludzie poza walką – nie pytają.
+- **[zgad]** Fix 1160 / 1609: zlecenie z percepcji odrzucane dalej od bohatera niż `Entity.ROI` (4000, 9000 w najeździe) –
+  silnik prowadzi postacie w swoim ROI; `GetCurrentAttacker` NPC bez przypisanego napastnika = jego cel w walce.
+- **[nasze]** Fix 1610: dobijanie NPC przez NPC (`ZS_Attack_End` → `ZS_Attack_FinishingAttack` przy `HasAttackReasonToKill`)
+  czeka na podejście najwyżej 10 s, potem atak się kończy; bez ruchu `FinishingAttack` danego rodzaju – koniec ataku od razu;
+  postaci `Immortal` nie dobija (`OnAI_FinishingAttack` nie pyta `CanBeKilled` – postacie fabuły muszą zostać).
+  Bez odzywki „FinishingMove” i `_AI_Parade` przed ciosem (0x10018860).
 - **[brak]** Skradanie z zaklęciem w ręce: ~~`Hero_Sneak_None_Cast`~~ (Fix 1473); ~~`Staff_Cast` (kostur i runa naraz) – nie~~ (Fix 1476). Pochodni
   i kostura bohater nie nosi z własnymi ruchami (kostur gra jako broń 1H); zestawy skradania są podpięte (Fix 792).
 - **[brak]** ~~`Hero_Sneak_*_Ambient_Loop` nieużywany (port stoi w `Move_Stand`)~~ – Fix 1475 (reguła `Game.dll` 0x100d9940, każda
@@ -451,7 +458,7 @@ Spis sekcji: Walka: śmierć, ogłuszenie, ciosy, wartości · Statusy i ochrony
 
 - **[nasze]** (Fix 1450) Intruz miasta puszczony, gdy bohater jest ≥ 5 m poza strefami z właścicielem (poziom ≥ 2), mierzone do krawędzi strefy (życzenie użytkownika). Gra: `OnAttack` 0x100147c0 – nastawienie strefy, w której bohater stoi (≠ 3 → `WaitForFlee`), bez progu 5 m; port wciąż trzyma intruza bramą (Fix 915). `World::heroOutsideOwnedZones`.
 - **[nasze]** (Fix 1451) Strażnik bramy patrzy na bohatera z 4 m (Fix 1452; było 20 m) i zagaduje z 2 m (gra: rozmowa w 500 cm, `DAT_10107420`; obracania się nie ma) – życzenie użytkownika. `kGuardSpeak` w `src/viewer_crime.cpp`.
-- **[brak]** `FinishingAttack` (`Action` 15), `LastFightAgainstPlayer`, efekty stanu
+- **[brak]** ~~`FinishingAttack` (`Action` 15), `LastFightAgainstPlayer`~~ (bohater od Fix 1289, NPC – Fix 1610), efekty stanu
   (`HasStatusEffects`) i jakość przedmiotu (`GetQuality`). `IsDropped` rozpoznaje przedmioty upuszczone przez NPC,
   także po wczytaniu zapisu; pozostałe źródła upuszczania nie są jeszcze obsługiwane.
 - **[do sprawdzenia]** Ucieczka orków z Ardei (Fix 1221–1225): na PC biegną za wioskę na NE między punktami ok. (96430, −7620) i
