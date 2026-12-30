@@ -9340,6 +9340,8 @@ void World::updateNpcs(const Float3& hero, float dt, uint8_t frame) {
       c.shown = c.cur;
       }
     const auto& currentMotion = *motions[size_t(c.cur)];
+    // the steps of gCCharacterMovement (0x100dc5d0) for the people: g3.efm has the Human ones only, the Orc and Default
+    // names of the orcs and the creatures play nothing (the creatures step by the frame effects of their motions, Fix 1629)
     int stepGait = -1;
     if(c.person) {
       if(currentMotion.name.find("_walk_")!=std::string::npos) stepGait = 0;
@@ -11325,6 +11327,22 @@ bool World::heroStepEffect(int gait, bool right, const Float3& feet) {
   }
 
 bool World::humanStepEffect(int gait, bool right, const Float3& feet, bool hero) {
+  return stepEffect("human",gait,right,feet,hero);
+  }
+
+// (Fix 1629) the landing after a jump or a fall (gCCharacterMovement_PS::ProcessPhysicsMovements 0x100e5110 -> 0x100dd810
+// / 0x100dd460): EFF_Step_<Human|Orc|Default>_Land_<the floor's material>_01, Water when it lands in water
+bool World::heroLandEffect(const Float3& feet) {
+  return stepEffect("human",3,false,feet,true);
+  }
+
+// The steps of gCCharacterMovement (Game.dll 0x100dc5d0, each frame, for everyone with a movement: the hero, the people,
+// the orcs and the creatures): on a motion whose file holds _Walk, _Run or _Sprint, the share of its cycle played past
+// 0.1 (0x10308130) the left foot, past 0.6 (0x10308308) the right one - EFF_Step_<kind>_<gait>_<Left|Right>_<material>_01
+// (0x100dd0a0 / 0x100dd1e0 / 0x100dd320); kind by the first word of the actor: Hero, Slave, Fat - Human, Orc - Orc, any
+// other - Default (g3.efm holds Human only). An effect not in g3.efm plays nothing (gCEffectSystem::StartEffect
+// 0x10060850: gCEffectMap::Lookup fails - no other name tried). gait 3: the landing (_Land_, no foot; Fix 1629)
+bool World::stepEffect(const char* kind, int gait, bool right, const Float3& feet, bool hero) {
   // Game.dll 0x100dd870: the name of the eEShapeMaterial; None (and the values without a name) by the climate of
   // the weather (eCWeatherAdmin::GetCurrentClimate: 1 Snow, 2 Sand, else Earth). The climate of a place is not in
   // the world files (only the ambient sounds .ams have one): Varant taken as 2, Nordmar as 1 - ours
@@ -11346,9 +11364,10 @@ bool World::humanStepEffect(int gait, bool right, const Float3& feet, bool hero)
     mat = r=="nordmar" ? "snow" : r=="varant" ? "sand" : "earth";
     }
   static const char* gaits[3] = {"walk","run","sprint"};
-  const std::string name = std::string("eff_step_human_") + gaits[std::clamp(gait,0,2)] + (right ? "_right_" : "_left_") +
-                           mat + "_01";
-  return startEffect(name,feet,"step, material " + std::to_string(int(m)),false);
+  const std::string name = gait==3 ? std::string("eff_step_") + kind + "_land_" + mat + "_01"
+                                   : std::string("eff_step_") + kind + "_" + gaits[std::clamp(gait,0,2)] + (right ? "_right_" : "_left_") +
+                                     mat + "_01";
+  return startEffect(name,feet,std::string(gait==3 ? "landing" : "step") + ", material " + std::to_string(int(m)),false);
   }
 
 // (Fix 1400) what the feet stand on, when its entity has a gCDamage_PS (a ray 30 cm above them, 80 cm down: as groundMaterial)

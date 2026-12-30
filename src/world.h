@@ -1130,6 +1130,7 @@ class World {
     // a step of the hero (Game.dll 0x100dd0a0..0x100dd870): EFF_Step_Human_<Walk|Run|Sprint>_<Left|Right>_<material>_01
     // by the eEShapeMaterial under his feet; false where the effect map has no such effect (the game: nothing)
     bool heroStepEffect(int gait, bool right, const Float3& feet);
+    bool heroLandEffect(const Float3& feet);       // (Fix 1629) EFF_Step_Human_Land_<material>_01
     // Fix 976: an effect started with startEffect(persistent ids): moved along (the wisp) / taken away
     // Fix 977: the wisp's look - one small emitter made from the first textured spawn of an effect (its picture), a few
     // tiny short-lived particles instead of the whole effect ([ours]: the size 8..12 cm, 3 particles); 0: none
@@ -2902,6 +2903,7 @@ class World {
     const g3::ParticleTemplate*       vfxTemplate(const std::string& guid, int& texSlot);
     void                              updateWorldEffects(const Float3& at);
     bool                              humanStepEffect(int gait, bool right, const Float3& feet, bool hero);
+    bool                              stepEffect(const char* kind, int gait, bool right, const Float3& feet, bool hero);   // (Fix 1629)
     void                              addEntityExtras(Cell& c, const g3::PlacedObject& o);
     void                              noteUseFunc(const g3::PlacedObject& o);   // (Fix 1592) useFuncSeen
     float                             worldFxLog = 0;     // seconds to the next line of the world's effects

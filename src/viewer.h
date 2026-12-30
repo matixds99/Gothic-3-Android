@@ -1366,8 +1366,7 @@ class Viewer final : public Tempest::Window {
     bool     placed    = false;   // the hero stands on the ground found by the collision
     Float3   heroPos;             // feet
     float    heroYaw   = 0;
-    float    stepGo = 0;              // (Fix 1030) the way since the last step (its sound)
-    bool     stepRight = false;
+    bool     landLogged = false;      // (Fix 1629) the landing effect in the log once
     float    heroSpeed = 0;           // cm/s over the ground, smoothed (the motions of the hero follow it)
     bool     heroSprint = false;
     int      heroDir    = 0;          // 0 forward, 1 back, 2 left, 3 right (relative to where he looks)

@@ -374,14 +374,16 @@ void World::motionFrameEffects(const g3::Motion& m, int motion, float t, bool re
         name.replace(sg,12,self.find("ice")!=std::string::npos ? "icegolem" : self.find("fire")!=std::string::npos ? "firegolem" : "stonegolem");
       }
     // those the port plays from its own triggers: not again ([nasze] until the frames replace them - the log names them)
-    //   all: the swishes of the blows (combat onActionStarted), the bow (Fix 1481), the steps (heroStepEffect /
-    //   humanStepEffect), the waves of swimming and wading (Fix 1618: SetEffectsByMode);
+    //   all: the swishes of the blows (combat onActionStarted), the bow (Fix 1481), the waves of swimming and wading
+    //   (Fix 1618: SetEffectsByMode);
     //   the hero: drawing and putting away the weapon (drawEffects), the door, the barrel of water (Fix 1463), sliding
     auto starts = [&](const char* p) { return name.rfind(p,0)==0; };
     std::string own;
     if(starts("eff_ani_fight_whoosh")) own = "the swish of the blow (the fight's own)";
     else if(starts("eff_ani_fight_bow_")) own = "the bow (Fix 1481)";
-    else if(starts("eff_step_")) own = "the steps (heroStepEffect / humanStepEffect)";
+    // (Fix 1629) the steps in the frames: played - the creatures have them (eff_step_creature01_*, minecrawler...), the
+    // people's motions none; the steps of gCCharacterMovement (0x100dc5d0) are another trigger, the game plays both.
+    // Before, all were skipped as the port's own: the creatures went without a sound
     else if(starts("eff_ani_swim_waves") || starts("eff_ani_wade_waves")) own = "the waves (SetEffectsByMode, Fix 1618)";
     else if(npc<0 && (starts("eff_ani_fight_draw_") || starts("eff_ani_fight_undraw_"))) own = "drawing the weapon (drawEffects)";
     else if(npc<0 && (starts("eff_ani_door_") || starts("eff_ani_drinkwater") || starts("eff_ani_interact_drinkwater") ||

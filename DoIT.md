@@ -291,7 +291,7 @@ Spis sekcji: Walka: śmierć, ogłuszenie, ciosy, wartości · Statusy i ochrony
   morderstwo w Ardei. Przy zabójcy-NPC: każda ofiara (Fix 1160).
 - **[częściowo]** `ZS_Attack` / `ZS_Flee` z celem-NPC z `AssessActivePerception` – Fix 1607 (wróg 12, zdobycz 14, panika).
   **[nasze]** Bez bitew, które port rozdziela sam (najazd na Ardeę, bitwy miast: `World::npcInPortBattle`), i bez ataku na
-  towarzysza bohatera. **[nasze]** Wrogie stworzenia bez celu pytają percepcję tylko wobec NPC (Fix 1608: wobec bohatera
+  towarzysza bohatera – poza bandytami (Fix 1630: `GetOutlawAttitude` 4, gra sprawdza je przed regułami drużyny). **[nasze]** Wrogie stworzenia bez celu pytają percepcję tylko wobec NPC (Fix 1608: wobec bohatera
   decyduje walka portu, która bierze każde wrogie stworzenie do 2500 cm); wrogie postacie-ludzie poza walką – nie pytają.
 - **[zgad]** Fix 1160 / 1609: zlecenie z percepcji odrzucane dalej od bohatera niż `Entity.ROI` (4000, 9000 w najeździe) –
   silnik prowadzi postacie w swoim ROI; `GetCurrentAttacker` NPC bez przypisanego napastnika = jego cel w walce.
@@ -1136,6 +1136,9 @@ Spis sekcji: Walka: śmierć, ogłuszenie, ciosy, wartości · Statusy i ochrony
 - **[zgad]** Kształt łuku słońca i księżyca portu (gra: nachylenie 60°/50° względem encji `World_MCP`); czas zgodny.
 - **[zgad]** Ziemia pod opadami szukana pionowo (`groundHeight`), gra śledzi promień wzdłuż `Direction`.
 - **[zgad]** Klimat materiału kroków (efekty `eff_step_*`) dalej według krainy, nie z pogody.
+- (Fix 1629, odczyt) Kroki na skórze (materiał 7) i glinie (8) – cisza: `g3.efm` nie ma tych efektów, a gra nie szuka
+  zastępstwa (`gCEffectSystem::StartEffect` 0x10060850). Zastępcze `earth_01` portu (Fix 1030) usunięte razem z podwójną
+  drogą kroków bohatera.
 - **[zgad]** `drawFires` – zgadywane płomienie, używane tylko gdy brak mapy efektów.
 
 ## Dźwięk

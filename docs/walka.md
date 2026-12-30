@@ -2134,6 +2134,16 @@ Wszystko według DLL; zgadywane rzeczy wymienione osobno.
 NPC humanoidalni używają tych samych kontaktów stóp odczytanych z `Game.dll` (0,1 i 0,6 cyklu ruchu), materiału
 pod stopami i efektów `EFF_Step_Human_*` co bohater. Pozostałe typy aktorów nie dostają efektu Human.
 
+**Fix 1629:**
+- stworzenia mają kroki w efektach klatek swoich ruchów (`eff_step_creature01_walk_earth_01`, `…_double_…`,
+  `eff_step_minecrawler_*`; ludzkie ruchy ich nie mają) – Fix 1617 je pomijał jako „własne kroki portu”, teraz grają;
+- lądowanie po skoku i upadku: `ProcessPhysicsMovements` (0x100e5110) → 0x100dd810 / 0x100dd460
+  `EFF_Step_<Human|Orc|Default>_Land_<materiał>_01` (w wodzie materiał Water); `_Stop_` (0x100dd590) gra tylko wczytuje
+  w `GetDependencies`, nie gra;
+- bohater miał kroki z dwóch dróg naraz (kontakty z ruchu 0,1 / 0,6 i licznik drogi Fix 1030 co 75 / 115 / 150 cm) –
+  zostały kontakty z ruchu, jak w grze; zastępcze `earth_01` dla materiału bez efektu (skóra, glina) usunięte – gra go
+  nie szuka (`gCEffectSystem::StartEffect` 0x10060850: brak w mapie – nic).
+
 **Log:** `fx: effect eff_step_human_walk_left_earth_01 … (step, material N)` (każda nazwa raz),
 `fx: effect eff_ani_fight_draw_1hsword_01 … (draw NAZWA, damage type N, use type N)`,
 `fx: effect eff_event_levelup_01 … (GiveXP: level up)`.
@@ -5514,7 +5524,16 @@ Port:
   `ZS_Flee` (`World::npcFlee`). Postawy z `GetAttitude` (0x1000e3b0, gatunki wyżej): ludzie i orkowie wobec potworów 4,
   wilk wobec 9/11 – 5, jaszczur (17, 39) wobec 6 – 5, T-rex wobec 14/15 – 5.
   **[nasze]** Pominięte: bitwy, które port rozdziela sam (`World::npcInPortBattle`: najeźdźca, milicja, obrońca, ork miasta
-  w trwającej bitwie) i towarzysz bohatera jako cel. Zasięg pytania: postacie do 2000 cm od bohatera (gra: całe ROI).
+  w trwającej bitwie) i towarzysz bohatera jako cel – poza bandytami (Fix 1630, niżej). Zasięg pytania: od Fix 1616 całe
+  ROI (`Entity.ROI`, 4000 cm), wcześniej 2000 cm.
+- **Bandyci (Fix 1630, odczyt):** `GetAttitude` (0x1000e3b0) po wyjątkach (puste encje, bohater jako `self`, typ 3 Friend,
+  `AIMode` 4 – 6) najpierw pyta `GetOutlawAttitude` (0x1000e900): `self` ze stronnictwem 7 (Outlaw), drugi nie 7 i nie 9
+  (Pirate) i człekokształtny (`IsHumanoid` 0x10010f20: gatunek 0 albo 5) – 4 (wróg); to samo odwrotnie. Dopiero potem reguły
+  drużyny i stronnictw. Bandyci są więc wrogami każdego człowieka i orka spoza bandytów i piratów, także bohatera i jego
+  towarzyszy: slot 5 (Hostile) `AssessActivePerception` → `AssessTarget` 12 Enemy → `ZS_Attack`, a leżący wróg z powodem
+  12 jest dobijany (`HasAttackReasonToKill`, Fix 1610; bohater – Fix 1411). Zabicie bandyty: `AssessMurder` świadków nic nie
+  liczy (postawa do zabitego 4). Port: wszystko przez interpreter `Script_Game.dll`; wyjątek portu dla towarzysza bohatera
+  nie obejmuje już par z `GetOutlawAttitude` 4. Log: `… a companion of the hero, but GetOutlawAttitude 4 … (Fix 1630)`.
 - **Wrogie stworzenia (Fix 1608):** w grze stworzenie w `ZS_Ambient` ma wywołanie zwrotne `OnGoto` = `AssessActivePerception`
   (0x10086d50). Port daje każdemu wrogiemu `AIMode` 3, więc pętla percepcji je pomijała. Teraz pyta te, które nie mają celu
   w walce (`World::npcFightTarget` = −2), z `AIMode` 0 dla skryptu (`aiModeHint`). Wykonywane są tylko reakcje wobec NPC

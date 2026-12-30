@@ -1340,6 +1340,13 @@ void Viewer::tickWalk(float dt, float mx, float mz, bool run) {
           const float h = std::max(0.f,fallTop-y);
           const float tGame = std::sqrt(2.f*h/981.f);
           heroLanded(std::max(fallTime,tGame));
+          // (Fix 1629) EFF_Step_Human_Land_<material>_01 (ProcessPhysicsMovements 0x100e5110 -> 0x100dd810)
+          const bool landed = world->heroLandEffect(heroPos);
+          if(world->onLog && !landLogged) {
+            landLogged = true;
+            world->onLog(std::string("hero landed after ") + std::to_string(fallTime).substr(0,4) + " s in the air: EFF_Step_Human_Land_<material>_01 " +
+                         (landed ? "started" : "not in g3.efm") + " (0x100dd810, Fix 1629; logged once)");
+            }
         }
         if(!cliff)
           fallTime = 0;
@@ -1372,31 +1379,9 @@ void Viewer::tickWalk(float dt, float mx, float mz, bool run) {
     const float dx = heroPos.x-before.x, dz = heroPos.z-before.z;
     const float v  = dt>1e-4f ? std::sqrt(dx*dx+dz*dz)/dt : 0.f;
     heroSpeed = heroSpeed + (v-heroSpeed)*std::min(1.f,dt*12.f);
-    // (Fix 1030) the steps: gCCharacterMovement (Game.dll 0x100dd0a0 / 0x100dd1e0 / 0x100dd320) starts
-    // EFF_Step_<Human|Orc|Default>_<Walk|Run|Sprint>_<Left|Right>_<material> - the material of the ground
-    // (0x100dd870: Wood, Metal, Water, Stone, Earth, Ice... none: Earth_01 / Sand_01 / Snow by the place). When in the
-    // motion a foot touches is not read: ours, a step each 75 cm walking, 115 running, 150 sprinting, feet in turn
-    if(onGround && heroWater!=2 && !sneakOn && fallTime<=0.f && dt>1e-4f) {
-      const float moved = std::sqrt(dx*dx+dz*dz);
-      if(moved<1.f) stepGo = std::min(stepGo,0.f);
-      else {
-        const bool sprint = heroSprint, run = !sprint && heroSpeed>=250.f;
-        const float stride = sprint ? 150.f : run ? 115.f : 75.f;
-        stepGo += moved;
-        if(stepGo>=stride) {
-          stepGo -= stride;
-          stepRight = !stepRight;
-          static const char* mats[21] = {nullptr,"Wood","Metal","Water","Stone","Earth","Ice","Leather","Clay","Glass","Flesh",
-                                         "Snow","Debris","Foliage","Magic","Grass",nullptr,nullptr,nullptr,"Damage","Sand"};
-          const uint8_t m = world->groundMaterial(heroPos);
-          const std::string mat = m<21 && mats[m] ? mats[m] : "Earth";
-          const std::string base = std::string("eff_step_human_") + (sprint ? "sprint_" : run ? "run_" : "walk_") + (stepRight ? "right_" : "left_");
-          if(!world->startEffect(base+g3::lowerName(mat)+"_01",heroPos,"step",false) &&
-             !world->startEffect(base+g3::lowerName(mat),heroPos,"step",false))
-            world->startEffect(base+"earth_01",heroPos,"step",false);
-          }
-        }
-      }
+    // (Fix 1629) the steps of Fix 1030 (one each 75 / 115 / 150 cm, Earth_01 for a material without its effect) are gone:
+    // the hero's steps come from his motions as the game's (heroSteps: 0x100dc5d0, at 0.1 and 0.6 of the cycle) - the two
+    // sounded together, each step twice. Without an effect of the material the game plays nothing (0x10060850)
   }
   // camera behind the hero, pulled in front of walls and rocks
   // the height followed smoothly (a step of stairs is 30-60 cm at once: the picture jolted at every one); a fall or
@@ -11580,8 +11565,18 @@ void Viewer::scriptSelfTest() {
         // Not in a battle the port shares out itself (the raid on Ardea, a town's battle), not against a companion of
         // the hero (ours: the port keeps its party out of the others' quarrels)
         if(activePerception && (task=="ZS_Attack" || task=="ZS_Flee") && ScriptDll::isNpc(it->second,t) && t<world->npcCount() && t!=n) {
+          // (Fix 1630) GetOutlawAttitude (0x1000e900) is the first answer of GetAttitude (0x1000e3b0), before its rules of
+          // the party: an outlaw (PoliticalAlignment 7) and a humanoid neither 7 nor 9 (Pirate) are enemies (4) - the
+          // bandits go for the hero's companions too, as for everyone. The port's keeping of its party out of the
+          // others' quarrels (ours) does not hold for them
+          int outlaw = 0;
+          const bool companion = task=="ZS_Attack" && (world->npcCompanion(t) || world->npcPartyMember(t));
+          const bool outlawFoe = companion && scriptDll->callFunction("GetOutlawAttitude",ScriptDll::npcHandle(n),ScriptDll::npcHandle(t),0,outlaw) && outlaw==4;
+          if(outlawFoe && perceptionLogged.insert("outlaw/" + world->npcEntity(n) + "/" + world->npcEntity(t)).second)
+            log("perception: " + world->npcEntity(n) + " ZS_Attack towards " + world->npcEntity(t) + " (AssessActivePerception): a companion of the hero, "
+                "but GetOutlawAttitude 4 (0x1000e900: an outlaw against a humanoid) - carried out (Fix 1630)");
           const char* keep = world->npcInPortBattle(n) || world->npcInPortBattle(t) ? "a battle the port shares out itself" :
-                             task=="ZS_Attack" && (world->npcCompanion(t) || world->npcPartyMember(t)) ? "a companion of the hero (ours)" : nullptr;
+                             companion && !outlawFoe ? "a companion of the hero (ours)" : nullptr;
           if(keep) {
             if(perceptionLogged.insert("keep/" + world->npcEntity(n) + "/" + world->npcEntity(t) + "/" + task).second)
               log("perception: " + world->npcEntity(n) + " " + task + " towards " + world->npcEntity(t) + " (AssessActivePerception): left to the port's fight - " +

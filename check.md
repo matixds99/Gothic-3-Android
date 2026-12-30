@@ -358,6 +358,13 @@ Zasady:
 - Fix 1624: próg feedbacku = `Render.FeedbackHPThreshold` + 1/(maks. życia/100)³ – przy 200 życia ramka od ok. 33 %;
   porównać z PC, od ilu punktów życia pojawia się ramka.
 
+- Fix 1629–1630 (kroki, bandyci, kompiluje się, w grze nie sprawdzone):
+  - kroki bohatera pojedyncze (nie dublowane), na skórze i glinie cisza jak w grze (porównać z PC, np. dywan w namiocie);
+    stworzenia (dzik, wilk, pełzacz) słychać przy chodzie; lądowanie po skoku: `hero landed after … EFF_Step_Human_Land_…
+    started` (albo `not in g3.efm`);
+  - bandyci: przy towarzyszu `… a companion of the hero, but GetOutlawAttitude 4 … (Fix 1630)`; bandyci atakują mieszkańców
+    i orków (`perception: X ZS_Attack towards Y (AssessTarget, AttackReason 12 …)`) i dobijają leżących
+    (`ZS_Attack_FinishingAttack`); mieszkańcy tak samo wobec bandytów. Wymaga `Script_Game.dll` w folderze gry.
 - Fix 1628 (pula dźwięków efektów, kompiluje się, w grze nie sprawdzone): dźwięk wyciągania i chowania broni znowu
   słychać, także w obozie pełnym ludzi; log `sounds: 12 effect voices busy - the quietest one cut for … / dropped …`
   (które dźwięki przepadają) i co 30 s suma; `fx sound: … beyond its MaxDistance` – dźwięki poza zasięgiem kamery.
