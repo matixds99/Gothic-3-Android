@@ -640,8 +640,7 @@ void World::rangedProjectiles(float dt) {
         {
           const float hx = p.pos.x-heroAt.x, hy = p.pos.y-heroAt.y, hz = p.pos.z-heroAt.z;
           if(p.shooter<0 || hx*hx+hy*hy+hz*hz<=250000.f) {
-            const char* mat = materialName(surf);
-            const std::string fx = std::string("eff_col_arrow_") + (mat ? mat : "earth") + "_01";
+            const std::string fx = std::string("eff_col_arrow_") + g3::rules::shapeMaterialName(surf) + "_01";
             const bool shown = startEffect(fx,p.pos,"OnItemTouchesLevel",false) ||
                                startEffect("eff_col_arrow_earth_01",p.pos,"OnItemTouchesLevel",false);
             if(onLog) onLog("OnItemTouchesLevel: " + p.name + " material " + std::to_string(int(surf)) + " -> " + fx +

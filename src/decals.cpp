@@ -21,22 +21,13 @@
 // than 0.25 s (0x10107428), _AI_Attack 0x100381a0 takes it back (5, Item_Equipped) when the attack ends.
 #include "world.h"
 #include "world_local.h"
+#include "g3/rules.h"
 
 #include <algorithm>
 #include <chrono>
 #include <cmath>
 
 namespace {
-
-const char* kMaterialNames[21] = {nullptr,"wood","metal","water","stone","earth","ice","leather","clay","glass","flesh",
-                                  "snow","debris","foliage","magic","grass",nullptr,nullptr,nullptr,"damage","sand"};
-
-std::string materialName(int m) {
-  // eCCollisionShape::GetMaterialName (Engine.dll 0x1018a880; Entity::GetMaterialName of Script.dll calls it): a switch
-  // over eEShapeMaterial, 21 "movement", its default - None and the gaps too - "earth" (Fix 1638; before "none", taken for
-  // the name of None: no effect has it, and most weapons and many walls are of the material None)
-  return m==21 ? "movement" : m>0 && m<21 && kMaterialNames[m] ? kMaterialNames[m] : "earth";
-  }
 
 Float3 cross3(const Float3& a, const Float3& b) { return {a.y*b.z-a.z*b.y,a.z*b.x-a.x*b.z,a.x*b.y-a.y*b.x}; }
 float  dot3(const Float3& a, const Float3& b)   { return a.x*b.x+a.y*b.y+a.z*b.z; }
@@ -239,7 +230,7 @@ void World::bladeTouchesLevel(uint32_t key, bool on, bool raising, float dt, con
     }
   const auto ti = itemsByMesh.find(g3::lowerName(weaponMesh));
   const int wm = ti!=itemsByMesh.end() ? ti->second.shapeMaterial : -1;
-  const std::string w = materialName(wm), l = materialName(m);
+  const std::string w = g3::rules::shapeMaterialName(wm), l = g3::rules::shapeMaterialName(m);
   std::string name = "eff_col_weaponhitslevel_" + w + "_" + l + "_01";
   if(!hasEffect(name)) name = "eff_col_weaponhitslevel_" + l + "_" + w + "_01";
   if(!hasEffect(name)) name = "eff_col_weaponhitslevel_" + w + "_earth_01";

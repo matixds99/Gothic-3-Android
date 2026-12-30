@@ -1403,8 +1403,6 @@ class World {
     // has ChestPod; the engine then plays the frame effects of the motion with Basket for Chest (Engine.dll
     // UpdateFrameEffects 0x1002eff0)
     bool  isBasket(const Focus& f) const;
-    // the eEShapeMaterial name (Entity::GetMaterialName: wood, metal, water, stone, earth ...), nullptr none
-    static const char* materialName(int m);
     // the plunder of a thing with treasure sets (GeneratePlunderInvFromTreasureSets): as the chests, by its seed
     std::vector<std::pair<std::string,int>> plunderOf(const std::vector<std::string>& sets, uint64_t seed) const;
     // a thing of Cell::uses with treasure sets (the pirate treasure): its plunder (seed: its id) and that id
@@ -2037,7 +2035,6 @@ class World {
       int                                   rtnTalkPoint = -1;
       int                                   rtnPoseTries = 0;
       float                                 rtnPoseT = 0;
-      int                                   enjoyLogged = 0;
       std::string                           followSub;            // (Fix 1320) its ZS_HangAround part there: FryMeat, SitGround, Stand, Bench
       bool                                  followHold = false;   // (Fix 1310) a place given (setFollowPose), standing or sitting there
       bool                                  arrived = false;    // led him there
@@ -2927,6 +2924,7 @@ class World {
     struct BladeTouch { bool touched = false, had = false, seen = false, raising = false; float t = 0; Float3 tip; };
     std::unordered_map<uint32_t,BladeTouch> bladeTouches;        // fighter id * 2 + hand
     std::unordered_set<std::string>   bladeTouchLogged;
+    std::unordered_set<std::string>   enjoyLogged;        // (Fix 1641) a thing with its motions once, not each person
     const g3::DecalTemplate*          decalTemplate(const std::string& guid, int& texSlot);
     bool                              spawnDecal(const g3::DecalTemplate& d, int tex, const Float3& at, float delay);
     void                              updateDecals(float dt);

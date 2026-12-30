@@ -697,11 +697,12 @@ void World::enjoyStep(Npc& n, float dt) {
   const int m = next==0 ? n.enjoyHold : next==1 ? n.enjoyBegin : next==2 ? n.enjoyLoop : n.enjoyEnd;
   n.action = m;
   n.enjoyT = next==0 ? 2.f+lifeRnd()*4.f : next==2 ? std::max(motionLen(m),2.f) : motionLen(m);
-  if(next==1 && onLog && n.enjoyLogged<3) {
-    ++n.enjoyLogged;
+  if(next==1 && onLog) {
+    // (Fix 1641) once for a thing with its motions: three lines a person were more than half of the log of a game
     const std::string item = n.rtnOn && !n.rtnItemR.empty() ? n.rtnItemR : n.followItem;
+    if(enjoyLogged.insert(item + " " + std::to_string(n.enjoyBegin)).second)
     onLog("enjoy: " + n.e.name + " " + enjoyKind(item) + " " + item + " (_AI_EnjoyItems: Use_Begin " + std::to_string(n.enjoyBegin) +
-          ", Use_Loop " + std::to_string(n.enjoyLoop) + ", Use_End " + std::to_string(n.enjoyEnd) + ", Fix 1328/1332)");
+          ", Use_Loop " + std::to_string(n.enjoyLoop) + ", Use_End " + std::to_string(n.enjoyEnd) + ", Fix 1328/1332; logged once a thing and motion)");
     }
   }
 

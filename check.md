@@ -366,6 +366,16 @@ Zasady:
 - Fix 1637–1638 (efekty, broń o świat, kompiluje się, w grze nie sprawdzone): `fx: effects of a weapon on the level …`
   (lista nazw – odesłać), `fx: template … (no vfx in its name, Fix 1637)`, cios w ścianę i w ziemię: `OnItemTouchesLevel: the
   blade of PC_Hero (…, material N …) touched the level (material M …) -> eff_col_weaponhitslevel_…`; iskry albo pył i dźwięk.
+- Fix 1635–1636 (ślizg), wynik z logu a2072f08: ruchy `slide_begin`/`slide_end` znalezione, ale bohater ani razu nie
+  wszedł w ślizg (brak linii `ZS_Slide`) – trzeba zejść po stromym zboczu.
+- Log a2072f08 przejrzany w całości (Fix 1640–1641): poza zamknięciem gry nic groźnego; najdłuższa klatka 1185 ms tuż po
+  wczytaniu, potem 41–44 kl./s, pamięć 638 MB (szczyt 799 MB). Pełzacz: `xnav … goal not reached` przy drodze do bohatera
+  na skałach (droga liczona drugi raz bez przeszkód) – do wyjaśnienia, czy trafia do bohatera.
+- ~~Zamknięcie gry w walce z pełzaczem w kopalni Reddock (log a2072f08, `bladeTouchesLevel`)~~ – Fix 1640; do sprawdzenia
+  w grze: ciosy w ściany, skrzynie i belki w kopalni, bez zamknięcia gry.
+- Fix 1637–1638, wynik z logu a2072f08: ~~lista nazw~~ – `g3.efm` ma metal i wood na water, stone, earth, wood; cios mieczem
+  w glinę dał `metal_earth_01` z dwoma szablonami cząsteczek. Czy pył widać na ekranie – czeka na gracza.
+- Fix 1639, wynik z logu a2072f08: wyciągnięcie i schowanie z paska (`quick slot 1`) uruchamia `eff_ani_fight_draw_1hsword_01` i `undraw`
 - Fix 1639 (dźwięk broni, kompiluje się, w grze nie sprawdzone): wyciąganie i chowanie z paska szybkiego wyboru słychać tak
   jak z przycisku, pojedynczo; w logu `fx: effect eff_ani_fight_draw_… / undraw_…`.
 - Fix 1632–1634 (mewy, ślady efektów, broń o świat, kompiluje się; gracz: efektów ślizgu i broni o przeszkodę nie widać –

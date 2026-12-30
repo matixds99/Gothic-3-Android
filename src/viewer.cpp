@@ -9599,8 +9599,7 @@ void Viewer::slideEffect(bool on) {
   slideFxMat = -1;
   if(!on) return;
   slideFxMat = world->floorMaterial(heroPos);            // (Fix 1631) the material of the floor as the movement keeps it
-  const char* m = World::materialName(slideFxMat);       // (GetMaterialName: None is "earth")
-  std::string name = std::string("eff_ani_slide_") + (m ? m : "earth");
+  std::string name = std::string("eff_ani_slide_") + g3::rules::shapeMaterialName(slideFxMat);
   if(!world->hasEffect(name)) name = "eff_ani_slide_earth_01";
   const bool ok = world->startEffect(name,heroPos,"SetEffectsByMode 12 (slide)",false,&slideFx);
   if(world->onLog)

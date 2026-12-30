@@ -6,6 +6,7 @@
 #include "combat/types.h"
 #include "g3/fleepoints.h"
 #include "g3/weather.h"
+#include "g3/rules.h"
 
 #include <cmath>
 #include <cstdint>
@@ -442,6 +443,15 @@ int main() {
      anchoredRoutine[0].second.anchorPoint!=expectedAnchor) {
     std::fprintf(stderr,"routine or interaction AnchorPoint GUID was not preserved\n");
     return 1;
+    }
+  // Fix 1640: a blow at a wall without a material crashed the game (a null name); None and the gaps are "earth"
+  for(int m=-1; m<=32; ++m) {
+    const char* name = g3::rules::shapeMaterialName(m);
+    const bool earth = m<1 || m==5 || (m>=16 && m<=18) || m>21;
+    if(name==nullptr || (std::string(name)=="earth")!=earth) {
+      std::fprintf(stderr,"shape material %d has a wrong name: %s\n",m,name ? name : "(null)");
+      return 1;
+      }
     }
   return 0;
   }

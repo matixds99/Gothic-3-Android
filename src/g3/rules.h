@@ -15,6 +15,32 @@
 // alt: the "alternative balancing" of the game's options.
 namespace g3::rules {
 
+// eCCollisionShape::GetMaterialName (Engine.dll 0x1018a880; Entity::GetMaterialName of Script.dll calls it): the name of an
+// eEShapeMaterial in the names of the effects. A switch whose default - None, the gaps, no material at all - is "earth":
+// never a null (Fix 1640)
+inline const char* shapeMaterialName(int m) {
+  switch(m) {
+    case 1:  return "wood";
+    case 2:  return "metal";
+    case 3:  return "water";
+    case 4:  return "stone";
+    case 6:  return "ice";
+    case 7:  return "leather";
+    case 8:  return "clay";
+    case 9:  return "glass";
+    case 10: return "flesh";
+    case 11: return "snow";
+    case 12: return "debris";
+    case 13: return "foliage";
+    case 14: return "magic";
+    case 15: return "grass";
+    case 19: return "damage";
+    case 20: return "sand";
+    case 21: return "movement";
+    default: return "earth";
+    }
+  }
+
 inline constexpr bool canPassTownGate(int reputation) { return reputation>=75; }
 
 // Prefer subjects near the reticle; distance breaks ties and limits the lock to practical range.

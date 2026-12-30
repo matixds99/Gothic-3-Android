@@ -15,13 +15,6 @@ uint64_t World::doorId(const g3::PlacedObject& o) {
   return id;
   }
 
-const char* World::materialName(int m) {
-  // Entity::GetMaterialName (eEShapeMaterial in the order of its names in Engine.dll)
-  static const char* names[21] = {nullptr,"wood","metal","water","stone","earth","ice","leather","clay","glass","flesh",
-                                  "snow","debris","foliage","magic","grass",nullptr,nullptr,nullptr,"damage","sand"};
-  return m>=0 && m<21 ? names[m] : nullptr;
-  }
-
 void World::navPose(const float m[16], const float pos[3], const float rot[4], Float3& at, float& yaw, std::string& why) {
   // the entity's matrix: row vectors, the translation in m[12..14]
   auto toWorld = [m](const float p[3], bool point) {
