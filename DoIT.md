@@ -440,7 +440,7 @@ Spis sekcji: Walka: śmierć, ogłuszenie, ciosy, wartości · Statusy i ochrony
   - akcja 122 Ambient = stanie;
   - pliki ruchów według słowa akcji (pętla `hero_*`; u orków ruchy ich rodzaju, mogą brakować).
 - **[zgad]** Stworzenia (Fix 700–703): `GetRandomNavigationPoint` – punkt losowy w kole na ziemi (nawigacji silnika
-  nie czytamy); prędkość chodu 150 i biegu 450 cm/s (gra – ruch korzenia animacji); utknięcie 3 s kończy dojście;
+  nie czytamy); ~~prędkość chodu 150 i biegu 450 cm/s~~ (Fix 1653: `ForwardSpeedMax` z szablonu i tryb ruchu); utknięcie 3 s kończy dojście;
   pliki ruchów EatGround/Warn/SleepGround szukane po nazwie akcji (pętla). Walka stworzenia o ciało z innym NPC
   (`OnEatBody_Perception` wobec innych) i polowanie na inne stworzenia (`AssessTarget` 14 Prey) – zostają silnikowi
   walki portu (tylko wobec bohatera).
@@ -1442,3 +1442,6 @@ podniesione przedmioty, sektory historii). Zgadywane: `QuickSlot` 1..9 → miejs
 - **[nasze]** Fix 1523–1524: fioletowy przycisk szybkiego łupu także przy skrzyniach bez wytrycha. Przy ciele zabiera też broń w promieniu 50 cm. W grze tego nie ma (rozszerzenie quickloot z Fix 983).
 - **[nasze]** Fix 1525: szybki łup skrzyni bez animacji klęczenia, wieka i klucza; broń przy ciele w promieniu 100 cm.
 - **[brak]** Fix 1526: nowa gra przywraca stan portu, ale nie wczytuje świata od nowa jak `gCWorld::RestartWorld`. Coś, co trzymamy na postaciach poza listami z Fix 1518/1526/1527, mogłoby zostać z poprzedniej gry. Przy następnym takim zgłoszeniu szukać w `World::startPlaces` / `Viewer::resetMemories`.
+- Fix 1656 **[nasze]**: mokre ciało po wyjściu z wody (gra nie ma takiego efektu); czas schnięcia 90 s, przyciemnienie, połysk i nierówna krawędź to nasze liczby. Bez wyłącznika na prośbę użytkownika.
+- Fix 1653 **[nasze]**: postać zwalnia (do 1/4), dopóki nie odwróci się w stronę drogi; jak gra prowadzi ją po łuku (`ProcessMovements`), nie jest odczytane.
+- Fix 1655 **[nasze]**: ktoś, kto wypadnie z walki leżąc (sektor wyłączony), leży jeszcze 5 s i wstaje.

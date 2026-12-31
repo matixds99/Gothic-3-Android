@@ -1510,7 +1510,14 @@ class World {
       uint32_t       lmAt = 0;           // (Fix 1393) 1 + where its lightmap begins in lmPool, 0 none
       uint32_t       lmFile = 0;         // (Fix 1393) 1 + its .xlmp in lmNames (the pool built anew), 0 none
       uint16_t       envDamage = 0;      // (Fix 1400) 1 + its gCDamage_PS in envDamages (lava), 0 none
+      float          wet = 0, wetLine = 0;   // (Fix 1656, ours) a skinned body: how wet (0..1), up to where (cm of its bind pose)
       };
+    // (Fix 1656, ours) how wet a body is: up to where the water stood on it, 1 just out of it .. 0 dry
+    struct Wet { float line = 0, amount = 0; };
+    Wet  heroWet;
+    int  wetLogged = 0;
+    void wetStep(Wet& w, const Float3& feet, float scale, bool under, float dt, const std::string& who, bool always);
+    void wetTick(float dt);
 
     const GpuMesh*            mesh(const std::string& name);
     const Tempest::Texture2d* texture(const std::string& name);
@@ -1791,6 +1798,12 @@ class World {
       int                                   shown = -1, prev = -1;
       float                                 tShown = 0, tPrev = 0, fade = 1;
       float                                 fadeTime = 0.2f;    // of the fade into the motion shown now
+      // (Fix 1653) walking and running (World::gaitMotion): cur is the stronger of two motions, mixClip the other with the
+      // weight mixW, both at the same phase of the step; the mix shown last and the one before it, while it fades out
+      bool                                  gait = false, gaitWas = false;
+      float                                 gaitPhase = 0;
+      int                                   mixClip = -1, mixShown = -1, mixPrev = -1;
+      float                                 mixT = 0, mixW = 0, mixShownT = 0, mixShownW = 0, mixPrevT = 0, mixPrevW = 0;
       int                                   drawFrame = -1;
       uint32_t                              rng = 1;
       // talking: the poses of the mouth (<animated head>_LipSync.xmot) and the movement of the line
@@ -2095,6 +2108,15 @@ class World {
       bool                                  prevSet = false;
       float                                 moveSpd = 0;        // how fast it really moves (cm/s, smoothed)
       float                                 moveVx = 0, moveVz = 0;   // which way (cm/s, smoothed as moveSpd)
+      // (Fix 1653) gCCharacterMovement_PS of its template: MoveAcceleration, MoveDecceleration (cm/s2), TurnSpeedMax (deg/s);
+      // the values set here are those of nearly all templates (skan.txt). goSpd: the speed it has got up to, goTick: when
+      float                                 moveAccel = 1000, moveDecel = -500, turnMax = 200;
+      float                                 goSpd = 0;
+      uint32_t                              goTick = 0;
+      bool                                  followGo = false;   // (Fix 1654) ZS_FollowPlayer: its _AI_Goto_Ext goes on
+      float                                 followT = 0;        // (Fix 1654) StateTime of ZS_FollowPlayer_Loop
+      int                                   knockLie = -1;      // (Fix 1655) how it lies out of the fight (FighterView::lieKind)
+      Wet                                   wet;                // (Fix 1656)
       float                                 dayStuck = 0;       // walking its day without getting on
       int                                   dayStuckN = 0;      // how often in a row
       float                                 groundCheck = 0;    // the next look whether it is under the ground (s)
@@ -3233,6 +3255,8 @@ class World {
     int                               npcStandLogged = 0;
     size_t                            npcGestureEnd = 0;  // then the motions of the day: walking, sitting, sleeping
     std::vector<std::string>          npcGestureKind;     // per gesture (from npcIdleEnd): ambient, angry, point...
+    int                               gaitLogged = 0;                // (Fix 1653)
+    int                               npcSprint = -1;                // (Fix 1653)
     int                               npcWalk = -1, npcRun = -1, npcSitBench = -1, npcSitGround = -1, npcSleepBed = -1, npcSleepGround = -1;
     int                               npcTakeBegin = -1, npcTakeEnd = -1;   // (Fix 1627) gEAction 66 Take, phases 4 Begin / 6 End
     // the motions of the states at their points (anvil, forge, sitstool, pickore ...): the action word -> npcMotions
@@ -3465,6 +3489,7 @@ class World {
     std::vector<g3::EffectMusicTrigger> musicTriggers;
     void                              updateEffectAudio(float dt);
     void                              fightNpcMotion(Npc& n, NpcChar& c, float dt);
+    bool                              gaitMotion(Npc& n, NpcChar& c, float dt, int stand, int walk, int run, int sprint);   // (Fix 1653)
     friend struct FightImpl;
     std::vector<Shout>                shouts;
     std::unordered_map<std::string,g3::ItemTemplate> itemsByGuid;

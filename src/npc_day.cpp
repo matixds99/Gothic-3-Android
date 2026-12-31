@@ -477,7 +477,7 @@ void World::planDay(Npc& n, float dt, bool near) {
       n.dayStuckN = 0;
       return;
       }
-    const float step = std::min(150.f*dt,d);
+    const float step = std::min(npcGotoSpeed(n,1,nullptr)*dt,d);     // (Fix 1653) _AI_Goto_Ext mode 1 (before 150)
     // round what is in the way (crates, sacks, the corner of a wall): the way of findPath, not a straight step
     moveTo(n,goal,step);
     // not getting on for a while: it goes round - a few steps to the side that is free, then a new way from there

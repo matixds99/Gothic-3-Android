@@ -5231,6 +5231,7 @@ void World::loadNpcs() {
     };
   npcWalk        = day("hero_stand_none_none_p0_move_walk_n_fwd_");
   npcRun         = day("hero_stand_none_none_p0_move_run_n_fwd_");
+  npcSprint      = day("hero_stand_none_none_p0_move_sprint_n_fwd_");   // (Fix 1653)
   npcSitBench    = day("hero_sitbench_none_none_p0_ambient_loop_n_fwd_");
   npcSitGround   = day("hero_sitground_none_none_p0_ambient_loop_n_fwd_");
   npcSleepBed    = day("hero_sleepbed_none_none_p0_ambient_loop_n_right_");
@@ -6322,6 +6323,9 @@ void World::armNpc(Npc& n) {
   g3::templateFloat(tdata,"ForwardSpeedMax",n.fwdSpeedMax);
   g3::templateFloat(tdata,"SlowModifier",n.slowMod);
   g3::templateFloat(tdata,"FastModifier",n.fastMod);
+  g3::templateFloat(tdata,"MoveAcceleration",n.moveAccel);      // (Fix 1653)
+  g3::templateFloat(tdata,"MoveDecceleration",n.moveDecel);
+  g3::templateFloat(tdata,"TurnSpeedMax",n.turnMax);
   // (Fix 1226) a bird of a flock: the template has gCFlock_PS (IsGround is its property). Its values; where the
   // template has none, those of gCFlock_PS::PostInitializeProperties (Game.dll 0x101ae990): SeekMemberDist 1000,
   // NeighbourDist 200, POIVeloScale 1, NeighbourVeloScale 1, DistanceDampener 1
@@ -8094,9 +8098,128 @@ void World::moveTo(Npc& n, const Float3& goal, float step, bool useNav) {
     else w = aim;
     }
   const float dx = w.x-n.pos.x, dz = w.z-n.pos.z, d = std::sqrt(dx*dx+dz*dz);
+  if(frameDt>0.f) {
+    // (Fix 1653) it gets up to its speed by MoveAcceleration of gCCharacterMovement_PS (before: at full speed at once)
+    const float want = step/frameDt;
+    const float from = animTick-n.goTick<=1 ? n.goSpd : std::min(n.moveSpd,want);
+    n.goSpd  = std::min(want,from+std::max(100.f,n.moveAccel)*frameDt);
+    n.goTick = animTick;
+    step = std::min(step,n.goSpd*frameDt);
+    // [ours] turning towards its way it slows down (before: it slid sideways till it had turned); the game moves it along
+    // where it faces, that part of ProcessMovements not read
+    if(n.fight==0 && n.turning && d>1.f)
+      step *= std::max(0.25f,(dx*std::sin(n.yaw)+dz*std::cos(n.yaw))/d);
+    }
   if(d>1e-3f)
     stepNpc(n,dx,dz,std::min(step,d));
   n.yawTarget = std::atan2(dx,dz);
+  }
+
+// (Fix 1653) The walking and running of the people, the orcs and the creatures as Game.dll does it (the movement part of a
+// character's animation: 0x100da480, forward 0x100dae20, the motions started and kept in step 0x100dc1d0):
+//  - each motion has the speed of the last number of its file name (0x100dade0: ..._P0_150, ..._P0_400), standing 0;
+//  - slower than the walk: Stand and Walk mixed, the weight speed / speed of the walk; between the walk and the run Walk and
+//    Run mixed by (v - walk) / (run - walk); the same between the run and the sprint; faster than the last one: that motion
+//    alone, played at v / its speed;
+//  - the two mixed go at the same phase of the step, at the pace that carries the body as fast as it really goes;
+//  - from one gait into another the phase goes on (GetPlayTime / GetMaxTime handed over).
+// Slower than 2 cm/s (0x10308118) it stands: false. Before: the walk or the run at a fixed pace whatever the speed was,
+// begun from its start at every change of the gait
+bool World::gaitMotion(Npc& n, NpcChar& c, float dt, int stand, int walk, int run, int sprint) {
+  const auto& motions = *c.motions;
+  const float v = n.moveSpd;
+  if(v<2.f || stand<0 || size_t(stand)>=motions.size()) return false;
+  struct Gait { int clip; float v; };
+  Gait g[4]; int k = 0;
+  g[k++] = Gait{stand,0.f};
+  auto put = [&](int m, int mode) {
+    if(m<0 || size_t(m)>=motions.size()) return;
+    float s = motions[size_t(m)]->move;
+    if(s<=0.f) s = npcGotoSpeed(n,mode,nullptr);      // no speed in the name: the one of the movement mode
+    if(s<=g[k-1].v+1.f) return;
+    g[k++] = Gait{m,s};
+    };
+  put(walk,1); put(run,2); put(sprint,3);
+  if(k==1) return false;
+  int i = 1;
+  while(i+1<k && v>g[i].v) ++i;
+  const Gait &a = g[i-1], &b = g[i];
+  const float w  = std::clamp((v-a.v)/(b.v-a.v),0.f,1.f);
+  auto dur = [&](int m) { return std::max(motions[size_t(m)]->duration,0.05f); };
+  const float ta = dur(a.clip), tb = dur(b.clip);
+  const float tm = ta*(1.f-w)+tb*w;                                      // how long a step of the mix lasts
+  const float vm = ((1.f-w)*ta*a.v+w*tb*b.v)/tm;                         // and how fast it carries the body
+  if(!c.gaitWas) c.gaitPhase = 0.f;
+  c.gaitPhase += dt*(vm>1.f ? v/vm : 1.f)/tm;
+  c.gaitPhase -= std::floor(c.gaitPhase);
+  const bool first = i>1 && w<0.5f;                                      // (mixed with the standing: the walk leads - its steps)
+  const int  lead = first ? a.clip : b.clip, other = first ? b.clip : a.clip;
+  if(c.gaitWas && c.cur!=lead) {
+    // the same phase in the other motion: the steps and the frame effects go on from there
+    const float r = dur(lead)/dur(c.cur);
+    if(c.stepMotion==c.cur) { c.stepMotion = lead; c.stepTime *= r; }
+    if(c.fxMotion==c.cur)   { c.fxMotion = lead;   c.fxT *= r; }
+    }
+  c.gait    = true;
+  c.cur     = lead;
+  c.t       = c.gaitPhase*dur(lead);
+  c.mixClip = other;
+  c.mixT    = c.gaitPhase*dur(other);
+  c.mixW    = first ? w : 1.f-w;
+  if(!c.gaitWas && onLog && gaitLogged<12) {
+    ++gaitLogged;
+    std::string s = "gait (Game.dll 0x100dae20, Fix 1653): " + n.e.name + (n.e.kind.empty() ? "" : " (" + n.e.kind + ")") + (n.fight==1 ? " in a fight" : "");
+    static const char* nm[3] = {" walk "," run "," sprint "};
+    const int ms[3] = {walk,run,sprint};
+    for(int q=0; q<3; ++q)
+      s += nm[q] + (ms[q]>=0 && size_t(ms[q])<motions.size() ? std::to_string(int(motions[size_t(ms[q])]->move)) + " cm/s, " +
+                    std::to_string(int(dur(ms[q])*1000.f)) + " ms" : std::string("none"));
+    onLog(s + "; ForwardSpeedMax " + std::to_string(int(n.fwdSpeedMax)) + ", MoveAcceleration " + std::to_string(int(n.moveAccel)) +
+          ", MoveDecceleration " + std::to_string(int(n.moveDecel)));
+    }
+  return true;
+  }
+
+// (Fix 1656) [ours: the game has no such effect - no word of it in Engine.dll, Game.dll, Script_Game.dll or the templates]
+// The body wet up to where the water stood on it (all of it: swimming, diving, lying in the water), drying in the air.
+// Drawn by mesh_skin.vert / mesh.frag: the picture darker and a shine of water below the line
+void World::wetStep(Wet& w, const Float3& feet, float scale, bool under, float dt, const std::string& who, bool always) {
+  constexpr float kAll = 220.f, kDry = 90.f;       // over the head; seconds till dry
+  float wy = 0, depth = 0;
+  if(under) depth = kAll;
+  else if(waterHeight(feet.x,feet.z,feet.y+200.f,wy) && wy>feet.y+2.f) depth = std::min(kAll,(wy-feet.y)/std::max(scale,0.1f));
+  const bool was = w.amount>0.f;
+  const float before = w.line;
+  if(depth>0.f && depth>=w.line-2.f) {
+    w.line = std::max(w.line,depth);
+    w.amount = std::min(1.f,w.amount+dt*4.f);
+    }
+  else {
+    w.amount = std::max(0.f,w.amount-dt/kDry);
+    // standing in shallower water, dry above: the line down to it
+    if(depth>0.f && w.amount<0.3f) w.line = std::max(depth,w.line-60.f*dt);
+    if(w.amount<=0.f) w.line = depth;
+    }
+  if(onLog && (always || wetLogged<20) && ((!was && w.amount>0.f) || (w.line>=kAll && before<kAll) || (was && w.amount<=0.f))) {
+    ++wetLogged;
+    onLog("wet (ours, Fix 1656): " + who + (w.amount<=0.f ? std::string(" is dry again") : w.line>=kAll ? std::string(" wet all over") :
+          " wet up to " + std::to_string(int(w.line)) + " cm"));
+    }
+  }
+
+void World::wetTick(float dt) {
+  if(dt<=0.f) return;
+  if(heroVisible && !form.active)
+    wetStep(heroWet,Float3{heroModel.m[12],heroModel.m[13],heroModel.m[14]},1.f,heroSwimming,dt,"the hero",true);
+  for(size_t i=animTick&7u; i<npcs.size(); i+=8) {       // each every eighth frame
+    auto& n = npcs[i];
+    if(!n.ch || n.off || n.asleep || n.flk.on || n.puppet) continue;
+    const float dx = n.pos.x-heroAt.x, dz = n.pos.z-heroAt.z;
+    if(dx*dx+dz*dz>4000.f*4000.f) { if(n.wet.amount>0.f) n.wet = Wet{}; continue; }
+    float wy = 0;
+    const bool lies = (n.down() || n.knocked) && waterHeight(n.pos.x,n.pos.z,n.pos.y+200.f,wy) && wy>n.pos.y+20.f;
+    wetStep(n.wet,n.pos,n.scale,lies,dt*8.f,n.e.name,false);
+    }
   }
 
 // The people do not walk through each other (nor through the hero): those near him that touch are pushed apart,
@@ -9114,7 +9237,7 @@ void World::updateNpcs(const Float3& hero, float dt, uint8_t frame) {
     if(n.turning) {
       // turning to someone: the shortest way, about a quarter turn in 0.4 s
       float diff = std::remainder(n.yawTarget-n.yaw,6.2831853f);
-      const float step = 4.f*dt;
+      const float step = std::max(30.f,n.turnMax)*0.017453293f*dt;       // (Fix 1653) TurnSpeedMax (200 deg/s; before 4 rad/s, ours)
       if(std::fabs(diff)<=step) { n.yaw = n.yawTarget; n.turning = false; }
       else n.yaw += diff>0 ? step : -step;
       placeNpc(n);
@@ -9153,6 +9276,7 @@ void World::updateNpcs(const Float3& hero, float dt, uint8_t frame) {
       continue;            // far: the last pose stays
     auto& c = *n.ch;
     const bool fightHeld = n.fight==1 && n.fHold>0.f;
+    c.gaitWas = c.gait; c.gait = false; c.mixClip = -1; c.mixW = 0.f;     // (Fix 1653) set anew by gaitMotion
     auto rnd = [&]() { c.rng = c.rng*1664525u+1013904223u; return float(c.rng>>8)/float(1u<<24); };
     const auto& motions = *c.motions;
     c.t += dt;
@@ -9165,9 +9289,14 @@ void World::updateNpcs(const Float3& hero, float dt, uint8_t frame) {
       float vx = 0, vz = 0;
       if(n.prevSet) { const float mx = n.pos.x-n.prevPos.x, mz = n.pos.z-n.prevPos.z; v = std::sqrt(mx*mx+mz*mz)/dt; vx = mx/dt; vz = mz/dt; }
       if(v>2500.f) v = vx = vz = 0;               // put somewhere at once: no running
-      n.moveSpd += (v-n.moveSpd)*std::min(1.f,dt*8.f);
-      n.moveVx  += (vx-n.moveVx)*std::min(1.f,dt*8.f);
-      n.moveVz  += (vz-n.moveVz)*std::min(1.f,dt*8.f);
+      // (Fix 1653) gCCharacterMovement_PS::CalcAniVelocity (0x100e1cd0): towards the real one by f = dt / (AniVelocityInertia
+      // x 0.025) (0x103080a0; 5 in every template), up to 4 times faster the more they differ (0x103080a8, 0x103080b0)
+      const float ex = vx-n.moveVx, ez = vz-n.moveVz, e2 = (ex*ex+ez*ez)/100000.f;
+      const float f  = (4.f*e2+1.f)/(e2+1.f)*dt/(5.f*0.025f);
+      n.moveVx  = (n.moveVx+vx*f)/(1.f+f);
+      n.moveVz  = (n.moveVz+vz*f)/(1.f+f);
+      if(n.flk.on) n.moveSpd += (v-n.moveSpd)*std::min(1.f,dt*8.f);
+      else         n.moveSpd  = std::sqrt(n.moveVx*n.moveVx+n.moveVz*n.moveVz);
       n.prevPos = n.pos; n.prevSet = true;
       }
     if(n.ally && !n.armed) armNpc(n);      // the friends carry their weapon on the back from the start
@@ -9307,12 +9436,19 @@ void World::updateNpcs(const Float3& hero, float dt, uint8_t frame) {
     if(n.down()) {
       c.t = std::clamp(c.t,0.f,dur);  // Never loop death or switch from it to a status animation.
       }
+    else if(n.fight!=1 && n.knocked && n.knockedInCombat && n.fid!=combat::kNone && n.fClip>=0)
+      // (Fix 1655) down in the fight though it does not fight any more: ZS_Unconscious_End (0x10027360) has ended the fight,
+      // ZS_FetchWeapon (0x1001fe70) begins with _AI_StandUp - its falling, lying and getting up of the fight go on
+      fightNpcMotion(n,c,dt);
     else if(n.knocked && !n.knockedInCombat && dt>0) {
       const combat::MoveSet* knockMoves = c.person ? &personFight.moves : (fs ? &fs->moves : nullptr);
-      const int down = knockMoves && knockMoves->sitDown.valid ? knockMoves->sitDown.clip :
+      // (Fix 1655) taken over from the fight lying: the motions of that way of lying
+      const auto* lie = knockMoves && n.knockLie>=0 && n.knockLie<3 ? &knockMoves->lie[size_t(n.knockLie)] : nullptr;
+      const int down = lie && lie->fall.valid ? lie->fall.clip :
+                       knockMoves && knockMoves->sitDown.valid ? knockMoves->sitDown.clip :
                        (c.person ? personFight.fall : fs ? fs->fall : -1);
-      const int hold = knockMoves && knockMoves->sitHold.valid ? knockMoves->sitHold.clip : -1;
-      const int rise = knockMoves && knockMoves->sitUp.valid ? knockMoves->sitUp.clip : 0;
+      const int hold = lie && lie->hold.valid ? lie->hold.clip : knockMoves && knockMoves->sitHold.valid ? knockMoves->sitHold.clip : -1;
+      const int rise = lie && lie->up.valid ? lie->up.clip : knockMoves && knockMoves->sitUp.valid ? knockMoves->sitUp.clip : 0;
       auto setMotion = [&](int m) {
         if(m>=0 && size_t(m)<motions.size() && c.cur!=m) { c.cur = m; c.t = 0; }
         };
@@ -9371,11 +9507,10 @@ void World::updateNpcs(const Float3& hero, float dt, uint8_t frame) {
     else if(n.puppet && fs) {
       // the animal of a hero form: the walk or the run of its kind by the gait the hero's own motion has (gait 0 walk,
       // 1 run, 2 sprint: heroStepGait), while he really moves
-      int m = 0;
-      if(n.moveSpd>((c.cur==fs->walk || c.cur==fs->run) ? 20.f : 40.f))
-        m = (heroStepGait()>=1 && fs->run>=0) ? fs->run : (fs->walk>=0 ? fs->walk : std::max(fs->run,0));
-      if(c.cur!=m) { c.cur = m; c.t = 0; }
-      c.t = std::fmod(c.t,std::max(motions[size_t(m)]->duration,0.05f));
+      if(!gaitMotion(n,c,dt,0,fs->walk,fs->run,-1)) {       // (Fix 1653) by the speed he really has
+        if(c.cur!=0) { c.cur = 0; c.t = 0; }
+        c.t = std::fmod(c.t,std::max(motions[0]->duration,0.05f));
+        }
       }
     else if(c.person && (n.walk==1 || n.walk==3 ||
                          // (talking to the hero: the work at its point waits - standing with the gestures of talks;
@@ -9384,19 +9519,22 @@ void World::updateNpcs(const Float3& hero, float dt, uint8_t frame) {
       // walking to its place (running after the hero), or sitting or sleeping there: looped
       // running: unarmed when it is not fighting (a guide, a friend after the hero), with the weapon otherwise
       const int run = !n.hostile && npcRun>=0 ? npcRun : personFight.run;
-      int m = n.walk==3 && run>=0 ? run : n.walk!=2 ? (npcWalk>=0 ? npcWalk : 0) : n.action;
       // walking but not getting on (a crate, a wall, others in the way): it stands, no walking on the spot
-      if(n.walk!=2 && !(c.cur==m ? n.moveSpd>20.f : n.moveSpd>40.f)) m = 0;
-      if(c.cur!=m) { c.cur = m; c.t = 0; }
-      c.t = std::fmod(c.t,std::max(motions[size_t(m)]->duration,0.05f));
+      // (Fix 1653) the steps by its real speed (gaitMotion)
+      if(n.walk==2 || !gaitMotion(n,c,dt,0,npcWalk,run,npcSprint)) {
+        const int m = n.walk==2 ? n.action : 0;
+        if(c.cur!=m) { c.cur = m; c.t = 0; }
+        c.t = std::fmod(c.t,std::max(motions[size_t(m)]->duration,0.05f));
+        }
       }
     else if(!c.person && fs &&
             (n.walk==1 || n.walk==3 || (n.walk==2 && n.action>0))) {
       // the orcs and the creatures: walking (running: walk 3), or the motion of their action at their place
-      int m = n.walk==2 ? n.action : n.walk==3 && fs->run>=0 ? fs->run : (fs->walk>=0 ? fs->walk : fs->run);
-      if(m<0 || (n.walk!=2 && !(c.cur==m ? n.moveSpd>20.f : n.moveSpd>40.f))) m = 0;
-      if(c.cur!=m) { c.cur = m; c.t = 0; }
-      c.t = std::fmod(c.t,std::max(motions[size_t(m)]->duration,0.05f));
+      if(n.walk==2 || !gaitMotion(n,c,dt,0,fs->walk,fs->run,-1)) {          // (Fix 1653)
+        const int m = n.walk==2 ? n.action : 0;
+        if(c.cur!=m) { c.cur = m; c.t = 0; }
+        c.t = std::fmod(c.t,std::max(motions[size_t(m)]->duration,0.05f));
+        }
       }
     else if(c.cur==0) {
       c.t = std::fmod(c.t,std::max(dur,0.05f));
@@ -9454,8 +9592,13 @@ void World::updateNpcs(const Float3& hero, float dt, uint8_t frame) {
       c.t   = 0;
       }
     // a new motion: the last pose of the one before fades into it
+    if(c.cur!=c.shown && c.gait && c.gaitWas && c.cur==c.mixShown)
+      c.shown = c.cur;       // (Fix 1653) the other one of the two mixed leads now: the same mix, no fade
     if(c.cur!=c.shown) {
-      if(c.shown>=0 && size_t(c.shown)<c.bound.size()) { c.prev = c.shown; c.tPrev = c.tShown; c.fade = 0; }
+      if(c.shown>=0 && size_t(c.shown)<c.bound.size()) {
+        c.prev = c.shown; c.tPrev = c.tShown; c.fade = 0;
+        c.mixPrev = c.mixShown; c.mixPrevT = c.mixShownT; c.mixPrevW = c.mixShownW;
+        }
       // (the slow fade of a body with no motion of falling only into its lying; any other change a fifth of a second)
       if(!((n.fight==6 || n.fight==5) && c.fadeTime>0.2f)) c.fadeTime = 0.2f;   // (Fix 1500: also the fall)
       // into and out of a gesture of talks a little slower (the hands go on from one gesture into the next)
@@ -9494,6 +9637,7 @@ void World::updateNpcs(const Float3& hero, float dt, uint8_t frame) {
       }
     c.tShown = std::min(c.t,motions[size_t(c.cur)]->duration);
     if(n.actionReverse && c.cur==n.action && c.cur>0) c.tShown = std::max(0.f,motions[size_t(c.cur)]->duration-c.t);   // (Fix 1425)
+    c.mixShown = c.gait ? c.mixClip : -1; c.mixShownT = c.mixT; c.mixShownW = c.mixW;     // (Fix 1653)
     // (Fix 1617) the frame effects of its motion (UpdateFrameEffects): not while the ragdoll holds the body
     if(dt>0.f && !c.rag.on)
       motionFrameEffects(*motions[size_t(c.cur)],c.cur,c.tShown,n.actionReverse && c.cur==n.action && c.cur>0,c.fxMotion,c.fxT,
@@ -9536,10 +9680,20 @@ void World::updateNpcs(const Float3& hero, float dt, uint8_t frame) {
     Npc& n = npcs[j.npc];
     dbg::who(n.e.name.c_str());
     auto& c = *n.ch;
-    if(c.prev>=0 && c.fade<1.f && size_t(c.prev)<c.bound.size())
-      c.skeleton.pose(c.bound[size_t(c.cur)],c.tShown,&c.bound[size_t(c.prev)],c.tPrev,1.f-c.fade,c.mats);
-    else
-      c.skeleton.pose(c.bound[size_t(c.cur)],c.tShown,nullptr,0,0,c.mats);
+    // (Fix 1653) the two motions of the gait, over them the ones before (as they were mixed) fading out: the weights of
+    // the layers so that each ends with its own part of the whole
+    g3::Skeleton::Layer layers[3];
+    size_t layerN = 0;
+    if(c.mixShown>=0 && size_t(c.mixShown)<c.bound.size() && c.mixShownW>0.001f)
+      layers[layerN++] = {&c.bound[size_t(c.mixShown)],c.mixShownT,c.mixShownW};
+    if(c.prev>=0 && c.fade<1.f && size_t(c.prev)<c.bound.size()) {
+      const float f = 1.f-c.fade;
+      const float p = c.mixPrev>=0 && size_t(c.mixPrev)<c.bound.size() ? std::clamp(c.mixPrevW,0.f,1.f) : 0.f;
+      const float f1 = f*(1.f-p);
+      layers[layerN++] = {&c.bound[size_t(c.prev)],c.tPrev,f1/std::max(1e-4f,c.fade+f1)};
+      if(p>0.001f) layers[layerN++] = {&c.bound[size_t(c.mixPrev)],c.mixPrevT,f*p};
+      }
+    c.skeleton.pose(c.bound[size_t(c.cur)],c.tShown,layers,layerN,c.mats);
     c.paradeUpperW = std::clamp(c.paradeUpperW+((n.fight==1 && c.paradeUpper) ? j.dt : -j.dt)/0.15f,0.f,1.f);
     if(c.paradeUpperW>0.f) {
       const MotionSet* pfs = c.person ? &personFight : setOf(c);
@@ -9741,6 +9895,7 @@ void World::updateNpcs(const Float3& hero, float dt, uint8_t frame) {
       }
     c.drawFrame = int(frame%c.frames.size());     // (the mesh was uploaded in stage C)
     }
+  wetTick(dt);      // (Fix 1656)
   }
 
 bool World::bodyInWay(const Float3& from, const Float3& to, float radius, Float3& away, std::string& who) const {
@@ -13560,6 +13715,10 @@ void World::draw(Encoder<CommandBuffer>& enc, const RenderPipeline& pso, const R
       push.model[15] = in.noRelief && part.drawMode<0.f ? 0.f : part.drawMode;
       if(in.ghost>=0.f) push.model[15] += 100.f+std::clamp(in.ghost,0.f,0.99f);   // (mesh.vert: the mode + 100 + the alpha)
       push.model[11] = part.uvScale;
+      // (Fix 1656) a wet body: 1000 + the line (cm) + 512 x how wet (0..63) in place of the scale of the picture (1 for the
+      // people and the hero; taken apart in mesh_skin.vert)
+      if(in.wet>0.f && in.mesh->skinBones!=nullptr && part.uvScale==1.f)
+        push.model[11] = 1000.f+std::floor(std::clamp(in.wetLine,0.f,511.f))+512.f*std::ceil(std::clamp(in.wet,0.f,1.f)*63.f);
       const Texture2d* t1 = part.tex2!=nullptr ? part.tex2 : part.tex;
       if(part.tex!=bound0) { enc.setBinding(0,*part.tex,texSampler); bound0 = part.tex; ++bindsSet; } else ++bindsSkipped;
       if(t1!=bound1)       { enc.setBinding(1,*t1,texSampler);       bound1 = t1;       ++bindsSet; } else ++bindsSkipped;
@@ -13847,6 +14006,7 @@ void World::draw(Encoder<CommandBuffer>& enc, const RenderPipeline& pso, const R
       h.model  = heroModel;
       h.center = heroModel.transformPoint(heroMesh->center);
       h.radius = heroMesh->radius;
+      h.wet = heroWet.amount; h.wetLine = heroWet.line;     // (Fix 1656)
       drawHeroBody(h,basePso);
       if(Instance wpn; heroWeaponInstance(wpn))
         drawList({wpn},false);
@@ -13882,6 +14042,7 @@ void World::draw(Encoder<CommandBuffer>& enc, const RenderPipeline& pso, const R
       h.center = heroModel.transformPoint(heroMesh->center);
       h.radius = heroMesh->radius;
       if(soul.active) h.ghost = transformConst.ghostAlpha;   // Entity::SetAlpha(DAT_10107558) of MagicSoulTravel
+      h.wet = heroWet.amount; h.wetLine = heroWet.line;     // (Fix 1656)
       drawHeroBody(h,basePso);
       if(Instance wpn; heroWeaponInstance(wpn))
         drawList({wpn},false);
@@ -13922,6 +14083,7 @@ void World::draw(Encoder<CommandBuffer>& enc, const RenderPipeline& pso, const R
           in.center = n.model.transformPoint(in.mesh->center);
           in.radius = in.mesh->radius;
           in.noRelief = true;
+          in.wet = n.wet.amount; in.wetLine = n.wet.line;     // (Fix 1656)
           // (Fix 1262) behind the depth of the world: not drawn, nor its weapon and tools
           if(hizOn && hizHidden(in.center,in.radius*1.2f)) { if(solidStep!=2) ++st.occludedPeople; continue; }
           people.push_back(in);

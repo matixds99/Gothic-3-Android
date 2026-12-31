@@ -616,7 +616,7 @@ bool World::zoneStep(Npc& n, float dt, const Float3& hero, bool near) {
   if(d>zoneTimes.near) {
     const Float3 goal{hero.x-dx/d*zoneTimes.near*0.8f,hero.y,hero.z-dz/d*zoneTimes.near*0.8f};
     n.walk = 1;
-    moveTo(n,goal,std::min(150.f*dt,d-zoneTimes.near*0.8f));
+    moveTo(n,goal,std::min(npcGotoSpeed(n,1,nullptr)*dt,d-zoneTimes.near*0.8f));
     float gy = 0;
     if(groundHeight(n.pos.x,n.pos.z,std::max(n.pos.y,goal.y)+120.f,gy) && gy-n.pos.y<160.f) n.pos.y = gy;
     placeNpc(n);

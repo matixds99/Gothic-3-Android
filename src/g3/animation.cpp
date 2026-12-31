@@ -325,17 +325,24 @@ g3::Skeleton::Bound g3::Skeleton::bind(const Motion& m) const {
   }
 
 void g3::Skeleton::pose(const Bound& a, float ta, const Bound* b, float tb, float wb, std::vector<Affine>& skin) const {
+  const Layer l{b,tb,wb};
+  pose(a,ta,&l,1,skin);
+  }
+
+void g3::Skeleton::pose(const Bound& a, float ta, const Layer* layers, size_t count, std::vector<Affine>& skin) const {
   skin.assign(nodes.size(),Affine{});
   if(a.motion==nullptr)
     return;
   const auto& ma = *a.motion;
-  // the other motion by node, for blending
-  std::vector<int> bTrack;
-  if(b!=nullptr && b->motion!=nullptr && wb>0) {
-    bTrack.assign(nodes.size(),-1);
+  // the other motions by node, for blending
+  std::vector<std::vector<int>> bTrack(count);
+  for(size_t l=0; l<count; ++l) {
+    const Bound* b = layers[l].b;
+    if(b==nullptr || b->motion==nullptr || layers[l].w<=0) continue;
+    bTrack[l].assign(nodes.size(),-1);
     for(size_t t=0; t<b->node.size(); ++t)
       if(b->node[t]>=0)
-        bTrack[size_t(b->node[t])] = int(t);
+        bTrack[l][size_t(b->node[t])] = int(t);
     }
   std::vector<Affine> global(ma.tracks.size());
   std::vector<char>   posed(nodes.size(),0);
@@ -343,11 +350,12 @@ void g3::Skeleton::pose(const Bound& a, float ta, const Bound* b, float tb, floa
     Vec3 p; Quat q;
     sampleTrack(ma.tracks[size_t(t)],ta,p,q);
     const int n = a.node[size_t(t)];
-    if(!bTrack.empty() && bTrack[size_t(n)]>=0) {
+    for(size_t l=0; l<count; ++l) {
+      if(bTrack[l].empty() || bTrack[l][size_t(n)]<0) continue;
       Vec3 p2; Quat q2;
-      sampleTrack(b->motion->tracks[size_t(bTrack[size_t(n)])],tb,p2,q2);
-      p = lerp(p,p2,wb);
-      q = nlerp(q,q2,wb);
+      sampleTrack(layers[l].b->motion->tracks[size_t(bTrack[l][size_t(n)])],layers[l].t,p2,q2);
+      p = lerp(p,p2,layers[l].w);
+      q = nlerp(q,q2,layers[l].w);
       }
     const Affine local = make(p,q);
     const int pt = a.parentTrack[size_t(t)];

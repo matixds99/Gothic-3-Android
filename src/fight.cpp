@@ -1624,6 +1624,7 @@ struct World::FightImpl : combat::ICombatWorldQuery, combat::ICombatEvents {
       n.knockedInCombat = true;
       n.knockPhase = 0;
       n.knockTimer = 0;
+      n.knockLie = -1;
       }
     }
   // (the parade reactions: 24 HeavyParadeStumble from the strength 3, else [guess] 20 QuickParadeStumble at 1 and 21
@@ -1867,6 +1868,8 @@ struct World::FightImpl : combat::ICombatWorldQuery, combat::ICombatEvents {
     if(n.foeReason!=0x11 && n.spellFoe>=0) { n.spellFoe = -1; n.foeReason = 0x11; }   // (Fix 1160: its target None)
     n.ransacked = false;    // (Fix 1613) ContinueRoutine (0x100a5ea0) clears PSNpc::PropertyRansacked
     if(n.follow==0 && (n.hostile || n.fight!=0)) {
+      // (Fix 1655) its getting up (_AI_StandUp of ZS_FetchWeapon) is still to be played: updateNpcs shows it while knocked,
+      // the slot stays till it stands (fightTick)
       n.hostile = false; n.fight = 0;
       if(w.onLog) w.onLog("fight: " + n.e.name + " gets up: out of the fight at once (ZS_Unconscious_End: AIMode 1, target None)");
       }
@@ -2024,15 +2027,21 @@ struct World::FightImpl : combat::ICombatWorldQuery, combat::ICombatEvents {
     }
   void dismiss(size_t k) {
     auto& n = w.npcs[slots[k].npc];
+    const auto v = cs->view(slots[k].id);
     cs->remove(slots[k].id);
     n.fid = combat::kNone;
     n.fClip = -1;
+    const bool lies = n.knocked && n.knockedInCombat && v.state==combat::State::KnockDown;
     if(n.knockedInCombat) {
+      // (Fix 1655) out of the fight while down: it lies on as it lay (or goes on getting up). Before, World's own way
+      // down began from its first motion: it fell again, sat 5 s and got up a second time
       n.knockedInCombat = false;
-      n.knockPhase = 0;
+      if(!lies) n.knocked = false;
+      n.knockPhase = v.downPhase>=2 && v.downPhase<=3 ? 2 : v.downPhase==1 ? 1 : 0;
+      n.knockLie = v.lieKind;
       n.knockTimer = 0;
       }
-    if(n.fight==1) { n.fight = 0; if(n.ch) { n.ch->cur = 0; n.ch->t = 0; } }
+    if(n.fight==1) { n.fight = 0; if(n.ch && !lies) { n.ch->cur = 0; n.ch->t = 0; } }
     slots.erase(slots.begin()+long(k));
     }
   };
@@ -2115,8 +2124,10 @@ void World::moveBodyEffect(size_t npc, const Float3& at, const std::vector<uint3
 
 void World::fightReset() {
   heroKillPending = heroKnockPending = false;
+  heroWet = Wet{};      // (Fix 1656)
   rangedReset();
   for(auto& n:npcs) {
+    n.wet = Wet{};
     n.knocked = n.knockedInCombat = false;
     n.knockPhase = 0;
     n.knockTimer = 0;
@@ -2828,6 +2839,7 @@ bool World::knockNpc(size_t i) {
   n.knockedInCombat = false;
   n.knockPhase = 0;
   n.knockTimer = 0;
+  n.knockLie = -1;
   n.walk = n.action = 0;
   n.turning = false;
   n.path.clear();
@@ -3150,6 +3162,7 @@ void World::fightUpdate(float dt, Float3& heroPos, float& heroYaw, HeroFight& hf
     const bool keep = !n.off && n.ch && !n.down() && (!n.knocked || n.knockedInCombat) &&
                       (dx*dx+dz*dz<range*range || n.knockedInCombat || (n.shotKeep>0.f && dx*dx+dz*dz<9500.f*9500.f)) &&
                       (n.hostile || n.ally || n.militia || F.companion(n) || n.fight==1 || n.shotKeep>0.f || n.spellFoe>=0 ||
+                       n.knockedInCombat ||     // (Fix 1655) it gets up first
                        foeOfSomeone[F.slots[k].npc] || (companionNear && F.isOrc(n)));
     if(!keep) F.dismiss(k);
     }
@@ -4083,6 +4096,7 @@ void World::fightUpdate(float dt, Float3& heroPos, float& heroYaw, HeroFight& hf
       n.knocked = n.knockedInCombat = false;
       n.knockPhase = 0;
       n.knockTimer = 0;
+      if(onLog) onLog("fight: " + n.e.name + " stands again (Fix 1655)");
       }
     }
 
@@ -4440,6 +4454,8 @@ void World::fightNpcMotion(Npc& n, NpcChar& c, float dt) {
     const float fx = std::sin(n.yaw), fz = std::cos(n.yaw);
     const float along = n.moveVx*fx+n.moveVz*fz;
     const combat::MoveData* pick = nullptr;
+    if(along>0.f && gaitMotion(n,c,dt,rm.stand.valid ? rm.stand.clip : rm.standNone.valid ? rm.standNone.clip : 0,
+                               rm.walk.valid ? rm.walk.clip : -1,rm.run.valid ? rm.run.clip : -1,-1)) return;   // (Fix 1653)
     if(n.moveSpd<=20.f) pick = rm.stand.valid ? &rm.stand : rm.standNone.valid ? &rm.standNone : nullptr;
     else if(along>0.f && n.moveSpd>=260.f && rm.run.valid) pick = &rm.run;
     else if(along>0.f && rm.walk.valid) pick = &rm.walk;
@@ -4451,26 +4467,15 @@ void World::fightNpcMotion(Npc& n, NpcChar& c, float dt) {
     }
   // going away from the foe or aside while facing it (GoBack, Strafe, Turn of ZS_Attack): the steps of the stance's
   // Move_Walk_N_<Back|Left|Right>, as the one walking holding the parade; forward at a walking pace the walk
-  if(ms && n.moveSpd>20.f) {
+  // (Fix 1653) mixed by the speed (gaitMotion): the standing of the stance, its walk that way, forward also the run
+  if(ms) {
     const float fx = std::sin(n.yaw), fz = std::cos(n.yaw);
     const float along = n.moveVx*fx+n.moveVz*fz, aside = n.moveVx*fz-n.moveVz*fx;
     const int way = std::fabs(along)>=std::fabs(aside) ? (along>=0 ? 0 : 1) : (aside>0 ? 3 : 2);
-    if(way!=0) {
-      const auto& sw = ms->moves.stanceWalk[size_t(way)];
-      if(sw.valid && size_t(sw.clip)<motions.size()) {
-        if(c.cur!=sw.clip) { c.cur = sw.clip; c.t = 0; }
-        const float rate = sw.speed>0.f ? std::clamp(n.moveSpd/sw.speed,0.5f,1.6f) : 1.f;
-        c.t += dt*(rate-1.f);
-        c.t = std::fmod(std::max(0.f,c.t),std::max(0.05f,motions[size_t(sw.clip)]->duration));
-        return;
-        }
-      }
-    else if(n.moveSpd<260.f && ms->walk>=0 && size_t(ms->walk)<motions.size()) {
-      m = ms->walk;
-      if(c.cur!=m) { c.cur = m; c.t = 0; }
-      c.t = std::fmod(std::max(0.f,c.t),std::max(0.05f,motions[size_t(m)]->duration));
-      return;
-      }
+    const auto& sw = ms->moves.stanceWalk[size_t(way)];
+    const int stand = ms->stand2>=0 ? ms->stand2 : 0;
+    if(way!=0 ? sw.valid && gaitMotion(n,c,dt,stand,sw.clip,-1,-1) :
+                gaitMotion(n,c,dt,stand,sw.valid ? sw.clip : ms->walk,ms->run,-1)) return;
     }
   if(ms && n.moveSpd>40.f && ms->run>=0) m = ms->run;
   else if(ms && ms->stand2>=0)          m = ms->stand2;

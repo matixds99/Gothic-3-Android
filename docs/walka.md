@@ -6587,6 +6587,29 @@ ma 60). **[zgad]** B = 10 dla stojącego i 2 w pełnym biegu (w pseudokodzie ko�
 albo przy niedoczytanych komórkach zostaje; siedzący na ławce, stołku, tronie i leżący w łóżku nie są ruszani; przy pozie
 użycia rzeczy tylko w dół.
 
+## Ruch nóg według prędkości, towarzysz, wstawanie (Fix 1653–1655)
+
+**Ruch nóg** (`Game.dll`, `gCCharacterMovement_PS::ProcessMovementAnimation` 0x100e1a50 → 0x100da480):
+- Tryby 2, 3, 4, 5, 7, 10 i prędkość co najmniej 2 cm/s (0x10308118); wolniej – stanie albo obrót w miejscu.
+- `CalcAniVelocity` (0x100e1cd0): `f = (4e + 1)/(e + 1) · dt/(AniVelocityInertia · 0,025)`, `e = |Δv|²/100000`,
+  `v = (v + f·v₀)/(1 + f)`. `AniVelocityInertia` 5 we wszystkich szablonach.
+- 0x100dae20 (przód/tył), 0x100db250 (boki): ruchy `gEAction` 0xc Stand, 8 Walk, 9 Run, 10 Sprint; prędkość ruchu to
+  ostatnia liczba nazwy pliku (0x100dade0), stanie 0. `v` poniżej chodu: Stand i Walk z wagą `v/chód`; między ruchami
+  `(v − a)/(b − a)`; powyżej ostatniego: on sam, tempo `v/jego prędkość`.
+- 0x100dc1d0: wspólna długość kroku `T = Σ wᵢTᵢ`, tempo ruchu `i` = `Tᵢ/T · v/V`, gdzie `V = Σ wᵢTᵢvᵢ/T`; przy zmianie
+  ruchu czas przenoszony proporcjonalnie (`GetPlayTime`/`GetMaxTime`).
+- 0x100db690 miesza jeszcze przód z bokiem według kierunku. Port bierze jeden, silniejszy kierunek.
+- Ruch od nowa, gdy cosinus kąta zmiany kierunku < 0,6427 (0x10308548). Tego port nie robi.
+- Szablony: `MoveAcceleration` 1000, `MoveDecceleration` −500, `TurnSpeedMax` 200 (nieliczne 250 i 180).
+  `GetBrakingDistance` (0x100e8180) = `v²/(2·|MoveDecceleration|)`: z biegu 400 cm/s 160 cm.
+
+**Tryby `_AI_Goto_Ext`** (argumenty kładzione przed 0x10012930, wskaźniki +0x154 tryb i +0x158): `ZS_FollowPlayer_Loop`,
+`ZS_FollowNPC_Loop`, `ZS_GuidePlayer_Loop` – 2, 1 (bieg); rutyny dnia – 1, 1 (chód); `ZS_Flee_GotoFleePoint` – 3, 1.
+
+**Wstawanie**: `ZS_Unconscious_End` (0x10027360) ustawia `AIMode` 1, cel None i `SetTask("ZS_FetchWeapon")`; ta
+(0x1001fe70) najpierw `_AI_StandUp`, potem broń albo `ContinueRoutine`. Leżący przestaje więc walczyć przed ruchem
+wstawania. W porcie zostaje na liście walczących (`knockedInCombat`), aż `State::KnockDown` się skończy.
+
 ## Cel posadzony ciosem a koniec ataku (Fix 1603)
 
 - **`OnAttack`** (0x100147c0), wołane w `ZS_Attack_Loop`: `FullStop` i `ZS_Attack_End`, gdy bieżący cel to None albo

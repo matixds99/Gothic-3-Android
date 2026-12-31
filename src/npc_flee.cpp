@@ -126,7 +126,7 @@ bool World::ransackStep(Npc& n, float dt, bool near) {
     if(d>80.f) {
       const Float3 goal{at.x-dx/d*70.f,at.y,at.z-dz/d*70.f};
       n.walk = 1;
-      moveTo(n,goal,std::min(150.f*dt,d-70.f));
+      moveTo(n,goal,std::min(npcGotoSpeed(n,1,nullptr)*dt,d-70.f));
       float gy = 0;
       if(groundHeight(n.pos.x,n.pos.z,std::max(n.pos.y,goal.y)+120.f,gy) && gy-n.pos.y<160.f) n.pos.y = gy;
       n.turning = true;

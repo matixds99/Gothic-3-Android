@@ -42,6 +42,8 @@ struct FighterView {
   FighterId target = kNone;
   bool      token = true;            // may strike now (the tokens of attacking); false: keep distance, circle
   Vec3      push;                    // the push going on (cm/s)
+  int       lieKind = -1;            // (Fix 1655) down: 0 LieKnockDown, 1 LieKnockOut, 2 LiePiercedKO, -1 sitting
+  int       downPhase = 0;           // (Fix 1655) down: 0 falling, 1 lying, 2 and 3 getting up
   };
 
 class CombatSystem {

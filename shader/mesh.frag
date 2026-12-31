@@ -158,6 +158,16 @@ void main() {
   // (Fix 1253) the plants of eCVegetation_PS: the picture x the colour of their entry (the vertex colour of the game's
   // vegetation geometry) [zgad: diffuse x vertex colour - the text of ge_vegetation.fx not read]
   tex.rgb *= inTint;
+#ifndef G3_GRASS
+  // (Fix 1656, ours: the game has no such effect) a body out of the water (mesh_skin.vert: w < 0): below the line of the
+  // water, its edge uneven, the cloth and the skin darker, and a shine of the sky and the sun further down
+  float wet = 0.0;
+  if(inLm.w < 0.0) {
+    float edge = inLm.x + 3.0 * sin(inUV.x * 41.0) + 2.0 * sin(inUV.y * 67.0 + inUV.x * 23.0);
+    wet = clamp(-inLm.w, 0.0, 1.0) * (1.0 - smoothstep(inLm.y - 6.0, inLm.y + 8.0, edge));
+    tex.rgb *= mix(vec3(1.0), vec3(0.50, 0.52, 0.55), wet);
+    }
+#endif
   vec3  n     = normalize(inNormal);
   vec3  nGeo  = n;        // the normal of the surface (before the relief)
   bool  relief = false;   // a real normal map was applied (the flat one is 1 x 1)
@@ -260,6 +270,13 @@ void main() {
     vec3  r  = reflect(-sunDir, n);
     float ph = pow(max(dot(r, e), 0.0), pw);
     color += sc * scene.sunSpec.rgb * (ph * lit * (1.0 - farK));
+    }
+  if(wet > 0.01) {            // (Fix 1656) the film of water: the sky by the angle (Fresnel), the sun as a glint
+    vec3  we = normalize(scene.camera.xyz - inWorld);
+    float wf = 0.03 + 0.45 * pow(1.0 - max(dot(n, we), 0.0), 4.0);
+    color += hemisphere(reflect(-we, n)) * (wf * wet);
+    if(nl > 0.0)
+      color += sunColor * (0.35 * wet * lit * pow(max(dot(reflect(-sunDir, n), we), 0.0), 40.0));
     }
 #endif
   color = mix(color, fogTint, fogAt(inFog));   // (Fix 1168) FogColor of the weather, FogStart..FogEnd

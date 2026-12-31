@@ -162,9 +162,12 @@ void World::followHero(Npc& n, const Float3& hero, float dt, bool near) {
     };
   auto go = [&](float gx, float gz, float dist) {
     if(n.ghostT>0) n.ghostT -= dt;   // (Fix 1305)
-    const bool run = dist>600.f && personFight.run>=0;
+    // (Fix 1654) following and leading the hero: _AI_Goto_Ext in walk mode 2 (0x100131f0 and 0x10013e90 push 2, 1): always
+    // running, ForwardSpeedMax. Before, walking under 600 cm: the gait changed every moment behind a hero who runs. The
+    // way to the fire of Ardea and of a companion of another kind: as before (the last 600 cm walking, ours)
+    const bool run = (n.follow==1 || n.follow==3 || dist>600.f) && personFight.run>=0;
     n.walk = run ? 3 : 1;
-    const float step = std::min((run ? 400.f : 150.f)*dt,dist);
+    const float step = std::min(npcGotoSpeed(n,run ? 2 : 1,nullptr)*dt,dist);
     const Float3 before = n.pos;
     moveTo(n,Float3{n.pos.x+gx,n.pos.y,n.pos.z+gz},step);
     ground();
@@ -362,6 +365,32 @@ void World::followHero(Npc& n, const Float3& hero, float dt, bool near) {
     if(dh>1.f) { n.pos.x = hero.x-hx/dh*300.f; n.pos.z = hero.z-hz/dh*300.f; }
     n.pos.y = hero.y;
     ground();
+    stand();
+    return;
+    }
+  if(n.follow==1) {
+    // (Fix 1654) ZS_FollowPlayer_Loop (0x100131f0): looked at once a second (StateTime > 1), farther than the distance ->
+    // _AI_Goto_Ext; OnFollowPlayer (0x10012f50) while it goes: within the distance -> StopAIGoto. Then it slows down by
+    // MoveDecceleration of its template (gCCharacterMovement_PS::GetBrakingDistance 0x100e8180: v2 / 2a)
+    if(n.followGo && dh<=stop) { n.followGo = false; n.followT = 0; }
+    else if(!n.followGo) {
+      n.followT += dt;
+      if(n.followT>1.f) { n.followT = 0; n.followGo = dh>stop; }
+      }
+    if(n.followGo) { go(hx,hz,dh); return; }
+    if(dt>0.f && animTick-n.goTick<=1 && n.goSpd>10.f && dh>200.f) {
+      n.goSpd  = std::max(0.f,n.goSpd-std::max(100.f,std::fabs(n.moveDecel))*dt);
+      n.goTick = animTick;
+      const Float3 before = n.pos;
+      stepNpc(n,std::sin(n.yaw),std::cos(n.yaw),n.goSpd*dt);
+      ground();
+      if(std::fabs(n.pos.y-before.y)>60.f) { n.pos = before; n.goSpd = 0; }
+      n.walk = 3; n.action = 0;
+      n.yawTarget = std::atan2(hx,hz); n.turning = true;
+      placeNpc(n);
+      return;
+      }
+    n.goSpd = 0;
     stand();
     return;
     }

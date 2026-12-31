@@ -8,7 +8,8 @@
 // Matrices are the game's row-major matrices uploaded unchanged (see src/mat.h).
 layout(push_constant, std140) uniform Push {
   mat4 mvp;
-  mat4 model;   // model[0][3] = alpha cutoff, model[1][3] unused (Fix 1168), model[2][3] = uv scale, model[3][3] = mode
+  mat4 model;   // model[0][3] = alpha cutoff, model[1][3] = the lights, model[2][3] = uv scale (from 1000 on: a wet body,
+                // Fix 1656), model[3][3] = mode
   } push;
 
 layout(binding = 2, std140) uniform Scene {
@@ -72,7 +73,16 @@ void main() {
   if(mode > 50.0) { float raw = mode - 100.0; mode = floor(raw); ghost = raw - mode; }
   gl_Position = push.mvp * vec4(p, 1.0);
   outNormal   = mat3(push.model) * n;
-  outUV       = inUV * push.model[2][3];
+  // (Fix 1656, ours) a wet body: 1000 + the line of the water (cm) + 512 x how wet (0..63), the uv scale is 1 then
+  float scale = push.model[2][3];
+  vec4  wet   = vec4(0.0);
+  if(scale > 999.0) {
+    float r = scale - 1000.0;
+    float a = floor(r / 512.0);
+    wet   = vec4(inPos.y, r - a * 512.0, 0.0, -a / 63.0);   // the height in the bind pose: wet stays wet whatever the pose
+    scale = 1.0;
+    }
+  outUV       = inUV * scale;
   outAO       = inAO;
   outWater    = mode;
   outGhost    = ghost;
@@ -86,5 +96,5 @@ void main() {
   outVeg      = 0.0;
   outLights   = uint(max(push.model[1][3], 0.0) + 0.5) >> 1;
   outTint     = vec3(1.0);   // (Fix 1253) only the instanced plants carry a colour
-  outLm       = vec4(0.0);   // (Fix 1392) the people: no lightmap
+  outLm       = wet;         // (Fix 1392) the people: no lightmap; (Fix 1656) w < 0: wet (x height, y line)
   }

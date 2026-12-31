@@ -2015,6 +2015,8 @@ FighterView CombatSystem::view(FighterId id) const {
   v.target = f->target;
   v.token = !f->brain || tokens_.has(f->id);
   v.push = f->kb.vel;
+  v.lieKind = f->lieKind;
+  v.downPhase = f->knockDownPhase;
   return v;
   }
 

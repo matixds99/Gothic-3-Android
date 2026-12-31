@@ -729,6 +729,22 @@ int main() {
     expect(d->cs.view(d->orc).state!=State::KnockDown,"and then gets up");
   }
   {
+    // Fix 1655: ZS_Unconscious_End comes (onWokeUp) as the getting up begins: the fighter is still down then, in the phase of
+    // the getting up - the caller has to keep it and to show that motion till it stands
+    FighterData npc; npc.name = "Townsman"; npc.team = kBystanders; npc.hpMax = 200; npc.spMax = 100;
+    npc.attitudeToHero = 2; npc.nonlethal = true;
+    auto d = lastBlow(true,npc,5.f);
+    int lying = 0, rising = 0; bool early = false;
+    for(int i=0; i<3600 && d->cs.view(d->orc).state==State::KnockDown; ++i) {
+      const auto v = d->cs.view(d->orc);
+      if(v.downPhase==1) ++lying;
+      if(v.downPhase==2) { ++rising; if(d->ev.wokeUps==0) early = true; }
+      d->run(1.f/60.f);
+      }
+    std::printf("  Fix 1655: %d frames lying, %d getting up, woke up %d\n",lying,rising,d->ev.wokeUps);
+    expect(lying>0 && rising>1 && !early && d->ev.wokeUps==1,"Fix 1655: awake it is still down while its getting up plays");
+  }
+  {
     FighterData npc; npc.name = "Boss"; npc.team = kBystanders; npc.hpMax = 200; npc.spMax = 100;
     npc.attitudeToHero = 2; npc.boss = true;
     auto d = lastBlow(true,npc,5.f);

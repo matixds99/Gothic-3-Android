@@ -171,3 +171,6 @@ Od Fix 1553 plan pracy z DLL prowadzimy w `x86.md` (otwarte punkty niżej przeni
 - Ruch spadania NPC (tryb 13): postać spada w swojej pozie (Fix 1646).
 - ~~Tryb rozmów podrzędnych (`ChildMode`, `GetChildInfoList` 0x101ce750): po rozmowie z dostępnymi dziećmi menu to tylko one, jedna pozycja wykonuje się sama; zastąpi zgadywane Fix 1395 i 1348. Razem z tym pełne `IsPermanent` (typy 0 i 4, warunki 52 i 53, wszystkie rozmowy gracza) – opis w `docs/zadania.md` (Fix 1649).~~ Fix 1652.
 - Rozmowy typu 1 (Important) w trakcie rozmowy: `GetInfoList` bierze je tylko na jej początku (0x101cd830), potem tylko typy 7 i 2; port mówi też nowe typu 1 od razu. Typ 7 z jego odstępem godzin (`AreConditionsFulfilled`, koniec) i zwykłe rozmowy PC_Hero (warunek 3) w menu każdej postaci – nie zrobione (lista w logu: `dialogues: the infos of PC_Hero`).
+- Ruch nóg (Fix 1653): mieszanie przodu z bokiem (`Game.dll` 0x100db690) i start od nowa przy ostrym skręcie (0x10308548); to samo mieszanie według prędkości u bohatera (ma tempo według prędkości, ale nie mieszanie); obrót w miejscu ruchem `Turn` (0x100d9d80).
+- Wyhamowanie (`MoveDecceleration`) także przy dojściu do miejsca rutyny (Fix 1654 ma je tylko towarzysz).
+- Mokre ciało (Fix 1656): broń, tarcza i pochodnia zostają suche; deszcz nie moczy; stan nie jest w zapisie.

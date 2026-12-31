@@ -103,6 +103,9 @@ class Skeleton {
     uint64_t              layoutHash() const;
 
     // the skinning matrices of a pose: motion a at time ta, blended towards motion b at time tb by weight wb
+    // (Fix 1653) the pose of motion a with others laid over it one after another, each by its weight (0..1)
+    struct Layer { const Bound* b = nullptr; float t = 0, w = 0; };
+    void                  pose(const Bound& a, float ta, const Layer* layers, size_t count, std::vector<Affine>& skin) const;
     void                  pose(const Bound& a, float ta, const Bound* b, float tb, float wb,
                                std::vector<Affine>& skin) const;
     // over a pose: the nodes the motion 'face' moves (the face: jaw, lips, brows) as in it, at time ta blended towards
