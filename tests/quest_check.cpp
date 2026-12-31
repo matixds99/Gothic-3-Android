@@ -405,22 +405,62 @@ int main() {
     st.teachSkills.insert("lockpick-guid");
     c = teach.choices("Thief",st,{});
     check(c.size()==1 && c[0]->name=="teach_menu","the teacher did not offer the menu of lessons");
+    // (Fix 1652: the lessons are the answers under the menu - GetChildInfoList -, no longer among the main choices)
     Dialogs::told(*c[0],st);
-    c = teach.choices("Thief",st,{});
+    const g3::Info* under = teach.nextUnder(*c[0],true,false,st,{});
+    check(under!=nullptr && under->name=="teach_menu","the menu did not open");
+    c = teach.children(*under,"Thief",st,{});
     check(c.size()==2 && c[0]->name=="teach_lockpick" && c[1]->name=="teach_back","the menu did not open its lessons");
     Dialogs::told(*c[1],st);
+    check(teach.nextUnder(*c[1],true,true,st,{})==nullptr,"Back did not leave the menu");
     c = teach.choices("Thief",st,{});
     check(c.size()==1 && c[0]->name=="teach_menu","Back did not return to the menu");
     st.teachAttribs.insert("str");
     Dialogs::told(*c[0],st);
     Dialogs::told(*teach.byName("teach_str"),st);
-    c = teach.choices("Thief",st,{});
-    check(c.size()==3,"an attribute lesson could not be taken again");
+    under = teach.nextUnder(*teach.byName("teach_str"),true,true,st,{});
+    check(under!=nullptr && teach.children(*under,"Thief",st,{}).size()==3,"an attribute lesson could not be taken again");
     teach.resetTeachMenu(st);
     c = teach.choices("Thief",st,{});
     check(c.size()==1 && c[0]->name=="teach_menu","a new talk did not start at the top");
     st.teachOwner = "Other";
     check(teach.choices("Thief",st,{}).empty(),"lessons offered for another teacher");
+  }
+  {
+    // (Fix 1651, 1652) the user's report: the same choice twice
+    Dialogs d;
+    auto make = [](const char* name, uint32_t cond, uint32_t type, const char* parent, const char* text) {
+      g3::Info in; in.owner = "Copper"; in.name = name; in.cond = cond; in.type = type; in.parent = parent;
+      in.lines.push_back({"Say","player","npc","","",text});
+      return in;
+      };
+    g3::Info ask = make("ask",3,3,"","ask"), a1 = make("a1",3,3,"ask","yes"), a2 = make("a2",3,3,"ask","no"), a3 = make("a3",3,3,"a1","more"),
+             again = make("again",21,3,"","fight"), menu = make("menu",3,4,"","menu"), under = make("under",3,3,"menu","under");
+    a2.clearChildren = true; a2.quest = "";
+    again.quest = "Copper_Arena";
+    under.knows.push_back("LATER");
+    d.load({ask,a1,a2,a3,again,menu,under});
+    d.loadQuest("[Quest]\nName=Copper_Arena\nType=5\n");
+    Dialogs::State st;
+    auto names = [](const std::vector<const g3::Info*>& v) { std::string s; for(auto* i:v) s += i->name + " "; return s; };
+    check(names(d.choices("Copper",st,{}))=="ask ","the rematch before the first fight, a menu with nothing under it, or answers without their question");
+    st.nums["qstatus.copper_arena"] = 6;
+    check(names(d.choices("Copper",st,{}))=="ask again ","no rematch after the arena was lost");
+    Dialogs::told(*d.byName("ask"),st);
+    check(names(d.choices("Copper",st,{}))=="again ","the answers stayed in the main list");
+    const g3::Info* p = d.nextUnder(*d.byName("ask"),true,false,st,{});
+    check(p!=nullptr && names(d.children(*p,"Copper",st,{}))=="a1 a2 ","the answers under the question");
+    Dialogs::State deep = st;
+    Dialogs::told(*d.byName("a1"),deep);
+    p = d.nextUnder(*d.byName("a1"),true,true,deep,{});
+    check(p!=nullptr && p->name=="a1" && names(d.children(*p,"Copper",deep,{}))=="a3 ","an answer under an answer");
+    Dialogs::told(*d.byName("a3"),deep);
+    check(d.nextUnder(*d.byName("a3"),true,true,deep,{})==nullptr,"the end of a branch does not lead to the main list");
+    Dialogs::told(*d.byName("a2"),st);
+    check(d.clearSiblings(*d.byName("a2"),"Copper",st,{})==1,"ClearChildren");
+    check(d.nextUnder(*d.byName("a2"),true,true,st,{})==nullptr,"answers left after ClearChildren");
+    st.known.insert("LATER");
+    check(names(d.choices("Copper",st,{}))=="menu again ","a menu with an answer under it");
   }
   {
     // the hero's "come with me" (Join 14) and "wait here" (Dismiss 15): with whoever has PartyEnabled

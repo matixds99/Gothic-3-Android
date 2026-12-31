@@ -166,7 +166,6 @@ class Dialogs {
     // (Fix 1395) an info under another (Parent) that the person begins - no line of the player first: the rest of what
     // the person says after its parent, one of its children picked by their conditions (quest Open / Success ...)
     static bool                  personContinues(const g3::Info& in);
-    const g3::Info*              continuation(const std::string& owner, const State& st, const ItemCount& items) const;
     // gCInfoManager_PS::HasImportantInfo (Game.dll 0x101ce8a0): an open info of gEInfoType 1 Important, unless an open
     // one of type 0 Refuse (not NothingToSay 50, not of PC_Hero) is there too
     bool                         hasImportantInfo(const std::string& owner, const State& st, const ItemCount& items) const;
@@ -183,6 +182,16 @@ class Dialogs {
     // a person all its closed ones with their reasons (the log: why the story does not go on)
     static bool                  partyInfo(const g3::Info& in);                       // (Fix 1649)
     static bool                  toldForGood(const g3::Info& in, const State& st);
+    static bool                  isPermanent(const g3::Info& in, bool simulation = false);
+    // (Fix 1652) the ChildMode of gCInfoManager_PS: the answers under an info, and what comes after one
+    using Localize = std::function<std::string(const std::string&)>;
+    bool                         conditions(const g3::Info& in, const State& st, const ItemCount& items) const;   // open(), its parent not asked
+    bool                         childrenOpen(const g3::Info& parent, const State& st, const ItemCount& items) const;
+    std::vector<const g3::Info*> children(const g3::Info& parent, const std::string& owner, const State& st, const ItemCount& items,
+                                          const Localize& localize = {}) const;
+    const g3::Info*              nextUnder(const g3::Info& in, bool ok, bool childMode, const State& st, const ItemCount& items) const;
+    size_t                       clearSiblings(const g3::Info& in, const std::string& owner, State& st, const ItemCount& items) const;
+    size_t                       keepOldAnswers(State& st) const;
     // gCParty_PS Waiting (+0x38) of the one talked to
     static bool                  waitingFor(const std::string& who, const State& st);
     std::string                  whyClosed(const g3::Info& in, const State& st, const ItemCount& items) const;
@@ -220,6 +229,10 @@ class Dialogs {
     bool   successEvidence(const std::string& quest, const State& st) const;
     std::unordered_map<std::string,QuestDef>            quests;    // by lower case name
     std::unordered_map<std::string,std::vector<size_t>> byOwner;   // lower case owner -> infos, by SortID
+    bool                         conditionsOwn(const g3::Info& in, const State& st, const ItemCount& items) const;
+    static void                  sortChoices(std::vector<const g3::Info*>& out);
+    std::vector<const g3::Info*> dropSame(std::vector<const g3::Info*> out, const Localize& localize) const;
+    std::unordered_map<std::string,std::vector<size_t>> byParent;                    // (Fix 1652)
     const g3::Info*                                     end = nullptr;
     const g3::Info* trade = nullptr;
     g3::Info fallbackTrade;

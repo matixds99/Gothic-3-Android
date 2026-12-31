@@ -13262,6 +13262,13 @@ void Viewer::talkBegin(size_t npc, const std::string& title, const std::string& 
     }
   // a new talk starts at the top: the menus of lessons opened before are closed; the hero's lessons in the log
   D.resetTeachMenu(talkState);
+  talk.childMode = talk.refused = talk.anyTold = false; talk.last = nullptr;      // (Fix 1652)
+  if(!talkState.known.count("G3A_ChildMode")) {
+    const size_t kept = D.keepOldAnswers(talkState);
+    talkState.known.insert("G3A_ChildMode");
+    if(world->onLog) world->onLog("talk: ChildMode of gCInfoManager_PS from now on, " + std::to_string(kept) +
+                                  " answers with a quest or a command left open before stay in the main list (Fix 1652)");
+    }
   if(npc!=SIZE_MAX && world->onLog && (!talkState.teachAttribs.empty() || !talkState.teachSkills.empty()))
     world->onLog("  lessons (PC_Hero infos of Teach): " + D.teachReport(talkState));
   // with the hero or not (the conditions Join and Dismiss)
@@ -13358,6 +13365,7 @@ void Viewer::talkBegin(size_t npc, const std::string& title, const std::string& 
   }
 
 void Viewer::talkStart(const g3::Info* in) {
+  talk.last = in; talk.refused = true;       // (Fix 1652) until it is told: gCInfo_PS::Execute can refuse it
   // gCInfo_PS::Execute (Fix 664): refused - the message, the person's SVM, the choices stay; else the lesson is
   // learned and the gold paid
   if(in!=nullptr && world!=nullptr && (in->cond==8 || in->cond==9 || in->cond==10 || in->cond==22 || Dialogs::isQuestReward(*in))) {
@@ -13384,6 +13392,7 @@ void Viewer::talkStart(const g3::Info* in) {
     if(world->onLog) world->onLog("guard " + in->owner + ": " + (in->cond==26 ? "first" : "second") + " warning, " +
                                   std::to_string(int(talkState.guardHere)) + " cm from the guard point");
     }
+  talk.refused  = false; talk.anyTold = true;
   talk.info     = in;
   talk.rewardPaidEarlier = in!=nullptr && Dialogs::rewardPaid(*in,talkState);
   talk.line     = 0;
@@ -14549,7 +14558,11 @@ void Viewer::talkNext() {
   // gCInfoManager_PS::OnInfoScriptFinished (Game 0x101cd5a0): after an info of the conditions End 51, NothingToSay
   // 50, Trade 17 or MasterThief 23 (or of the type 0) EndInfoManager - the talk is over (Fix 845; before: the
   // choices again)
-  const bool ends = in.cond==51 || in.cond==50 || in.cond==17 || in.cond==23 || in.type==0;
+  bool ends = in.cond==51 || in.cond==50 || in.cond==17 || in.cond==23 || in.type==0;
+  if(ends && talk.childMode && !talk.endAfter) {
+    // EndInfoManager (0x101cda80) in the ChildMode only leaves it: the main list again (Fix 1652)
+    ends = false; talk.childMode = false; talk.last = nullptr;
+    }
   if(ends && world->onLog) world->onLog("talk: info " + in.name + " c" + std::to_string(in.cond) + " t" + std::to_string(in.type) +
                                         ": OnInfoScriptFinished - EndInfoManager" + (tradeAfter ? " (after the trade window)" : ""));
   if(tradeAfter) {
@@ -14562,6 +14575,26 @@ void Viewer::talkNext() {
     talkEnd();
   else
     talkChoices();
+  }
+
+// (Fix 1652) choices that read the same (the user's report): which infos they are and what tells them apart
+void Viewer::talkSameChoices() {
+  if(world==nullptr || !world->onLog) return;
+  std::map<std::string,std::vector<const g3::Info*>> by;
+  for(auto* in:talk.choices) if(in!=nullptr) by[world->gameText(Dialogs::label(*in))].push_back(in);
+  std::string l;
+  for(auto& [text,v]:by) {
+    if(v.size()<2 || text.empty()) continue;
+    l += " {";
+    for(auto* in:v)
+      l += " " + in->owner + "/" + in->name + "[c" + std::to_string(in->cond) + " t" + std::to_string(in->type) + (in->quest.empty() ? "" : " " + in->quest) +
+           (in->parent.empty() ? "" : " under " + in->parent) + " sort " + std::to_string(in->sort) + " gold " + std::to_string(in->gold) + ", " +
+           std::to_string(in->lines.size()) + " commands" + (talkState.known.count("G3A_OldAnswer_"+in->name) ? ", from an older saved game" : "") + "]";
+    l += " }";
+    }
+  if(l.empty() || l==sameLogged) return;
+  sameLogged = l;
+  world->onLog("talk: choices of " + talk.owner + " that read the same:" + l + " (Fix 1652)");
   }
 
 void Viewer::talkChoices() {
@@ -14580,22 +14613,37 @@ void Viewer::talkChoices() {
     talkState.ctxLeaderHero = world->npcPartyMember(talk.npc);
     talkState.ctxWaiting    = world->npcPartyWaiting(talk.npc);
     }
+  const auto localize = [this](const std::string& key) { return world->gameText(key); };
+  // (Fix 1652) gCInfoManager_PS::OnInfoScriptFinished (Game.dll 0x101cd5a0): after an info its answers alone (ChildMode); one
+  // alone is told at once, whoever speaks it (before: the answers stayed among the choices of the main list, beside the
+  // same question asked anew; the person going on by itself was guessed from who speaks first, Fix 1395)
+  const g3::Info* done = talk.last;
+  talk.last = nullptr;
+  if(done!=nullptr) {
+    const size_t cleared = !talk.refused && talk.childMode ? D.clearSiblings(*done,talk.owner,talkState,items) : 0;
+    const g3::Info* under = D.nextUnder(*done,!talk.refused,talk.childMode,talkState,items);
+    talk.choices.clear();
+    if(under!=nullptr) talk.choices = D.children(*under,talk.owner,talkState,items,localize);
+    // (one that would only repeat itself: the game would tell it for ever, here the main list)
+    if(talk.choices.size()==1 && talk.choices[0]==done) talk.choices.clear();
+    talk.childMode = !talk.choices.empty();
+    if(world->onLog && (under!=nullptr || cleared>0)) {
+      std::string l;
+      for(auto* c:talk.choices) l += " " + c->name + "[c" + std::to_string(c->cond) + "]";
+      world->onLog("talk: ChildMode after " + done->name + (under!=nullptr ? ", the answers under " + under->name + ":" + (l.empty() ? std::string(" none") : l) : std::string()) +
+                   (cleared>0 ? ", ClearChildren: " + std::to_string(cleared) + " beside it count as told" : std::string()) + " (OnInfoScriptFinished 0x101cd5a0, Fix 1652)");
+      }
+    if(talk.choices.size()==1) { talkStart(talk.choices[0]); return; }
+    if(talk.childMode) { talkSameChoices(); talk.scroll = 0; return; }
+    }
+  talk.childMode = false;
   // something more the person says by itself
   if(const g3::Info* in = D.important(talk.owner,talkState,items)) {
     talkStart(in);
     return;
     }
-  // (Fix 1395) the person goes on: a child of an info told whose first line is the person's, not a choice of the player
-  if(const g3::Info* in = D.continuation(talk.owner,talkState,items)) {
-    if(world->onLog) world->onLog("talk: " + talk.owner + " goes on with " + in->name + " (under " + in->parent + ", its first line " +
-                                  in->lines[0].command + " [" + in->lines[0].entity1 + "]): said by itself, not a choice (Fix 1395)");
-    talkStart(in);
-    return;
-    }
   const bool testTrade = talk.npc!=SIZE_MAX && settings.test && !world->tradeGoods(talk.npc).empty();
-  talk.choices = D.choices(talk.owner,talkState,items,testTrade,[this](const std::string& key) {
-    return world->gameText(key);
-    });
+  talk.choices = D.choices(talk.owner,talkState,items,testTrade,localize);
   // (Fix 1649) one that can be asked to come along: its flags of gCDialog_PS / gCParty_PS and which of the hero's infos show
   if(talk.npc!=SIZE_MAX && talk.npc<world->npcCount() && world->onLog) {
     const std::string lo = g3::lowerName(talk.owner);
@@ -14617,17 +14665,16 @@ void Viewer::talkChoices() {
   auto hasCond = [&](int c) {
     return std::any_of(talk.choices.begin(),talk.choices.end(),[c](const g3::Info* in){ return in!=nullptr && in->cond==uint32_t(c); });
     };
-  // Fix 1348: the answers to the news of crimes (DIA_BRIBE / EXCUSE / PROVOKE) are given in the ChildMode of the info
-  // manager (_AI_Excuse / _AI_Bribe set it false only when believed: the talk goes on): no End until one is chosen
-  // [the reading of ChildMode as "no End" is ours: the menu of the PC was not compared]
-  const bool newsAnswers = std::any_of(talk.choices.begin(),talk.choices.end(),[](const g3::Info* in) { return in!=nullptr && Dialogs::newsAnswer(*in); });
-  if(newsAnswers) {
-    talk.choices.erase(std::remove_if(talk.choices.begin(),talk.choices.end(),[](const g3::Info* in) { return in==nullptr || in->cond==51; }),
-                       talk.choices.end());
-    if(world->onLog) world->onLog("talk: " + talk.owner + " waits for an answer to the news of crimes (bribe / excuse / provoke): no End (ChildMode, Fix 1348)");
+  // OnInfoScriptFinished / EndInfoManager: nothing but End left (AreOnlyEndInfosAvailable 0x101ce120) - End is told at once,
+  // no window with it alone (Fix 1652)
+  if(talk.anyTold && std::all_of(talk.choices.begin(),talk.choices.end(),[](const g3::Info* in) { return in==nullptr || in->cond==51; })) {
+    if(world->onLog) world->onLog("talk: only End left with " + talk.owner + ": the talk is over (AreOnlyEndInfosAvailable 0x101ce120, Fix 1652)");
+    talkEnd();
+    return;
     }
-  else if(!hasCond(51))
+  if(!hasCond(51))
     talk.choices.push_back(D.endChoice());   // nullptr: our own "Koniec"
+  talkSameChoices();
   talk.scroll  = 0;
   }
 

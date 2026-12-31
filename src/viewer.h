@@ -355,6 +355,10 @@ class Viewer final : public Tempest::Window {
       float                  focusW = 0;              // how close the camera is to the speaker (0..1, smooth)
       float                  camR = 0;                // the distance of the camera (smooth)
       size_t                 scroll = 0;              // first choice shown
+      // (Fix 1652) gCInfoManager_PS: ChildMode (+0x1d); the info told last and not followed up yet, refused (its price),
+      // and whether anything was told in this talk
+      bool                   childMode = false, refused = false, anyTold = false;
+      const g3::Info*        last = nullptr;
       // Fix 843: the lines of the _AI_ commands of a talk (_AI_SayGuardNews, _AI_SayBossNews, _AI_Excuse, _AI_Bribe):
       // the steps of the script one after another: each does what the script does at that step (with the values of
       // that moment) and names the SVM line said then (_AI_SaySVM: key, the hero or the person; empty key: none)
@@ -365,6 +369,7 @@ class Viewer final : public Tempest::Window {
       // page of GUI2 is open any more); endAfterTrade: the trade info over, the talk ends when the window closes
       bool                   waitTrade = false, endAfterTrade = false;
       } talk;
+    void                     talkSameChoices();                      // (Fix 1652)
     bool                     talkSvm(bool hero, const std::string& key);   // one SVM line of the talk (false: none)
     void                     talkAiCommand(const g3::InfoLine& l);         // SayGuardNews, SayBossNews, Excuse, Bribe
     int                      guardNews[4] = {0,0,0,0};  // DAT_10118a70 / a74 / a78 / a7c of _AI_SayGuardNews
@@ -547,6 +552,7 @@ class Viewer final : public Tempest::Window {
     void                     scenCampfire(float dt);
     void                     scenPerception(float dt);
     void                     scenDual(float dt);
+    std::string              sameLogged;                 // (Fix 1652) the last line about choices that read the same
     std::string              partyLogged;                // (Fix 1649) the last line of the party's infos of a talk
     float                    grassClock = 0;             // (Fix 1648) the clock at the last bending of the grass
     uint64_t                 scriptReportSeq = 0;        // dbg::scriptSeq at the last report

@@ -15,6 +15,7 @@ std::string lower(std::string s) {
 void Dialogs::load(std::vector<g3::Info> all) {
   infos = std::move(all);
   byOwner.clear();
+  byParent.clear();
   finished.clear();
   end = nullptr;
   trade = nullptr;
@@ -29,6 +30,7 @@ void Dialogs::load(std::vector<g3::Info> all) {
     if(trade==nullptr && lower(infos[i].owner)=="pc_hero" && infos[i].cond==17 && !label(infos[i]).empty())
       trade = &infos[i];
     byOwner[lower(infos[i].owner)].push_back(i);
+    if(!infos[i].parent.empty()) byParent[lower(infos[i].parent)].push_back(i);
     // the generic end of a talk: an info of the hero whose only line is the description "Koniec" (ConditionType 51)
     if(end==nullptr && lower(infos[i].owner)=="pc_hero" && infos[i].cond==51 && infos[i].lines.size()==1 &&
        infos[i].lines[0].command=="Description")
@@ -297,6 +299,81 @@ std::string Dialogs::questTown(const std::string& q, std::string* shown) const {
   }
 
 bool Dialogs::open(const g3::Info& in, const State& st, const ItemCount& items) const {
+  if(!in.parent.empty() && !st.known.count(in.parent)) return false;
+  return conditions(in,st,items);
+  }
+
+bool Dialogs::conditions(const g3::Info& in, const State& st, const ItemCount& items) const {
+  if(!conditionsOwn(in,st,items)) return false;
+  // (Fix 1652) the last of AreConditionsFulfilled (Game.dll 0x101c3370): a menu (type 4 Parent) only while
+  // AreChildInfosAvailable
+  return in.type!=4 || childrenOpen(in,st,items);
+  }
+
+// (Fix 1652) gCInfoManager_PS::AreChildInfosAvailable (0x101ce1f0): a child of any owner that is not Back 52 / StepBack 53,
+// not told (or End 51), its conditions fulfilled
+bool Dialogs::childrenOpen(const g3::Info& p, const State& st, const ItemCount& items) const {
+  auto it = byParent.find(lower(p.name));
+  if(it==byParent.end()) return false;
+  for(size_t i:it->second)
+    if(&infos[i]!=&p && infos[i].cond!=52 && infos[i].cond!=53 && conditions(infos[i],st,items)) return true;
+  return false;
+  }
+
+// (Fix 1652) gCInfoManager_PS::GetChildInfoList (0x101ce750): the children (types 3, 4) of the two who talk, by SortInfosCbk
+std::vector<const g3::Info*> Dialogs::children(const g3::Info& p, const std::string& owner, const State& st, const ItemCount& items,
+                                               const Localize& localize) const {
+  std::vector<const g3::Info*> out;
+  auto it = byParent.find(lower(p.name));
+  if(it==byParent.end()) return out;
+  for(size_t i:it->second) {
+    const auto& in = infos[i];
+    const std::string o = lower(in.owner);
+    if((in.type==3 || in.type==4) && (o==lower(owner) || o=="pc_hero") && conditions(in,st,items)) out.push_back(&in);
+    }
+  sortChoices(out);
+  return dropSame(std::move(out),localize);
+  }
+
+// (Fix 1652) gCInfoManager_PS::OnInfoScriptFinished (0x101cd5a0): what the talk goes on with after an info. Its own children,
+// if any is open; in the ChildMode the ones left beside it (not after Back 52; after StepBack 53 one level up); else the
+// main list (nullptr). ok: the info was told (not refused for its price)
+const g3::Info* Dialogs::nextUnder(const g3::Info& in, bool ok, bool childMode, const State& st, const ItemCount& items) const {
+  if(ok && childrenOpen(in,st,items)) return &in;
+  if(!childMode || in.cond==52) return nullptr;
+  const g3::Info* p = byName(in.parent);
+  if(p!=nullptr && in.cond==53) p = byName(p->parent);
+  return p!=nullptr && childrenOpen(*p,st,items) ? p : nullptr;
+  }
+
+// (Fix 1652) the property ClearChildren (+0x90) in the ChildMode: the other open answers beside this one count as told. A
+// mark of its own (not known: the infos that need the name of one of them stay closed)
+size_t Dialogs::clearSiblings(const g3::Info& in, const std::string& owner, State& st, const ItemCount& items) const {
+  const g3::Info* p = in.clearChildren ? byName(in.parent) : nullptr;
+  if(p==nullptr) return 0;
+  size_t n = 0;
+  for(auto* c:children(*p,owner,st,items)) if(c!=&in && st.known.insert("G3A_Cleared_"+c->name).second) ++n;
+  return n;
+  }
+
+// (Fix 1652) [ours] a saved game from before: the talks could be left with answers not given yet, and they stayed in the main
+// list for ever. Those that do something (a quest, a command) and cannot come again by their parent are kept there
+size_t Dialogs::keepOldAnswers(State& st) const {
+  size_t n = 0;
+  for(auto& in:infos) {
+    if((in.type!=3 && in.type!=4) || in.parent.empty() || lower(in.owner)=="pc_hero") continue;
+    if(!st.known.count(in.parent) || st.known.count(in.name) || personContinues(in)) continue;
+    if(const g3::Info* p = byName(in.parent); p==nullptr || isPermanent(*p)) continue;
+    const bool acts = !in.quest.empty() || std::any_of(in.lines.begin(),in.lines.end(),[](const g3::InfoLine& l) {
+      const std::string c = lower(l.command);
+      return !c.empty() && c!="say" && c!="saykeepitup" && c!="description" && c!="saysvm" && c!="end";
+      });
+    if(acts && st.known.insert("G3A_OldAnswer_"+in.name).second) ++n;
+    }
+  return n;
+  }
+
+bool Dialogs::conditionsOwn(const g3::Info& in, const State& st, const ItemCount& items) const {
   // the place of the info (Folder: Myrtana/Ardea_City/, Varant/Braga/), when it must be said near something there:
   // only in that city. The same person talks of other
   // things elsewhere (Gorn in Ardea, in the prison of Gotha); PC_Hero/: everywhere
@@ -344,8 +421,6 @@ bool Dialogs::open(const g3::Info& in, const State& st, const ItemCount& items) 
         return false;
       }
     }
-  if(!in.parent.empty() && !st.known.count(in.parent))
-    return false;
   for(auto& k:in.knows)
     if(!st.known.count(k)) return false;
   for(auto& k:in.knowsNot)
@@ -401,11 +476,13 @@ bool Dialogs::open(const g3::Info& in, const State& st, const ItemCount& items) 
       return itemsOk && (q<0 || q==NotStarted || q==Running);
     case 21: {                  // Reactivator: AreConditionsFulfilled - the quest Lost (6) and of the type Arena (5);
                                 // OnEndInfo begins it again (SetStatus Running is allowed from Lost). Without the
-                                // status of the game (an older saved game): as before, not running and not succeeded
+                                // status of the game (an older saved game): the quest over (Closed). (Fix 1651) a quest
+                                // never begun has no status either: it was open too, so Copper and Joey offered "fight
+                                // again" (RerunFight) beside the first challenge
       bool known = false;
       const int gs = in.quest.empty() ? -1 : st.status(in.quest,&known);
       if(known) { const QuestDef* d = quest(in.quest); return itemsOk && gs==6 && d!=nullptr && (d->type==5 || d->type==12); }
-      return itemsOk && (q<0 || ((q==NotStarted || q==Closed) && prerequisitesDone(in.quest,st)));
+      return itemsOk && q==Closed && prerequisitesDone(in.quest,st);
       }
     case 7: case 11:            // Running, DoCancel: while the quest runs
       return itemsOk && (q<0 || q==Running);
@@ -608,14 +685,19 @@ bool Dialogs::partyInfo(const g3::Info& in) {
 
 bool Dialogs::waitingFor(const std::string& who, const State& st) { return st.ctxWaiting && lower(st.ctxOwner)==who; }
 
-// (Fix 1649) told and not to be told again. gCInfo_PS::Execute sets the flag only when IsPermanent (Game.dll 0x101c2ed0) is
-// false: the property Permanent, the types Refuse 0 and Parent 4, the conditions PartDelivery 9, End 51, Back 52, StepBack
-// 53 and every info of the player are permanent. Here the player's infos about the party and PartDelivery (before, a
-// second "come with me" - to the next one freed, or after "wait here" - never came); the others keep the rules the port
-// has for them (the menus of the lessons, End, the news of crimes) until its ChildMode is as the game's (Future.md)
+// gCInfo_PS::IsPermanent (Game.dll 0x101c2ed0): never marked as told by gCInfo_PS::Execute - the property Permanent, the types
+// Refuse 0 and Parent 4, the conditions PartDelivery 9, End 51, Back 52, StepBack 53 and every info of the player (Fix 1649,
+// 1652). [ours] the player's infos that a person begins (types 1, 2: the news of crimes) keep the rules the port has for
+// them, and the walk through the story (test story) tells everything but the party's once
+bool Dialogs::isPermanent(const g3::Info& in, bool simulation) {
+  if(in.permanent || partyInfo(in)) return true;
+  if(simulation) return false;
+  return in.type==0 || in.type==4 || in.cond==9 || (in.cond>=51 && in.cond<=53) || (lower(in.owner)=="pc_hero" && in.type==3);
+  }
+
 bool Dialogs::toldForGood(const g3::Info& in, const State& st) {
-  if(in.permanent || partyInfo(in) || (in.cond==9 && !st.storySimulation)) return false;
-  return st.known.count(in.name)>0;
+  if(!st.storySimulation && st.known.count("G3A_Cleared_"+in.name)) return true;     // ClearChildren
+  return st.known.count(in.name)>0 && !isPermanent(in,st.storySimulation);
   }
 
 bool Dialogs::newsAnswer(const g3::Info& in) {
@@ -643,21 +725,6 @@ bool Dialogs::personContinues(const g3::Info& in) {
     return false;
   const auto& l = in.lines[0];
   return lower(l.command)!="description" && lower(l.entity1)!="player" && lower(l.entity1)!="pc_hero";
-  }
-
-const g3::Info* Dialogs::continuation(const std::string& owner, const State& st, const ItemCount& items) const {
-  auto it = byOwner.find(lower(owner));
-  if(it==byOwner.end())
-    return nullptr;
-  const g3::Info* best = nullptr;
-  for(auto i:it->second) {
-    const auto& in = infos[i];
-    if(!personContinues(in) || !open(in,st,items))
-      continue;
-    if(best==nullptr || uint32_t(in.sort)<uint32_t(best->sort))
-      best = &in;
-    }
-  return best;
   }
 
 const g3::Info* Dialogs::important(const std::string& owner, const State& st, const ItemCount& items) const {
@@ -708,7 +775,9 @@ std::vector<const g3::Info*> Dialogs::choices(const std::string& owner, const St
   if(it!=byOwner.end()) {
     for(auto i:it->second) {
       const auto& in = infos[i];
-      if((in.type==3 || in.type==4) && open(in,st,items) && !label(in).empty() && !personContinues(in))
+      // GetInfoList (0x101ce2f0) takes only infos without a Parent (Fix 1652: the answers under another stayed here)
+      if(!in.parent.empty() && !st.known.count("G3A_OldAnswer_"+in.name)) continue;
+      if((in.type==3 || in.type==4) && conditions(in,st,items) && !label(in).empty())
         out.push_back(&in);
       }
     }
@@ -724,16 +793,11 @@ std::vector<const g3::Info*> Dialogs::choices(const std::string& owner, const St
     if(h!=byOwner.end())
       for(auto i:h->second) {
         const auto& in = infos[i];
-        if(in.type!=3 && in.type!=4) continue;
-        if(in.cond==16) {
-          if(open(in,st,items)) { if(!label(in).empty()) add(&in); }
-          else if(!in.parent.empty() && !st.known.count(in.parent) && teachWhy(in,st).empty()) {
-            const g3::Info* p = byName(in.parent);
-            if(p!=nullptr && lower(p->owner)=="pc_hero" && !label(*p).empty()) add(p);
-            }
-          }
-        else if(in.cond==52 && open(in,st,items) && !label(in).empty())
-          add(&in);
+        if((in.type!=3 && in.type!=4) || in.cond!=16 || !conditions(in,st,items)) continue;
+        // the menu it is under, at the top (Fix 1652: the lessons themselves come when it is chosen)
+        const g3::Info* top = &in;
+        for(int k=0; k<8 && top!=nullptr && !top->parent.empty(); ++k) top = byName(top->parent);
+        if(top!=nullptr && lower(top->owner)=="pc_hero" && !label(*top).empty()) add(top);
         }
     }
   if(!key.empty() && key!="pc_hero" && key==lower(st.teachOwner)) {
@@ -746,40 +810,17 @@ std::vector<const g3::Info*> Dialogs::choices(const std::string& owner, const St
     if(h!=byOwner.end())
       for(auto i:h->second) {
         const auto& in = infos[i];
-        if(partyInfo(in) && (in.type==3 || in.type==4) && open(in,st,items) &&
+        if(partyInfo(in) && in.parent.empty() && (in.type==3 || in.type==4) && conditions(in,st,items) &&
            !label(in).empty() &&
            std::find(out.begin(),out.end(),&in)==out.end())
           out.push_back(&in);
         }
     }
-  // Fix 1346: the hero's answers to the news of crimes (bribe, excuse, provoke: the infos of PC_Hero that need the events
-  // DIA_BRIBE / DIA_EXCUSE / DIA_PROVOKE _AI_SayGuardNews sets, or follow the shared news info): GetInfoList takes the
-  // player's infos with the person's. Only with a guard or a boss (NpcType 1 / 2) [guess: the events stay set after the
-  // talk, the game's own limit to them is not read - without it every person would offer them]
-  if(!key.empty() && key!="pc_hero" && (st.ctxNpcType==1 || st.ctxNpcType==2) && lower(st.ctxOwner)==key)
-    if(auto h = byOwner.find("pc_hero"); h!=byOwner.end())
-      for(auto i:h->second) {
-        const auto& in = infos[i];
-        if(in.type!=3 && in.type!=4) continue;
-        bool news = in.cond==31 || in.cond==32;
-        for(auto& k:in.knows) { const std::string lk = lower(k); if(lk=="dia_bribe" || lk=="dia_excuse" || lk=="dia_provoke") news = true; }
-        if(!news && !in.parent.empty())
-          if(const g3::Info* p = byName(in.parent); p!=nullptr && sharedNews(*p)) news = true;
-        if(news && open(in,st,items) && !label(in).empty() && std::find(out.begin(),out.end(),&in)==out.end())
-          out.push_back(&in);
-        }
+  // (the hero's answers to the news of crimes, Fix 1346, are children of the shared news info: Dialogs::children, Fix 1652)
   if(!key.empty() && (st.known.count("G3A_Trade_"+key) || testTrade) &&
      !std::any_of(out.begin(),out.end(),[](const g3::Info* in) { return in->cond==17; }))
     out.push_back(tradeChoice());
-  // gCInfoManager_PS::GetInfoList (Game.dll 0x101ce2f0) sorts the choices with SortInfosCbk (0x101cde00): by the
-  // ConditionType first (General 3 before Open 5, Running 7, Delivery 8, ..., Trade 17, End 51 last), then the infos
-  // of the player himself after the person's, then by SortID
-  auto heroOwn = [](const g3::Info* a) { return lower(a->owner)=="pc_hero"; };
-  std::stable_sort(out.begin(),out.end(),[&](const g3::Info* a, const g3::Info* b) {
-    if(a->cond!=b->cond)         return a->cond<b->cond;
-    if(heroOwn(a)!=heroOwn(b))   return !heroOwn(a);
-    return uint32_t(a->sort)<uint32_t(b->sort);
-    });
+  sortChoices(out);
   // RemoveDuplicatedInfos (0x101cdfc0) for End 51, Trade 17, MasterThief 23, NothingToSay 50: only the first of each
   for(int c:{51,17,23,50}) {
     bool seen = false;
@@ -793,6 +834,29 @@ std::vector<const g3::Info*> Dialogs::choices(const std::string& owner, const St
   const bool other = std::any_of(out.begin(),out.end(),[](const g3::Info* in){ return in->cond!=50 && in->cond!=51; });
   if(other)
     out.erase(std::remove_if(out.begin(),out.end(),[](const g3::Info* in){ return in->cond==50; }),out.end());
+  out = dropSame(std::move(out),localize);
+  // (Fix 1652) an answer kept from an older saved game goes when another choice reads the same
+  out.erase(std::remove_if(out.begin(),out.end(),[&](const g3::Info* in) {
+    if(!st.known.count("G3A_OldAnswer_"+in->name)) return false;
+    const auto text = [&](const g3::Info* i) { const std::string k = label(*i), t = localize ? localize(k) : std::string(); return t.empty() ? lower(k) : t; };
+    return std::any_of(out.begin(),out.end(),[&](const g3::Info* o) { return o!=in && !st.known.count("G3A_OldAnswer_"+o->name) && text(o)==text(in); });
+    }),out.end());
+  return out;
+  }
+
+void Dialogs::sortChoices(std::vector<const g3::Info*>& out) {
+  // gCInfoManager_PS::GetInfoList (Game.dll 0x101ce2f0) sorts the choices with SortInfosCbk (0x101cde00): by the
+  // ConditionType first (General 3 before Open 5, Running 7, Delivery 8, ..., Trade 17, End 51 last), then the infos
+  // of the player himself after the person's, then by SortID
+  auto heroOwn = [](const g3::Info* a) { return lower(a->owner)=="pc_hero"; };
+  std::stable_sort(out.begin(),out.end(),[&](const g3::Info* a, const g3::Info* b) {
+    if(a->cond!=b->cond)         return a->cond<b->cond;
+    if(heroOwn(a)!=heroOwn(b))   return !heroOwn(a);
+    return uint32_t(a->sort)<uint32_t(b->sort);
+    });
+  }
+
+std::vector<const g3::Info*> Dialogs::dropSame(std::vector<const g3::Info*> out, const Localize& localize) const {
   // Keep one copy of the same visible choice, but don't merge different quests,
   // prices or effects, or aliases whose names are used by other infos.
   auto resolved = [&](const std::string& key) {
@@ -860,6 +924,7 @@ std::string Dialogs::whyClosed(const g3::Info& in, const State& st, const ItemCo
   if(open(in,st,items))
     return {};
   if(toldForGood(in,st)) return "told";
+  if(in.type==4 && conditionsOwn(in,st,items) && !childrenOpen(in,st,items)) return "no answer open under it";
   if(!in.parent.empty() && !st.known.count(in.parent)) return "after " + in.parent;
   for(auto& k:in.knows)    if(!st.known.count(k)) return "needs " + k;
   for(auto& k:in.knowsNot) if(st.known.count(k))  return "not with " + k;

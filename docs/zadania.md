@@ -346,8 +346,12 @@ Jakość 0x100 → −obrażenia/2; 0x20, 0x40, 0x80 → +10 każda (port: ostrz
 - `gCInfoManager_PS::GetInfoList` (0x101ce2f0): kolejno typ 0 (najwyżej jedna), 1 (jedna), 7, 2, potem 3 i 4 posortowane
   (`SortInfosCbk`). W głównej liście tylko rozmowy bez `Parent`.
 - `OnInfoScriptFinished` (0x101cd5a0): po rozmowie, która ma dostępne dzieci (`AreChildInfosAvailable`), lista to **same
-  dzieci** (`GetChildInfoList` 0x101ce750, `ChildMode`). Jedna pozycja na liście wykonuje się sama, bez menu. Port nie ma
-  jeszcze tego trybu: pokazuje dzieci razem z resztą.
+  dzieci** (`GetChildInfoList` 0x101ce750, `ChildMode`). Jedna pozycja na liście wykonuje się sama, bez menu.
+  W tym trybie kolejność po każdej kwestii: `ClearChildren` (+0x90) oznacza rodzeństwo jako powiedziane; własne dzieci;
+  inaczej pozostałe dzieci rodzica (nie po Back 52; po StepBack 53 poziom wyżej); inaczej lista główna (typy 7, 2, 3, 4).
+  Zostaje sam End 51: wykonuje się od razu. End, Trade, MasterThief i NothingToSay prowadzą do `EndInfoManager`
+  (0x101cda80), który w trybie podrzędnym tylko wraca do listy głównej, a poza nim kończy rozmowę. W porcie: Fix 1652
+  (`Dialogs::nextUnder`, `children`). Typ 4 (menu) jest otwarty tylko, gdy `AreChildInfosAvailable` (0x101ce1f0).
 - `gCInfo_PS::IsPermanent` (0x101c2ed0): wielorazowe są `Permanent`, typy 0 i 4, warunki 9, 51, 52, 53 i rozmowy gracza;
   tylko pozostałe `Execute` oznacza jako powiedziane.
 
