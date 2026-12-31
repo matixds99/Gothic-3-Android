@@ -395,7 +395,7 @@ void World::setFollow(size_t i, int mode, const Float3& to) {
   n.road.clear(); n.roadAt = 0; n.viaT = 0; n.roadT = 0;      // a new way along the roads
   if(mode!=3) n.arrived = false;
   n.roadFixed = false;
-  if(mode==1) { n.ally = true; n.partyJoined = ++partyJoinCount; }   // with the hero: fights at his side
+  if(mode==1) { n.ally = true; n.stayed = false; n.partyJoined = ++partyJoinCount; }   // with the hero: fights at his side
   if(mode==0) { n.phase = -1; n.walk = 0; }
   else        { leaveSeat(n); n.chatWith = -1; n.action = 0; n.dayStuckN = 0; }   // up from its seat, the chat over
   }
@@ -569,11 +569,24 @@ void World::stayHere(size_t i) {
   n.stayed = true;
   }
 
+// WaitPlayerParty (Script_Game.dll 0x100a8f40): Waiting true, FullStop, ZS_WaitForPlayer - it stands where it is, still of the
+// party. (Fix 1649) its home and its places of the day are kept: before, stayHere took them (SetRoutine's "stays where it is
+// left"), and one dismissed after waiting never went back to its day. World::planDay leaves it alone while it waits
 void World::waitForHero(size_t i) {
   if(i>=npcs.size()) return;
-  const bool member = npcPartyMember(i);
-  stayHere(i);
-  npcs[i].partyWaiting = member;
+  if(!npcPartyMember(i)) { stayHere(i); return; }
+  auto& n = npcs[i];
+  leaveSeat(n);
+  n.follow = 0; n.partyWaiting = true; n.stayed = false;
+  n.path.clear(); n.road.clear(); n.roadAt = 0;
+  n.pathT = 0; n.action = 0; n.chatWith = -1;
+  n.phase = -1; n.walk = 0;
+  }
+
+void World::putAt(size_t i, const Float3& p) {
+  if(i>=npcs.size()) return;
+  npcs[i].pos = p;
+  placeNpc(npcs[i]);
   }
 
 void World::stayAt(size_t i, const Float3& p) {

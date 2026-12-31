@@ -7692,7 +7692,7 @@ bool Viewer::loadGame(int i, const std::string& path) {
   for(auto& [m,p,e]:story)
     if(int i = world->npcByEntity(e); i>=0) {
       if(m==1 || m==2) {
-        world->stayAt(size_t(i),p);
+        world->putAt(size_t(i),p);      // (Fix 1649) not stayAt: it took its home and its places of the day away
         world->setFollow(size_t(i),1);
         if(m==2) world->waitForHero(size_t(i));
         }
@@ -10910,6 +10910,7 @@ void Viewer::questAfterInfo(const g3::Info& in) {
     std::string done;
     for(auto& e:d->delivery) {
       const std::string lo = g3::lowerName(e);
+      talkState.known.insert("G3A_PartyOff_"+lo);
       talkState.known.erase("G3A_PartyOn_"+lo); talkState.known.erase("G3A_Slavery_"+lo); talkState.known.erase("G3A_Mob_"+lo);
       if(world->npcByEntity(e)>=0 && talkState.known.count("G3A_Party_"+lo)) {
         script.call("DismissPlayerParty",{e});
@@ -13242,6 +13243,8 @@ void Viewer::talkBegin(size_t npc, const std::string& title, const std::string& 
     }
   if(npc!=SIZE_MAX && world->npcTradesFromStart(npc) && !talkState.known.count("G3A_TradeOff_"+g3::lowerName(talk.owner)))
     talkState.known.insert("G3A_Trade_"+g3::lowerName(talk.owner));     // TradeEnabled of its gCDialog_PS
+  if(npc!=SIZE_MAX && world->npcPartyFromStart(npc) && !talkState.known.count("G3A_PartyOff_"+g3::lowerName(talk.owner)))
+    talkState.known.insert("G3A_PartyOn_"+g3::lowerName(talk.owner));   // (Fix 1649) PartyEnabled of its gCDialog_PS
   if(npc!=SIZE_MAX) {
     bool enabled = false;
     std::vector<std::string> ta, tsk;
@@ -13737,6 +13740,9 @@ bool Viewer::scriptCommand(const g3::InfoLine& l) {
     const std::string k = std::string(c=="setslaveryenabled" ? "G3A_Slavery_" : c=="setmobenabled" ? "G3A_Mob_" : "G3A_PartyOn_") + g3::lowerName(who);
     const bool on = argBool(l.id1);
     if(on) talkState.known.insert(k); else talkState.known.erase(k);
+    if(c=="setpartyenabled") {      // (Fix 1649) over the PartyEnabled of the world file
+      if(on) talkState.known.erase("G3A_PartyOff_"+g3::lowerName(who)); else talkState.known.insert("G3A_PartyOff_"+g3::lowerName(who));
+      }
     if(world->onLog) world->onLog("dialog " + l.command + " " + who + ": " + (on ? "true" : "false") + " (PSDialog)" +
                                   (c=="setpartyenabled" ? std::string(on ? " - the hero's Join (come with me) opens with it" : "") : std::string()));
     }
@@ -14525,8 +14531,9 @@ void Viewer::talkNext() {
   // gCInfo_PS::OnEndInfo (Game.dll 0x101c1270) by the condition of the info: MobJoin (28) -> the script
   // JoinPlayerMob, SlaveJoin (29) -> JoinPlayerSlavery, MobDismiss (33) -> DismissPlayerMob, with the one talked to
   // (Fix 617; their code: Fix 618, Viewer::partyScript)
-  if((in.cond==28 || in.cond==29 || in.cond==33) && talk.npc!=SIZE_MAX) {
-    const char* fn = in.cond==28 ? "JoinPlayerMob" : in.cond==29 ? "JoinPlayerSlavery" : "DismissPlayerMob";
+  // (Fix 1649) Wait (34) -> WaitPlayerParty: "wait here" was said and nothing happened
+  if((in.cond==28 || in.cond==29 || in.cond==33 || in.cond==34) && talk.npc!=SIZE_MAX) {
+    const char* fn = in.cond==28 ? "JoinPlayerMob" : in.cond==29 ? "JoinPlayerSlavery" : in.cond==33 ? "DismissPlayerMob" : "WaitPlayerParty";
     const auto r = script.call(fn,{world->npcEntity(talk.npc)});
     if(world->onLog) world->onLog("info " + in.name + " c" + std::to_string(in.cond) + ": " + fn + " " + talk.owner + ": " + r.text);
     }
@@ -14567,6 +14574,12 @@ void Viewer::talkChoices() {
   // (Fix 1346) the conditions asked of the person in this talk (its NpcType for the answers to the news of crimes)
   if(talk.npc!=SIZE_MAX && talk.npc<world->npcCount() && g3::lowerName(talkState.ctxOwner)!=g3::lowerName(talk.owner))
     guardContext(talk.npc,talk.owner);
+  // (Fix 1649) its party may have changed in this very talk (Join, Wait, Dismiss)
+  if(talk.npc!=SIZE_MAX && talk.npc<world->npcCount()) {
+    talkState.ctxPartyType  = world->npcPartyType(talk.npc);
+    talkState.ctxLeaderHero = world->npcPartyMember(talk.npc);
+    talkState.ctxWaiting    = world->npcPartyWaiting(talk.npc);
+    }
   // something more the person says by itself
   if(const g3::Info* in = D.important(talk.owner,talkState,items)) {
     talkStart(in);
@@ -14583,6 +14596,24 @@ void Viewer::talkChoices() {
   talk.choices = D.choices(talk.owner,talkState,items,testTrade,[this](const std::string& key) {
     return world->gameText(key);
     });
+  // (Fix 1649) one that can be asked to come along: its flags of gCDialog_PS / gCParty_PS and which of the hero's infos show
+  if(talk.npc!=SIZE_MAX && talk.npc<world->npcCount() && world->onLog) {
+    const std::string lo = g3::lowerName(talk.owner);
+    const bool p = talkState.known.count("G3A_PartyOn_"+lo)>0, s = talkState.known.count("G3A_Slavery_"+lo)>0, m = talkState.known.count("G3A_Mob_"+lo)>0;
+    if(p || s || m || talkState.ctxLeaderHero) {
+      std::string l;
+      for(const auto& in:D.all()) {
+        if(!Dialogs::partyInfo(in) || (in.cond>=35 && in.cond!=37)) continue;
+        const bool shown = std::find(talk.choices.begin(),talk.choices.end(),&in)!=talk.choices.end();
+        l += " " + in.name + "[c" + std::to_string(in.cond) + " t" + std::to_string(in.type) + (in.permanent ? " permanent" : "") +
+             (shown ? ": shown]" : ": " + D.whyClosed(in,talkState,items) + "]");
+        }
+      const std::string line = "party: " + talk.owner + " PartyEnabled " + std::to_string(p) + " SlaveryEnabled " + std::to_string(s) + " MobEnabled " +
+                               std::to_string(m) + ", with the hero " + std::to_string(talkState.ctxLeaderHero) + ", Waiting " + std::to_string(talkState.ctxWaiting) +
+                               ", PartyMemberType " + std::to_string(talkState.ctxPartyType) + "; the hero's infos:" + (l.empty() ? std::string(" none in the file") : l);
+      if(line!=partyLogged) { partyLogged = line; world->onLog(line + " (BuildMapInfosByOwners 0x101cd2e0, Fix 1649)"); }
+      }
+    }
   auto hasCond = [&](int c) {
     return std::any_of(talk.choices.begin(),talk.choices.end(),[c](const g3::Info* in){ return in!=nullptr && in->cond==uint32_t(c); });
     };

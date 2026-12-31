@@ -322,6 +322,7 @@ bool World::routineSpotOccupied(const Npc& n, const Float3& at) const {
 // each at its place (else the working point, else home); only people with two of the three points walk.
 // Near: it walks there and then sits, sleeps or stands; far: it is there at once.
 void World::planDay(Npc& n, float dt, bool near) {
+  if(n.partyWaiting) return;        // (Fix 1649) ZS_WaitForPlayer: World::waitForHero
   if(partyStep(n,dt,near)) return;
   // (Fix 1316) a place given by the story (setFollowPose: the friends at the fire of Ardea) and reached: it stays as it
   // was put there - sitting, roasting or standing. stayHere left phase -1, so the plan of the day below took it up again

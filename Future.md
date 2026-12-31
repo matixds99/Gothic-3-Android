@@ -169,3 +169,4 @@ Od Fix 1553 plan pracy z DLL prowadzimy w `x86.md` (otwarte punkty niżej przeni
 - Import zapisu z PC: czytać krótkie zapisy klas według Fix 1647 (`docs/formats.md`): `gCPlayerMemory_PS` (XP, punkty nauki, `PlayerKnows`, przestępstwa), `gCClock_PS` (dzień i godzina), `gCDamageReceiver_PS` i macierze postaci (zabici, położenia). Potrzebny przykładowy zapis z PC.
 - Zapis portu: stan `ZS_*` postaci (`CurrentTask`, `CurrentState`) i encje celów, jak `gCScriptRoutine_PS` / `gCNPC_PS` gry (Fix 1647 zapisuje miejsce, życie i nastawienie).
 - Ruch spadania NPC (tryb 13): postać spada w swojej pozie (Fix 1646).
+- Tryb rozmów podrzędnych (`ChildMode`, `GetChildInfoList` 0x101ce750): po rozmowie z dostępnymi dziećmi menu to tylko one, jedna pozycja wykonuje się sama; zastąpi zgadywane Fix 1395 i 1348. Razem z tym pełne `IsPermanent` (typy 0 i 4, warunki 52 i 53, wszystkie rozmowy gracza) – opis w `docs/zadania.md` (Fix 1649).

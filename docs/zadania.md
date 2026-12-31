@@ -339,3 +339,24 @@ Według `UseType`: 2–7, 9, 12, 24, 51, 52 → `PS_HUD_Equip`/`UnEquip`; 10, 11
 
 Jakość 0x100 → −obrażenia/2; 0x20, 0x40, 0x80 → +10 każda (port: ostrzenie, błogosławienie, trucizna).
 
+## Lista rozmów postaci i drużyna (`Game.dll`, Fix 1649)
+
+- `gCInfoManager_PS::BuildMapInfosByOwners` (0x101cd2e0): rozmowy pogrupowane według właściciela, a na koniec listy
+  każdego właściciela dopisane **wszystkie** rozmowy gracza (`g_strPlayerName`). Zostają te, których warunki są spełnione.
+- `gCInfoManager_PS::GetInfoList` (0x101ce2f0): kolejno typ 0 (najwyżej jedna), 1 (jedna), 7, 2, potem 3 i 4 posortowane
+  (`SortInfosCbk`). W głównej liście tylko rozmowy bez `Parent`.
+- `OnInfoScriptFinished` (0x101cd5a0): po rozmowie, która ma dostępne dzieci (`AreChildInfosAvailable`), lista to **same
+  dzieci** (`GetChildInfoList` 0x101ce750, `ChildMode`). Jedna pozycja na liście wykonuje się sama, bez menu. Port nie ma
+  jeszcze tego trybu: pokazuje dzieci razem z resztą.
+- `gCInfo_PS::IsPermanent` (0x101c2ed0): wielorazowe są `Permanent`, typy 0 i 4, warunki 9, 51, 52, 53 i rozmowy gracza;
+  tylko pozostałe `Execute` oznacza jako powiedziane.
+
+| Warunek | Kiedy (`AreConditionsFulfilled`) | Po rozmowie (`OnEndInfo`) |
+|---|---|---|
+| 14 Join | `PartyEnabled`, przywódcą nie jest gracz albo `Waiting` | `JoinPlayerParty` |
+| 15 Dismiss | przywódcą jest gracz i (`PartyEnabled` albo `PartyMemberType` 4) | `DismissPlayerParty` |
+| 28 MobJoin | `MobEnabled`, przywódcą nie jest gracz albo `Waiting`, `Reto_FreeMine` w toku (albo nieznane) | `JoinPlayerMob` |
+| 29 SlaveJoin | `SlaveryEnabled`, przywódcą nie jest gracz albo `Waiting` | `JoinPlayerSlavery` |
+| 33 MobDismiss | `MobEnabled`, przywódcą jest gracz | `DismissPlayerMob` |
+| 34 Wait | przywódcą jest gracz, nie `Waiting`, `PartyMemberType` nie 4 | `WaitPlayerParty` |
+| 36 Animal | jak w `docs/walka.md` | `EndDialogTimestamp` = teraz |

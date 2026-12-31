@@ -8873,7 +8873,7 @@ void World::updateNpcs(const Float3& hero, float dt, uint8_t frame) {
       n.afterBusyT -= dt;
       if(n.afterBusyT>0) continue;
       n.busyWas = false;
-      if(n.follow!=0 || n.stayed || n.followAct>0 || n.followHold || int(i)==talkNpc || n.puppet || n.resumed || (!n.e.kind.empty() && n.e.kind!="orc")) continue;
+      if(n.follow!=0 || n.stayed || n.partyWaiting || n.followAct>0 || n.followHold || int(i)==talkNpc || n.puppet || n.resumed || (!n.e.kind.empty() && n.e.kind!="orc")) continue;
       routineAfterFight(i,"after a fight, a chase or a robbed body (Fix 1308)");
       }
   // those who may fight near the hero (enemies, allies): the targets are looked for among them
@@ -12275,6 +12275,19 @@ void World::init() {
         onLog("dialogues: condition " + std::to_string(cond) + (cond==31 ? " EnclaveCrime" : " PoliticalCrime") + ": " +
               std::to_string(owners.size()) + " owners:" + (l.empty() ? std::string(" none") : l) + " (Fix 1345)");
         }
+      // (Fix 1649) the infos of the hero himself, which the game adds to everybody's (BuildMapInfosByOwners 0x101cd2e0): how
+      // many of each condition and type, how many Permanent, under a parent - what the port still has to offer of them
+      {
+        std::map<std::pair<uint32_t,uint32_t>,std::array<int,3>> by;
+        for(auto& in:talks.all()) if(g3::lowerName(in.owner)=="pc_hero") {
+          auto& b = by[{uint32_t(in.cond),uint32_t(in.type)}];
+          ++b[0]; b[1] += in.permanent ? 1 : 0; b[2] += in.parent.empty() ? 0 : 1;
+          }
+        std::string l;
+        for(auto& [k,b]:by) l += " c" + std::to_string(k.first) + "/t" + std::to_string(k.second) + " x" + std::to_string(b[0]) +
+                                 (b[1] ? " (Permanent " + std::to_string(b[1]) + ")" : "") + (b[2] ? " (under a parent " + std::to_string(b[2]) + ")" : "");
+        onLog("dialogues: the infos of PC_Hero:" + (l.empty() ? std::string(" none") : l) + " (Fix 1649)");
+      }
       // (Fix 1346) the answers to the news: the infos needing DIA_BRIBE / DIA_EXCUSE / DIA_PROVOKE (or following FILLER news)
       {
         std::string l;

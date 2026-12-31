@@ -181,6 +181,10 @@ class Dialogs {
     bool                         open(const g3::Info& in, const State& st, const ItemCount& items) const;
     // why an info is not open (told, after another, a game event, its quest ...), empty when it is open; and for
     // a person all its closed ones with their reasons (the log: why the story does not go on)
+    static bool                  partyInfo(const g3::Info& in);                       // (Fix 1649)
+    static bool                  toldForGood(const g3::Info& in, const State& st);
+    // gCParty_PS Waiting (+0x38) of the one talked to
+    static bool                  waitingFor(const std::string& who, const State& st);
     std::string                  whyClosed(const g3::Info& in, const State& st, const ItemCount& items) const;
     // a quest and all the infos of everyone about it, open or with the reason they are closed
     std::string                  questReport(const std::string& quest, const State& st, const ItemCount& items) const;

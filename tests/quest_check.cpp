@@ -440,6 +440,41 @@ int main() {
     st.known.insert("G3A_Party_kliff");
     c = party.choices("Kliff",st,{});
     check(c.size()==1 && c[0]->name=="dismiss","Dismiss not offered to a companion");
+    // (Fix 1649) "come with me" again to the one that waits
+    st.ctxOwner = "Kliff"; st.ctxLeaderHero = true; st.ctxPartyType = 1; st.ctxWaiting = true;
+    c = party.choices("Kliff",st,{});
+    check(c.size()==2,"Join not offered again to the companion who waits");
+  }
+  {
+    // (Fix 1649) the user's report: Kliff freed (SetSlaveryEnabled true) could not be asked to come along - the hero's
+    // SlaveJoin (29) was not among the choices; told once, it is offered to the next one (IsPermanent: the player's infos)
+    Dialogs party;
+    g3::Info slave, mob, wait;
+    slave.owner = "PC_Hero"; slave.name = "slavejoin"; slave.cond = 29; slave.type = 3;
+    slave.lines.push_back({"Description","player","","","","come"});
+    mob = slave; mob.name = "mobjoin"; mob.cond = 28; mob.lines[0].text = "comemob";
+    wait = slave; wait.name = "wait"; wait.cond = 34; wait.lines[0].text = "wait";
+    party.load({slave,mob,wait});
+    party.loadQuest("[Quest]\nName=Reto_FreeMine\nType=10\n");
+    Dialogs::State st;
+    st.teachOwner = st.ctxOwner = "Kliff"; st.ctxPartyType = 0;
+    check(party.choices("Kliff",st,{}).empty(),"SlaveJoin offered without SlaveryEnabled");
+    st.known.insert("G3A_Slavery_kliff");
+    auto c = party.choices("Kliff",st,{});
+    check(c.size()==1 && c[0]->name=="slavejoin","SlaveJoin not offered after SetSlaveryEnabled");
+    st.known.insert("slavejoin"); st.known.insert("G3A_Party_kliff");
+    st.ctxPartyType = 3; st.ctxLeaderHero = true;
+    c = party.choices("Kliff",st,{});
+    check(c.size()==1 && c[0]->name=="wait","a slave with the hero is not only asked to wait");
+    st.ctxWaiting = true;
+    c = party.choices("Kliff",st,{});
+    check(c.size()==1 && c[0]->name=="slavejoin","SlaveJoin not offered to the one that waits");
+    st.teachOwner = st.ctxOwner = "Miner"; st.ctxPartyType = 0; st.ctxLeaderHero = st.ctxWaiting = false;
+    st.known.insert("G3A_Slavery_miner"); st.known.insert("G3A_Mob_miner");
+    c = party.choices("Miner",st,{});
+    check(c.size()==1 && c[0]->name=="slavejoin","SlaveJoin told once is gone for the next one, or MobJoin without its quest");
+    st.quests["Reto_FreeMine"] = Dialogs::Running;
+    check(party.choices("Miner",st,{}).size()==2,"MobJoin not offered while Reto_FreeMine runs");
   }
   g3::Info info;
   info.name = "start";

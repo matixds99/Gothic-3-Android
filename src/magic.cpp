@@ -945,7 +945,7 @@ int World::addSpawnedNpc(g3::NpcEntry e, const Float3& at, float yaw, int src, c
   for(auto& p:e.points) p.clear();
   e.routines.clear(); e.partyLeader.reset(); e.partyMemberType = 5; e.partyWaiting = false;
   e.inventory.clear();
-  e.teach = e.trade = false;
+  e.teach = e.trade = e.party = false;
   const float sc = Mat4::fromRaw(e.m).maxScale();
   const float c = std::cos(yaw)*sc, sn = std::sin(yaw)*sc;
   // facing as the caster: x axis (cos,0,-sin), z axis (sin,0,cos)

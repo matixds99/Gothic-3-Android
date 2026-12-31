@@ -328,7 +328,7 @@ bool Dialogs::open(const g3::Info& in, const State& st, const ItemCount& items) 
       }
     }
   // told already (unless it can be told again)
-  if(!in.permanent && st.known.count(in.name))
+  if(toldForGood(in,st))
     return false;
   if(in.cond!=8 && rewardPaid(in,st))
     return false;
@@ -507,30 +507,32 @@ bool Dialogs::open(const g3::Info& in, const State& st, const ItemCount& items) 
       const int gs = in.quest.empty() ? -1 : st.status(in.quest,&known);
       return itemsOk && (known ? gs==7 : q==Success) && successEvidence(in.quest,st);
       }
-    case 14: case 15: {         // Join / Dismiss (AreConditionsFulfilled 0x101c3370): PartyEnabled of the gCDialog_PS
-                                // of the one talked to (+0x29; SetPartyEnabled, IS_Running_ProcessInfo 24:
-                                // G3A_PartyOn_<who>) and not with the hero yet / with him (G3A_Party_<who>: Viewer
-                                // keeps it). The infos of PC_Hero ("come with me", shared by all) ask the other side
-                                // of the talk. That Join asks PartyEnabled is read from the offsets of the flags (the
-                                // code of the branch not read in full)
+    case 14: case 15: {         // Join / Dismiss (AreConditionsFulfilled 0x101c4504 / 0x101c4641, read in full in Fix
+                                // 1649): PartyEnabled of the gCDialog_PS of the one talked to (+0x29; SetPartyEnabled,
+                                // IS_Running_ProcessInfo 24: G3A_PartyOn_<who>). Join: not with the hero (G3A_Party_<who>:
+                                // Viewer keeps it) or Waiting (+0x38: "come with me" again after "wait here"); Dismiss:
+                                // with the hero, and PartyEnabled or PartyMemberType 4 (Controlled). The infos of
+                                // PC_Hero ("come with me", shared by all) ask the other side of the talk
       const std::string who = lower(in.owner)=="pc_hero" ? lower(st.teachOwner) : lower(in.owner);
       if(!itemsOk || who.empty() || who=="pc_hero") return false;
       const bool party = st.known.count("G3A_Party_"+who)>0;
-      if(in.cond==15) return party;
-      return !party && st.known.count("G3A_PartyOn_"+who)>0;
+      const bool enabled = st.known.count("G3A_PartyOn_"+who)>0;
+      if(in.cond==15) return party && (enabled || (who==lower(st.ctxOwner) && st.ctxPartyType==4));
+      return enabled && (!party || waitingFor(who,st));
       }
     case 28: case 29: case 33: {
       // Fix 617 (gCInfo_PS::AreConditionsFulfilled 0x101c3370): the flags of the gCDialog_PS of the one talked to
       // (+0x2a MobEnabled, +0x2b SlaveryEnabled: SetMobEnabled / SetSlaveryEnabled of the talks) and its party.
-      // MobJoin (28): MobEnabled, not with the hero yet, the quest Reto_FreeMine running; SlaveJoin (29):
-      // SlaveryEnabled, not with the hero yet; MobDismiss (33): MobEnabled and with the hero. (the infos of PC_Hero
-      // ask the other side of the talk)
+      // MobJoin (28, 0x101c456f): MobEnabled, not with the hero or Waiting, the quest Reto_FreeMine running (or not known);
+      // SlaveJoin (29, 0x101c4617): SlaveryEnabled, not with the hero or Waiting (Fix 1649); MobDismiss (33, 0x101c46bb):
+      // MobEnabled and with the hero. (the infos of PC_Hero ask the other side of the talk)
       const std::string who = lower(in.owner)=="pc_hero" ? lower(st.teachOwner) : lower(in.owner);
       const bool with = st.known.count("G3A_Party_"+who)>0;
-      if(in.cond==29) return itemsOk && st.known.count("G3A_Slavery_"+who)>0 && !with;
+      const bool joins = !with || waitingFor(who,st);
+      if(in.cond==29) return itemsOk && st.known.count("G3A_Slavery_"+who)>0 && joins;
       if(!st.known.count("G3A_Mob_"+who)) return false;
       if(in.cond==33) return itemsOk && with;
-      return itemsOk && !with && st.quest("Reto_FreeMine")==Running;
+      return itemsOk && joins && (quest("Reto_FreeMine")==nullptr || st.quest("Reto_FreeMine")==Running);
       }
     case 24: case 25:           // EnclaveFriend, PoliticalFriend: the jump table of AreConditionsFulfilled (index
                                 // table 0x101c5e74) sends both to the branch of General - no condition here; the fame
@@ -596,6 +598,24 @@ bool Dialogs::open(const g3::Info& in, const State& st, const ItemCount& items) 
 // taken [guess: the others of the hero's would make everyone speak to him - which of them the game lets in is not read]
 bool Dialogs::sharedNews(const g3::Info& in) {
   return (in.cond==31 || in.cond==32) && in.type==1 && lower(in.owner)=="pc_hero";
+  }
+
+// (Fix 1649) the infos of the player asked of the person he talks to: Join, Dismiss, MobJoin, SlaveJoin, MobDismiss, Wait,
+// Heal, Animal, Companion, NotFriend, NotFriendOrThief
+bool Dialogs::partyInfo(const g3::Info& in) {
+  return lower(in.owner)=="pc_hero" && (in.cond==14 || in.cond==15 || in.cond==28 || in.cond==29 || (in.cond>=33 && in.cond<=39));
+  }
+
+bool Dialogs::waitingFor(const std::string& who, const State& st) { return st.ctxWaiting && lower(st.ctxOwner)==who; }
+
+// (Fix 1649) told and not to be told again. gCInfo_PS::Execute sets the flag only when IsPermanent (Game.dll 0x101c2ed0) is
+// false: the property Permanent, the types Refuse 0 and Parent 4, the conditions PartDelivery 9, End 51, Back 52, StepBack
+// 53 and every info of the player are permanent. Here the player's infos about the party and PartDelivery (before, a
+// second "come with me" - to the next one freed, or after "wait here" - never came); the others keep the rules the port
+// has for them (the menus of the lessons, End, the news of crimes) until its ChildMode is as the game's (Future.md)
+bool Dialogs::toldForGood(const g3::Info& in, const State& st) {
+  if(in.permanent || partyInfo(in) || (in.cond==9 && !st.storySimulation)) return false;
+  return st.known.count(in.name)>0;
   }
 
 bool Dialogs::newsAnswer(const g3::Info& in) {
@@ -718,13 +738,15 @@ std::vector<const g3::Info*> Dialogs::choices(const std::string& owner, const St
     }
   if(!key.empty() && key!="pc_hero" && key==lower(st.teachOwner)) {
     // Join (14) and Dismiss (15) of the hero (PC_Hero): "come with me" / "wait here" with whoever he talks to; also
-    // Wait, Heal, Animal, Companion, NotFriend, NotFriendOrThief (34-39, Fix 841): GetInfoList takes the player's
-    // infos with the person's
+    // Wait, Heal, Animal, Companion, NotFriend, NotFriendOrThief (34-39, Fix 841); (Fix 1649) MobJoin (28), SlaveJoin
+    // (29) and MobDismiss (33): they were left out, so after SetSlaveryEnabled nobody could be asked to come (Kliff).
+    // The game: gCInfoManager_PS::BuildMapInfosByOwners (Game.dll 0x101cd2e0) puts every info of the player at the end
+    // of the list of every other owner, their conditions alone decide
     auto h = byOwner.find("pc_hero");
     if(h!=byOwner.end())
       for(auto i:h->second) {
         const auto& in = infos[i];
-        if(((in.cond>=14 && in.cond<=15) || (in.cond>=34 && in.cond<=39)) && (in.type==3 || in.type==4) && open(in,st,items) &&
+        if(partyInfo(in) && (in.type==3 || in.type==4) && open(in,st,items) &&
            !label(in).empty() &&
            std::find(out.begin(),out.end(),&in)==out.end())
           out.push_back(&in);
@@ -837,7 +859,7 @@ int Dialogs::told(const g3::Info& in, State& st, bool completeDelivery) {
 std::string Dialogs::whyClosed(const g3::Info& in, const State& st, const ItemCount& items) const {
   if(open(in,st,items))
     return {};
-  if(!in.permanent && st.known.count(in.name)) return "told";
+  if(toldForGood(in,st)) return "told";
   if(!in.parent.empty() && !st.known.count(in.parent)) return "after " + in.parent;
   for(auto& k:in.knows)    if(!st.known.count(k)) return "needs " + k;
   for(auto& k:in.knowsNot) if(st.known.count(k))  return "not with " + k;
@@ -1117,7 +1139,7 @@ std::string Dialogs::closedReport(const std::string& owner, const State& st, con
   for(int pass=0; pass<2; ++pass)
     for(size_t i:it->second) {
       const auto& in = infos[i];
-      if(!in.permanent && st.known.count(in.name)) continue;     // told: not of interest
+      if(toldForGood(in,st)) continue;     // told: not of interest
       if(!in.quest.empty() && st.quest(in.quest)==Success && in.cond!=10) continue;
       const bool local = place.empty() || in.folder.empty() || lower(in.folder).find(place)!=std::string::npos;
       if(local!=(pass==0)) continue;

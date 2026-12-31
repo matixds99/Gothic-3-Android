@@ -309,6 +309,7 @@ class World {
     // teaching: what a person teaches (gCNPC_PS TeachAttribs / TeachSkills of its entity, else of its template) and
     // whether it teaches from the start (TeachEnabled); the perk or spell a GUID names (LearnPoints, ReqSkill1,
     // ReqAttrib*), looked for once in the templates
+    bool           npcPartyFromStart(size_t i) const { return i<npcs.size() && npcs[i].e.party; }   // PartyEnabled (Fix 1649)
     bool           npcTradesFromStart(size_t i) const { return i<npcs.size() && npcs[i].e.trade; }
     bool           teacher(size_t i, bool& enabled, std::vector<std::string>& attribs, std::vector<std::string>& skills) const;
     // (Fix 1098) the people whose own TeachSkills (of their entity in the world file) hold one of these GUIDs
@@ -905,6 +906,7 @@ class World {
     bool           guideArrived(size_t i) const { return i<npcs.size() && npcs[i].arrived; }
     void           stayHere(size_t i);       // SetRoutine: its places become where it stands now
     void           waitForHero(size_t i);
+    void           putAt(size_t i, const Float3& p);        // its place only (a companion of a saved game)
     void           stayAt(size_t i, const Float3& p);
     std::vector<std::pair<size_t,int>> storyNpcs() const;   // following (1), party waiting (2), staying (-1)
     bool           npcAlive(size_t i) const { return i<npcs.size() && !npcs[i].off && !npcs[i].down(); }
