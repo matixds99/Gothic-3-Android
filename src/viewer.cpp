@@ -6692,7 +6692,7 @@ void Viewer::paintInventory(Painter& p) {
       menuItems.push_back({X(bx),Y(by),bw*S,bh*S,action});
       };
     // (Fix 1662) a rune of teleport too: OnPlayerAssignStackKey (0x1006b900) takes every gEUseType 15 Cast (before, only
-    // "Do ręki", Fix 991); its slot casts it at once (useQuick, Fix 1188)
+    // "Do ręki", Fix 991); its slot takes it into the hand, the attack button casts it (useQuick, Fix 1663)
     button(vx,vy+358,140,onBar>=0 ? "Zdejmij z paska" : "Na pasek",1310);
     if(e.tmpl.name=="It_Wisp")          // (ours) the wisp: let out / called back
       button(vx+147,vy+358,140,talkState.nums.count("wisp.on")==0 || talkState.nums.at("wisp.on")!=0 ? "Schowaj" : "Wypuść",1313);
@@ -8686,21 +8686,8 @@ void Viewer::useQuick(int i) {
     if(ut==15) {
       std::string spell;
       if(e.tmpl.category==9 && !e.tmpl.spell.empty() && !spellOfItemLearned(e,&spell)) { log("- nothing, the spell " + spell + " not learned"); return; }
-      // (Fix 1188, [ours]) a rune / scroll / stone of teleport is cast at once by its quick slot (the user's wish: in the PC
-      // game OnPlayerUseQuickSlot only draws it - PS_Magic - and the action key casts it); MagicTeleport then empties the hand
-      if(g3::lowerName(name).find("teleport")!=std::string::npos) {
-        magicSel = name;
-        if(world->heroArmed()) {
-          // (the weapon goes away first, FUN_10002550 takes the rune into the hands; the cast once the hands are free)
-          world->heroToggleWeapon();
-          teleportCastPendingUntil = Application::tickCount()+3000;
-          log("-> the weapon put away, then PS_Magic and the cast (a teleport, Fix 1188)");
-          return;
-          }
-        log("-> PS_Magic and the cast at once (a teleport, Fix 1188)");
-        castSelected();
-        return;
-        }
+      // (Fix 1663) a rune / scroll of teleport is drawn as every other one (PS_Magic) and cast with the attack key, as in the
+      // game; between Fix 1188 and 1663 its slot cast it at once (ours)
       // (Fix 973/1324, [ours]) the rune's slot: the first tap draws it, the next one puts it away - by what the hand
       // holds, not only by the choice (magicSel): before, a tap with a weapon drawn chose the rune without drawing it
       // (the weapon stayed, the shield in the hand), and the next tap only took that choice back - the rune never came
@@ -13123,15 +13110,6 @@ void Viewer::fightTick(float dt) {
                                              std::string("HUD: buttons unlocked - the hero is up again (Fix 1189)"));
         }
     }
-    // (Fix 1188) a teleport chosen on the quick bar with a weapon drawn: cast once the weapon is away
-    if(teleportCastPendingUntil!=0) {
-      if(Application::tickCount()>teleportCastPendingUntil || magicSel.empty()) teleportCastPendingUntil = 0;
-      else if(!world->heroArmed() && !world->heroCasting()) {
-        teleportCastPendingUntil = 0;
-        if(world->onLog) world->onLog("quick slot: " + magicSel + " - the weapon away, the teleport cast now (Fix 1188)");
-        castSelected();
-        }
-      }
     // the timers MagicSpeedUp / MagicKeepStamina set: OnTick (0x100b0ef0) of the hero, once a second (gCNPCAdmin::TickNPCs
     // 0x10142ab0: 1.0 x 1000 ms), runs 0x100b0dc0: while UsedByPlayer is set SecondsTransformRemain falls by DAT_101074d8
     // (to 0, then UsedByPlayer false); while GuardStatus is 0 LastDistToGuardPoint falls the same (then GuardStatus 3)

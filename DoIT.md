@@ -218,8 +218,8 @@ Spis sekcji: Walka: śmierć, ogłuszenie, ciosy, wartości · Statusy i ochrony
 ## Magia, przemiany, przywołania
 - **[nasze]** (Fix 1273) Podpalenie i zamrożenie 5 s (gra: 121 s gry podpalenie, max(5, cios/20)×12 s gry zamrożenie), efekt na do 6 kapsułach kości ofiary (gra: jeden spawn na kości z g3.efm, np. Hero_Right_Leg_Leg_2), wczytanie gasi efekty ognia i lodu. Na prośbę gracza.
 
-- **[nasze]** Fix 1188: runa / zwój / kamień teleportu z paska rzuca się od razu (z bronią w ręce – po schowaniu broni,
-  do 3 s); na PC `OnPlayerUseQuickSlot` tylko bierze runę do ręki, a rzuca klawisz akcji. Po `MagicTeleport` port urywa
+- **[nasze]** ~~Fix 1188: runa / zwój / kamień teleportu z paska rzuca się od razu~~ (usunięte w Fix 1663: jak na PC pasek
+  tylko bierze runę do ręki, a rzuca przycisk ataku). Fix 1188: po `MagicTeleport` port urywa
   resztę ruchu rzucania (End/Recover) i nie przechodzi do `PS_Magic_Reload` → `PS_Magic_Loop` – w DLL widać tylko
   `HoldStacks(FindStackIndex(2), -1)` i `AniState` 2 przed `Entity::Teleport`; czy oryginał dogrywa ruch po teleporcie,
   nie sprawdzone na PC **[zgad]**.

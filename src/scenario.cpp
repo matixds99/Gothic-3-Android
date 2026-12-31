@@ -38,7 +38,7 @@ const char* fixesOf(const std::string& n) {
   if(n=="raid")       return "Fix 1189/1191/1196/1197/1198";
   if(n=="calm")       return "Fix 808/1192";
   if(n=="quicksave")  return "Fix 1190";
-  if(n=="rune")       return "Fix 1188";
+  if(n=="rune")       return "Fix 1188, 1663";
   if(n=="campfire")   return "Fix 1157/1169/1174";
   if(n=="perception") return "Fix 646/1199";
   if(n=="dual")       return "Fix 1165/1175/1201";
@@ -643,8 +643,8 @@ void Viewer::scenQuickSave(float dt) {
     }
   }
 
-// ---- 4. the rune of teleport (Fix 1188) --------------------------------------------------------------------------
-// Used by the quick slot it is cast at once; MagicTeleport (0x100573d0) empties the right hand and ends the cast at the
+// ---- 4. the rune of teleport (Fix 1188, 1663) --------------------------------------------------------------------
+// Its quick slot takes it into the hand (no teleport yet), the attack button casts it; MagicTeleport (0x100573d0) empties the right hand and ends the cast at the
 // new place: no rune in the hand, no PS_Magic_Reload / PS_Magic_Loop afterwards
 void Viewer::scenRune(float dt) {
   (void)dt;
@@ -677,6 +677,19 @@ void Viewer::scenRune(float dt) {
       return;
       }
     case 1:
+      if(s.seen.count("cast")==0) {
+        // (Fix 1663) drawn only: he stays where he is until the attack button casts it
+        if(flatDist(heroPos,s.p0)>1000.f) { scenEnd(1,"teleport od razu po dotknięciu paska, bez przycisku ataku (Fix 1663)"); return; }
+        if(s.stepT<2.f) return;
+        if(!w.heroRuneInHand() || !attackCasts()) {
+          if(s.stepT>6.f) scenEnd(1,"runa z paska nie trafiła do ręki w 6 s – linie 'quick slot' i 'magic:' w logu (Fix 1663)");
+          return;
+          }
+        s.seen.insert("cast");
+        s.info.push_back("z paska do ręki, rzucona przyciskiem ataku");
+        castSelected();
+        return;
+        }
       if(flatDist(heroPos,s.p0)>1000.f && placed && screen==Screen::Game) {
         s.info.push_back("przeniesiony o " + std::to_string(int(flatDist(heroPos,s.p0)/100.f)) + " m");
         scenStep(2,"3 s at the new place: the hand empty, no PS_Magic_Reload");

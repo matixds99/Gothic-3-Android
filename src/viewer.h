@@ -714,7 +714,6 @@ class Viewer final : public Tempest::Window {
     float                    staTickDelta = 0.f;
     int                      staTickLogged = 99;
     bool                     runePutAwayPending = false;   // Fix 1107: put away once the cast is over
-    uint64_t                 teleportCastPendingUntil = 0; // Fix 1188: a teleport of the quick bar cast once the weapon is away
     void                     runePutAway(const char* why);
     void                     heroRegenTick();
     bool                     talkTts = false;            // (Fix 1120) the line is being read by the synthesizer           // Fix 1085-1086: AddHitPoints / AddManaPoints of OnTick

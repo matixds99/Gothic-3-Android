@@ -514,4 +514,4 @@ Zasady:
 - Fix 1659: ślady na śniegu w Nordmarze – widoczne, nie za ciemne w dzień i nie świecą w nocy. Log: `collision: … snow N`, `footprint (ours, Fix 1658): … in the snow`.
 - Fix 1660: ślady stworzeń (wilk, dzik, jeleń, ścierwojad, pełzacz, troll…) – leżą pod nogami, rozmiar i kierunek palców pasują, także w biegu. Log: `footprint: the feet of <gatunek> …` (kości i rozmiary; `none` = nie znaleziono stóp), `the feet come down at …%`, `footprint (ours, Fix 1660): …`.
 - Fix 1661: po wyjściu z wody bez niebieskiej obwódki i plastikowych błysków, mokre widoczne jako ciemniejsze; w dzień, w cieniu i w nocy.
-- Fix 1662: runa teleportu na pasku: „Na pasek” w torbie, ikona w miejscu paska, dotknięcie teleportuje (także z bronią w ręce). Log: `quick slot: It_Teleport_… -> slot N`, `quick slot N: … -> PS_Magic and the cast at once`.
+- Fix 1662–1663: runa teleportu na pasku: „Na pasek” w torbie, ikona w miejscu paska, dotknięcie bierze ją do ręki (także z bronią w ręce), drugie chowa, przycisk ataku teleportuje. Log: `quick slot: It_Teleport_… -> slot N`, `quick slot N: … -> PS_Magic: in the hand, cast with the attack button`.
