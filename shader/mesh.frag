@@ -165,7 +165,7 @@ void main() {
   if(inLm.w < 0.0) {
     float edge = inLm.x + 3.0 * sin(inUV.x * 41.0) + 2.0 * sin(inUV.y * 67.0 + inUV.x * 23.0);
     wet = clamp(-inLm.w, 0.0, 1.0) * (1.0 - smoothstep(inLm.y - 6.0, inLm.y + 8.0, edge));
-    tex.rgb *= mix(1.0, 0.60, wet);
+    tex.rgb *= mix(1.0, 0.52, wet);
     }
 #endif
   vec3  n     = normalize(inNormal);
@@ -271,14 +271,15 @@ void main() {
     float ph = pow(max(dot(r, e), 0.0), pw);
     color += sc * scene.sunSpec.rgb * (ph * lit * (1.0 - farK));
     }
-  // (Fix 1656, 1664) wet cloth, ours: darker (above) and a soft shine without a colour - the bright sky overhead and the
-  // sun in the relief of the cloth. Before: 1656 the sky at the edges, a bright blue outline; 1661 nothing to be seen
+  // (Fix 1656, 1665) the film of water, ours: the sky by the angle (Fresnel), the sun as a glint - the first version again,
+  // the user's choice (1661 and 1664, without the reflection at the edges, were hardly seen), the sky with a third of its colour
   if(wet > 0.01) {
     vec3  we  = normalize(scene.camera.xyz - inWorld);
-    float sky = max(dot(hemisphere(vec3(0.0, 1.0, 0.0)), vec3(0.212, 0.715, 0.072)), 0.0) * clamp(inAO, 0.0, 1.0);
-    float top = pow(max(dot(n, normalize(we + vec3(0.0, 1.0, 0.0))), 0.0), 6.0);
-    float hs  = pow(max(dot(n, normalize(we + sunDir)), 0.0), 18.0);
-    color += (vec3(sky * 0.17 * top) + sunColor * (0.10 * hs * lit * step(0.001, nl))) * wet;
+    float wf  = 0.03 + 0.40 * pow(1.0 - max(dot(n, we), 0.0), 4.0);
+    vec3  sky = hemisphere(reflect(-we, n));
+    color += mix(vec3(dot(sky, vec3(0.212, 0.715, 0.072))), sky, 0.35) * (wf * wet);
+    if(nl > 0.0)
+      color += sunColor * (0.35 * wet * lit * pow(max(dot(reflect(-sunDir, n), we), 0.0), 40.0));
     }
 #endif
   color = mix(color, fogTint, fogAt(inFog));   // (Fix 1168) FogColor of the weather, FogStart..FogEnd
