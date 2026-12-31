@@ -372,6 +372,17 @@ void World::planDay(Npc& n, float dt, bool near) {
   // Fix 912: such an orc has no plan of the day, but it still walks when something sent it somewhere (walk 1: back
   // to its home after a fight, World::routineAfterFight)
   const bool noPlan = n.e.kind=="orc" && points<2;
+  // (Fix 1647) loaded away from its place (saved in the middle of a chase): it walks home, as after a fight
+  if(n.loadedAway) {
+    n.loadedAway = false;
+    const float hx = n.home.x-n.pos.x, hz = n.home.z-n.pos.z;
+    if(noPlan && n.walk!=1 && hx*hx+hz*hz>60.f*60.f) {
+      n.target = n.home; n.targetYaw = n.homeYaw;
+      n.path.clear(); n.pathT = n.detourT = n.dayStuck = 0; n.dayStuckN = 0;
+      n.walk = 1; n.route = navRoute(n.pos,n.target); n.routeAt = 0;
+      if(near && onLog) onLog("routine: " + n.e.name + " loaded " + std::to_string(int(std::hypot(hx,hz))) + " cm from its place: walks home (Fix 1647)");
+      }
+    }
   if(noPlan && n.walk!=1)
     return;
   // OnProcessRoutine (0x100afa70) picks a new destination only after the person has been on its destination

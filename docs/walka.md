@@ -6569,6 +6569,24 @@ wypadnięciu z 6 jednostek, kiedy przejęła go walka portu. Interpreter zgłasz
   - po Fix 1563–1565: 16 (człowiek) i 7 (ork) w 10 s.
 - Przy 500 cm: dojście i pierwszy cios po 0,3 s.
 
+## Wysokość postaci nad podłogą (`gCCharacterMovement_PS`, Fix 1646)
+
+Gra co klatkę, także gdy postać stoi (`CheckChangedMovementStates`, `Game.dll` 0x100e5cd0):
+
+1. `FindFloorWaterCeiling` (0x100eb030): promień w dół ze stóp podniesionych o `StepHeight` + 2 (0x10308118). Gdy nic nie
+   trafi, drugi z wysokości postaci, a na końcu z 400 cm nad stopami (0x10308098, ostrzeżenie „did not find a
+   ground-entity”). Bez podłogi grawitacja postaci jest wyłączana („lost ground for nsc”).
+2. Podłoga niżej niż `StepHeight` (przy ślizgu 2 ×) i jest miejsce (`CanFallDown` 0x100ea650) – tryb ruchu 13, spadanie
+   fizyką, najwyżej 1500 cm/s (0x10308544, `ProcessPhysicsMovements` 0x100e5110).
+3. Inaczej `PutToGround` (0x100e94f0): d – ile brakuje, f = d² / 100000, k = (4f + 1) / (f + 1) × dt / (0,025 × B),
+   stopy = (k × podłoga + stopy) / (k + 1); B od 2 do 10 według prędkości.
+
+Port: `World::settleNpc` i `src/grounding.h` (`settleOnFloor`). `StepHeight` 65 dla wszystkich (1240 z 1255 szablonów, 15
+ma 60). **[zgad]** B = 10 dla stojącego i 2 w pełnym biegu (w pseudokodzie końce mieszania są zgubione); grawitacja 981 cm/s²
+(scena PhysX, nieczytana). **[nasze]** Postać, która dopiero weszła w zasięg, staje na podłodze od razu; głębiej niż 20 m
+albo przy niedoczytanych komórkach zostaje; siedzący na ławce, stołku, tronie i leżący w łóżku nie są ruszani; przy pozie
+użycia rzeczy tylko w dół.
+
 ## Cel posadzony ciosem a koniec ataku (Fix 1603)
 
 - **`OnAttack`** (0x100147c0), wołane w `ZS_Attack_Loop`: `FullStop` i `ZS_Attack_End`, gdy bieżący cel to None albo

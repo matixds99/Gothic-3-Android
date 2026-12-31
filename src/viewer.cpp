@@ -1529,6 +1529,12 @@ void Viewer::drawShadows(Encoder<CommandBuffer>& enc, SceneUbo& s) {
     s.feedback[0] = feedbackGrayNow();   // (Fix 1410) IP_Feedback.fx: the grey at low life
     fogNow[0] = fs; fogNow[1] = fe;
   }
+  // (Fix 1648, ours) the grass presses aside under the hero and those near him
+  if(world!=nullptr) {
+    const float now = clock;
+    world->grassBend(s,std::clamp(now-grassClock,0.f,0.5f),heroPos,settings.grassBend!=0 && walk && placed);
+    grassClock = now;
+    }
   gammaRamp(s.ambient[3],s.sunColor[3]);   // shader/common.glsl gammaRamp: the options Jasność / Kontrast
   s.camera[3] = 20.f;                 // near plane
   if(!redraw)
@@ -3452,6 +3458,7 @@ void Viewer::setSettingsFile(const std::string& file) {
     if(k=="ui")      settings.ui      = std::clamp(v,0,3);
     if(k=="speed")   settings.speed   = std::clamp(v,0,3);
     if(k=="test")    settings.test    = std::clamp(v,0,1);
+    if(k=="grassbend") settings.grassBend = std::clamp(v,0,1);
     if(k=="scriptreport") settings.scriptReport = std::clamp(v,0,1);
     if(k=="quickloot") settings.quickLoot = std::clamp(v,0,1);
     if(k=="quickbar") settings.quickBar = std::clamp(v,0,1);
@@ -3561,6 +3568,7 @@ void Viewer::saveSettings() const {
       << "speed="   << settings.speed   << "\n"
       << "test="    << settings.test    << "\n"
       << "scriptreport=" << settings.scriptReport << "\n"
+      << "grassbend=" << settings.grassBend << "\n"
       << "quickloot=" << settings.quickLoot << "\n"
       << "quickbar=" << settings.quickBar << "\n"
       << "potionbuttons=" << settings.potionButtons << "\n"
@@ -3830,7 +3838,7 @@ namespace {
 enum MenuAction {
   ActNew=1, ActContinue, ActOptions, ActAbout, ActExit, ActResume, ActMainMenu, ActBack, ActSaveMenu, ActLoadMenu,
   ActGrass, ActTexFilter, ActShadows, ActDay, ActFps, ActFpsLimit, ActLook, ActMusic, ActTts, ActTtsSpeed, ActVolMaster, ActVolVoice, ActVolMusic, ActVolEffects, ActVolAmbient, ActUi, ActSpeed, ActTest, ActVideos, ActWait, ActAltBalance, ActDifficulty,
-  ActDistance, ActRelief, ActSpecular, ActFarZone, ActTextures, ActHints, ActConsole, ActQuality, ActBright, ActContrast, ActEffects, ActDof, ActEdgeBlur, ActNoise, ActColorGrading, ActUiScale, ActScriptReport, ActPartyTeleport, ActWisp, ActLogMode, ActQuickBar, ActPotionButtons, ActThreads, ActRenderScale, ActWorldOnly, ActGpuSkin, ActCharButton, ActQuickSaveButtons, ActScenarios, ActStory, ActDialogs, ActRain, ActFog, ActQuickLoot, ActSunLight, ActOcclusion, ActBench, ActRTest,
+  ActDistance, ActRelief, ActSpecular, ActFarZone, ActTextures, ActHints, ActConsole, ActQuality, ActBright, ActContrast, ActEffects, ActDof, ActEdgeBlur, ActNoise, ActColorGrading, ActUiScale, ActGrassBend, ActScriptReport, ActPartyTeleport, ActWisp, ActLogMode, ActQuickBar, ActPotionButtons, ActThreads, ActRenderScale, ActWorldOnly, ActGpuSkin, ActCharButton, ActQuickSaveButtons, ActScenarios, ActStory, ActDialogs, ActRain, ActFog, ActQuickLoot, ActSunLight, ActOcclusion, ActBench, ActRTest,
   ActOptGroup = 100,     // + the group (7 of them)
   ActWispTake = 120      // (Fix 1020) + the option of what the wisp takes (10)      // + the group (6 of them): before, the next action after it was taken for a group
   };
@@ -4460,6 +4468,9 @@ void Viewer::menuAction(int a) {
         break;
         }
       dialogTest("","the button of Testy i logi");
+      break;
+    case ActGrassBend:
+      settings.grassBend = 1-settings.grassBend; saveSettings();
       break;
     case ActScriptReport:
       settings.scriptReport = 1-settings.scriptReport; saveSettings();
@@ -6865,6 +6876,15 @@ bool Viewer::saveGame(int i) {
       if(world!=nullptr)
         for(auto& [town,st]:world->battleStates())
           out << "battle=" << st << " " << town << "\n";
+      // (Fix 1647) the living: place, turn, life, attitude (eCDynamicEntity::WriteSaveGame, Engine.dll 0x10229a70)
+      if(world!=nullptr) {
+        const auto lines = world->npcSaveLines();
+        out << "npcstate=1\n" << "herostatus=" << world->heroPoisonLeft << " " << (world->heroDiseased ? 1 : 0) << "\n";
+        for(auto& l:lines) out << "npc=" << l << "\n";
+        if(world->onLog)
+          world->onLog("save: " + std::to_string(lines.size()) + " of " + std::to_string(world->npcCount()) +
+                       " people and creatures changed since the world files: place, turn, life, attitude (eCEntityDynamicContext::WriteSaveGame 0x1021d460, Fix 1647)");
+        }
       if(world!=nullptr)
         for(auto& l:world->magicSaveLines())     // summoned creatures, a hero form, the soul travel (src/transform.cpp)
           out << l << "\n";
@@ -7440,6 +7460,9 @@ bool Viewer::loadGame(int i, const std::string& path) {
   std::vector<std::pair<std::string,std::string>> routinesSaved;   // person, routine
   std::vector<std::pair<std::string,std::string>> magicSaved;      // summon, form, soul lines
   Stats st;
+  std::vector<std::string> npcSaved;                               // (Fix 1647) the living
+  bool npcState = false;
+  float heroPoisonSaved = 0; int heroDiseasedSaved = 0;
   while(std::getline(in,line)) {
     auto eq = line.find('=');
     if(eq==std::string::npos) continue;
@@ -7527,6 +7550,9 @@ bool Viewer::loadGame(int i, const std::string& path) {
       std::string r, e;
       if(ss >> r >> e) routinesSaved.emplace_back(e,r);
       }
+    if(k=="npcstate") npcState = true;
+    if(k=="herostatus") std::sscanf(v.c_str(),"%f %d",&heroPoisonSaved,&heroDiseasedSaved);
+    if(k=="npc") npcSaved.push_back(v);
     if(k=="summon" || k=="form" || k=="soul" || k=="infospawn") magicSaved.emplace_back(k,v);
     if(k=="taken")  taken.insert(std::strtoull(v.c_str(),nullptr,10));
     if(k=="dropped") {
@@ -7651,8 +7677,18 @@ bool Viewer::loadGame(int i, const std::string& path) {
   if(!world->spellUnlocked.empty() && world->onLog)
     world->onLog("magic: " + std::to_string(world->spellUnlocked.size()) + " chest(s) unlocked by a spell restored from the saved game (PSLock Status)");
   world->resetRoutines();
+  if(npcState) world->npcSavedReset();     // (Fix 1647) before the routines of the save: those give a new home
   for(auto& [e,r]:routinesSaved)
     if(int i = world->npcByEntity(e); i>=0) { std::string why; world->setRoutine(size_t(i),r,why,true); }
+  // (Fix 1647) the living where they were, as they were (after the routines: those put them at their points)
+  if(npcState) {
+    world->heroPoisonLeft = std::max(0.f,heroPoisonSaved); world->heroPoisonTick = 0.f; world->heroDiseased = heroDiseasedSaved!=0;
+    size_t back = 0;
+    for(auto& l:npcSaved) back += world->npcSavedLine(l) ? 1 : 0;
+    if(world->onLog)
+      world->onLog("load: " + std::to_string(back) + " of " + std::to_string(npcSaved.size()) + " saved people and creatures back at their place with their "
+                   "life and attitude, the others where the world files put them (eCEntityDynamicContext::ReadSaveGame 0x1021d850, Fix 1647)");
+    }
   for(auto& [m,p,e]:story)
     if(int i = world->npcByEntity(e); i>=0) {
       if(m==1 || m==2) {
@@ -15632,6 +15668,7 @@ void Viewer::paintOptions(Painter& p) {
       add("Deszcz",onoff,&st.rain,ActRain);
       add("Mgła",onoff,&st.fog,ActFog);
       add("Trawa",{"brak","rzadka, 50 m","pełna, 65 m","pełna, 75 m","ultra, 100 m"},&st.grass,ActGrass,true);
+      add("Trawa ugina się pod postaciami",onoff,&st.grassBend,ActGrassBend);   // (Fix 1648) ours
       add("Cienie",{"wyłączone","włączone"},&st.shadows,ActShadows);   // (Fix 1269) on/off: "Cienie", not the game's "Jakość cieni"
       add("Odległość widzenia",{"mała","średnia","duża","1 km","2 km"},&st.distance,ActDistance);
       add("Relief tekstur",onoff,&st.relief,ActRelief,true);

@@ -894,6 +894,23 @@ int main() {
            "followers do not snap to a high roof or a distant floor");
     expect(movement::canAlignRaidSpawn(0.f,250.f,false,true,250.f),
            "an unrendered raid fighter below the hero's floor can be aligned");
+    // (Fix 1646) an orc stood 60 cm above the grass by a bench: the height of a character over its floor
+    {
+      auto down = [](float feet, float floor, float seconds, float* most = nullptr) {
+        movement::Settle s{feet,0.f,false};
+        for(float t=0.f; t<seconds; t+=1.f/60.f) {
+          s = movement::settleOnFloor(s.feet,floor,s.fall,65.f,0.f,1.f/60.f);
+          if(most) *most = std::max(*most,s.fall);
+          }
+        return s.feet;
+        };
+      expect(std::fabs(down(60.f,0.f,1.5f))<1.f,"60 cm in the air, standing: PutToGround brings it to the floor");
+      expect(down(60.f,0.f,0.05f)>30.f,"over a time, not at once");
+      expect(std::fabs(down(-40.f,0.f,1.5f))<1.f,"40 cm under the floor: up onto it");
+      float fall = 0.f;
+      expect(down(500.f,0.f,2.f,&fall)==0.f && fall>900.f && fall<=1500.f,"higher than StepHeight: it falls and lands");
+      expect(down(3000.f,0.f,2.f)==3000.f,"no floor of the collision near: left where it is");
+    }
     const auto recovery = movement::embeddedOrcRecoveryOffset(0.7f);
     expect(movement::shouldRecoverEmbeddedOrc(true,true,true,false,1200.f,true,0.f,95.f) &&
            !movement::shouldRecoverEmbeddedOrc(false,true,true,false,1200.f,true,0.f,95.f) &&

@@ -1,3 +1,4 @@
+#include "grassbend.h"
 #include "g3/assets.h"
 #include "g3/animation.h"
 #include "g3/items.h"
@@ -341,6 +342,26 @@ static bool npcWallCheck() {
 
 // Fix 1642: the signs of the map of the journal are controls of a view of g3.gui.res, found by their numbers whatever the
 // attribute is called, or by the names of the places
+// (Fix 1648) the grass under the one walking: pressed under him, springing back behind him, still again later
+static bool grassBendCheck() {
+  grassbend::Field f;
+  grassbend::Spot out[grassbend::kMax];
+  std::vector<grassbend::Body> b{{0u,0,0,0,75.f,0,0}};
+  f.update(0.016f,b);
+  if(f.fill(b,out,grassbend::kMax)!=1 || out[0].s!=1.f) return false;      // standing: one spot, himself
+  for(int i=0; i<60; ++i) { b[0].x += 7.5f; b[0].vx = 450.f; f.update(1.f/60.f,b); }
+  const int n = f.fill(b,out,grassbend::kMax);
+  if(n<4 || n>grassbend::kMax || out[0].x!=b[0].x || out[0].dx<0.99f) return false;
+  bool back = false;
+  for(int i=1; i<n; ++i) { if(out[i].x>=b[0].x || std::fabs(out[i].s)>1.f) return false; if(out[i].s<0.f) back = true; }
+  if(!back) return false;                                                    // some swing the other way already
+  b[0].vx = 0.f;
+  for(int i=0; i<150; ++i) f.update(1.f/60.f,b);
+  if(f.fill(b,out,grassbend::kMax)>2) return false;                          // the trail closed (the last step still held)
+  b[0].x += 5000.f; f.update(1.f/60.f,b);                                    // put elsewhere: no trail across the land
+  return f.fill(b,out,grassbend::kMax)==1;
+  }
+
 static bool guiResCheck() {
   auto load = [](const std::string& t) { return g3::loadGuiWindows(std::vector<uint8_t>(t.begin(),t.end())); };
   const std::string head = "<?xml version=\"1.0\"?>\n<!-- <window> --><resources><dialogs>\n"
@@ -364,6 +385,7 @@ static bool guiResCheck() {
   }
 
 int main() {
+  if(!grassBendCheck()) { std::fprintf(stderr,"the grass does not give way as it should (Fix 1648)\n"); return 1; }
   if(!guiResCheck()) { std::fprintf(stderr,"the controls of g3.gui.res were not found\n"); return 1; }
   g3::WeatherStates storm;
   storm.name = "Rainy";

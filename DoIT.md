@@ -1348,6 +1348,13 @@ odbytych rozmów (`known=` informacji), wpisów dziennika, reputacji, drużyny i
 podniesione przedmioty, sektory historii). Zgadywane: `QuickSlot` 1..9 → miejsca 1..9, 0 → dziesiąte; gESlot
 5/6 (plecy) jako założona broń.
 
+- Fix 1647: zapis portu nie pamięta u żywych postaci: stanu `ZS_*` i kroku rozmowy ze strażą, encji celów
+  (`CurrentTargetEntity`, `LastAttackerEntity`), `CombatState`, kto używa którego obiektu (`gCInteraction_PS` `User`);
+  po wczytaniu rutyna rusza według godziny, wróg szuka celu na nowo. Podpalenie i zamrożenie nie są zapisywane.
+- **[zgad]** Fix 1646: `PutToGround` – końce mieszania współczynnika B (10 stojący, 2 w biegu), grawitacja 981 cm/s²;
+  **[nasze]** granica 20 m, brak ruchu spadania u NPC (spada w swojej pozie).
+- **[nasze]** Fix 1648: trawa uginająca się pod postaciami – w grze tego nie ma, wszystkie liczby nasze.
+
 ## Źródła zewnętrzne (do sprawdzania faktów)
 
 - `georgeto/gothic3sdk` (GPL-3.0): nagłówki klas z eksportów DLL z offsetami pól (`GE_ASSERT_PROPERTY`), np.

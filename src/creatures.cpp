@@ -561,7 +561,7 @@ void World::creatureStep(Npc& n, float dt, const Float3& hero, bool near) {
         const auto& pl = n.place[k];
         const int dist = int(flat(n.pos,pl.pos));
         if(st=="ZS_AnimalSleep" || st=="ZS_Monster") {
-          if(n.life==0) n.startPos = n.pos;
+          if(n.life==0) { n.startPos = n.loadedAway ? n.start : n.pos; n.loadedAway = false; }   // (Fix 1647) loaded away from it
           n.lifePlace = k; n.life = 7; n.lifeT = 0; n.action = 0; n.task = st; n.taskSub.clear();
           n.dayStuck = 0; n.dayStuckN = 0; n.detourT = 0; n.path.clear(); n.pathT = 0;
           if(onLog) onLog("creature " + n.e.kind + " " + n.e.name + ": " + st + " (SelectRoutineTask: GetRoutineTime " + std::to_string(rt) +
@@ -580,7 +580,7 @@ void World::creatureStep(Npc& n, float dt, const Float3& hero, bool near) {
       logOnce("ZS_Ambient (only " + std::to_string(pts) + " point of three: no OnProcessRoutine, Game.dll 0x101205a0)");
   }
   if(n.life==0) {
-    n.startPos = n.pos;
+    n.startPos = n.loadedAway ? n.start : n.pos; n.loadedAway = false;   // (Fix 1647) loaded away from it: back to it
     toAmbient();
     logOnce("ZS_Ambient (Rtn_Monster = ContinueRoutine, no point: SelectRoutineTask), StartPosition where it stands");
     }

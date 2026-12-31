@@ -1,4 +1,5 @@
 #version 450
+#extension GL_GOOGLE_include_directive : enable
 
 // Matrices are the game's row-major matrices uploaded unchanged (see src/mat.h).
 layout(push_constant, std140) uniform Push {
@@ -11,7 +12,32 @@ layout(binding = 2, std140) uniform Scene {
   vec4 camera;
   vec4 sun;
   vec4 params;     // x: time (s)
+  vec4 sunColor;
+  vec4 ambient;
+  vec4 horizon;
+  vec4 zenith;
+  vec4 backLight;
+  vec4 sunLight;
+  vec4 hdr;
+  vec4 hdr2;
+  vec4 lightPos[16];
+  vec4 lightCol[16];
+  vec4 lightInfo;
+  mat4 viewProj;
+  vec4 sunSpec;
+  vec4 fog;
+  vec4 fogColor;
+  vec4 rim;
+  vec4 feedback;
+  // (Fix 1648) the plants bent by the bodies near the hero (shader/grassbend.glsl): the middle of them, w how far they reach;
+  // x how many; feet and radius; xy the way they go, z the strength
+  vec4 bendAt;
+  vec4 bendInfo;
+  vec4 bendPos[20];
+  vec4 bendDir[20];
   } scene;
+
+#include "grassbend.glsl"
 
 layout(location = 0) in vec3 inPos;
 layout(location = 1) in vec3 inNormal;
@@ -51,7 +77,14 @@ void main() {
     float hgt  = clamp(inPos.y, 0.0, tree ? 2500.0 : 250.0);
     p.xz += vec2(s, s * 0.55) * k * hgt;
     }
+  // the game matrix read as a GLSL matrix gives the world position in xyz (w holds flags, see src/world.cpp)
+  vec3 world  = (push.model * vec4(p, 1.0)).xyz;
   gl_Position = push.mvp * vec4(p, 1.0);
+  if(mode > 2.5 && mode < 3.5) {     // (Fix 1648) as in mesh_inst.vert; the clip space is linear: the move alone added
+    vec3 b = grassBend(world, push.model[3].xyz);
+    world += b;
+    gl_Position += scene.viewProj * vec4(b, 0.0);
+    }
   outNormal   = mat3(push.model) * inNormal;
   outUV       = inUV * push.model[2][3];
   outAO       = inAO;
@@ -59,8 +92,7 @@ void main() {
   outGhost    = ghost;
   outBlend    = inBlend;
   if(mode > 3.5 && mode < 4.5) outBlend = 0.0;   // (Fix 1113) the leaves: the mark of the level, no fading drawn one by one
-  // the game matrix read as a GLSL matrix gives the world position in xyz (w holds flags, see src/world.cpp)
-  outWorld    = (push.model * vec4(p, 1.0)).xyz;
+  outWorld    = world;
   outCutoff   = push.model[0][3];
   // (Fix 1168) the view depth: shader/common.glsl fogAt makes the game's linear fog of it in the fragment shader
   outFog      = gl_Position.w;

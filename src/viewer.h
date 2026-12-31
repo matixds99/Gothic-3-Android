@@ -547,6 +547,7 @@ class Viewer final : public Tempest::Window {
     void                     scenCampfire(float dt);
     void                     scenPerception(float dt);
     void                     scenDual(float dt);
+    float                    grassClock = 0;             // (Fix 1648) the clock at the last bending of the grass
     uint64_t                 scriptReportSeq = 0;        // dbg::scriptSeq at the last report
     void                     talkNext();                 // the next line of the info, its commands; then the choices
     void                     talkChoices();
@@ -897,6 +898,7 @@ class Viewer final : public Tempest::Window {
       int quickLoot = 1;     // quickloot button for fallen NPCs
       int quickBar = 1;      // the quick bar of the HUD shown (1) or hidden (0): GUI2::ToggleQuickSlots of OnToggleQuickSlots (0x1006ca70)
       int logMode = 2;       // Gothic3-log.txt: 0 off, 1 normal (fewer lines of the scripts), 2 full (ours; the default keeps what was)
+      int grassBend = 1;     // (Fix 1648, ours) the grass gives way to those who walk through it
       int scriptReport = 0;  // skrypty-raport.txt: the script functions still missing, written by itself (ours)
       int videos  = 0;   // the intro of a new game and the credits; (Fix 1278) off on every phone, no option (Bink crashed a driver)
       int altBalance = 0;  // the "alternative balancing" of the game's options (other formulas of its scripts)

@@ -1343,6 +1343,51 @@ Co port czyta (`src/g3/pcsave.cpp`):
 
 Nie znalezione jeszcze: doświadczenie i punkty nauki, godzina i dzień, odbyte rozmowy, stan świata.
 
+### Co gra zapisuje (odczyt z `Engine.dll` / `Game.dll`, Fix 1647)
+
+`gCWorld::SaveGameWorld` (`Game.dll` 0x1019c6b0) tworzy oba pliki, warstwy dynamiczne zapisuje
+`eCEntityDynamicContext::WriteSaveGame` (`Engine.dll` 0x1021d460; odczyt `ReadSaveGame` 0x1021d850):
+
+1. encje z plików świata: liczba, potem dla każdej GUID, rozmiar, krótki zapis `eCDynamicEntity::WriteSaveGame`. Przy
+   odczycie szukana po GUID; nieznana jest pomijana („entity not found”);
+2. encje powstałe w grze: liczba, GUID rodzica, GUID własny, rozmiar, cała encja. Usunięte nie są zapisywane.
+
+`eCDynamicEntity::WriteSaveGame` (0x10229a70): u16 0x53; bool „położenie zmienione” – gdy tak, obie macierze (lokalna i
+świata, czyli pełne położenie i obrót), 3 pudełka i 2 kule granic; u8 liczba klas właściwości, każda: u16 wersja, u8
+typ, u32 rozmiar, dane. Bez zmiany położenia encja zostaje tam, gdzie ma ją plik świata.
+
+Które klasy – `GetSaveGameRelevance`: 0 pominięta, 1 własny krótki zapis (`WriteSaveGame` klasy), 2 cała.
+
+| Zapis | Klasy |
+|---|---|
+| 0 | domyślnie wszystkie, m.in. `gCCharacterMovement_PS`, `gCAnchor_PS`, `gCAIZone_PS`, `gCTouchDamage_PS` |
+| 1 | `gCClock`, `gCDamageReceiver`, `gCInfoManager`, `gCInteraction`, `gCLock`, `gCNPC`, `gCNavigation`, `gCPlayerMemory`, `gCScriptRoutine`, `gCStatistics`, `eCCollisionShape` |
+| 2 | `gCArena`, `gCDialog`, `gCDoor`, `gCEnclave`, `gCInventory`, `gCItem`, `gCMover`, `gCParty`, `gCQuestManager`, `gCSectorPersistence`, `eCForceField`, `eCLinkContainer`, `eCTrigger`, `eCVisualAnimation` |
+
+Krótkie zapisy (kolejność pól):
+
+- `gCDamageReceiver_PS` (0x1003b8e0): `HitPoints`, `HitPointsMax`, `StaminaPoints`, `StaminaPointsMax`, `ManaPoints`, `ManaPointsMax`;
+- `gCNPC_PS` (0x10144e90): `Level`, `LevelMax`, `PoliticalAlignment`, `Class`, `Type`, `Enclave`, `AttitudeToPlayer`,
+  `LastPlayerCrime`, `AttackReason`, `LastPlayerAR`, `LastFightAgainstPlayer`, `LastFightTimestamp`, `LastDistToTarget`,
+  `DefeatedByPlayer`, `Ransacked`, `Discovered`, `LastFightComment`, encje `CurrentTarget`, `CurrentAttacker`,
+  `AlternativeTarget`, `LastAttacker`, `CombatState`, `GuardStatus`, `LastDistToGuardPoint`, `StatusEffects` i ich
+  czasy (`TimeStampFrozen` … `TimeStampTransformed`), `Immortal`;
+- `gCNavigation_PS` (0x1010ddb0): `StartPosition`, `WorkingPoint`, `RelaxingPoint`, `SleepingPoint`, `Routine`, encje
+  celu i stref, `LastUseableNavigationPosition` ze strefą;
+- `gCScriptRoutine_PS` (0x10164aa0): `Routine`, `CurrentTask`, `TaskTime`, `TaskPosition`, `LastTask`, `CurrentState`,
+  `AniState`, `Action`, `AmbientAction`, `AIMode`. Czasu i kroku stanu (`StateTime`, `StatePosition`) nie ma:
+  `GameReset` (0x101641b0) zeruje je i zaczyna zapisany stan od początku;
+- `gCInteraction_PS` (0x101b1210): `Owner`, `User`, `UsedByPlayer`, `UseFunc`, `EnterROIScript`, `ExitROIScript`;
+- `gCPlayerMemory_PS` (0x1014e740): m.in. `PlayerKnows`, zdarzenia, przestępstwa i sława według stronnictw, `XP`,
+  `LPAttribs`, `LPPerks`, `Chapter`, atrybuty;
+- `gCClock_PS` (0x100d6cb0): pięć liczb czasu i mnożnik; `gCInventory_PS` (0x100b3630): `GeneratedPlunder`, `GeneratedTrade`.
+
+Zapis portu (`Viewer::saveGame`, tekstowy) ma od Fix 1647 linie `npcstate=1` i `npc=<numer> <x y z> <zwrot> <życie>
+<życie max> <flagi> <LastFightAgainstPlayer> <trucizna> <PoliticalAlignment> <Type> <encja>` dla żywych, którzy się
+zmienili. Flagi (nasze): 1 nastawienie inne niż na początku, 2 wrogi, 4 walka nie na śmierć, 8 wrogi tylko bohaterowi, 16 choroba,
+32 przeszukany. Zapisany stan `ZS_*` i encje celów nie są odtwarzane: port zaczyna rutynę według godziny od miejsca, gdzie
+postać stała, a wróg szuka celu na nowo.
+
 ### Interpreter: właściwości zapisywane tylko przez skrypty (Fix 997)
 
 Importy `??4Property…` (zapis) bez własnej obsługi w porcie są zapisywane w logu (`change`). Jeśli DLL importuje też getter

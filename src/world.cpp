@@ -3258,6 +3258,121 @@ float World::bodyReach(const std::string& kind) const {
   return 0.f;
   }
 
+// (Fix 1646) A character kept on the floor, standing too: gCCharacterMovement_PS::FindFloorWaterCeiling (Game.dll
+// 0x100eb030) every frame, PutToGround (0x100e94f0) or movement mode 13 (falling) - src/grounding.h. Before, the port set
+// the height only of those who walked: one put on a point of its routine that hangs above the ground, one whose fight
+// ended on a bench or a crate (the fight left everything lower than 80 cm alone), one loaded from a saved game stood in
+// the air. Left out: the seated on a bench, a stool, a bed or a throne (their pose belongs to the thing), a bird of a
+// flock, the body of a hero form, a ragdoll, the dead of the world files (the hanged). [ours] StepHeight 65 for all (65 in
+// 1240 of 1255 templates, 60 in the 15 others); deeper than 20 m, or while the cells round it still load: left as it is
+void World::settleNpc(Npc& n, float dt, bool inRange) {
+  if(!inRange) { n.settled = false; n.fallV = 0.f; return; }
+  if(dt<=0.f || !col.valid || collisionDirty || n.off || n.puppet || n.flk.on) return;
+  if(n.ch && n.ch->rag.on) return;
+  if(n.down() && (n.fight!=6 || n.hpMax<=1.f)) return;
+  if(std::fabs(n.pos.x-col.center.x)>kColHalf-100.f || std::fabs(n.pos.z-col.center.z)>kColHalf-100.f) return;
+  const bool seated = n.walk==2 && !n.down() && !n.knocked && n.fight!=1 && seatedAction(n);
+  if(seated) {
+    bool ground = n.e.kind.empty() && (n.action==npcSitGround || n.action==npcSleepGround);
+    if(auto kind = kindMotions.find(n.e.kind); !ground && kind!=kindMotions.end())
+      for(const char* a:{"sitground","sleepground"})
+        if(auto it = kind->second.task.find(a); it!=kind->second.task.end() && it->second==n.action) ground = true;
+    if(!ground) { n.fallV = 0.f; return; }
+    }
+  n.settleT -= dt;
+  if(n.fallV<=0.f && n.settled && n.settleT>0.f && n.moveSpd<20.f) return;    // standing: a look now and then is enough
+  for(float ox:{-600.f,600.f})
+    for(float oz:{-600.f,600.f})
+      if(auto it = cells.find(cellKey(cellCentre(n.pos.x+ox),cellCentre(n.pos.z+oz))); it!=cells.end() && !it->second.loaded) return;
+  constexpr float stepHeight = 65.f;
+  // at the pose of use of a thing (gCNavOffset_PS) the thing itself is no floor (the bookstand, Fix 878): only down
+  const bool posed = n.rtnPosed && n.rtnStage==2 && n.walk==2;
+  const float top = posed ? n.pos.y+5.f : movement::floorRayTop(n.pos.y,stepHeight);
+  float floor = 0.f;
+  if(!groundHeight(n.pos.x,n.pos.z,top,floor)) { n.settleT = 1.f; return; }
+  const float gap = n.pos.y-floor;
+  if(gap>movement::kSettleDeepest) {
+    n.settleT = 5.f; n.fallV = 0.f;
+    if(!n.settled && onLog && settleLogged<60) {
+      ++settleLogged;
+      onLog("ground: " + n.e.name + " " + std::to_string(int(gap)) + " cm over the next floor - no floor of the collision there, left (Fix 1646)");
+      }
+    n.settled = true;
+    return;
+    }
+  const float was = n.pos.y;
+  if(!n.settled) {
+    // just come into the range (its body only made now): on the floor at once, as OnEnterProcessingRange ends in the game
+    n.settled = true; n.fallV = 0.f;
+    n.pos.y = floor;
+    if(gap>10.f && onLog && settleLogged<60) {
+      ++settleLogged;
+      onLog("ground: " + n.e.name + " stood " + std::to_string(int(gap)) + " cm in the air at " + std::to_string(int(n.pos.x)) + "," +
+            std::to_string(int(n.pos.z)) + " (" + (n.task.empty() ? "no task" : n.task) + (n.taskSub.empty() ? "" : "_" + n.taskSub) +
+            "): put on the floor (PutToGround 0x100e94f0, Fix 1646)");
+      }
+    }
+  else {
+    const float part = n.fwdSpeedMax>0.f ? std::min(1.f,n.moveSpd/n.fwdSpeedMax) : std::min(1.f,n.moveSpd/450.f);
+    const auto r = movement::settleOnFloor(n.pos.y,floor,n.fallV,stepHeight,part,dt);
+    if(n.fallV<=0.f && r.fall>0.f) n.fallFrom = n.pos.y;
+    n.pos.y = r.feet; n.fallV = r.fall;
+    if(r.landed && onLog && settleLogged<60) {
+      ++settleLogged;
+      onLog("ground: " + n.e.name + " fell " + std::to_string(int(n.fallFrom-floor)) + " cm to the floor at " + std::to_string(int(n.pos.x)) +
+            "," + std::to_string(int(n.pos.z)) + " (movement mode 13, 0x100e5110; Fix 1646)");
+      }
+    }
+  n.settleT = n.fallV>0.f || std::fabs(n.pos.y-floor)>0.5f ? 0.f : 0.25f;
+  if(n.pos.y!=was) placeNpc(n);
+  }
+
+// (Fix 1648, ours) the plants give way to the hero and to the ten bodies nearest to him (within 10 m, on the ground)
+void World::grassBend(SceneUbo& s, float dt, const Float3& hero, bool on) {
+  s.bendInfo[0] = 0.f;
+  if(!on) { grassField.clear(); grassBodies.clear(); grassHeroKnown = false; return; }
+  if(dt>0.f || grassBodies.empty()) {
+    grassBodies.clear();
+    if(heroVisible) {
+      Float3 v{};
+      if(grassHeroKnown && dt>0.f) v = (hero-grassHeroWas)*(1.f/dt);
+      if(std::hypot(v.x,v.z)>2500.f) v = Float3{};
+      grassBodies.push_back({0u,hero.x,hero.y,hero.z,75.f,v.x,v.z});
+      }
+    grassHeroWas = hero; grassHeroKnown = true;
+    std::vector<std::pair<float,size_t>> close;
+    for(size_t i=0; i<npcs.size(); ++i) {
+      const auto& n = npcs[i];
+      if(n.off || !n.ch || n.flk.on || n.gone) continue;
+      const float d = std::hypot(n.pos.x-hero.x,n.pos.z-hero.z);
+      if(d<grassbend::kReach && std::fabs(n.pos.y-hero.y)<800.f) close.emplace_back(d,i);
+      }
+    std::sort(close.begin(),close.end());
+    if(close.size()>10) close.resize(10);
+    for(auto& [d,i]:close) {
+      const auto& n = npcs[i];
+      const bool moves = n.moveSpd>20.f;
+      grassBodies.push_back({uint32_t(i+1),n.pos.x,n.pos.y,n.pos.z,personRadius(n)*1.2f+25.f,moves ? n.moveVx : 0.f,moves ? n.moveVz : 0.f});
+      }
+    grassField.update(std::min(dt,0.1f),grassBodies);
+    }
+  grassbend::Spot spot[grassbend::kMax];
+  const int k = grassField.fill(grassBodies,spot,grassbend::kMax);
+  float reach = 0.f;
+  for(int i=0; i<k; ++i) {
+    s.bendPos[i][0] = spot[i].x; s.bendPos[i][1] = spot[i].y; s.bendPos[i][2] = spot[i].z; s.bendPos[i][3] = spot[i].r;
+    s.bendDir[i][0] = spot[i].dx; s.bendDir[i][1] = spot[i].dz; s.bendDir[i][2] = spot[i].s; s.bendDir[i][3] = 0.f;
+    reach = std::max(reach,std::hypot(spot[i].x-hero.x,spot[i].z-hero.z)+spot[i].r);
+    }
+  s.bendAt[0] = hero.x; s.bendAt[1] = hero.y; s.bendAt[2] = hero.z; s.bendAt[3] = reach;
+  s.bendInfo[0] = float(k);
+  if(onLog && grassLogged==0 && k>1) {
+    grassLogged = 1;
+    onLog("grass: gives way to those who walk through it - " + std::to_string(grassBodies.size()) + " bodies, " + std::to_string(k) +
+          " spots for the shader, reach " + std::to_string(int(reach)) + " cm (ours, the game has only the wind; Fix 1648)");
+    }
+  }
+
 float World::personRadius(const Npc& n) const {
   if(n.e.kind.empty()) return 42.f;
   if(n.e.kind=="orc")  return 62.f;
@@ -9033,6 +9148,7 @@ void World::updateNpcs(const Float3& hero, float dt, uint8_t frame) {
     else if(!n.knocked && !n.e.kind.empty() && n.e.kind!="orc" && n.fight==0 && n.fid==combat::kNone && !n.down() &&
             n.follow==0 && dt>0)
       creatureStep(n,dt,hero,n.ch && d<=roi);     // the creatures: ZS_Ambient, its sleep, ZS_EatBody (Fix 702)
+    settleNpc(n,dt,n.ch && d<=roi);               // (Fix 1646) on the floor, standing too
     if(!n.ch || d>near)
       continue;            // far: the last pose stays
     auto& c = *n.ch;

@@ -40,6 +40,7 @@
 #include "precipitation.h"
 #include "g3/navmap.h"
 #include "g3/rules.h"
+#include "grassbend.h"
 
 // Per frame data of shader/mesh.frag (binding 2)
 // the nearest lights given to the shaders (16: a street of Reddock has more torches than the 8 of before)
@@ -81,6 +82,12 @@ struct SceneUbo {
   // (Fix 1410) IP_Feedback.fx of the post effects (eCPostProcessingEffectMain): x how grey the picture is (low life:
   // Render.FeedbackGrayIntensity x how far under Render.FeedbackHPThreshold), yzw unused
   float feedback[4];
+  // (Fix 1648, ours) the plants bent by the bodies near the hero (src/grassbend.h, shader/grassbend.glsl): the middle of them
+  // and how far they reach; x how many; feet and radius; x, y the way they go, z the strength
+  float bendAt[4];
+  float bendInfo[4];
+  float bendPos[grassbend::kMax][4];
+  float bendDir[grassbend::kMax][4];
   };
 
 // (Fix 1159) the gloss of a material for shader/mesh.frag (binding 9; its map at binding 8): what the shader of the
@@ -1020,6 +1027,7 @@ class World {
         n.knocked = n.knockedInCombat = false; n.knockPhase = 0; n.knockTimer = 0; n.hitReq = 0;
         n.partyWaiting = false;
         n.embedLogged = n.embedRecovered = false;
+        n.settled = false; n.fallV = 0; n.loadedAway = false;     // (Fix 1646/1647)
         // what the scripts of the towns changed (NotifyEnclave, ChangeEnclaveStatus): as the world files have it
         n.gone = false; n.typeSet = -1;
         n.alignment = n.e.alignment.value_or(-1); n.species = n.e.species.value_or(-1);
@@ -2088,6 +2096,12 @@ class World {
       float                                 dayStuck = 0;       // walking its day without getting on
       int                                   dayStuckN = 0;      // how often in a row
       float                                 groundCheck = 0;    // the next look whether it is under the ground (s)
+      // (Fix 1646) its feet on the floor (World::settleNpc): the speed of its fall (0: on the floor), the next look down,
+      // whether it was put on the floor since it came into the range, and the height it began to fall from
+      float                                 fallV = 0, settleT = 0, fallFrom = 0;
+      bool                                  settled = false;
+      // (Fix 1647) loaded away from its home with no plan of the day: it walks home (planDay)
+      bool                                  loadedAway = false;
       float                                 fileY = 0;          // its height in the file of the world (the first update)
       bool                                  fileYSet = false;
       bool                                  deepLogged = false; // deep under a surface but left there: written once
@@ -2524,6 +2538,10 @@ class World {
     // 0x80), else TransformBack. false: he is not transformed
     bool transformConfirm();
     // the saved game: lines "key=value" of the summoned creatures and hero forms; magicReset on loading
+    // (Fix 1647) the living in the saved game (src/transform.cpp): place, turn, life, the fields of gCNPC_PS
+    std::vector<std::string> npcSaveLines() const;
+    void                     npcSavedReset();
+    bool                     npcSavedLine(const std::string& v);
     std::vector<std::string> magicSaveLines() const;
     void magicRestore(const std::string& key, const std::string& value);
     void magicReset();
@@ -3524,6 +3542,17 @@ class World {
     // away: the side of it facing him, to slide along; who: its name (for the log)
     bool                              bodyInWay(const Float3& from, const Float3& to, float radius, Float3& away,
                                                 std::string& who) const;
+  private:
+    void                              settleNpc(Npc& n, float dt, bool inRange);   // (Fix 1646) PutToGround / falling of Game.dll
+    int                               settleLogged = 0;
+    // (Fix 1648, ours) the bodies that press the grass: the hero (visible) and those near him, into the scene of the shaders
+    grassbend::Field                  grassField;
+    std::vector<grassbend::Body>      grassBodies;
+    Float3                            grassHeroWas;
+    bool                              grassHeroKnown = false;
+    size_t                            grassLogged = 0;
+  public:
+    void                              grassBend(SceneUbo& s, float dt, const Float3& hero, bool on);
   private:
     float                             personRadius(const Npc& n) const;   // how much room a body takes (cm)
     // a way between two points over the ground around the hero (A* on a grid of 75 cm, walls from the collision,

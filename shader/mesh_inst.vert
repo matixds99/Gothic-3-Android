@@ -1,4 +1,5 @@
 #version 450
+#extension GL_GOOGLE_include_directive : enable
 
 // (Fix 1053) The world drawn instanced: the same as mesh.vert, but the model matrix of each instance comes from the
 // instance buffer (binding 5, one entry per instance, gl_InstanceIndex includes firstInstance) and the clip space
@@ -28,7 +29,20 @@ layout(binding = 2, std140) uniform Scene {
   vec4 lightCol[16];
   vec4 lightInfo;
   mat4 viewProj;
+  vec4 sunSpec;
+  vec4 fog;
+  vec4 fogColor;
+  vec4 rim;
+  vec4 feedback;
+  // (Fix 1648) the plants bent by the bodies near the hero (shader/grassbend.glsl): the middle of them, w how far they reach;
+  // x how many; feet and radius; xy the way they go, z the strength
+  vec4 bendAt;
+  vec4 bendInfo;
+  vec4 bendPos[20];
+  vec4 bendDir[20];
   } scene;
+
+#include "grassbend.glsl"
 
 struct InstData {
   mat4 model;   // the model matrix of the instance, its 4th column (0,0,0,1)
@@ -82,6 +96,8 @@ void main() {
     p.xz += vec2(s, s * 0.55) * k * hgt;
     }
   vec4 world  = M * vec4(p, 1.0);
+  if(mode > 2.5 && mode < 3.5)       // (Fix 1648) those who walk through it press the grass aside
+    world.xyz += grassBend(world.xyz, M[3].xyz);
   gl_Position = scene.viewProj * vec4(world.xyz, 1.0);
   outNormal   = mat3(M) * inNormal;
   outUV       = inUV * push.model[2][3];

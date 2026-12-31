@@ -498,3 +498,6 @@ Zasady:
 - Fix 1439: dwa miecze – szybkie stuknięcia (ok. 6/s) świder bez przerw, wolne (ok. 2/s) ciosy na zmianę; linie `two 1H: a quick tap (N ms after the last)`.
 - Fix 1440: dwa miecze, szybkie stuknięcia – świder zawsze w tę samą stronę (`P0_PowerAttack_*_R`), także po zwykłym ciosie; linia `the twirl of quick taps from P0`.
 - Fix 1441: ekran wczytywania z arkuszem `g3_hud_slides_43` – jeden obrazek w ramce, bez fragmentu następnego; w logu `g3_hud_slides_43 … 3 x 2 runs … (1 parted …)`.
+- Fix 1646: ork ze zrzutu (obóz z ławką i ogniskiem) i inni stoją na ziemi. Log: `ground: <kto> stood N cm in the air at X,Z (<stan>): put on the floor`; `fell N cm to the floor` – ktoś spadł w trakcie gry. Czy nikt nie zapada się pod pomost, wieżę, schody albo most (wtedy przysłać linie `ground:` i zrzut).
+- Fix 1647: zapisać grę obok rannego albo ściganego i wczytać: to samo miejsce, życie i nastawienie. Log: `save: N of M people and creatures changed …`, `load: N of N saved people and creatures back at their place …`. Czy zapis nie przycina gry (plik większy o kilkadziesiąt–kilkaset KB). Stary zapis wczytuje się jak dotąd.
+- Fix 1648: trawa rozchyla się pod bohaterem i NPC, za biegnącym prostuje się z kołysaniem; log `grass: gives way …`. Czy liczba klatek w gęstej trawie nie spadła (wyłącznik w Opcje → Grafika) i czy kępy nie migoczą.

@@ -166,3 +166,6 @@ Od Fix 1553 plan pracy z DLL prowadzimy w `x86.md` (otwarte punkty niżej przeni
 - Polecenie rozmowy `Wear` u postaci (Diego: `Wear Body_Hunter_01` po oddaniu pancerza): port nie zmienia ubrania NPC (Fix 1530).
 - Sterowanie drążkiem w czasie ślizgu: `ProcessPhysicsMovements` (`Game.dll` 0x100e5110) dodaje ruch gracza, gdy nie pcha pod górę (Fix 1635 tego nie ma).
 - Skala prędkości na zboczach dla NPC i stworzeń (`CalcGroundSlopeTransScale` 0x100ebc80, najmniej 0,3) – dziś tylko bohater (Fix 1635).
+- Import zapisu z PC: czytać krótkie zapisy klas według Fix 1647 (`docs/formats.md`): `gCPlayerMemory_PS` (XP, punkty nauki, `PlayerKnows`, przestępstwa), `gCClock_PS` (dzień i godzina), `gCDamageReceiver_PS` i macierze postaci (zabici, położenia). Potrzebny przykładowy zapis z PC.
+- Zapis portu: stan `ZS_*` postaci (`CurrentTask`, `CurrentState`) i encje celów, jak `gCScriptRoutine_PS` / `gCNPC_PS` gry (Fix 1647 zapisuje miejsce, życie i nastawienie).
+- Ruch spadania NPC (tryb 13): postać spada w swojej pozie (Fix 1646).

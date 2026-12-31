@@ -416,6 +416,77 @@ void World::transformUpdate(float dt, const Float3& hero, float yaw) {
 
 // ---- the saved game and its loading ----
 
+// (Fix 1647) The living people and creatures in the saved game, as eCEntityDynamicContext::WriteSaveGame (Engine.dll
+// 0x1021d460) writes the entities of the world files: each by its ID, eCDynamicEntity::WriteSaveGame (0x10229a70) with its
+// matrices only when they changed since the world file, then its property sets - of those the port has here:
+// gCDamageReceiver_PS (HitPoints, HitPointsMax: 0x1003b8e0) and gCNPC_PS (PoliticalAlignment +0x38, Type +0x48,
+// LastFightAgainstPlayer +0x84, Ransacked +0xa5, StatusEffects +0x188 with their times: 0x10144e90). Ours: whether it is
+// hostile (the game keeps the attitude and the target entities and asks them again) and how the blow of the hero turned it.
+// The dead, the knocked out and the summoned have lines of their own; whoever stands where the world file has him with
+// nothing changed has none (the game: "transform changed" not set)
+std::vector<std::string> World::npcSaveLines() const {
+  std::vector<std::string> out;
+  char b[320];
+  for(size_t i=0; i<npcs.size(); ++i) {
+    const auto& n = npcs[i];
+    if(n.off || n.gone || n.down() || n.knocked || n.summoned || n.infoSpawned || n.puppet) continue;
+    const bool moved   = (n.pos-n.start).length()>1.f || std::fabs(std::remainder(n.yaw-n.startYaw,6.2831853f))>0.01f;
+    const bool hurt    = n.hpMax>0.f && n.hp<n.hpMax;
+    const bool turned  = n.hostile!=n.startHostile || n.nonlethal || n.heroFoeOnly || n.lastFightVsHero!=0;
+    const bool changed = n.alignment!=n.e.alignment.value_or(-1) || n.typeSet>=0 || n.ransacked;
+    const bool ill     = n.poisonLeft>0.f || n.diseasedStatus;
+    if(!moved && !hurt && !turned && !changed && !ill) continue;
+    const int flags = (n.hostile!=n.startHostile ? 1 : 0) | (n.hostile ? 2 : 0) | (n.nonlethal ? 4 : 0) | (n.heroFoeOnly ? 8 : 0) |
+                      (n.diseasedStatus ? 16 : 0) | (n.ransacked ? 32 : 0);
+    std::snprintf(b,sizeof(b),"%zu %.1f %.1f %.1f %.4f %.1f %.1f %d %d %.1f %d %d ",i,n.pos.x,n.pos.y,n.pos.z,n.yaw,
+                  hurt ? n.hp : 0.f,hurt ? n.hpMax : 0.f,flags,n.lastFightVsHero,n.poisonLeft,n.alignment,n.typeSet);
+    out.emplace_back(b + n.e.name);
+    }
+  return out;
+  }
+
+// A saved game with such lines: whoever has none stands where the world file put him (the entity of the game has the matrix
+// of its file) - before, loading in the middle of a game left everyone where the game before had him
+void World::npcSavedReset() {
+  for(auto& n:npcs) {
+    if(n.off || n.gone || n.down() || n.summoned || n.infoSpawned || n.puppet) continue;
+    n.pos = n.home = n.start; n.yaw = n.yawTarget = n.homeYaw = n.startYaw;
+    n.walk = 0; n.phase = -1; n.action = 0; n.path.clear(); n.route.clear(); n.routeAt = 0; n.turning = false; n.prevSet = false;
+    n.arrivedHour = -1.f; n.life = 0; n.lifeRt = -1; n.chatWith = -1; n.chatForced = false; n.zone = 0; n.ransack = -1;
+    n.nonlethal = n.heroFoeOnly = n.ransacked = n.diseasedStatus = false; n.lastFightVsHero = 0; n.poisonLeft = 0.f;
+    leaveSeat(n);
+    placeNpc(n);
+    }
+  }
+
+bool World::npcSavedLine(const std::string& v) {
+  std::istringstream ss(v);
+  size_t i = 0; Float3 p; float yaw = 0, hp = 0, hpMax = 0, poison = 0; int flags = 0, last = 0, align = -1, type = -1;
+  if(!(ss >> i >> p.x >> p.y >> p.z >> yaw >> hp >> hpMax >> flags >> last >> poison >> align >> type)) return false;
+  std::string name;
+  std::getline(ss,name);
+  if(!name.empty() && name[0]==' ') name.erase(0,1);
+  // the number first; when the list of the characters is another one than when it was saved, the name
+  if(i>=npcs.size() || npcs[i].e.name!=name) {
+    const long k = npcByEntity(name);
+    if(k<0) return false;
+    i = size_t(k);
+    }
+  auto& n = npcs[i];
+  if(n.off || n.gone || n.down()) return false;
+  n.pos = p; n.yaw = n.yawTarget = yaw;
+  // gCScriptRoutine_PS::OnPostRead -> GameReset (Game.dll 0x101641b0): its task again from where it stands. A creature's
+  // StartPosition (gCNavigation_PS +0x14, saved) is the place of the world file
+  n.loadedAway = (p-n.start).length()>60.f;
+  if(hpMax>0.f && hp>0.f) { n.hpMax = hpMax; n.hp = std::min(hp,hpMax); }
+  if(flags&1) n.hostile = (flags&2)!=0;
+  n.nonlethal = (flags&4)!=0; n.heroFoeOnly = (flags&8)!=0; n.diseasedStatus = (flags&16)!=0; n.ransacked = (flags&32)!=0;
+  n.lastFightVsHero = last; n.poisonLeft = std::max(0.f,poison); n.poisonTick = 0.f;
+  n.alignment = align; n.typeSet = type;
+  placeNpc(n);
+  return true;
+  }
+
 std::vector<std::string> World::magicSaveLines() const {
   std::vector<std::string> out;
   char b[256];

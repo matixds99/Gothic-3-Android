@@ -47,4 +47,41 @@ inline bool canUpdateRagdollFloor(float previous, float next, float particleY, f
   return next<=particleY+5.f/scale && next>=previous-250.f/scale;
   }
 
+// (Fix 1646) The height of a character over its floor: gCCharacterMovement_PS of Game.dll. FindFloorWaterCeiling
+// (0x100eb030) looks down from the feet + StepHeight + 2 cm every frame, whether the character walks or stands. What
+// CheckChangedMovementStates (0x100e5cd0) makes of it: the floor more than StepHeight below the feet - movement mode 13,
+// it falls (ProcessPhysicsMovements 0x100e5110: not faster than 1500 cm/s, 0x10308544); else PutToGround (0x100e94f0)
+// brings the feet to the floor, up or down, over a short time: with d the way left, f = d^2 / 100000, k = (4f + 1) /
+// (f + 1) x dt / (0.025 x B), feet = (k x floor + feet) / (k + 1), B between 2 and 10 by how fast it moves (the clamp of
+// B is read; that standing gives the 10 and full speed the 2 is a guess: the two ends of the blend are lost in the
+// decompiled code). The gravity is that of the PhysX scene, not in the DLLs: 981 cm/s2 as in the rest of the port
+struct Settle {
+  float feet = 0.f;
+  float fall = 0.f;       // cm/s downwards, 0: not falling
+  bool  landed = false;   // the fall ended in this step
+  };
+
+constexpr float kSettleGravity = 981.f, kSettleFallMax = 1500.f;
+constexpr float kSettleDeepest = 2000.f;   // [ours] deeper than this: no floor of the port's collision there - left as it is
+
+inline float floorRayTop(float feet, float stepHeight) { return feet+stepHeight+2.f; }
+
+inline Settle settleOnFloor(float feet, float floor, float fall, float stepHeight, float speedPart, float dt) {
+  Settle r{feet,fall,false};
+  const float gap = feet-floor;
+  if(gap>kSettleDeepest || dt<=0.f) { r.fall = 0.f; return r; }
+  if(fall>0.f || gap>stepHeight) {
+    r.fall = std::fmin(fall+kSettleGravity*dt,kSettleFallMax);
+    r.feet = feet-r.fall*dt;
+    if(r.feet<=floor) { r.feet = floor; r.fall = 0.f; r.landed = true; }
+    return r;
+    }
+  if(std::fabs(gap)<0.1f) { r.feet = floor; return r; }
+  const float f = gap*gap/100000.f;
+  const float b = std::fmin(std::fmax(10.f-8.f*speedPart,2.f),10.f);
+  const float k = (4.f*f+1.f)/(f+1.f)*dt/(0.025f*b);
+  r.feet = (k*floor+feet)/(k+1.f);
+  return r;
+  }
+
 }
