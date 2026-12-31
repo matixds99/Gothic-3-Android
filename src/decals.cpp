@@ -181,12 +181,13 @@ void World::updateDecals(float dt) {
   }
 
 void World::appendDecals(std::vector<g3::Vertex>& out, std::vector<fx::Particles::Batch>& batches) const {
+  const size_t before = out.size();                    // (Fix 1658) the footprints: a room of their own
   for(auto& d:decals) {
     if(d.age<0.f) continue;
     float a = 1.f;
     if(d.fadeIn>0.f && d.age<d.fadeIn) a = d.age/d.fadeIn;
     if(d.life>0.f && d.fadeOut>0.f && d.age>d.life-d.fadeOut) a = std::min(a,std::max(0.f,(d.life-d.age)/d.fadeOut));
-    if(a<=0.01f || out.size()+d.verts.size()>kDecalVerts) continue;
+    if(a<=0.01f || out.size()-before+d.verts.size()>kDecalVerts) continue;
     const size_t first = out.size();
     for(auto v:d.verts) { v.ao = a; out.push_back(v); }
     batches.push_back({d.texture,false,true,first,out.size()-first});

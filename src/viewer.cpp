@@ -1076,6 +1076,14 @@ void Viewer::tickWalk(float dt, float mx, float mz, bool run) {
     toCam   = wrap((mz>0 ? way : way+3.14159265f)-heroYaw);
     heroDir = mz>0 ? 0 : 1;
     }
+  // (Fix 1657) swimming aside there is no motion: the body turns to the way and swims forward (back and aside: on its
+  // back) [ours - the game's own answer to the missing motion is not read]
+  if(!approach && heroWater==2 && len>0.05f && std::fabs(mx)>0.3f*len) {
+    const float way = std::atan2(dir.x,dir.z);
+    const bool  back = mz<-0.3f*len;
+    toCam   = wrap((back ? way+3.14159265f : way)-heroYaw);
+    heroDir = back ? 1 : 0;
+    }
   heroSprint = run && heroDir==0;
   heroTurn   = 0;
   if(placed) slopeUpdate(dt,dir,len);                  // (Fix 1635)
@@ -1098,12 +1106,11 @@ void Viewer::tickWalk(float dt, float mx, float mz, bool run) {
       top = std::min(top,world->heroParadeWalkSpeed(heroDir));
       heroSprint = false;
       }
-    // in water: gCCharacterMovement_PS::GetSpeedByMode (Game.dll 0x100e9450) gives wading (10) SlowModifier and
-    // swimming (7) 1.0 - the speed of the swimming motion (from its name; without one the walk); no sprint. What
-    // the factor scales in the game (the speed of the motion played) is not read: here the speed of the land.
+    // in water: gCCharacterMovement_PS::SetSpeedByMode (Game.dll 0x100e9390): wading (10) SlowModifier, swimming (7) 1.0 -
+    // GetCurrentMaxSpeedOfDir (0x100eb800) multiplies ForwardSpeedMax / BackwardSpeedMax by it: he swims as fast as he runs
+    // (Fix 1657; before, at the 150 cm/s of the slow motion of swimming), with the button of walking too; no sprint
     if(heroWater==2) {
-      const float s = world->heroWaterMotionSpeed(2,heroDir);
-      top = s>0.f ? s : (heroDir==0 ? kWalkSpeed : top);
+      top = heroDir==1 ? (heroMove.backMax>0.f ? heroMove.backMax : kWalkSpeed) : heroMove.fwdMax>0.f ? heroMove.fwdMax : kWalkSpeed;
       heroSprint = false;
       }
     else if(heroWater==1) {
@@ -1216,8 +1223,9 @@ void Viewer::tickWalk(float dt, float mx, float mz, bool run) {
         if(world->onLog)
           world->onLog(std::string("hero water: ") + (w==2 ? "swim (mode 7)" : w==1 ? "wade (mode 10)" : "land") +
                        (inWater ? ", water " + (hasGround ? std::to_string(int(wy-g)) + " cm deep" : std::string("without a floor")) : std::string()) +
-                       (w==2 ? ", feet " + std::to_string(int(world->heroSwimFeetDepth())) + " cm under, speed " +
-                               std::to_string(int(world->heroWaterMotionSpeed(2,0))) + " cm/s" : std::string()));
+                       (w==2 ? ", feet " + std::to_string(int(swimDepth)) + " cm under (SwimDepth, PutToGround 0x100e97e9; the head of the pose " +
+                               std::to_string(int(world->heroSwimFeetDepth())) + "), speed " +
+                               std::to_string(int(heroMove.fwdMax>0.f ? heroMove.fwdMax : kWalkSpeed)) + " cm/s (ForwardSpeedMax x 1, Fix 1657)" : std::string()));
         if(w==2 && !onGround)
           fallTime = 0;          // into the water from a fall: ZS_DiveIn, no fall damage
         if(w==2) {
@@ -1238,12 +1246,11 @@ void Viewer::tickWalk(float dt, float mx, float mz, bool run) {
     }
     heroJumped = false;
     if(heroWater==2) {
-      // swimming: held at the surface (the feet that deep under it), on the floor where it rises higher; no jump.
-      // Rising and sinking to that height: 300 cm/s (our value, the game's own physics not read)
+      // swimming: the feet SwimDepth under the surface (PutToGround, Game.dll 0x100e97e9; Fix 1657 - before, by the head of
+      // the pose), on the floor where it rises higher; no jump
       jumpReq = false;
-      const float sd = world->heroSwimFeetDepth()>0.f ? world->heroSwimFeetDepth() : swimDepth-30.f;
-      const float target = hasGround ? std::max(wy-sd,g) : wy-sd;
-      heroPos.y += std::clamp(target-heroPos.y,-300.f*dt,300.f*dt);
+      const float target = hasGround ? std::max(wy-swimDepth,g) : wy-swimDepth;
+      heroPos.y = g3::rules::putToGround(heroPos.y,target,heroSpeed,heroMove.fwdMax,dt);
       fallSpeed = 0;
       fallTime  = 0;
       onGround  = true;
@@ -9842,6 +9849,7 @@ void Viewer::readHeroMove() {
   rd("StepHeight",heroMove.stepHeight);
   rd("SlowModifier",heroMove.slow);
   rd("ForwardSpeedMax",heroMove.fwdMax);
+  rd("BackwardSpeedMax",heroMove.backMax);
   rd("SteepGroundAngleMin",heroMove.steepMin);
   rd("SteepGroundAngleMax",heroMove.steepMax);
   rd("SlideSpeedMax",heroMove.slideMax);
@@ -16199,7 +16207,7 @@ void Viewer::updateSounds(float dt) {
   if(s!=lastStep) {
     lastStep = s;
     if(walk && onGround && screen==Screen::Game) {
-      // the effect of the game (its sound, footprints in the sand and snow); without the effect map the sounds of
+      // the effect of the game (its sound); in the sand a footprint (ours, Fix 1658); without the effect map the sounds of
       // the steps as before
       const float feet[3] = {heroPos.x,heroPos.y,heroPos.z};
       if(!world->heroStepEffect(world->heroStepGait(),world->heroStepRight(),heroPos) && !world->hasEffectMap())

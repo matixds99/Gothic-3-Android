@@ -1426,6 +1426,7 @@ class Viewer final : public Tempest::Window {
       float stepHeight = 65.f;      // StepHeight: wading (10) from this depth on
       float slow       = 0.375f;    // SlowModifier: GetSpeedByMode(10)
       float fwdMax     = 0.f;       // ForwardSpeedMax (0: not read - the port's run speed)
+      float backMax    = 0.f;       // BackwardSpeedMax (0: not read; Fix 1657: swimming)
       float steepMin   = -1.f;      // SteepGroundAngleMin / Max (degrees; < 0: not read - no sliding)
       float steepMax   = -1.f;
       float slideMax   = 0.f;       // SlideSpeedMax (cm/s; 0: not read)

@@ -783,6 +783,12 @@ void World::loadHeroMotions() {
         if(set.run[d]<0) set.run[d] = set.walk[d];
         if(set.walk[d]<0) set.walk[d] = set.run[d];
         }
+      // (Fix 1657) aside the game has no motion of swimming: the one forward (before, that of running on land)
+      if(w==1)
+        for(int d=2; d<4; ++d) {
+          if(set.walk[d]<0) set.walk[d] = set.walk[0];
+          if(set.run[d]<0)  set.run[d]  = set.run[0];
+          }
       heroLog += std::string("hero ") + (w==0 ? "wade" : "swim") + " motions: " + std::to_string(n) + " files," + names +
                  "; used stand " + std::to_string(set.stand) + ", walk fwd " + std::to_string(set.walk[0]) + " back " +
                  std::to_string(set.walk[1]) + " left " + std::to_string(set.walk[2]) + " right " + std::to_string(set.walk[3]) +
@@ -2791,13 +2797,14 @@ void World::drawParticles(Encoder<CommandBuffer>& enc, const RenderPipeline (&ps
   const bool ribbons = trailRibbonSlot>=0 && std::any_of(projectiles.begin(),projectiles.end(),
                                                          [](const Projectile& p) { return p.trailCount>0 && !p.stuck; });
   const bool blades = weaponTrailsShown();   // (Fix 1442)
-  if(particles.size()==0 && !rain && !ribbons && !blades && decals.empty())
+  if(particles.size()==0 && !rain && !ribbons && !blades && decals.empty() && prints.empty())
     return;
   particles.build({camPos.x,camPos.y,camPos.z},partVerts,partBatches);
   // (Fix 1633) the marks first: on the surfaces, under the particles
-  if(!decals.empty()) {
+  if(!decals.empty() || !prints.empty()) {
     std::vector<g3::Vertex> dv;
     std::vector<fx::Particles::Batch> db;
+    appendPrints(camPos,dv,db);                        // (Fix 1658) the footprints under them
     appendDecals(dv,db);
     if(!dv.empty()) {
       for(auto& b:partBatches) b.first += dv.size();
@@ -2819,7 +2826,7 @@ void World::drawParticles(Encoder<CommandBuffer>& enc, const RenderPipeline (&ps
     return;
   auto& buf = partVbo[frame%partVbo.size()];
   // One buffer per frame in flight, sized for the effects, rain and projectile ribbons.
-  const size_t most = (fx::Particles::kMax+kTrailQuads+kWeaponTrailQuads+size_t(std::max(0,precip.setupOf().maxParticles)))*6+kDecalVerts;
+  const size_t most = (fx::Particles::kMax+kTrailQuads+kWeaponTrailQuads+size_t(std::max(0,precip.setupOf().maxParticles)))*6+kDecalVerts+kPrintVerts;
   if(buf.size()<most)
     buf = device.vbo(Tempest::BufferHeap::Upload,std::vector<g3::Vertex>(most));
   const size_t n = std::min(partVerts.size(),buf.size());
@@ -8974,7 +8981,8 @@ void World::updateNpcs(const Float3& hero, float dt, uint8_t frame) {
   worldFxLog = std::max(0.f,worldFxLog-dt);
   if(dt>0 && particles.emitterCount()>0)
     particles.update(dt,[this](float x, float z, float from, float& y) { return groundHeight(x,z,from,y); });
-    updateDecals(dt);                                  // (Fix 1633)
+  updatePrints(dt);                                  // (Fix 1658)
+  updateDecals(dt);                                  // (Fix 1633)
   int built = 0;
   overlapLog  = std::max(0.f,overlapLog-dt);
   if(dt>0)
@@ -9610,7 +9618,8 @@ void World::updateNpcs(const Float3& hero, float dt, uint8_t frame) {
     // the steps of gCCharacterMovement (0x100dc5d0) for the people: g3.efm has the Human ones only, the Orc and Default
     // names of the orcs and the creatures play nothing (the creatures step by the frame effects of their motions, Fix 1629)
     int stepGait = -1;
-    if(c.person) {
+    const bool orcFeet = !c.person && n.e.kind=="orc";      // (Fix 1658) no effect of g3.efm, but a print in the sand
+    if(c.person || orcFeet) {
       if(currentMotion.name.find("_walk_")!=std::string::npos) stepGait = 0;
       else if(currentMotion.name.find("_run_")!=std::string::npos) stepGait = 1;
       else if(currentMotion.name.find("_sprint_")!=std::string::npos) stepGait = 2;
@@ -9625,8 +9634,11 @@ void World::updateNpcs(const Float3& hero, float dt, uint8_t frame) {
             ? (c.stepTime<=stepTime ? c.stepTime<contact && stepTime>=contact
                                     : contact>c.stepTime || contact<=stepTime)
             : stepTime>=contact;
-        if(crossed)
-          humanStepEffect(stepGait,foot==1,n.pos,false);
+        if(crossed) {
+          if(!orcFeet) humanStepEffect(stepGait,foot==1,n.pos,false);
+          if(orcFeet || !stepLeavesMark(stepEffectName))
+            footPrint(foot==1,n.pos,n.yaw,n.scale*(orcFeet ? 1.35f : 1.f),&c.skeleton,&c.mats,n.model,n.e.name);
+          }
         }
       c.stepMotion = c.cur;
       c.stepTime = stepTime;
@@ -10068,17 +10080,18 @@ std::unique_ptr<World::ColBuild> World::collisionSnapshot(const Float3& p) {
       s.model = in.model; s.material = uint8_t(in.material); s.useMasked = masked; s.meshId = in.mesh; s.envDamage = in.envDamage;
       if(kept.count(in.mesh)) {
         s.pos = &in.mesh->cpuPos; s.solid = &in.mesh->solidIdx; s.masked = &in.mesh->maskedIdx; s.water = &in.mesh->waterIdx;
+        s.sand = &in.mesh->sandIdx;
         } else {
         const ColMeshCopy* cp = nullptr;
         if(auto it = copied.find(in.mesh); it!=copied.end()) cp = it->second;
         else {
           auto m = std::make_unique<ColMeshCopy>();
-          m->pos = in.mesh->cpuPos; m->solid = in.mesh->solidIdx; m->masked = in.mesh->maskedIdx; m->water = in.mesh->waterIdx;
+          m->pos = in.mesh->cpuPos; m->solid = in.mesh->solidIdx; m->masked = in.mesh->maskedIdx; m->water = in.mesh->waterIdx; m->sand = in.mesh->sandIdx;
           cp = m.get();
           copied[in.mesh] = cp;
           b->copies.push_back(std::move(m));
           }
-        s.pos = &cp->pos; s.solid = &cp->solid; s.masked = &cp->masked; s.water = &cp->water;
+        s.pos = &cp->pos; s.solid = &cp->solid; s.masked = &cp->masked; s.water = &cp->water; s.sand = &cp->sand;
         }
       b->src.push_back(s);
       }
@@ -10162,6 +10175,10 @@ void World::collisionFill(ColBuild& b) {
         tris.push_back(a); tris.push_back(bb); tris.push_back(cc);
         if(list!=2) {
           col.surf.push_back(s.material);
+          uint8_t sand = 0;                              // (Fix 1658)
+          if(list==0 && s.sand!=nullptr)
+            for(auto& r:*s.sand) if(i>=r.first && i<r.second) { sand = 1; break; }
+          col.sand.push_back(sand);
           col.dmg.push_back(s.envDamage);
           col.triBox.push_back({mnx,mxx,mnz,mxz});
           }
@@ -10184,7 +10201,8 @@ void World::collisionApply(ColBuild& b, bool async) {
                     std::to_string(int(col.center.x)) + "," + std::to_string(int(col.center.z)) +
                     " build_ms=" + std::to_string(b.buildUs/1000) + (async ? " on its thread" : " at once") +
                     " (the list " + std::to_string(b.snapshotUs/1000) + " ms on the main thread, Fix 1239)" +
-                    ", water " + std::to_string(col.waterTris.size()/3);
+                    ", water " + std::to_string(col.waterTris.size()/3) +
+                    ", sand " + std::to_string(std::count(col.sand.begin(),col.sand.end(),uint8_t(1)));
     if(b.maskedTris>0) {
       l += ", " + std::to_string(b.maskedTris) + " of them alpha-tested parts of " + std::to_string(b.maskedMeshes.size()) +
            " models with a collision shape:";
@@ -10274,7 +10292,7 @@ void World::placementCheck(const Float3& p) {
 // (Fix 1040, ours) a ray straight down or up: only the bucket under it, each triangle first by its square from above,
 // then the height of its plane at (x, z) - the same hit as Moller-Trumbore (both sides; a wall seen edge-on from
 // above is left out as there), without the cross products for each triangle of the bucket
-bool World::verticalRay(const Float3& o, float dy, float maxT, float& tOut, Float3* normal, uint8_t* surface, uint16_t* envDamage) const {
+bool World::verticalRay(const Float3& o, float dy, float maxT, float& tOut, Float3* normal, uint8_t* surface, uint16_t* envDamage, uint8_t* sand) const {
   const int bx = int(std::floor((o.x-col.x0)/kColBucket)), bz = int(std::floor((o.z-col.z0)/kColBucket));
   if(bx<0 || bz<0 || bx>=col.n || bz>=col.n)
     return false;
@@ -10311,6 +10329,8 @@ bool World::verticalRay(const Float3& o, float dy, float maxT, float& tOut, Floa
       *surface = bestT<col.surf.size() ? col.surf[bestT] : 0;
     if(envDamage!=nullptr)
       *envDamage = bestT<col.dmg.size() ? col.dmg[bestT] : 0;
+    if(sand!=nullptr)
+      *sand = bestT<col.sand.size() ? col.sand[bestT] : 0;
     }
   return hit;
   }
@@ -11602,7 +11622,12 @@ const Texture2d* World::uiTexture(const std::string& name) {
   }
 
 bool World::heroStepEffect(int gait, bool right, const Float3& feet) {
-  return humanStepEffect(gait,right,feet,true);
+  const bool shown = humanStepEffect(gait,right,feet,true);
+  // (Fix 1658) the body of a hero form (a wolf...) leaves none
+  if(heroVisible && !form.active && !heroSwimming && !stepLeavesMark(stepEffectName))
+    footPrint(right,feet,std::atan2(heroModel.m[8],heroModel.m[10]),1.f,heroAnim ? &heroAnim->skeleton : nullptr,
+              heroAnim ? &heroAnim->mats : nullptr,heroModel,"the hero");
+  return shown;
   }
 
 bool World::humanStepEffect(int gait, bool right, const Float3& feet, bool hero) {
@@ -11652,6 +11677,7 @@ bool World::stepEffect(const char* kind, int gait, bool right, const Float3& fee
   const std::string name = gait==3 ? std::string("eff_step_") + kind + "_land_" + mat + "_01"
                                    : std::string("eff_step_") + kind + "_" + gaits[std::clamp(gait,0,2)] + (right ? "_right_" : "_left_") +
                                      mat + "_01";
+  stepEffectName = name;
   return startEffect(name,feet,std::string(gait==3 ? "landing" : "step") + ", material " + std::to_string(int(m)),false);
   }
 
@@ -11931,7 +11957,9 @@ const World::GpuMesh* World::mesh(const std::string& name) {
         gm->parts.push_back(part);
         // collision: everything solid (not water, not alpha-tested foliage, fences, banners)
         if(!plant && !part.water && part.cutoff<=0 && part.blend==0) {
+          const uint32_t from = uint32_t(gm->solidIdx.size());
           gm->solidIdx.insert(gm->solidIdx.end(),ibo.begin()+part.first,ibo.end());
+          if(g3::rules::sandGround(g3::lowerName(mk))) gm->sandIdx.push_back({from,uint32_t(gm->solidIdx.size())});   // (Fix 1658)
           }
         // alpha-tested but not a plant (wooden walls with gaps, fences, palisades): kept apart, solid only for
         // entities with a collision shape (the game collides with the eCCollisionShape_PS of the entity, its cooked

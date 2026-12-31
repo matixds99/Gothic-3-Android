@@ -2125,6 +2125,7 @@ void World::moveBodyEffect(size_t npc, const Float3& at, const std::vector<uint3
 void World::fightReset() {
   heroKillPending = heroKnockPending = false;
   heroWet = Wet{};      // (Fix 1656)
+  prints.clear();       // (Fix 1658)
   rangedReset();
   for(auto& n:npcs) {
     n.wet = Wet{};

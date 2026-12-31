@@ -2362,6 +2362,13 @@ pływanie (7), gdy (`SwimDepth` ≤ +0xa0 − +0x9c i zanurzenie ≥ `StepHeight
 pływający i zanurzenie ≥ `SwimDepth` − 10 (0x10308188); brodzenie (10), gdy zanurzenie ≥ `StepHeight` (dla encji
 z zestawem 0x16; inaczej 85, 0x10308278). Wyjście z wody: poprzedni tryb albo 4. `GetSpeedByMode` (0x100e9450):
 2 → `SneakModifier`, 3 i 10 → `SlowModifier`, 5 → `FastModifier`, 14 → 0, pozostałe (także 7) → 1,0.
+`SetSpeedByMode` (0x100e9390) wpisuje ten mnożnik do +0x160, a `GetCurrentMaxSpeedOfDir` (0x100eb800) mnoży przez niego
+`ForwardSpeedMax` / `StrafeSpeedMax` / `BackwardSpeedMax` (+0x20 / +0x24 / +0x28); nachylenie (+0x380) nie działa w
+trybach 6, 7, 8, 13. Pływanie ma więc pełną prędkość biegu i nie zna sprintu ani chodu (Fix 1657).
+Wysokość pływającego – `PutToGround` (0x100e94f0): zamiast dna powierzchnia − `SwimDepth` (0x100e97e9: +0xa0 − +0x8c), gdy
+postać nie jest pod dnem. Wygładzanie jak na lądzie: `e = Δ²/100000`, `f = (4e + 1)/(e + 1) · dt/(k · 0,025)`,
+`k = 2 + 8·(1 − prędkość/ForwardSpeedMax)` w granicach 2–10 (0x102bc524, 0x10308008), `y = (y + f·cel)/(1 + f)`.
+Skok (tryb 6) i utrata podłoża: `k = 2`.
 
 **Głazy orków.** `gEUseType_OrcBoulder` = 102; akcje `gEAction_TiltOrcBoulder` 110, `HoldOrcBoulder` 111,
 `LiftOrcBoulder` 112. Funkcje `ScriptUseFunc` dostają akcję i porównują siłę (`FUN_10033540`: `GetStrength`

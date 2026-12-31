@@ -41,6 +41,27 @@ inline const char* shapeMaterialName(int m) {
     }
   }
 
+// (Fix 1658, ours) the materials of the ground that are sand, by the names of the game's files (g3_nature_dunes_plainsand_02_d,
+// g3_desert_plainsand_to_wetsand_01_a...). Those that go over into rock, path, gravel or grass are not: which of the two
+// lies under a foot is in the vertices only
+inline bool sandGround(std::string_view material) {
+  auto has = [&](const char* w) { return material.find(w)!=std::string_view::npos; };
+  if(!has("plainsand") && !has("wavesand") && !has("wetsand") && !has("drysand")) return false;
+  return !has("rock") && !has("stone") && !has("path") && !has("gravel") && !has("grass");
+  }
+
+// (Fix 1657) the height of a swimmer: gCCharacterMovement_PS::PutToGround (Game.dll 0x100e94f0), as of anyone's feet, with
+// the surface of the water less SwimDepth for the floor (0x100e97e9): e = difference^2 / 100000,
+// f = (4e + 1) / (e + 1) * dt / (k * 0.025), k = 2 + 8 * (1 - speed / ForwardSpeedMax) within 2..10; y = (y + f * floor) / (1 + f)
+inline float putToGround(float y, float floor, float speed, float forwardMax, float dt) {
+  const float d = floor-y, e = d*d/100000.f;
+  const float still = 1.f-(forwardMax>0.f ? speed/forwardMax : 0.f);
+  float k = 2.f+8.f*still;
+  k = k<2.f ? 2.f : k>10.f ? 10.f : k;
+  const float f = (4.f*e+1.f)/(e+1.f)*dt/(k*0.025f);
+  return (y+f*floor)/(1.f+f);
+  }
+
 inline constexpr bool canPassTownGate(int reputation) { return reputation>=75; }
 
 // Prefer subjects near the reticle; distance breaks ties and limits the lock to practical range.

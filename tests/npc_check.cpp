@@ -492,6 +492,23 @@ int main() {
     std::fprintf(stderr,"routine or interaction AnchorPoint GUID was not preserved\n");
     return 1;
     }
+  // Fix 1658: the ground of sand by the names of the game's materials
+  for(const char* m:{"g3_nature_dunes_plainsand_02_d.xshmat","g3_nature_dunes_wavesand_01_a.xshmat","g3_desert_plainsand_to_wetsand_01_a.xshmat",
+                     "g3_nature_trans_wetsand_2_myrtanashore_a.xshmat"})
+    if(!g3::rules::sandGround(m)) { std::fprintf(stderr,"%s is sand\n",m); return 1; }
+  for(const char* m:{"g3_nature_ground_grass_01_a.xshmat","g3_architecture_sandwall_01_a.xshmat","g3_architecture_sandstone_05_a.xshmat",
+                     "g3_desert_plainsand_to_rock_01_a.xshmat","g3_myrtana_dungeon_stone_02_f_2_plainsand_02_a.xshmat",""})
+    if(g3::rules::sandGround(m)) { std::fprintf(stderr,"%s is no sand\n",m); return 1; }
+  // Fix 1657: a swimmer comes to his height without passing it, and faster the farther he is from it
+  {
+    float y = 0;
+    for(int i=0; i<120; ++i) {
+      const float was = y;
+      y = g3::rules::putToGround(y,-155.f,400.f,400.f,1.f/60.f);
+      if(y>was || y<-155.01f) { std::fprintf(stderr,"putToGround went %g -> %g\n",was,y); return 1; }
+      }
+    if(std::fabs(y+155.f)>1.f) { std::fprintf(stderr,"putToGround stopped at %g\n",y); return 1; }
+    }
   // Fix 1640: a blow at a wall without a material crashed the game (a null name); None and the gaps are "earth"
   for(int m=-1; m<=32; ++m) {
     const char* name = g3::rules::shapeMaterialName(m);
