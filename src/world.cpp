@@ -9643,6 +9643,8 @@ void World::updateNpcs(const Float3& hero, float dt, uint8_t frame) {
       c.stepMotion = c.cur;
       c.stepTime = stepTime;
       }
+    else if(!c.person && !orcFeet && dt>0.f && currentMotion.name.find("_move_")!=std::string::npos)
+      creaturePrints(n,c,stepTime);                        // (Fix 1660)
     else {
       c.stepMotion = -1;
       c.stepTime = 0;
@@ -10177,7 +10179,8 @@ void World::collisionFill(ColBuild& b) {
           col.surf.push_back(s.material);
           uint8_t sand = 0;                              // (Fix 1658)
           if(list==0 && s.sand!=nullptr)
-            for(auto& r:*s.sand) if(i>=r.first && i<r.second) { sand = 1; break; }
+            for(auto& r:*s.sand) if(i>=r.from && i<r.to) { sand = r.kind; break; }
+          if(sand==0) sand = s.material==20 ? 1 : s.material==11 ? 2 : 0;       // (Fix 1659) eEShapeMaterial Sand, Snow
           col.sand.push_back(sand);
           col.dmg.push_back(s.envDamage);
           col.triBox.push_back({mnx,mxx,mnz,mxz});
@@ -10202,7 +10205,8 @@ void World::collisionApply(ColBuild& b, bool async) {
                     " build_ms=" + std::to_string(b.buildUs/1000) + (async ? " on its thread" : " at once") +
                     " (the list " + std::to_string(b.snapshotUs/1000) + " ms on the main thread, Fix 1239)" +
                     ", water " + std::to_string(col.waterTris.size()/3) +
-                    ", sand " + std::to_string(std::count(col.sand.begin(),col.sand.end(),uint8_t(1)));
+                    ", sand " + std::to_string(std::count(col.sand.begin(),col.sand.end(),uint8_t(1))) +
+                    ", snow " + std::to_string(std::count(col.sand.begin(),col.sand.end(),uint8_t(2)));
     if(b.maskedTris>0) {
       l += ", " + std::to_string(b.maskedTris) + " of them alpha-tested parts of " + std::to_string(b.maskedMeshes.size()) +
            " models with a collision shape:";
@@ -11959,7 +11963,8 @@ const World::GpuMesh* World::mesh(const std::string& name) {
         if(!plant && !part.water && part.cutoff<=0 && part.blend==0) {
           const uint32_t from = uint32_t(gm->solidIdx.size());
           gm->solidIdx.insert(gm->solidIdx.end(),ibo.begin()+part.first,ibo.end());
-          if(g3::rules::sandGround(g3::lowerName(mk))) gm->sandIdx.push_back({from,uint32_t(gm->solidIdx.size())});   // (Fix 1658)
+          if(const int kind = g3::rules::printGround(g3::lowerName(mk)); kind!=0)     // (Fix 1658)
+            gm->sandIdx.push_back({from,uint32_t(gm->solidIdx.size()),uint8_t(kind)});
           }
         // alpha-tested but not a plant (wooden walls with gaps, fences, palisades): kept apart, solid only for
         // entities with a collision shape (the game collides with the eCCollisionShape_PS of the entity, its cooked

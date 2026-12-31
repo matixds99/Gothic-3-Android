@@ -174,5 +174,5 @@ Od Fix 1553 plan pracy z DLL prowadzimy w `x86.md` (otwarte punkty niżej przeni
 - Ruch nóg (Fix 1653): mieszanie przodu z bokiem (`Game.dll` 0x100db690) i start od nowa przy ostrym skręcie (0x10308548); to samo mieszanie według prędkości u bohatera (ma tempo według prędkości, ale nie mieszanie); obrót w miejscu ruchem `Turn` (0x100d9d80).
 - Wyhamowanie (`MoveDecceleration`) także przy dojściu do miejsca rutyny (Fix 1654 ma je tylko towarzysz).
 - Mokre ciało (Fix 1656): broń, tarcza i pochodnia zostają suche; deszcz nie moczy; stan nie jest w zapisie.
-- Ślady stóp (Fix 1658): stworzenia (łapy, kopyta, racice), śnieg w Nordmarze, miejsca, gdzie piasek przechodzi w skałę lub trawę (wagi w wierzchołkach), ślady obu stóp po lądowaniu.
+- Ślady stóp (Fix 1658): ~~stworzenia (łapy, kopyta, racice), śnieg w Nordmarze~~ (Fix 1659–1660); miejsca, gdzie piasek przechodzi w skałę lub trawę (wagi w wierzchołkach), ślady obu stóp po lądowaniu.
 - Efekty `eff_step_human_*_sand` i `_snow` z `g3.efm`: w żadnym logu ich jeszcze nie było; sprawdzić w Varancie i Nordmarze, co zawierają.

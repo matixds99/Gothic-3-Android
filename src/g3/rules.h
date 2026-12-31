@@ -41,13 +41,16 @@ inline const char* shapeMaterialName(int m) {
     }
   }
 
-// (Fix 1658, ours) the materials of the ground that are sand, by the names of the game's files (g3_nature_dunes_plainsand_02_d,
-// g3_desert_plainsand_to_wetsand_01_a...). Those that go over into rock, path, gravel or grass are not: which of the two
+// (Fix 1658-1659, ours) the ground that takes a footprint, by the names of the game's materials: 1 sand
+// (g3_nature_dunes_plainsand_02_d, g3_desert_plainsand_to_wetsand_01_a...), 2 snow (g3_nature_ground_snow_01_b,
+// g3_nature_forest_snowground_01_a...), else 0. Those that go over into rock, gravel or grass are not: which of the two
 // lies under a foot is in the vertices only
-inline bool sandGround(std::string_view material) {
+inline int printGround(std::string_view material) {
   auto has = [&](const char* w) { return material.find(w)!=std::string_view::npos; };
-  if(!has("plainsand") && !has("wavesand") && !has("wetsand") && !has("drysand")) return false;
-  return !has("rock") && !has("stone") && !has("path") && !has("gravel") && !has("grass");
+  if(has("rock") || has("stone") || has("gravel") || has("grass") || has("wall") || has("roof") || has("tree")) return 0;
+  if(has("snow")) return 2;
+  if(has("path")) return 0;
+  return has("plainsand") || has("wavesand") || has("wetsand") || has("drysand") ? 1 : 0;
   }
 
 // (Fix 1657) the height of a swimmer: gCCharacterMovement_PS::PutToGround (Game.dll 0x100e94f0), as of anyone's feet, with

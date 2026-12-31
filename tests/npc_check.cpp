@@ -492,13 +492,16 @@ int main() {
     std::fprintf(stderr,"routine or interaction AnchorPoint GUID was not preserved\n");
     return 1;
     }
-  // Fix 1658: the ground of sand by the names of the game's materials
-  for(const char* m:{"g3_nature_dunes_plainsand_02_d.xshmat","g3_nature_dunes_wavesand_01_a.xshmat","g3_desert_plainsand_to_wetsand_01_a.xshmat",
-                     "g3_nature_trans_wetsand_2_myrtanashore_a.xshmat"})
-    if(!g3::rules::sandGround(m)) { std::fprintf(stderr,"%s is sand\n",m); return 1; }
-  for(const char* m:{"g3_nature_ground_grass_01_a.xshmat","g3_architecture_sandwall_01_a.xshmat","g3_architecture_sandstone_05_a.xshmat",
-                     "g3_desert_plainsand_to_rock_01_a.xshmat","g3_myrtana_dungeon_stone_02_f_2_plainsand_02_a.xshmat",""})
-    if(g3::rules::sandGround(m)) { std::fprintf(stderr,"%s is no sand\n",m); return 1; }
+  // Fix 1658, 1659: the ground that takes a footprint, by the names of the game's materials
+  for(auto& [m,kind]:std::initializer_list<std::pair<const char*,int>>{
+        {"g3_nature_dunes_plainsand_02_d.xshmat",1},{"g3_nature_dunes_wavesand_01_a.xshmat",1},{"g3_desert_plainsand_to_wetsand_01_a.xshmat",1},
+        {"g3_nature_trans_wetsand_2_myrtanashore_a.xshmat",1},
+        {"g3_nature_ground_snow_01_b.xshmat",2},{"g3_nature_forest_snowground_01_a.xshmat",2},{"g3_nature_snow_path_01_a.xshmat",2},
+        {"g3_nature_trans_grass_snow_01_a.xshmat",0},{"g3_object_stone_snow_05.xshmat",0},
+        {"g3_nature_ground_grass_01_a.xshmat",0},{"g3_architecture_sandwall_01_a.xshmat",0},{"g3_architecture_sandstone_05_a.xshmat",0},
+        {"g3_desert_plainsand_to_rock_01_a.xshmat",0},{"g3_desert_plainsand_to_path_01_a.xshmat",0},
+        {"g3_myrtana_dungeon_stone_02_f_2_plainsand_02_a.xshmat",0},{"",0}})
+    if(g3::rules::printGround(m)!=kind) { std::fprintf(stderr,"%s: ground %d, not %d\n",m,g3::rules::printGround(m),kind); return 1; }
   // Fix 1657: a swimmer comes to his height without passing it, and faster the farther he is from it
   {
     float y = 0;

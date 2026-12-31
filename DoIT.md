@@ -1445,5 +1445,6 @@ podniesione przedmioty, sektory historii). Zgadywane: `QuickSlot` 1..9 → miejs
 - Fix 1656 **[nasze]**: mokre ciało po wyjściu z wody (gra nie ma takiego efektu); czas schnięcia 90 s, przyciemnienie, połysk i nierówna krawędź to nasze liczby. Bez wyłącznika na prośbę użytkownika.
 - Fix 1653 **[nasze]**: postać zwalnia (do 1/4), dopóki nie odwróci się w stronę drogi; jak gra prowadzi ją po łuku (`ProcessMovements`), nie jest odczytane.
 - Fix 1655 **[nasze]**: ktoś, kto wypadnie z walki leżąc (sektor wyłączony), leży jeszcze 5 s i wstaje.
-- Fix 1658 **[nasze]**: ślady stóp na piasku (kształt, 31 × 13 cm, u orków 1,35×, 60 s, 320 sztuk, 18–26 m, ciemność 0,42) i rozpoznawanie piasku po nazwie materiału.
+- Fix 1658 **[nasze]**: ślady stóp na piasku (kształt, 31 × 13 cm, u orków 1,35×, 60 s, 640 sztuk, 18–26 m, ciemność 0,42) i rozpoznawanie piasku po nazwie materiału.
 - Fix 1657 **[nasze]**: płynąc w bok, bohater obraca się w stronę ruchu (gra nie ma takiego ruchu, jej zachowania nie odczytano).
+- Fix 1659–1660 **[nasze]**: ślady na śniegu (kolor, ciemność 0,38) i stworzeń: rysunek stopy według gatunku (lista `soleOf` w `src/footprints.cpp`), stopa = wierzchołki kończyny w dolnych 4% wysokości modelu, postawienie nogi = zejście do dolnej 1/5 jej drogi w ruchu.

@@ -1462,6 +1462,7 @@ class World {
       uint32_t                 lodCount[3] = {0,0,0};
       uint32_t countAt(uint8_t lod) const { return lod>0 && lod<3 && lodCount[lod]>0 ? lodCount[lod] : count; }
       };
+    struct PrintRange { uint32_t from = 0, to = 0; uint8_t kind = 0; };   // (Fix 1658) of solidIdx; kind: rules::printGround
     struct GpuMesh {
       Tempest::VertexBuffer<g3::Vertex> vbo;
       Tempest::IndexBuffer<uint32_t>    ibo;
@@ -1472,7 +1473,7 @@ class World {
       std::vector<Float3>               torchTips; // (Fix 1339) the tips of the torches modelled into it (model space)
       std::vector<Float3>               cpuPos;    // collision: positions and the indices of the solid parts
       std::vector<uint32_t>             solidIdx;
-      std::vector<std::pair<uint32_t,uint32_t>> sandIdx;   // (Fix 1658) from..to of solidIdx: ground of sand
+      std::vector<PrintRange>           sandIdx;    // (Fix 1658) its ground of sand and snow
       // the alpha-tested parts (not plants, water or blended): solid only when the entity has a collision shape
       // (eCCollisionShape_PS) - the wooden walls of Ardea are masked and the people walked through them
       std::vector<uint32_t>             maskedIdx;
@@ -2787,7 +2788,7 @@ class World {
       float                              x0 = 0, z0 = 0;
       std::vector<Float3>                tris;           // 3 points per triangle, world space
       std::vector<uint8_t>               surf;           // per triangle: Surface
-      std::vector<uint8_t>               sand;           // (Fix 1658) per triangle: 1 ground of sand (rules::sandGround)
+      std::vector<uint8_t>               sand;           // (Fix 1658) per triangle: 1 ground of sand, 2 of snow, else 0
       std::vector<uint16_t>              dmg;            // (Fix 1400) per triangle: 1 + its entity's gCDamage_PS in envDamages, 0 none
       std::vector<std::vector<uint32_t>> buckets;        // triangles touching each square
       std::vector<Float3>                waterTris;      // the water surfaces, 3 points per triangle
@@ -2808,14 +2809,14 @@ class World {
       const std::vector<uint32_t>* solid = nullptr;
       const std::vector<uint32_t>* masked = nullptr;
       const std::vector<uint32_t>* water = nullptr;
-      const std::vector<std::pair<uint32_t,uint32_t>>* sand = nullptr;   // (Fix 1658) GpuMesh::sandIdx
+      const std::vector<PrintRange>* sand = nullptr;   // (Fix 1658) GpuMesh::sandIdx
       Mat4                         model;
       uint8_t                      material = 0;
       uint16_t                     envDamage = 0;      // (Fix 1400) Instance::envDamage
       bool                         useMasked = false;
       const void*                  meshId = nullptr;   // for the names in the log
       };
-    struct ColMeshCopy { std::vector<Float3> pos; std::vector<uint32_t> solid, masked, water; std::vector<std::pair<uint32_t,uint32_t>> sand; };
+    struct ColMeshCopy { std::vector<Float3> pos; std::vector<uint32_t> solid, masked, water; std::vector<PrintRange> sand; };
     struct ColBuild {
       Collision                                 col;
       std::vector<ColSource>                    src;
@@ -2967,14 +2968,31 @@ class World {
     const g3::DecalTemplate*          decalTemplate(const std::string& guid, int& texSlot);
     bool                              spawnDecal(const g3::DecalTemplate& d, int tex, const Float3& at, float delay);
     void                              updateDecals(float dt);
-    // (Fix 1658, ours) footprints in the sand (src/footprints.cpp)
-    struct FootPrint { Float3 at[4]; float age = 0; bool right = false; };
+    // (Fix 1658-1660, ours) footprints in the sand and the snow (src/footprints.cpp)
+    struct FootPrint { Float3 at[4], mid; float age = 0; bool right = false, snow = false; uint8_t sole = 0; };
     std::deque<FootPrint>             prints;
     Tempest::Texture2d                printTex;
-    static constexpr size_t           kPrintVerts = 320*6;
-    int                               printSlot = -1, printsLogged = 0;
+    static constexpr size_t           kPrints = 640, kPrintVerts = kPrints*6;    // the newest ones
+    int                               printSlot = -1, printsLogged[2] = {0,0};
     std::unordered_map<std::string,bool> stepMarks;        // an effect of a step -> it leaves a mark of its own
     std::string                       stepEffectName;      // the last one stepEffect asked for
+    std::unordered_set<std::string>   creaturePrintLogged;
+    // the feet of a kind of creature (bind pose: the middle of the sole, its size, the bone) and, for each of its motions,
+    // when and where each comes down (the space of the model)
+    struct Foot { int bone = -1; Float3 at; float longs = 0, wide = 0; bool right = false; };
+    struct Footfall { float t = 0; int foot = 0; Float3 at, dir; };
+    struct CreatureFeet {
+      bool              read = false;
+      int               sole = 0;
+      std::vector<Foot> feet;
+      mutable std::unordered_map<const g3::Motion*,std::vector<Footfall>> falls;
+      };
+    std::unordered_map<std::string,CreatureFeet> feetOf;
+    const CreatureFeet&               creatureFeet(const NpcChar& c, const std::string& kind);
+    const std::vector<Footfall>&      footfalls(const NpcChar& c, int clip, const CreatureFeet& cf);
+    void                              creaturePrints(Npc& n, NpcChar& c, float now);
+    int                               printGroundAt(const Float3& at, float feetY, Float3& hit, Float3& n) const;
+    bool                              layPrint(int sole, const Float3& mid0, float feetY, const Float3& dir, float L, float W, bool right);
     bool                              stepLeavesMark(const std::string& effect);
     void                              footPrint(bool right, const Float3& feet, float yaw, float scale, const g3::Skeleton* sk,
                                                 const std::vector<g3::Affine>* mats, const Mat4& model, const std::string& who);
