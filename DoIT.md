@@ -1442,7 +1442,7 @@ podniesione przedmioty, sektory historii). Zgadywane: `QuickSlot` 1..9 → miejs
 - **[nasze]** Fix 1523–1524: fioletowy przycisk szybkiego łupu także przy skrzyniach bez wytrycha. Przy ciele zabiera też broń w promieniu 50 cm. W grze tego nie ma (rozszerzenie quickloot z Fix 983).
 - **[nasze]** Fix 1525: szybki łup skrzyni bez animacji klęczenia, wieka i klucza; broń przy ciele w promieniu 100 cm.
 - **[brak]** Fix 1526: nowa gra przywraca stan portu, ale nie wczytuje świata od nowa jak `gCWorld::RestartWorld`. Coś, co trzymamy na postaciach poza listami z Fix 1518/1526/1527, mogłoby zostać z poprzedniej gry. Przy następnym takim zgłoszeniu szukać w `World::startPlaces` / `Viewer::resetMemories`.
-- Fix 1656 **[nasze]**: mokre ciało po wyjściu z wody (gra nie ma takiego efektu); czas schnięcia 90 s, przyciemnienie (0,58), połysk (3,5% i 5%, Fix 1661) i nierówna krawędź to nasze liczby. Bez wyłącznika na prośbę użytkownika.
+- Fix 1656 **[nasze]**: mokre ciało po wyjściu z wody (gra nie ma takiego efektu); czas schnięcia 90 s, przyciemnienie (0,60), połysk (17% i 10%, Fix 1664) i nierówna krawędź to nasze liczby. Bez wyłącznika na prośbę użytkownika.
 - Fix 1653 **[nasze]**: postać zwalnia (do 1/4), dopóki nie odwróci się w stronę drogi; jak gra prowadzi ją po łuku (`ProcessMovements`), nie jest odczytane.
 - Fix 1655 **[nasze]**: ktoś, kto wypadnie z walki leżąc (sektor wyłączony), leży jeszcze 5 s i wstaje.
 - Fix 1658 **[nasze]**: ślady stóp na piasku (kształt, 31 × 13 cm, u orków 1,35×, 60 s, 640 sztuk, 18–26 m, ciemność 0,42) i rozpoznawanie piasku po nazwie materiału.

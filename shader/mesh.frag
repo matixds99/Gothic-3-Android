@@ -165,7 +165,7 @@ void main() {
   if(inLm.w < 0.0) {
     float edge = inLm.x + 3.0 * sin(inUV.x * 41.0) + 2.0 * sin(inUV.y * 67.0 + inUV.x * 23.0);
     wet = clamp(-inLm.w, 0.0, 1.0) * (1.0 - smoothstep(inLm.y - 6.0, inLm.y + 8.0, edge));
-    tex.rgb *= mix(vec3(1.0), vec3(0.58, 0.57, 0.56), wet);
+    tex.rgb *= mix(1.0, 0.60, wet);
     }
 #endif
   vec3  n     = normalize(inNormal);
@@ -271,17 +271,14 @@ void main() {
     float ph = pow(max(dot(r, e), 0.0), pw);
     color += sc * scene.sunSpec.rgb * (ph * lit * (1.0 - farK));
     }
-  // (Fix 1656, 1661) the film of water, ours: mostly the darker cloth; a faint shine by the angle and a small glint of the
-  // sun. Before (0.45 of the sky at the edge, 0.35 of the sun): through the curve of the picture (exposure 2.85, gamma
-  // 0.6) a bright blue outline and plastic patches. The shine nearly without the colour of the sky: cloth is rough, and
-  // at the edge of a body the ground behind it is mirrored rather than the sky
+  // (Fix 1656, 1664) wet cloth, ours: darker (above) and a soft shine without a colour - the bright sky overhead and the
+  // sun in the relief of the cloth. Before: 1656 the sky at the edges, a bright blue outline; 1661 nothing to be seen
   if(wet > 0.01) {
     vec3  we  = normalize(scene.camera.xyz - inWorld);
-    float wf  = 0.003 + 0.035 * pow(1.0 - max(dot(n, we), 0.0), 5.0);
-    vec3  sky = hemisphere(reflect(-we, n));
-    color += mix(vec3(dot(sky, vec3(0.212, 0.715, 0.072))), sky, 0.2) * (wf * wet * clamp(inAO, 0.0, 1.0));
-    if(nl > 0.0)
-      color += sunColor * (0.05 * wet * lit * pow(max(dot(reflect(-sunDir, n), we), 0.0), 60.0));
+    float sky = max(dot(hemisphere(vec3(0.0, 1.0, 0.0)), vec3(0.212, 0.715, 0.072)), 0.0) * clamp(inAO, 0.0, 1.0);
+    float top = pow(max(dot(n, normalize(we + vec3(0.0, 1.0, 0.0))), 0.0), 6.0);
+    float hs  = pow(max(dot(n, normalize(we + sunDir)), 0.0), 18.0);
+    color += (vec3(sky * 0.17 * top) + sunColor * (0.10 * hs * lit * step(0.001, nl))) * wet;
     }
 #endif
   color = mix(color, fogTint, fogAt(inFog));   // (Fix 1168) FogColor of the weather, FogStart..FogEnd
