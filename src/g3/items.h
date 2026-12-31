@@ -139,6 +139,17 @@ bool templateFloat(const std::vector<uint8_t>& data, const char* name, float& ou
 bool templateVector(const std::vector<uint8_t>& data, const char* name, float out[3]);
 // a bool property of a template (a byte); false: absent
 bool templateBool(const std::vector<uint8_t>& data, const char* name, bool& out);
+
+// (Fix 1666) The shapes of eCCollisionShape_PS of a template as eCCollisionShape::Read takes them (Engine.dll 0x1018bd30):
+// the property block (ShapeType, Group), then u16 FileVersion and the shape itself. Capsule (eECollisionShapeType 4,
+// bCCapsule): the length of the cylinder, the radius, the matrix (its row 1 is the axis), the centre; box (3,
+// bCOrientedBox): the centre, the half sides, the matrix; sphere (5, bCSphere): the radius, the centre
+struct TemplateShape {
+  int   type = 0, group = 0;       // eECollisionShapeType, eEShapeGroup (6 Movement, 7 WeaponTrigger)
+  float length = 0, radius = 0;
+  float centre[3] = {0,0,0}, axis[3] = {0,1,0}, half[3] = {0,0,0};
+  };
+std::vector<TemplateShape> templateShapes(const std::vector<uint8_t>& data, std::string* why = nullptr);
 // an enum of gCNPC_PS (PoliticalAlignment, Species, AttitudeToPlayer2...): its value, -1 if not there. The orders
 // of the enums (from the names in Game.dll): docs/formats.md, "Postacie"
 int npcTemplateEnum(const std::vector<uint8_t>& data, const char* name, const char* enumType = nullptr);

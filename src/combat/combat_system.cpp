@@ -1,4 +1,5 @@
 #include "combat/combat_system.h"
+#include "combat/body_shape.h"
 #include "combat/damage.h"
 #include "combat/hit_detection.h"
 #include "combat/targeting.h"
@@ -268,6 +269,11 @@ bool CombatSystem::playerSpecial(FighterId id) {
   return startAction(*f,sp);
   }
 
+// (Fix 1666) the room of a fighter's body: the capsule of its template, lying along a creature
+static BodyOutline outlineOf(const FighterData& d, const IPhysicsBody& b) { return {b.position(),b.yaw(),d.radius,d.front,d.back}; }
+// how far the one striking reaches past its middle: a long creature a little past its own front
+static float ownReach(const FighterData& d, float range) { return range+d.radius+bodyExtra(range,d.front); }
+
 CombatSystem::Fighter* CombatSystem::downedFoe(const Fighter& f, bool fallback) {
   if(!f.body) return nullptr;
   Fighter* best = nullptr;
@@ -349,9 +355,9 @@ float CombatSystem::costOf(Action a) const {
 // kept upright by CorrectWeaponTrigger (0x100e4f90). OnTouchDamage (Script_Game.dll 0x100b47b0) gives the blow to
 // DoLogicalDamage when the weapon touches a shape of group 7 (or 6, the movement shape). In the port's terms (an
 // upright capsule from its feet, the whole height): radius + 100, height + 300, the feet 150 lower - the same middle
-Capsule CombatSystem::weaponTrigger(const Fighter& v) {
+Capsule CombatSystem::weaponTrigger(const Fighter& v, const Vec3& from) {
   const float g = tuning_.weaponTriggerGrow;
-  Capsule c{v.body ? v.body->position() : Vec3{},v.data.radius,v.data.height};
+  Capsule c{v.body ? bodyNearest(outlineOf(v.data,*v.body),from) : Vec3{},v.data.radius,v.data.height};
   c.feet.y -= g*1.5f;
   c.radius += g;
   c.height += g*3.f;
@@ -822,7 +828,8 @@ void CombatSystem::carry(Fighter& f, float dt) {
     if(auto* t = find(f.target); t && t->body && t->state!=State::Dead) {
       const Vec3 d = flat(t->body->position()-f.body->position());
       if(dot(d,f.carryDir)>0.f) {
-        const float room = length(d)-t->data.radius-f.data.radius-tuning_.lungeStopGap;
+        Vec3 dir;
+        const float room = bodyGap(outlineOf(f.data,*f.body),outlineOf(t->data,*t->body),dir)-tuning_.lungeStopGap;
         step = std::min(step,std::max(0.f,room));
         }
       }
@@ -890,7 +897,7 @@ void CombatSystem::commitMove(Fighter& f, float /*dt*/) {
 bool CombatSystem::inCone(const Fighter& f, const Fighter& t) const {
   if(!f.body || !t.body) return false;
   if(!sameCombatArea(f.body->position(),t.body->position())) return false;
-  const Vec3 d = flat(t.body->position()-f.body->position());
+  const Vec3 d = flat(bodyNearest(outlineOf(t.data,*t.body),f.body->position())-f.body->position());
   const float dist = length(d);
   if(dist<1.f) return true;
   if(dist-t.data.radius>tuning_.softLockRange*1.3f) return false;
@@ -994,12 +1001,12 @@ void CombatSystem::softLock(Fighter& f) {
     const Fighter& v = *vp;
     if(&v==&f || !v.body || v.state==State::Dead) continue;
     if(f.data.hero && (!v.data.targetable || protectedFromHero(v.data) ||
-       length(flat(v.body->position()-f.body->position()))>tuning_.softLockRange*(v.id==f.target ? 1.3f : 1.f)+v.data.radius ||
+       length(flat(bodyNearest(outlineOf(v.data,*v.body),f.body->position())-f.body->position()))>tuning_.softLockRange*(v.id==f.target ? 1.3f : 1.f)+v.data.radius ||
        !targetVisible(f,v))) continue;
     if(protectedConflict(f.data,v.data)) continue;
     if(!f.data.hero && v.data.team==f.data.team && v.target!=f.id) continue;
     TargetCandidate c;
-    c.id = v.id; c.pos = v.body->position(); c.radius = v.data.radius;
+    c.id = v.id; c.pos = bodyNearest(outlineOf(v.data,*v.body),f.body->position()); c.radius = v.data.radius;
     c.hostile = v.target==f.id || (v.data.team!=f.data.team && v.data.team!=kBystanders);
     cands.push_back(c);
     }
@@ -1089,11 +1096,11 @@ void CombatSystem::separate() {
       if(!a.body || !b.body || a.state==State::Dead || b.state==State::Dead) continue;
       const Vec3 pa = a.body->position(), pb = b.body->position();
       if(std::fabs(pa.y-pb.y)>std::max(a.data.height,b.data.height)) continue;
-      Vec3 d = flat(pb-pa);
-      float dist = length(d);
-      const float over = a.data.radius+b.data.radius+tuning_.separationMargin-dist;
+      Vec3 d;
+      float over = tuning_.separationMargin-bodyGap(outlineOf(a.data,*a.body),outlineOf(b.data,*b.body),d);
       if(over<=0.f) continue;
-      d = dist>1e-3f ? d*(1.f/dist) : forwardOf(a.body->yaw());
+      // (Fix 1666) a long body that turns comes into the others with its whole length: apart at 5 m/s, no jump (ours)
+      if(a.data.front>0.f || b.data.front>0.f) over = std::min(over,500.f*std::max(frameDt_,1.f/120.f));
       const float ma = std::max(1.f,a.data.phys.mass), mb = std::max(1.f,b.data.phys.mass);
       const Vec3 movedA = a.body->moveAndSlide(d*(-over*mb/(ma+mb)));
       const Vec3 movedB = b.body->moveAndSlide(d*(over*ma/(ma+mb)));
@@ -1197,10 +1204,10 @@ void CombatSystem::strikes(Fighter& f) {
     if(single)
       if(const Fighter* t = find(f.target); t && t->body && t->state!=State::Dead && !t->unconscious &&
          !protectedFromHero(t->data) && !f.struck.count(t->id)) {
-        const Capsule body{t->body->position(),t->data.radius,t->data.height};
+        const Capsule body{bodyNearest(outlineOf(t->data,*t->body),pos),t->data.radius,t->data.height};
         // (Fix 1172) the blade against the WeaponTrigger of the target (the bones only give where it met)
-        const Capsule cap = blade ? weaponTrigger(*t) : body;
-        targetInReach = inReachAndArc(pos,yaw,r+f.data.radius,arcNow,cap);
+        const Capsule cap = blade ? weaponTrigger(*t,pos) : body;
+        targetInReach = inReachAndArc(pos,yaw,ownReach(f.data,r),arcNow,cap);
         if(targetInReach && !blade) targetInReach = bodiesOverlapVertically(pos,f.data.height,cap);
         Vec3 met;
         HitContactResult c;
@@ -1212,7 +1219,7 @@ void CombatSystem::strikes(Fighter& f) {
     // (Fix 1172) for the log of a blow that meets nothing: how near the blade came to the WeaponTrigger of the target
     if(blade && f.data.hero)
       if(const Fighter* t = find(f.target); t && t->body && t->state!=State::Dead && f.struck.empty()) {
-        const Capsule cap = weaponTrigger(*t);
+        const Capsule cap = weaponTrigger(*t,pos);
         const float gap = segmentDistance(a,b,cap.a(),cap.b())-cap.radius-f.weapon.bladeRadius;
         if(f.missGap<0.f || std::max(0.f,gap)<f.missGap) {
           f.missGap = std::max(0.f,gap);
@@ -1238,10 +1245,10 @@ void CombatSystem::strikes(Fighter& f) {
       if(f.data.team==kBystanders && v.id!=f.target) continue;
       if(single && targetInReach && v.id!=f.target) continue;
       if(!tuning_.cleave && !f.struck.empty()) break;
-      const Capsule body{v.body->position(),v.data.radius,v.data.height};
+      const Capsule body{bodyNearest(outlineOf(v.data,*v.body),pos),v.data.radius,v.data.height};
       // (Fix 1172) a blade strikes what it touches of the WeaponTrigger (OnTouchDamage 0x100b47b0), not the bones
-      const Capsule cap = blade ? weaponTrigger(v) : body;
-      if(!inReachAndArc(pos,yaw,r+f.data.radius,arcNow,cap)) continue;
+      const Capsule cap = blade ? weaponTrigger(v,pos) : body;
+      if(!inReachAndArc(pos,yaw,ownReach(f.data,r),arcNow,cap)) continue;
       if(!blade && !bodiesOverlapVertically(pos,f.data.height,cap)) continue;
       Vec3 point = body.feet+Vec3{0,body.height*0.6f,0};
       bool met = true;
@@ -1316,7 +1323,8 @@ void CombatSystem::strikes(Fighter& f) {
         Vec3 to = flat(v->body->position()-f.body->position());
         const float dist = length(to);
         // not into the body of the other (its radius, the own, the margin of the separation)
-        const float room = dist-(f.data.radius+v->data.radius+tuning_.separationMargin);
+        Vec3 dir;
+        const float room = bodyGap(outlineOf(f.data,*f.body),outlineOf(v->data,*v->body),dir)-tuning_.separationMargin;
         const float step = std::min({gap,tuning_.stepInSpeed*frameDt_,tuning_.stepInMax-f.stepped,std::max(0.f,room)});
         if(step>0.5f && dist>1.f) {
           const Vec3 moved = f.body->moveAndSlide(to*(step/dist));
@@ -1337,8 +1345,8 @@ void CombatSystem::strikes(Fighter& f) {
 void CombatSystem::getUpBlow(Fighter& f) {
   Fighter* v = find(f.target);
   if(v==nullptr || !f.body || !v->body || v->state==State::Dead || v->unconscious) { log("fight: " + f.data.name + " get-up blow: no target in front"); return; }
-  const Capsule cap{v->body->position(),v->data.radius,v->data.height};
-  if(!inReachAndArc(f.body->position(),f.body->yaw(),reach(f)+f.data.radius,tuning_.hitArc,cap)) {
+  const Capsule cap{bodyNearest(outlineOf(v->data,*v->body),f.body->position()),v->data.radius,v->data.height};
+  if(!inReachAndArc(f.body->position(),f.body->yaw(),ownReach(f.data,reach(f)),tuning_.hitArc,cap)) {
     log("fight: " + f.data.name + " get-up blow (GetUpAttack 0x1e) misses: " + v->data.name + " out of reach");
     return;
     }
@@ -1473,7 +1481,7 @@ Outcome CombatSystem::resolve(Fighter& att, Fighter& vic, const Vec3& point, boo
   e.normal = e.dir*-1.f;
   if(!bladeContact) {
     const float y = std::clamp(point.y-pv.y,0.f,vic.data.height);
-    e.point = pv+Vec3{0,y,0}+e.normal*vic.data.radius;
+    e.point = bodyNearest(outlineOf(vic.data,*vic.body),pa)+Vec3{0,y,0}+e.normal*vic.data.radius;
     }
   else if(const Vec3 rad = flat(e.point-pv); length(rad)>1.f) e.normal = normalize(rad);
   // the push of this blow (impulse.h): the swing of the blade from the side of its motion (_L: from the left of the

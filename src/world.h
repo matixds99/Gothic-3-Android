@@ -36,6 +36,7 @@
 #include "g3/pak.h"
 #include "mat.h"
 #include "combat/combat_system.h"
+#include "combat/body_shape.h"
 #include "particles.h"
 #include "precipitation.h"
 #include "g3/navmap.h"
@@ -246,6 +247,7 @@ class World {
     // gCNavOffset_PS of a chest: where its user stands (at, on the ground of the world: y of the pose) and the way he
     // looks (yaw as heroYaw: atan2(x, z)); false without a pose in its record. why: what was taken (the log)
     bool  chestPose(const Focus& f, Float3& at, float& yaw, std::string& why) const;
+    float                heroRadius() const { return heroBodyR; }                 // (Fix 1666) the room of the hero's body (cm)
     float                bodyReach(const std::string& kind) const;   // how far past its middle a body reaches (cm)
     // takes it out of the world; false when it is no more there
     bool  takeItem(const Focus& f, g3::ItemTemplate& out, bool* dropped = nullptr);
@@ -1537,6 +1539,7 @@ class World {
     std::unique_ptr<GpuMesh>  heroMesh;
     Mat4                      heroModel;
     bool                      heroVisible = false;
+    float                     heroBodyR = 40.f;     // (Fix 1666) the radius of his Movement capsule (PC_Hero; 40: not read)
     // body: the .xact of the body (an armour puts on another one), materialSwitch: its texture variant. With the hero
     // already built, only his mesh and skin are made anew (on his skeleton: the motions stay bound)
     std::unique_ptr<GpuMesh>  makeHero(const std::string& body = "g3_hero_body_player.xact", int materialSwitch = 0);
@@ -1544,9 +1547,9 @@ class World {
     // brings the deepest point of the blade in the bone capsules of its foe back to their surface (fading in 80 ms
     // when the blade is out again). The game lets its motions pass through the body
     struct BladeStop {
-      int    shoulder = -2;      // the node turned (the upper arm: *_Arm_Arm_1), -2 not looked for, -1 none
-      Float3 axis{};             // model space
-      float  angle = 0;          // radians now
+      bool         looked = false;
+      int          right[3] = {-1,-1,-1}, left[3] = {-1,-1,-1};   // the shoulder (*_Arm_Arm_1), the elbow, the wrist (-1 none)
+      combat::Vec3 pull;         // (Fix 1668) how far the hand is drawn back now (world, cm)
       int    logged = 0;
       };
     struct HeroAnim {
@@ -1600,6 +1603,9 @@ class World {
       bool                                  inHand = false;   // the weapon in the right hand (else on the back)
       int                                   handSlot = -1, backSlot = -1;   // skeleton nodes of the slots
       BladeStop                             stop;                           // (Fix 1499)
+      std::vector<combat::BoneCapsuleDef>   capDefs;                        // (Fix 1667) the capsules of his bones, for the body worn
+      const void*                           capsOf = nullptr;
+      size_t                                capsN = 0;
       Mat4                                  weaponLocal;      // the weapon in the model space of the hero
       Mat4                                  ammoLocal;        // the slot of the right hand (the arrow, the bolt)
       Mat4                                  heldLLocal;       // Slot_LeftHand_Weapon (Fix 1158: HoldStacks left)
@@ -1856,7 +1862,9 @@ class World {
       };
     struct Npc {
       g3::NpcEntry                          e;
-      std::vector<combat::BoneHitCapsule>   hitCaps;    // its bone capsules in the world, posed this frame (fighting)
+      std::vector<combat::BoneHitCapsule>   hitCaps;    // its bone capsules in the world, posed this frame (fighting; a creature by the hero)
+      // (Fix 1666) the room it takes: the Movement capsule of its template (cm, scaled); lying: front and back of its middle
+      float                                 bodyR = 0, bodyFront = 0, bodyBack = 0;   // bodyR 0: not read
       Mat4                                  model;
       Float3                                pos;
       std::string                           title;      // its name in the language of the game (FO_<entity>)
@@ -1916,7 +1924,6 @@ class World {
       // in the fight of src/combat (fight 1): its fighter, the motion the fight plays on it
       combat::FighterId                     fid = combat::kNone;
       int                                   fClip = -1;
-      int                                   stopVictim = -1;   // (Fix 1499) its blade strikes: the npc (-2 the hero, -1 none)
       // (Fix 1492) ZS_Attack_Shoot: the overlay (_O_) of the phase on the upper body, over the legs of the ranged stance
       int                                   rOver = -1;
       float                                 rOverT = 0, rOverRate = 1.f;
@@ -3676,12 +3683,34 @@ class World {
     int                               pathsThisFrame = 0;
     float                             overlapLog = 0;
     Float3                            heroAt;
-    // (Fix 1499) the hero's blade striking (the npc, -1 none) and its blade (the weapon's model space)
-    int                               heroStopVictim = -1;
+    // (Fix 1499) the blade of the hero's weapon (in its model space)
     combat::Vec3                      heroBladeFrom, heroBladeTo;
-    void                              bladeStop(BladeStop& st, const g3::Skeleton& sk, std::vector<g3::Affine>& mats, int handSlot,
+    // self: the npc striking (-1 the hero)
+    void                              bladeStop(BladeStop& st, const g3::Skeleton& sk, std::vector<g3::Affine>& mats, int handSlot, int leftSlot,
                                                 const Mat4& model, const std::function<Mat4()>& weaponLocal, const combat::Vec3& from,
-                                                const combat::Vec3& to, int victim, float dt, const std::string& who);
+                                                const combat::Vec3& to, int self, float dt, const std::string& who);
+    int                               bladeArmLogged = 0;
+    // (Fix 1666-1667, src/bodies.cpp) the room of the bodies and the bones kept apart
+    struct BodyShape { combat::MoveShape m; bool read = false; std::string why; };
+    std::unordered_map<std::string,BodyShape> bodyOf;          // by the template and the model
+    std::vector<uint32_t>             closeBodies;             // the npcs within 25 m of the hero this frame
+    std::vector<combat::BoneHitCapsule> heroCaps;              // the bones of the hero posed this frame (world)
+    bool                              heroBodyRead = false;
+    float                             partsLog = 0;
+    bool                              moveShapeOfTemplate(const std::string& file, combat::MoveShape& out, std::string& why) const;
+    void                              readBody(Npc& n);
+    float                             guessedRadius(const Npc& n) const;
+    combat::BodyOutline               outlineOf(const Npc& n) const;
+    combat::BodyOutline               heroOutline(const Float3& at) const;
+    bool                              stepInto(const Npc& n, const Float3& step, const combat::BodyOutline& o, Float3* plane = nullptr) const;
+    float                             pushWeight(const Npc& n) const;
+    bool                              nearHeroBody(const Npc& n) const;
+    void                              partsApart(float dt);
+    void                              poseHeroCapsules();
+    static std::vector<combat::BoneCapsuleDef> fitCapsules(const g3::Skeleton& sk, const std::vector<g3::Vertex>& bind,
+                                                           const std::vector<g3::Influence>& influences, std::string& why);
+    static void                       poseCapsules(const std::vector<combat::BoneCapsuleDef>& defs, const std::vector<g3::Affine>& mats,
+                                                   const Mat4& model, float scale, std::vector<combat::BoneHitCapsule>& out);
     uint32_t                          partyJoinCount = 0;
     int                               battleGoingOn(const Float3& p) const;   // the battle near p (-1 none)
     bool                              raidersLooked = false;

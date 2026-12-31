@@ -1484,6 +1484,23 @@ z indeksu, 3/3 funkcji pomocniczych, 46/46 stałych pod adresami z 1.75.
 
 `gCInfo_PS::AreConditionsFulfilled` (`Game.dll` 0x101c3370): gdy `ConditionOwnerNearEntity` nie jest pusty, a `GetDistOwnerToEntity` (0x101c2f10) > 500.0 (double 0x10308328), rozmowa jest zamknięta. `GetDistOwnerToEntity`: właściciel i encja przez `eCSceneAdmin::GetEntityByName`; odległość `eCEntity::GetDistanceToEntity` × 0,25 (float 0x10308284), gdy encja ma `gCNPC_PS` (typ zestawu 0x1e), inaczej × 1,0; brak którejś encji: 99999.0 (0x10308280).
 
+## Kształt kolizji w szablonie (Fix 1666)
+
+`eCCollisionShape` w `eCCollisionShape_PS` pliku `.tple` / `.lrentdat` (`eCCollisionShape_PS::Read` `Engine.dll` 0x1017fde0:
+u16 wersja, u32 liczba kształtów; każdy `eCCollisionShape::Read` 0x1018bd30). Po bloku właściwości (`ShapeType`
+`eECollisionShapeType`, `Group` `eEShapeGroup`, `Material`…):
+
+- u16 `FileVersion` (74 w prawie wszystkich),
+- 1 / 6 (siatka): bCString nazwy, od wersji 32 u16 numer zasobu,
+- 3 pudełko `bCOrientedBox`: środek (3 float), połowy boków (3), macierz (9),
+- 4 kapsuła `bCCapsule`: długość walca, promień, macierz (9; wiersz 1 = oś), środek (3),
+- 5 kula `bCSphere`: promień, środek,
+- 7 punkt `bCVector`,
+- potem `bCObjectRefBase::Read`, od wersji 34 granice (`bCBox`), od 61 ostatnie położenie (`bCVector`) – port ich nie czyta.
+
+Kolejność pól w strumieniu jest wzięta z układu w pamięci i ze starszych wersji (`SharedBase.dll`, gdzie jest zapis tych klas,
+nie mamy); `g3::templateShapes` sprawdza, czy macierz jest obrotem, a kształt niezrozumiany wypisuje w logu.
+
 ## Ognik (`Union_Ognik.vdf`, dodatek do Gothic 1/2)
 
 Nie jest to plik Gothic 3; opis służy opcji „Ognik” portu (Fix 1643–1645). Adresy: `UNION_WISP_H.DLL`, część dla Gothic 2 NK.

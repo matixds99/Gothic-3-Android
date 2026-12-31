@@ -521,5 +521,33 @@ int main() {
       return 1;
       }
     }
+  {
+    // (Fix 1666) the shapes of a template: eCCollisionShape::Read - the block, u16 FileVersion, the capsule
+    const std::vector<std::string> strings = {"ShapeType","bTPropertyContainer<enum eECollisionShapeType>","Group","bTPropertyContainer<enum eEShapeGroup>"};
+    auto en = [](uint32_t v) { std::vector<uint8_t> o; append(o,uint16_t(1)); append(o,v); return o; };
+    std::vector<uint8_t> d(14);
+    std::memcpy(d.data(),"GENOMFLE",8);
+    auto shape = [&](uint32_t type, uint32_t group, const std::vector<float>& v) {
+      append(d,uint16_t(0x1e)); append(d,uint32_t(2));
+      property(d,0,1,en(type)); property(d,2,3,en(group));
+      append(d,uint16_t(74));
+      for(float f:v) append(d,f);
+      };
+    shape(4,7,{200,140, 1,0,0, 0,0,-1, 0,1,0, 0,60,10});
+    shape(4,6,{100,40,  1,0,0, 0,0,-1, 0,1,0, 0,60,10});
+    shape(3,6,{0,50,0, 30,50,80, 1,0,0, 0,1,0, 0,0,1});
+    shape(4,6,{100,40,  1,0,0, 0,0.5f,-1, 0,1,0, 0,60,10});       // no rotation: left out
+    const uint32_t table = uint32_t(d.size());
+    std::memcpy(d.data()+10,&table,4);
+    append(d,uint32_t(0xDEADBEEF)); append(d,uint8_t(1)); append(d,uint32_t(strings.size()));
+    for(auto& t:strings) { append(d,uint16_t(t.size())); d.insert(d.end(),t.begin(),t.end()); }
+    std::string why;
+    const auto sh = g3::templateShapes(d,&why);
+    if(sh.size()!=3 || sh[1].group!=6 || sh[1].type!=4 || sh[1].length!=100.f || sh[1].radius!=40.f || sh[1].axis[2]!=-1.f ||
+       sh[1].centre[2]!=10.f || sh[2].half[2]!=80.f || sh[2].centre[1]!=50.f || why.find("1 of 4")!=0) {
+      std::fprintf(stderr,"template shapes: %zu read (%s)\n",sh.size(),why.c_str());
+      return 1;
+      }
+  }
   return 0;
   }

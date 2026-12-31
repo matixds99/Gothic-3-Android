@@ -1,0 +1,490 @@
+// The bodies of the people and the creatures against each other (Fix 1666-1668): how much room each takes (the shape its
+// template moves with), pushed apart; the drawn heads and trunks kept out of each other; the blades held at the surface
+// of the bodies. The game leaves the first to PhysX (the shapes of the group Movement of gCCharacterMovement_PS) and has
+// nothing for the other two: a head in a bite and a blade go through. Those two are ours, asked for by the user.
+#include "world.h"
+#include "world_local.h"
+#include "combat/body_shape.h"
+#include "debuglog.h"
+
+#include <algorithm>
+#include <cmath>
+#include <cstdio>
+
+using namespace Tempest;
+using namespace combat;
+using CVec = combat::Vec3;      // (Tempest has a Vec3 of its own)
+
+static CVec   toC(const Float3& p)       { return {p.x,p.y,p.z}; }
+static Float3 toF(const combat::Vec3& p) { return {p.x,p.y,p.z}; }
+
+// The capsule of the group Movement (eEShapeGroup 6) of a template: eCCollisionShape::Read (Engine.dll 0x1018bd30), the
+// first one, as gCCharacterMovement_PS::CreateDependantShapes (Game.dll 0x100e8370) takes it
+bool World::moveShapeOfTemplate(const std::string& file, MoveShape& out, std::string& why) const {
+  if(file.empty()) { why = "no template"; return false; }
+  const auto shapes = g3::templateShapes(vfs.read(file),&why);
+  for(auto& s:shapes) {
+    if(s.group!=6) continue;
+    const CVec ax{s.axis[0],s.axis[1],s.axis[2]}, at{s.centre[0],s.centre[1],s.centre[2]};
+    char b[200];
+    if(s.type==4) {
+      out = moveShapeOfCapsule(s.length,s.radius,ax,at);
+      std::snprintf(b,sizeof(b),"capsule length %.0f radius %.0f axis %.2f %.2f %.2f middle %.0f %.0f %.0f",double(s.length),double(s.radius),
+                    double(ax.x),double(ax.y),double(ax.z),double(at.x),double(at.y),double(at.z));
+      }
+    else if(s.type==3) {
+      // a box: its narrower half side the radius, the rest of its length the segment
+      const float r = std::min(s.half[0],s.half[2]);
+      out = moveShapeOfCapsule(std::max(0.f,s.half[2]-r)*2.f,r,{0,0,1},at);
+      out.height = s.half[1]*2.f;
+      std::snprintf(b,sizeof(b),"box half sides %.0f %.0f %.0f middle %.0f %.0f %.0f",double(s.half[0]),double(s.half[1]),double(s.half[2]),
+                    double(at.x),double(at.y),double(at.z));
+      }
+    else {
+      out = moveShapeOfCapsule(0.f,s.radius,{0,1,0},{0,0,0});
+      std::snprintf(b,sizeof(b),"sphere radius %.0f",double(s.radius));
+      }
+    if(out.radius<5.f || out.radius>600.f || out.front>1500.f || out.back>1500.f) { why = std::string(b) + " - left out"; return false; }
+    why = b;
+    return true;
+    }
+  why = "no Movement shape read (" + why + ")";
+  return false;
+  }
+
+// The room of a body, once when it is built. The shape of its template; a creature whose model reaches farther forward
+// (the head and the neck of the bind pose) gets its segment up to there - ours: the capsule of the game ends at the
+// breast of many and the head goes through whoever stands before it (a snapper through the hero, 31.12)
+void World::readBody(Npc& n) {
+  if(!n.ch) return;
+  const std::string file = npcTemplateFile(n.e.name);
+  const bool creature = !n.e.kind.empty() && n.e.kind!="orc";
+  float fore = 0.f, aft = 0.f;
+  if(creature)
+    for(auto& v:n.ch->bind) { fore = std::max(fore,v.pos[2]); aft = std::max(aft,-v.pos[2]); }
+  const std::string key = (file.empty() ? "?"+n.e.kind : file) + "/" + std::to_string(n.ch->bind.size());
+  auto it = bodyOf.find(key);
+  if(it==bodyOf.end()) {
+    BodyShape s;
+    s.read = moveShapeOfTemplate(file,s.m,s.why);
+    if(!s.read) { s.m = MoveShape{}; s.m.radius = guessedRadius(n)/std::max(0.1f,n.scale); }
+    s.m.front = std::max(0.f,s.m.front); s.m.back = std::max(0.f,s.m.back);
+    const float gameFront = s.m.front;
+    if(creature && fore-s.m.radius>s.m.front+5.f) s.m.front = std::min(fore-s.m.radius,600.f);
+    if(onLog)
+      onLog("bodies: " + (creature ? n.e.kind : n.e.kind.empty() ? std::string("person") : n.e.kind) + " " + n.e.name + ": Movement shape of " +
+            (file.empty() ? std::string("(no template)") : file) + ": " + s.why + " -> radius " + std::to_string(int(s.m.radius)) + ", front " +
+            std::to_string(int(gameFront)) + ", back " + std::to_string(int(s.m.back)) + " cm" +
+            (creature ? "; the model reaches " + std::to_string(int(fore)) + " cm forward, " + std::to_string(int(aft)) + " back" +
+                        (s.m.front>gameFront ? ": front " + std::to_string(int(s.m.front)) + " (ours, for its head)" : std::string()) : std::string()) +
+            " (eCCollisionShape::Read 0x1018bd30; before radius " + std::to_string(int(guessedRadius(n))) + ", Fix 1666)");
+    it = bodyOf.emplace(key,std::move(s)).first;
+    }
+  const auto& m = it->second.m;
+  n.bodyR = m.radius*n.scale; n.bodyFront = m.front*n.scale; n.bodyBack = m.back*n.scale;
+  }
+
+// The room of a body by its kind: the port's values before Fix 1666, for one whose template gave no shape
+float World::guessedRadius(const Npc& n) const {
+  if(n.e.kind.empty()) return 42.f;
+  if(n.e.kind=="orc")  return 62.f;
+  return std::max(40.f,(30.f+bodyReach(n.e.kind))*n.scale);
+  }
+
+float World::personRadius(const Npc& n) const { return n.bodyR>0.f ? n.bodyR : guessedRadius(n); }
+
+BodyOutline World::outlineOf(const Npc& n) const { return {toC(n.pos),n.yaw,personRadius(n),n.bodyFront,n.bodyBack}; }
+
+BodyOutline World::heroOutline(const Float3& at) const { return {toC(at),0.f,heroBodyR,0.f,0.f}; }
+
+// Would a body moved by step go into another it is coming nearer to
+bool World::stepInto(const Npc& n, const Float3& step, const BodyOutline& o, Float3* plane) const {
+  BodyOutline a = outlineOf(n);
+  CVec dir;
+  const float before = bodyGap(a,o,dir);
+  if(before>step.length()) return false;
+  a.pos = a.pos+toC(step);
+  CVec d2;
+  const float after = bodyGap(a,o,d2);
+  if(after>=0.f || after>=before) return false;
+  if(plane) *plane = toF(dir*-1.f);
+  return true;
+  }
+
+void World::separateNpcs(const Float3& hero) {
+  if(!heroBodyRead) {
+    // the hero: PC_Hero (before 40 cm, the port's)
+    heroBodyRead = true;
+    MoveShape s;
+    std::string file, why;
+    for(auto& f:vfs.find("_pc_hero.tple")) if(f.ends_with("_pc_hero.tple")) { file = f; break; }
+    const bool ok = moveShapeOfTemplate(file,s,why) && s.radius>=15.f && s.radius<=80.f;
+    if(ok) heroBodyR = s.radius;
+    if(onLog) onLog("bodies: the hero: Movement shape of " + (file.empty() ? std::string("(no template)") : file) + ": " + why + " -> radius " +
+                    std::to_string(int(heroBodyR)) + " cm" + (ok ? "" : " (the port's)") + " (Fix 1666)");
+    }
+  closeBodies.clear();
+  for(size_t i=0; i<npcs.size(); ++i) {
+    auto& n = npcs[i];
+    if(!n.ch || n.off || n.down() || n.puppet) continue;    // (a hero form's body is no one to push: src/transform.cpp)
+    const float dx = n.pos.x-hero.x, dz = n.pos.z-hero.z;
+    if(dx*dx+dz*dz<2500.f*2500.f) closeBodies.push_back(uint32_t(i));
+    }
+  // bodies part at most about as fast as one walks (an orc a metre in the hero was put out of him at once: it jumped)
+  const float maxPush = std::max(4.f,260.f*std::max(frameDt,0.016f));
+  for(size_t a=0; a<closeBodies.size(); ++a) {
+    Npc& p = npcs[closeBodies[a]];
+    for(size_t b=a+1; b<closeBodies.size(); ++b) {
+      Npc& q = npcs[closeBodies[b]];
+      if(std::fabs(p.pos.y-q.pos.y)>170.f) continue;
+      const float far = personRadius(p)+personRadius(q)+std::max(p.bodyFront,p.bodyBack)+std::max(q.bodyFront,q.bodyBack);
+      const float dx = q.pos.x-p.pos.x, dz = q.pos.z-p.pos.z;
+      if(dx*dx+dz*dz>=far*far) continue;
+      CVec dir;
+      const float push = -bodyGap(outlineOf(p),outlineOf(q),dir);
+      if(push<=0.f) continue;
+      const float mp = pushWeight(p), mq = pushWeight(q);
+      if(mp<=0 && mq<=0) continue;
+      const float wp = mp/(mp+mq), wq = 1.f-wp;
+      // a little a frame (no jump of the whole overlap at once)
+      const float pmax = std::min(push,maxPush);
+      if(wp>0 && shove(p,-dir.x*pmax*wp,-dir.z*pmax*wp)) placeNpc(p);
+      if(wq>0 && shove(q, dir.x*pmax*wq, dir.z*pmax*wq)) placeNpc(q);
+      }
+    // the hero: pushed off him
+    // (the ghost of a soul travel is in collision group 0x10, MagicSoulTravel: he passes through people)
+    if(!soul.active && pushWeight(p)>0 && std::fabs(p.pos.y-hero.y)<170.f) {
+      CVec dir;
+      const float over = -bodyGap(heroOutline(hero),outlineOf(p),dir);
+      if(over>0.f) {
+        if(onLog && over>15.f && overlapLog<=0) {
+          overlapLog = 1.f;
+          onLog("bodies: " + (p.title.empty() ? p.e.name : p.title) + " pushed off the hero, " + std::to_string(int(over)) + " cm in him (radius " +
+                std::to_string(int(personRadius(p))) + ", front " + std::to_string(int(p.bodyFront)) + ", back " + std::to_string(int(p.bodyBack)) + ")");
+          }
+        const float pmax = std::min(over,maxPush);
+        if(shove(p,dir.x*pmax,dir.z*pmax)) placeNpc(p);
+        }
+      }
+    }
+  }
+
+// the one standing gives way less than the one walking into it: one talking to the hero not at all, one standing
+// still (not fighting) little - the walker goes round (a slave pushed Hamlar a metre away from the hero)
+float World::pushWeight(const Npc& n) const {
+  if(n.e.kind.empty() && n.walk==2 && n.action>0) return 0.f;    // sitting, sleeping
+  if(talkNpc>=0 && size_t(talkNpc)<npcs.size() && &n==&npcs[size_t(talkNpc)]) return 0.f;
+  if(n.defender && n.fight==0 && n.walk==2 && (n.pos-hamlarPost).length()<25.f) return 0.f;
+  if(n.moveSpd<20.f) return 0.2f;
+  return 1.f;
+  }
+
+bool World::bodyInWay(const Float3& from, const Float3& to, float radius, Float3& away, std::string& who) const {
+  float best = 1e30f;
+  bool found = false;
+  const CVec F = flat(toC(from)), T = flat(toC(to));
+  for(auto& n:npcs) {
+    if(!n.ch || n.off || n.down() || std::fabs(n.pos.y-to.y)>180.f) continue;
+    const float r = radius+personRadius(n), far = r+std::max(n.bodyFront,n.bodyBack);
+    const float cx = to.x-n.pos.x, cz = to.z-n.pos.z;
+    if(cx*cx+cz*cz>=far*far) continue;
+    const auto o = outlineOf(n);
+    const float td = length(flat(T-bodyNearest(o,T)));
+    if(td>=r) continue;
+    const CVec near = flat(bodyNearest(o,F));
+    const float fd = length(F-near);
+    if(td>=fd) continue;                 // going away from it (out of it)
+    if(td<best) {
+      best = td; found = true;
+      const CVec d = fd>1.f ? (F-near)*(1.f/fd) : normalize(flat(toC(from-n.pos)));
+      away = toF(d);
+      who = n.title.empty() ? n.e.name : n.title;
+      }
+    }
+  return found;
+  }
+
+bool World::npcBlocks(const Float3& p, float radius) const {
+  const CVec at = toC(p);
+  for(auto& n:npcs) {
+    if(!n.ch || n.down() || n.puppet || std::fabs(n.pos.y-p.y)>=180.f) continue;
+    const float r = radius+personRadius(n), far = r+std::max(n.bodyFront,n.bodyBack);
+    const float dx = n.pos.x-p.x, dz = n.pos.z-p.z;
+    if(dx*dx+dz*dz<far*far && length(flat(at-bodyNearest(outlineOf(n),at)))<r)
+      return true;
+    }
+  return false;
+  }
+
+// The capsules of the bones of a model: each vertex of the bind mesh to its bone of the largest weight, the bones with
+// enough of them get a capsule along the bone over their span (combat::fitBoneCapsules)
+std::vector<BoneCapsuleDef> World::fitCapsules(const g3::Skeleton& sk, const std::vector<g3::Vertex>& bind,
+                                               const std::vector<g3::Influence>& influences, std::string& why) {
+  const size_t count = sk.size();
+  if(count==0 || bind.size()!=influences.size()) return {};
+  SkeletonFitInput in;
+  in.parent.resize(count); in.name.resize(count); in.joint.resize(count);
+  const std::vector<g3::Affine> identity(count);
+  for(size_t i=0; i<count; ++i) {
+    in.parent[i] = sk.parentOf(int(i));
+    in.name[i]   = sk.nodeName(int(i));
+    const g3::Vec3 p = sk.position(identity,int(i));
+    in.joint[i]  = {p.x,p.y,p.z};
+    }
+  in.vertex.resize(bind.size()); in.vertexBone.resize(bind.size());
+  for(size_t v=0; v<bind.size(); ++v) {
+    in.vertex[v] = {bind[v].pos[0],bind[v].pos[1],bind[v].pos[2]};
+    const auto& f = influences[v];
+    int best = -1; float bw = 0.f;
+    for(int k=0; k<g3::Influence::kMax; ++k)
+      if(f.weight[k]>bw) { bw = f.weight[k]; best = f.bone[k]; }
+    in.vertexBone[v] = bw>=0.4f ? best : -1;
+    }
+  return fitBoneCapsules(in,&why);
+  }
+
+void World::fitHitCapsules(Npc& n, NpcChar& c) {
+  c.capsFitted = true;
+  std::string why;
+  c.capDefs = fitCapsules(c.skeleton,c.bind,c.influences,why);
+  if(onLog && bonesLogged.insert(n.e.kind.empty() ? std::string("human") : n.e.kind).second)
+    onLog("fight: bones of " + n.e.name + ": " + why);
+  }
+
+void World::poseCapsules(const std::vector<BoneCapsuleDef>& defs, const std::vector<g3::Affine>& mats, const Mat4& model, float scale,
+                         std::vector<BoneHitCapsule>& out) {
+  out.clear();
+  for(auto& d:defs) {
+    if(size_t(d.bone)>=mats.size()) continue;
+    const g3::Affine& m = mats[size_t(d.bone)];
+    auto pose = [&](const CVec& p) {
+      const Float3 q{m.r[0][0]*p.x+m.r[0][1]*p.y+m.r[0][2]*p.z+m.t[0],
+                     m.r[1][0]*p.x+m.r[1][1]*p.y+m.r[1][2]*p.z+m.t[1],
+                     m.r[2][0]*p.x+m.r[2][1]*p.y+m.r[2][2]*p.z+m.t[2]};
+      return toC(model.transformPoint(q));
+      };
+    out.push_back({d.bone,d.parent,d.part,pose(d.a),pose(d.b),d.radius*scale});
+    }
+  }
+
+void World::poseHitCapsules(Npc& n, NpcChar& c) {
+  if(!c.capsFitted) fitHitCapsules(n,c);
+  poseCapsules(c.capDefs,c.mats,n.model,std::max(0.1f,n.scale),n.hitCaps);
+  }
+
+// (Fix 1667) the bones of the hero as those of the people: fitted once for the body he wears, posed each frame
+void World::poseHeroCapsules() {
+  heroCaps.clear();
+  if(!heroAnim || !heroVisible) return;
+  auto& a = *heroAnim;
+  if(a.capsOf!=a.bind.data() || a.capsN!=a.bind.size()) {
+    a.capsOf = a.bind.data(); a.capsN = a.bind.size();
+    std::string why;
+    a.capDefs = fitCapsules(a.skeleton,a.bind,a.influences,why);
+    if(onLog) onLog("bodies: bones of the hero: " + why + " (Fix 1667)");
+    }
+  poseCapsules(a.capDefs,a.mats,heroModel,1.f,heroCaps);
+  }
+
+// A creature by the hero has its bones posed also when it does not fight: its head swings while it stands and eats
+bool World::nearHeroBody(const Npc& n) const {
+  if(n.e.kind.empty() || n.e.kind=="orc" || !heroVisible) return false;
+  const float dx = n.pos.x-heroAt.x, dz = n.pos.z-heroAt.z, r = 250.f+n.bodyFront+n.bodyBack;
+  return dx*dx+dz*dz<r*r;
+  }
+
+// (Fix 1667, ours - asked for) the drawn bodies kept out of each other: the bones (head, trunk, legs, tail; of a creature
+// also the fore legs, deeper) of one in a fight, or of a creature by the hero, against his and those of its foes. The
+// one that came in goes back by the depth, at most 5.5 m/s (a bite is as fast): seen as stopped by the body, no jump
+void World::partsApart(float dt) {
+  if(dt<=0.f) return;
+  const float most = 550.f*std::min(dt,0.05f);
+  auto creature = [](const Npc& n) { return !n.e.kind.empty() && n.e.kind!="orc"; };
+  auto back = [&](Npc& n, const CVec& dir, float by) {
+    const Float3 was = n.pos;
+    if(by<0.5f || !shove(n,dir.x*by,dir.z*by)) return;
+    placeNpc(n);
+    const CVec d = toC(n.pos-was);
+    for(auto& c:n.hitCaps) { c.a = c.a+d; c.b = c.b+d; }
+    };
+  auto boneName = [&](const Npc& n, int b) { return n.ch && b>=0 ? n.ch->skeleton.nodeName(b) : std::string("?"); };
+  for(size_t a=0; a<closeBodies.size(); ++a) {
+    if(closeBodies[a]>=npcs.size()) continue;
+    Npc& p = npcs[closeBodies[a]];
+    if(p.hitCaps.empty() || p.down() || !p.ch) continue;
+    const float reachP = 200.f+std::max(p.bodyFront,p.bodyBack)+personRadius(p);
+    if(!heroCaps.empty() && !soul.active && pushWeight(p)>0.f) {
+      const float dx = p.pos.x-heroAt.x, dz = p.pos.z-heroAt.z;
+      if(dx*dx+dz*dz<reachP*reachP) {
+        const PartsTouch t = partsDepth(p.hitCaps,heroCaps,creature(p),3.f,12.f);
+        if(t.depth>0.f) {
+          CVec dir = flat(toC(p.pos-heroAt));
+          dir = length(dir)>1.f ? normalize(dir) : forwardOf(p.yaw)*-1.f;
+          if(onLog && t.depth>8.f && partsLog<=0.f) {
+            partsLog = 1.f;
+            onLog("bodies: " + boneName(p,t.boneA) + " of " + p.e.name + " " + std::to_string(int(t.depth)) + " cm in the hero (" +
+                  (heroAnim && t.boneB>=0 ? heroAnim->skeleton.nodeName(t.boneB) : std::string("?")) + "), " + std::to_string(int(std::sqrt(dx*dx+dz*dz))) +
+                  " cm apart: it goes back (Fix 1667, ours)");
+            }
+          back(p,dir,std::min(t.depth,most));
+          }
+        }
+      }
+    if(p.fight!=1) continue;
+    for(size_t b=a+1; b<closeBodies.size(); ++b) {
+      if(closeBodies[b]>=npcs.size()) continue;
+      Npc& q = npcs[closeBodies[b]];
+      if(q.fight!=1 || q.hitCaps.empty() || q.down() || !q.ch) continue;
+      const float dx = q.pos.x-p.pos.x, dz = q.pos.z-p.pos.z, r = reachP+std::max(q.bodyFront,q.bodyBack)+personRadius(q);
+      if(dx*dx+dz*dz>=r*r || std::fabs(p.pos.y-q.pos.y)>250.f) continue;
+      const PartsTouch t0 = partsDepth(p.hitCaps,q.hitCaps,creature(p),3.f,12.f), t1 = partsDepth(q.hitCaps,p.hitCaps,creature(q),3.f,12.f);
+      const float depth = std::max(t0.depth,t1.depth);
+      if(depth<=0.f) continue;
+      CVec dir{dx,0,dz};
+      dir = length(dir)>1.f ? normalize(dir) : forwardOf(p.yaw);
+      const float wp = pushWeight(p), wq = pushWeight(q);
+      if(wp+wq<=0.f) continue;
+      const float by = std::min(depth,most);
+      back(p,dir*-1.f,by*wp/(wp+wq));
+      back(q,dir,by*wq/(wp+wq));
+      }
+    }
+  }
+
+// The arm drawn back: the hand (and all it holds) moved by D (model space) keeping its turn, the elbow bent for it
+static bool drawArm(const g3::Skeleton& sk, std::vector<g3::Affine>& mats, int shoulder, int elbow, int wrist, const CVec& D) {
+  const size_t count = std::min(sk.size(),mats.size());
+  if(shoulder<0 || elbow<0 || wrist<0 || size_t(std::max({shoulder,elbow,wrist}))>=count) return false;
+  auto at = [&](int n) { const g3::Vec3 p = sk.position(mats,n); return CVec{p.x,p.y,p.z}; };
+  const CVec S = at(shoulder), E = at(elbow), W = at(wrist);
+  if(length(E-S)<1.f || length(W-E)<1.f) return false;
+  CVec hand = W+D;
+  const CVec E2 = elbowFor(S,E,W,hand);
+  // the least turn that takes u to v, about p
+  auto turnTo = [](const CVec& u0, const CVec& v0, const CVec& p) {
+    const CVec u = normalize(u0), v = normalize(v0);
+    const float c = std::clamp(dot(u,v),-1.f,1.f);
+    CVec ax{u.y*v.z-u.z*v.y,u.z*v.x-u.x*v.z,u.x*v.y-u.y*v.x};
+    const float s = length(ax);
+    g3::Affine d;
+    const float pp[3] = {p.x,p.y,p.z};
+    float R[3][3] = {{1,0,0},{0,1,0},{0,0,1}};
+    if(s>1e-5f) {
+      ax = ax*(1.f/s);
+      const float t = 1.f-c, x = ax.x, y = ax.y, z = ax.z;
+      const float Q[3][3] = {{t*x*x+c, t*x*y-s*z, t*x*z+s*y},{t*x*y+s*z, t*y*y+c, t*y*z-s*x},{t*x*z-s*y, t*y*z+s*x, t*z*z+c}};
+      std::copy(&Q[0][0],&Q[0][0]+9,&R[0][0]);
+      }
+    for(int i=0; i<3; ++i) { for(int j=0; j<3; ++j) d.r[i][j] = R[i][j]; d.t[i] = pp[i]-(R[i][0]*pp[0]+R[i][1]*pp[1]+R[i][2]*pp[2]); }
+    return d;
+    };
+  auto under = [&](int i, int b) { while(i>=0) { if(i==b) return true; i = sk.parentOf(i); } return false; };
+  const g3::Affine handWas = mats[size_t(wrist)];
+  const g3::Affine d1 = turnTo(E-S,E2-S,S);
+  for(size_t i=0; i<count; ++i) if(under(int(i),shoulder)) mats[i] = g3::affineMul(d1,mats[i]);
+  const g3::Affine d2 = turnTo(at(wrist)-E2,hand-E2,E2);
+  for(size_t i=0; i<count; ++i) if(under(int(i),elbow)) mats[i] = g3::affineMul(d2,mats[i]);
+  // the hand turned as it was, only moved
+  g3::Affine want = handWas;
+  const CVec by = hand-W;
+  want.t[0] += by.x; want.t[1] += by.y; want.t[2] += by.z;
+  const g3::Affine fix = g3::affineMul(want,g3::affineInverse(mats[size_t(wrist)]));
+  for(size_t i=0; i<count; ++i) if(under(int(i),wrist)) mats[i] = g3::affineMul(fix,mats[i]);
+  return true;
+  }
+
+// (Fix 1668, ours - asked for; instead of the turn of the shoulder of Fix 1499) the blade held outside every body near
+// it, all through the fight: the hand drawn back towards the one striking by as much as the blade would be in the body,
+// the elbow bent for it. The blade goes on along its swing over the front of the body - the turn at the shoulder took it
+// to the nearest surface, which was the far side once the blade was past the middle: it jumped through the body
+void World::bladeStop(BladeStop& st, const g3::Skeleton& sk, std::vector<g3::Affine>& mats, int handSlot, int leftSlot, const Mat4& model,
+                      const std::function<Mat4()>& weaponLocal, const CVec& from, const CVec& to, int self, float dt, const std::string& who) {
+  const size_t count = std::min(sk.size(),mats.size());
+  if(handSlot<0 || size_t(handSlot)>=count) return;
+  auto chain = [&](int slot, int out[3]) {
+    out[0] = out[1] = out[2] = -1;
+    if(slot<0 || size_t(slot)>=count) return;
+    std::vector<int> path;                       // from the slot up to the shoulder
+    for(int b=slot; b>=0; b=sk.parentOf(b)) {
+      path.push_back(b);
+      if(sk.nodeName(b).find("_Arm_Arm_1")!=std::string::npos) { out[0] = b; break; }
+      }
+    if(out[0]<0 || path.size()<3) { out[0] = -1; return; }
+    size_t e = path.size()-2;                    // the elbow: the forearm of the name, else the next one down
+    for(size_t k=path.size()-1; k-->1;) if(sk.nodeName(path[k]).find("_Arm_Arm_2")!=std::string::npos) { e = k; break; }
+    size_t w = e-1;                              // the wrist: the hand of the name, else the next one down
+    for(size_t k=e; k-->0;) if(g3::lowerName(sk.nodeName(path[k])).find("hand")!=std::string::npos) { w = k; break; }
+    out[1] = path[e]; out[2] = path[w];
+    };
+  if(!st.looked) {
+    st.looked = true;
+    chain(handSlot,st.right); chain(leftSlot,st.left);
+    if(onLog && bladeArmLogged<12) {
+      ++bladeArmLogged;
+      onLog("blade stop: " + who + (st.right[0]>=0 ? " draws back its arm: " + sk.nodeName(st.right[0]) + " / " + sk.nodeName(st.right[1]) + " / " + sk.nodeName(st.right[2]) :
+            std::string(" has no arm found (*_Arm_Arm_1): its blade is not held")) + " (Fix 1668)");
+      }
+    }
+  if(st.right[0]<0) return;
+  const CVec me = self>=0 ? toC(npcs[size_t(self)].pos) : toC(Float3{heroModel.m[12],heroModel.m[13],heroModel.m[14]});
+  const Mat4 wm = weaponLocal()*model;
+  const CVec A = toC(wm.transformPoint(toF(from))), B = toC(wm.transformPoint(toF(to)));
+  CVec want{};
+  std::string foe;
+  float deepest = 0.f;
+  auto against = [&](const CVec& body, const std::vector<BoneHitCapsule>& caps, const std::string& name) {
+    CVec away = flat(me-body);
+    if(length(away)<1.f) return;
+    away = normalize(away);
+    const float s = bladeDrawBack(A+want,B+want,2.f,caps,away,2.f,60.f);
+    if(s<=0.f) return;
+    want = want+away*s;
+    if(s>deepest) { deepest = s; foe = name; }
+    };
+  auto near = [&](const CVec& p, float r) { return length(flat(p-me))<r+length(B-me) && std::fabs(p.y-me.y)<300.f; };
+  const float kSolid = 25.f;                     // one whose bones are not posed: the port's capsule of a trunk (cm)
+  std::vector<BoneHitCapsule> one(1);
+  for(uint32_t i:closeBodies) {
+    if(int(i)==self || i>=npcs.size()) continue;
+    const auto& v = npcs[i];
+    if(!v.ch || v.off || v.down() || v.puppet) continue;
+    const auto o = outlineOf(v);
+    const CVec at = bodyNearest(o,me);
+    if(!near(at,o.radius)) continue;
+    if(!v.hitCaps.empty()) { against(at,v.hitCaps,v.e.name); continue; }
+    one[0].a = at+CVec{0,40.f*v.scale,0}; one[0].b = at+CVec{0,150.f*v.scale,0}; one[0].radius = kSolid*v.scale;
+    against(at,one,v.e.name);
+    }
+  if(self>=0 && heroVisible && !heroCaps.empty()) {
+    const CVec h = toC(Float3{heroModel.m[12],heroModel.m[13],heroModel.m[14]});
+    if(near(h,heroBodyR)) against(h,heroCaps,"the hero");
+    }
+  // follows at 15 m/s into the draw, lets go at 4 m/s (no jump of the arm)
+  const CVec d = want-st.pull;
+  const float l = length(d), lim = (dot(want,want)>dot(st.pull,st.pull) ? 1500.f : 400.f)*std::max(dt,0.f);
+  st.pull = l<=lim || l<1e-3f ? want : st.pull+d*(lim/l);
+  if(length(st.pull)<0.3f) return;
+  // the way in the space of the model
+  g3::Affine mdl;
+  for(int i=0; i<3; ++i) { for(int j=0; j<3; ++j) mdl.r[i][j] = model.m[j*4+i]; mdl.t[i] = 0.f; }
+  const g3::Affine inv = g3::affineInverse(mdl);
+  const CVec D{inv.r[0][0]*st.pull.x+inv.r[0][1]*st.pull.y+inv.r[0][2]*st.pull.z,
+               inv.r[1][0]*st.pull.x+inv.r[1][1]*st.pull.y+inv.r[1][2]*st.pull.z,
+               inv.r[2][0]*st.pull.x+inv.r[2][1]*st.pull.y+inv.r[2][2]*st.pull.z};
+  // the left hand on the same hilt (2H, a staff, a halberd) goes with it
+  bool both = false;
+  if(st.left[0]>=0) {
+    const g3::Vec3 lw = sk.position(mats,st.left[2]);
+    const CVec L = toC(model.transformPoint(Float3{lw.x,lw.y,lw.z})), hilt = A-normalize(B-A)*45.f;
+    both = segmentDistance(L,L,hilt,B)<16.f;
+    }
+  drawArm(sk,mats,st.right[0],st.right[1],st.right[2],D);
+  if(both) drawArm(sk,mats,st.left[0],st.left[1],st.left[2],D);
+  if(onLog && deepest>5.f && st.logged<4) {
+    ++st.logged;
+    const Mat4 now = weaponLocal()*model;
+    const float left = length(toC(now.transformPoint(toF(to)))-(B+want));
+    onLog("blade stop: " + who + "'s blade held out of " + foe + ": " + (both ? "both hands" : "the hand") + " drawn back " + std::to_string(int(length(st.pull))) +
+          " of " + std::to_string(int(length(want))) + " cm, " + std::to_string(int(left)) + " cm not reached (Fix 1668, ours)");
+    }
+  }

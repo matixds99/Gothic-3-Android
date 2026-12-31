@@ -176,3 +176,4 @@ Od Fix 1553 plan pracy z DLL prowadzimy w `x86.md` (otwarte punkty niżej przeni
 - Mokre ciało (Fix 1656): broń, tarcza i pochodnia zostają suche; deszcz nie moczy; stan nie jest w zapisie.
 - Ślady stóp (Fix 1658): ~~stworzenia (łapy, kopyta, racice), śnieg w Nordmarze~~ (Fix 1659–1660); miejsca, gdzie piasek przechodzi w skałę lub trawę (wagi w wierzchołkach), ślady obu stóp po lądowaniu.
 - Efekty `eff_step_human_*_sand` i `_snow` z `g3.efm`: w żadnym logu ich jeszcze nie było; sprawdzić w Varancie i Nordmarze, co zawierają.
+- Ciała (Fix 1666–1668): kształty grupy 7 (`WeaponTrigger`) z szablonów zamiast domyślnych; wysokość kapsuły ruchu w walce; pysk i ogon długiego stworzenia o ściany (kolizja ze światem liczy koło); lewe ostrze przy dwóch broniach jednoręcznych, tarcza i kostur NPC poza ciałami; bohater zmieniony w zwierzę (kapsuły kości).

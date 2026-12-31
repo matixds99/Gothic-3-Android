@@ -650,6 +650,7 @@ struct World::FightImpl : combat::ICombatWorldQuery, combat::ICombatEvents {
     using AM = g3::rules::AttackMove;
     const combat::MoveSet* moves = nullptr;
     float    reach = 200.f;      // center to center, from where it strikes
+    float    extra = 0.f;        // (Fix 1666) how much farther its long body stands (combat::bodyExtra)
     float    sprintReach = 300.f; // the same for SprintAttack (GetAttackRange of the action 9)
     int      fightLevel = 0;
     int      level = 1;
@@ -927,7 +928,7 @@ struct World::FightImpl : combat::ICombatWorldQuery, combat::ICombatEvents {
       // PSNpc::SetLastHit at the end of each blow state of ZS_Attack: the clock while it strikes
       if(self.state==State::Windup || self.state==State::Strike || self.state==State::Recover) { stamp = now; mv = AM::Loop; }
       const combat::Vec3 d = combat::flat(foe->pos-self.pos);
-      const float dist = combat::length(d);
+      const float dist = std::max(0.f,combat::length(d)-extra);   // (Fix 1666) the ranges of the scripts for a long body
       const bool  near = dist<=reach+40.f;
       // the foe's blow coming and aimed at it (it faces it)
       const bool foeFaces = dist>1.f && combat::dot(combat::forwardOf(foe->yaw),d*(-1.f/dist))>0.5f;
@@ -1928,10 +1929,10 @@ struct World::FightImpl : combat::ICombatWorldQuery, combat::ICombatEvents {
     d.hardArena = arena && w.difficulty==2;
     d.unconsciousTime = companion(n) ? 5.f : arena ? 20.f : 30.f;
     d.unconsciousHpBonus = arena && !companion(n) ? 5.f : 0.f;
-    d.radius = w.personRadius(n);
+    d.radius = w.personRadius(n); d.front = n.bodyFront; d.back = n.bodyBack;   // (Fix 1666)
     if(n.hostile && w.gateFightLethal && w.gateFightLethal(i))
       d.tokenApproachRange = n.rangedKind>0 || n.npcClass==1 ? 2000.f :
-                             float(g3::rules::combatBodyRange(n.e.kind,!n.weapon))+d.radius+40.f;
+                             float(g3::rules::combatBodyRange(n.e.kind,!n.weapon))+d.radius+40.f+d.front;
     d.height = n.e.kind.empty() ? 180.f : 160.f*n.scale;
     // Fix 1216: one the hero turned against himself by a blow (AssessAgressor, reason 9) fights him alone - in the
     // game its target is the hero and the others are moved only by the perceptions of the scripts (the friends of
@@ -1947,6 +1948,7 @@ struct World::FightImpl : combat::ICombatWorldQuery, combat::ICombatEvents {
     if(n.fMass<0.f) {
       std::string why;
       combat::FighterData t = d;
+      t.radius = w.guessedRadius(n);      // (Fix 1666) the mass as before: guessed from the port's capsule of the kind
       assembler.body(n.e.name,"",t,&why);
       n.fMass = t.phys.mass;
       if(w.onLog) w.onLog("fight: " + why);
@@ -2416,7 +2418,7 @@ void World::npcCast(size_t i, bool power, const char* why) {
 bool World::rayHero(const Float3& o, const Float3& d, float maxT, float& t, bool& head) const {
   if(!fightImpl || fightImpl->hero==combat::kNone || fightImpl->heroDead) return false;
   const Float3 feet = fv(fightImpl->cs->view(fightImpl->hero).pos);
-  const float r = 40.f, h = 180.f;
+  const float r = heroBodyR, h = 180.f;
   const float ox = o.x-feet.x, oz = o.z-feet.z;
   const float a = d.x*d.x+d.z*d.z, b = 2.f*(ox*d.x+oz*d.z), cc = ox*ox+oz*oz-r*r;
   float tin = 0;
@@ -2970,10 +2972,11 @@ void World::fightUpdate(float dt, Float3& heroPos, float& heroYaw, HeroFight& hf
   hd.perkKnockOut = heroHasPerk && heroHasPerk("Perk_KnockOut");
   hd.perkAssassin = heroHasPerk && heroHasPerk("Perk_Assassin");
   hd.weaponDrawn = hf.armed;                                  // (Fix 1317) reelOf: the weapon away - a stumble
-  hd.canParade = hf.armed && !heroRangedDrawn(); hd.shield = hf.shield; hd.shieldPerk2 = hf.shieldPerk2; hd.dualWield = hf.dual && !hf.shield; hd.staffParade = hf.staffParade; hd.radius = 40.f; hd.height = 180.f; hd.team = 0;
+  hd.canParade = hf.armed && !heroRangedDrawn(); hd.shield = hf.shield; hd.shieldPerk2 = hf.shieldPerk2; hd.dualWield = hf.dual && !hf.shield; hd.staffParade = hf.staffParade; hd.radius = heroBodyR; hd.height = 180.f; hd.team = 0;
   if(F.heroMass<0.f) {
     std::string why;
     combat::FighterData t = hd;
+    t.radius = 40.f;
     F.assembler.body("PC_Hero","",t,&why);
     F.heroMass = t.phys.mass;
     if(onLog) onLog("fight: " + why);
@@ -3892,8 +3895,10 @@ void World::fightUpdate(float dt, Float3& heroPos, float& heroYaw, HeroFight& hf
     const float range = float(g3::rules::combatBodyRange(n.e.kind,F.weaponOf(n).fist));
     if(best==combat::kNone || dt<=0.f) continue;
     const auto tv = cs.view(best);
-    const float rT = best==F.hero ? 40.f : F.dataOf(F.slotOf(best)->npc).radius;
-    const float want = std::max(rA+rT+10.f,range*0.6f+rA+rT);
+    const float rT = best==F.hero ? heroBodyR : combat::bodyExtent(outlineOf(npcs[F.slotOf(best)->npc]),cv(n.pos));
+    const float extra = combat::bodyExtra(range,d.front);        // (Fix 1666)
+    const float want = std::max(rA+rT+10.f,range*0.6f+rA+rT)+extra;
+    s.brain->extra = extra;
     s.brain->reach = range+rA+rT;
     const Float3 tp = fv(tv.pos);
     const float dx = tp.x-n.pos.x, dz = tp.z-n.pos.z, dist = std::sqrt(dx*dx+dz*dz);
@@ -4377,18 +4382,6 @@ void World::fightUpdate(float dt, Float3& heroPos, float& heroYaw, HeroFight& hf
     cs.setResources(F.puppet,hf.hp,hf.hpMax,hf.sp,hf.spMax);
     }
 
-  // (Fix 1499) whom each blade strikes now (the state Strike: the harmful part of the blow) - its stop at the surface
-  for(auto& s:F.slots) {
-    auto& n = npcs[s.npc];
-    n.stopVictim = -1;
-    if(!cs.has(s.id) || cs.view(s.id).state!=combat::State::Strike) continue;
-    const auto t = cs.target(s.id);
-    if(t==F.hero && t!=combat::kNone) n.stopVictim = -2;
-    else if(auto* ts = F.slotOf(t)) n.stopVictim = int(ts->npc);
-    }
-  heroStopVictim = -1;
-  if(F.hero!=combat::kNone && cs.has(F.hero) && cs.view(F.hero).state==combat::State::Strike)
-    if(auto* ts = F.slotOf(cs.target(F.hero))) heroStopVictim = int(ts->npc);
   F.logT -= dt;
   if(onLog && F.logT<=0.f && !F.slots.empty() && cs.fightingPlayer()) {
     F.logT = 3.f;

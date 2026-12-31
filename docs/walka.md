@@ -1885,16 +1885,39 @@ wszystkich tych wyjątków ani fizyki PhysX.
   weapontrigger shape(s)! creating default shape”) dostaje go:
   - stojąca (bajt +0x16 = 0): kopia pierwszego kształtu ruchu, kapsuła `bCCapsule` (+0 długość walca, +4 promień) –
     obie wartości + `0x10308028` (100,0; ta sama stała co w `ShootVelocity`, Fix 1102), `DisableResponse`, grupa 7;
-  - czworonóg (+0x16 = 1): pudełko zorientowane z granic modelu (połowa: `DAT_102bc518`), x/z + `_DAT_10308268` lub
-    `_DAT_103083a0` (większa oś dostaje drugą), y + `_DAT_103083a0`, co najmniej `DAT_103080fc` – stałe nieodczytane.
+  - czworonóg (+0x16 = 1): pudełko zorientowane z granic modelu (połowy boków: × `DAT_102bc518` = 0,5), x/z +
+    `_DAT_10308268` = 50 lub `_DAT_103083a0` = 25 (większa oś dostaje 25), y + 25, co najmniej `DAT_103080fc` = 150.
   - `CorrectWeaponTrigger` (0x100e4f90): co drugą klatkę, gdy postać nie stoi prosto, kształty grupy 7 typu 3/4
     (pudełko / kapsuła) obracane z powrotem do pionu.
 - **Port** (`CombatSystem::weaponTrigger`, `strikes`): ostrze przeciągane między klatkami przeciw kapsule ruchu celu
   powiększonej jak wyżej (promień + 100, wysokość + 300, stopy 150 niżej – ten sam środek). Kości (Fix 491) dają tylko
   kość, punkt i ugięcie, gdy ostrze w nie trafi; samo dotknięcie `WeaponTrigger` też jest trafieniem (punkt na
-  powierzchni ciała najbliżej miejsca dotyku). Zgadywane: domyślny kształt dla wszystkich (szablonów z
-  `_compiledPhysic.pak` port nie czyta), kapsuła także dla czworonogów, ostrze z `OffsetLeft/Right` zamiast kształtu
+  powierzchni ciała najbliżej miejsca dotyku). Zgadywane: domyślny kształt dla wszystkich (kształty grupy 7 stoją
+  w szablonach – 1225 w `skan.txt` – od Fix 1666 dają się czytać, port ich jeszcze nie używa), kapsuła także dla czworonogów, ostrze z `OffsetLeft/Right` zamiast kształtu
   `MeleeWeapon` przedmiotu.
+
+## Ciała postaci: kształt ruchu z szablonu (Fix 1666–1668)
+
+- **Skąd rozmiar ciała:** `gCCharacterMovement_PS` rusza postać pierwszym kształtem grupy 6 (`Movement`) z
+  `eCCollisionShape_PS` jej szablonu. `CreateDependantShapes` (`Game.dll` 0x100e8370) robi domyślny tylko wtedy, gdy go
+  nie ma („has no movement shape(s)! creating default shape”): stojąca – kapsuła, promień 0,25 × większy bok granic modelu,
+  walec = wysokość − 2 promienie, środek 0,5 × walec + promień; czworonóg – kapsuła położona (`GetRotatedAxisX` o 90°),
+  walec 0,5 × większy bok, promień 0,5 × wysokość − 5, środek 0,5 × wysokość + 10. W `skan.txt` kształt ruchu ma 1224
+  szablonów, więc domyślny jest rzadkością (port: dawne wartości według gatunku, zgadywane).
+- **Zapis w `.tple`:** `eCCollisionShape::Read` (`Engine.dll` 0x1018bd30), opis w `docs/formats.md`.
+- **Port:** `g3::templateShapes`, `World::readBody` (`src/bodies.cpp`), `combat::BodyOutline` (`src/combat/body_shape.h`):
+  na ziemi odcinek wzdłuż kierunku patrzenia (przód, tył) z promieniem; stojąca ma sam promień. Używają go rozsuwanie ciał
+  (`separateNpcs`, `CombatSystem::separate`), krok w walce i poza nią, droga bohatera (`bodyInWay`), zasięg i trafienie
+  (cel w miejscu odcinka najbliższym bijącemu), pociski (`rayPerson`). Log: `bodies: … Movement shape of … -> radius …`.
+- **Nasze:** przód stworzenia sięga co najmniej do najdalszego wierzchołka modelu (pozycja wyjściowa) minus promień; gdy
+  przód jest dłuższy niż 0,6 zasięgu gatunku − 10 cm, stworzenie staje i bije o tę różnicę dalej (`combat::bodyExtra`);
+  długie ciała rozsuwają się w walce najwyżej 5 m/s; o ściany postać nie jest szersza niż przed Fix 1666.
+- **Kości (Fix 1667, nasze):** kapsuły kości walczących, stworzeń przy bohaterze i samego bohatera; głębokość ponad 3 cm
+  (przednie łapy stworzenia ponad 12 cm, ręce ludzi i orków pomijane) cofa tego, kto wszedł, najwyżej 5,5 m/s. Log:
+  `bodies: <kość> of <postać> N cm in the hero (<kość>)`.
+- **Ostrze (Fix 1668, nasze, zamiast obrotu barku z Fix 1499):** odcinek ostrza (grubość 2 cm) cofany w stronę bijącego do
+  powierzchni kapsuł każdego ciała w pobliżu (dotyk 2 cm, najwyżej 60 cm, 15 m/s w tył, 4 m/s z powrotem); dłoń zachowuje obrót,
+  łokieć liczony z długości kości; druga ręka idzie razem, gdy trzyma rękojeść (16 cm). Log: `blade stop: … held out of …`.
 
 ## Trucizna, broń naturalna, odtrutka (Fix 1405–1408)
 

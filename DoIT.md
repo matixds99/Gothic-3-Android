@@ -122,10 +122,10 @@ Spis sekcji: Walka: śmierć, ogłuszenie, ciosy, wartości · Statusy i ochrony
 - **[zgad]** Kształt tarczy (kula), długość ostrza z siatki (przybliżenie, nie kształt PhysX), masa ciała bez
   `TotalMass` z objętości kapsuły.
 - **[zgad]** Fix 1172: każda postać ma domyślny `WeaponTrigger` (kapsuła ruchu, długość i promień +100,
-  `CreateDependantShapes` 0x100e8370). Czy szablon ma własny kształt grupy 7 – nieczytane (`_compiledPhysic.pak`
-  nierozkodowany). Czworonogi (bajt +0x16 `gCCharacterMovement_PS`) dostają w grze pudełko z granic modelu powiększone
-  o `_DAT_10308268` / `_DAT_103083a0` (min. `DAT_103080fc`) – stałe nieodczytane, port daje im tę samą kapsułę. Kapsuła
-  ruchu portu (promień `personRadius`, wysokość 160/180) to nie kształt z gry. Trafienie bohatera także kształtem ruchu
+  `CreateDependantShapes` 0x100e8370). Szablony mają własne kształty grupy 7 (1225 w `skan.txt`), od Fix 1666 czytelne
+  (`g3::templateShapes`), ale port ich jeszcze nie używa. Czworonogi (bajt +0x16 `gCCharacterMovement_PS`) dostają w grze pudełko z granic modelu powiększone
+  o 50 / 25 cm (min. 150), port daje im tę samą kapsułę. Promień kapsuły ruchu jest z szablonu (Fix 1666), wysokość 160/180
+  to nadal wartość portu. Trafienie bohatera także kształtem ruchu
   (grupa 6, gałąź `iStack_430` w `OnTouchDamage`) mieści się w `WeaponTrigger`, osobno nie sprawdzane.
 - **[zgad]** Ruch odskoku wybierany po słowie w nazwie; prędkość chodu w paradzie bez ruchu 160 cm/s.
 - **[zgad]** Bieg w walce 450 cm/s (ludzie, orkowie), 500 (zwierzęta); kolejka atakujących (nasze, dla czytelności –
@@ -1423,7 +1423,9 @@ podniesione przedmioty, sektory historii). Zgadywane: `QuickSlot` 1..9 → miejs
 - **[nasze]** Fix 1496: przy śmierci najpierw ruch upadku, potem fizyka ciała z 1/3 pchnięcia – zastępstwo fizyki PhysX gry (`ZS_RagDollDead`, tryb ruchu 0xe), której solver portu nie odtwarza.
 - **[nasze]** Fix 1497: wygięcie najbliższej kości przy trafieniu w `WeaponTrigger` (do 60 cm) i sprężyna „mięśni” (omega/zeta według części ciała, kość nadrzędna 30 ms później) – w grze tego nie ma, wszystkie liczby zgadywane.
 - **[nasze]** Fix 1498: NPC bez siadania po ciosie, bohater siada tylko po PowerAttack/HackAttack/WhirlAttack, ork pada przy 10% życia – wbrew `OnHit` (siła ≥4 sadza człowieka i orka), na życzenie gracza.
-- **[nasze]** Fix 1499: zatrzymanie ostrza na kapsułach kości obrotem barku (próg 1 cm, do 0,8 rad, wygaszanie 80 ms; bohater jako cel – jedna kapsuła 25 cm).
+- **[nasze]** Fix 1668 (zamiast Fix 1499): ostrze trzymane poza ciałami cofnięciem ręki (grubość ostrza 2 cm, dotyk 2 cm, najwyżej 60 cm, 15 i 4 m/s; rękojeść wspólna do 16 cm; ciało bez kapsuł kości – jedna 25 cm).
+- **[nasze]** Fix 1667: kości trzymane poza ciałem drugiego (luz 3 cm, przednie łapy 12 cm, najwyżej 5,5 m/s).
+- **[nasze]** Fix 1666: przód ciała stworzenia do głowy modelu, odległość od celu dłuższa o `bodyExtra`, szerokość o ściany jak przed poprawką; masa ciała nadal ze zgadywanej kapsuły gatunku.
 - **[nasze]** Fix 1500: upadek przy śmierci zwolniony 1,8× z krzywą 0,5u+0,5u² i przejściem z ostatniej pozy 0,6 s (zamiast 0,2 s) – w grze upadek to fizyka PhysX.
 - **[nasze]** Fix 1501: odrzut zabitego (1,5× pchnięcia, 120–320 cm/s, wygaszanie 0,35 s) i wygięcie tułowia/głowy/ramion w locie (0,45 rad, narastanie 0,12 s) – zastępstwo impulsu i stawów PhysX.
 - **[nasze]** Fix 1503: ragdoll z mięśniami – przyciąganie węzłów do pozy ruchu upadku (35% na 1/60 s, słabnie 1−u²), start od ciosu z pchnięciem 120–320 cm/s; zastępstwo stawów PhysX.

@@ -100,6 +100,7 @@ struct FighterData {
   bool  dualWield  = false;      // (Fix 1165) a 1H in each hand (FUN_100040f0(2,2)): speeds, hit force, damage, parade
   bool  summoned   = false;      // gEPartyMemberType Summoned (rules::creatureBlowOnPerson: half, not a tenth)
   float radius     = 40.f;       // the capsule of its body (cm): the port's personRadius / the template's shape
+  float front = 0.f, back = 0.f; // (Fix 1666) a body lying along the way it faces: its capsule from back to front of its middle (cm)
   float height     = 180.f;
   int   team       = 0;          // who fights whom (the hero and his friends 0; the A.I. sets the rest)
   int   npcIndex   = -1;         // the person of the world (World::npcs) it is; -1: the hero or none

@@ -3,6 +3,7 @@
 // (parry, block, broken parade, jump back, hit with a reel, kill with XP). Prints what happened; exit 1 on failure.
 #include "combat/combat_system.h"
 #include "combat/hit_detection.h"
+#include "combat/body_shape.h"
 #include "combat/targeting.h"
 #include "combat/move_names.h"
 #include "grounding.h"
@@ -2535,6 +2536,72 @@ int main() {
            "Fix 1171: a role that is not a blow keeps the one-weapon stand-in (ours)");
     const auto one = combat::lookUpFightMotion("hero",pre("attack_hit_n_left_"),"none",find,load);
     expect(one.pick==MotionPick::OneWeapon && one.file==files[1],"one weapon: the one-weapon file as named");
+  }
+  std::printf("-- the bodies against each other (Fix 1666-1668)\n");
+  {
+    // the user's report of 31.12: a snapper put its head through the hero. A capsule lying along the creature
+    const MoveShape s = moveShapeOfCapsule(100.f,40.f,{0,0,-1},{0,60,10});
+    expect(s.front==60.f && s.back==40.f && s.radius==40.f,"Fix 1666: a lying capsule gives the front and the back of the body");
+    const MoveShape up = moveShapeOfCapsule(100.f,35.f,{0,1,0},{0,85,0});
+    expect(up.front==0.f && up.back==0.f && up.height==170.f,"Fix 1666: an upright capsule is a circle on the ground");
+    BodyOutline sn{{0,0,0},0.f,40.f,60.f,40.f}, h{{0,0,120},0.f,40.f,0.f,0.f};
+    Vec3 dir;
+    expect(std::fabs(bodyGap(sn,h,dir)+20.f)<0.01f && dir.z>0.99f,"Fix 1666: the hero 120 cm before its middle is 20 cm in its front");
+    h.pos = {90,0,0};
+    expect(std::fabs(bodyGap(sn,h,dir)-10.f)<0.01f && dir.x>0.99f,"Fix 1666: at its side only the radii count");
+    expect(std::fabs(bodyExtent(sn,{0,0,300})-100.f)<0.01f && std::fabs(bodyExtent(sn,{300,0,0})-40.f)<0.01f,
+           "Fix 1666: the surface of a long body as seen from the front and from the side");
+    expect(bodyExtra(200.f,90.f)==0.f && bodyExtra(300.f,400.f)==230.f && bodyExtra(200.f,0.f)==0.f,
+           "Fix 1666: only one longer than its range allows stands farther");
+  }
+  {
+    // the fight: a long creature that stands in the hero parts from him along its length, a little a frame
+    Duel d(200);
+    FighterData o; o.name = "Snapper"; o.kind = "snapper"; o.species = 20; o.level = 10; o.strength = 60; o.hpMax = 200; o.spMax = 100;
+    o.team = 1; o.phys.mass = 80; o.attitudeToHero = 4; o.radius = 40.f; o.front = 90.f; o.back = 40.f;
+    d.cs.setData(d.orc,o);
+    const float before = d.ob.p.z-d.hb.p.z;
+    d.cs.update(1.f/60.f);
+    const float first = d.ob.p.z-d.hb.p.z;
+    d.run(1.f);
+    const float gap = d.ob.p.z-d.hb.p.z;
+    std::printf("  Fix 1666: %.0f cm apart, %.0f after a frame, %.0f after a second\n",before,first,gap);
+    expect(first-before<12.f && gap>=90.f+40.f+40.f,"Fix 1666: the front of a long body leaves the hero, without a jump");
+  }
+  {
+    // the blade: a trunk 25 cm thick 80 cm away, the blade swept from the left to the right through it at the height of the breast
+    const std::vector<BoneHitCapsule> trunk{{1,0,BodyPart::Chest,{0,90,80},{0,140,80},18.f}};
+    float last = 0, most = 0, jump = 0;
+    bool in = false;
+    for(int k=-60; k<=60; ++k) {
+      const float a = float(k)/60.f*1.2f;
+      const Vec3 hilt{std::sin(a)*35.f,115,std::cos(a)*35.f}, tip{std::sin(a)*115.f,115,std::cos(a)*115.f};
+      const float s = bladeDrawBack(hilt,tip,2.f,trunk,{0,0,-1},2.f,90.f);
+      const Vec3 off{0,0,-s};
+      if(segmentDistance(hilt+off,tip+off,trunk[0].a,trunk[0].b)<17.f) in = true;
+      if(k>-60) jump = std::max(jump,std::fabs(s-last));
+      last = s; most = std::max(most,s);
+      }
+    std::printf("  Fix 1668: drawn back up to %.0f cm, at most %.0f cm between two frames of the swing\n",most,jump);
+    expect(!in && most>40.f && last==0.f,"Fix 1668: the blade passes before the body all along the swing and is let go after it");
+  }
+  {
+    // the arm: the hand goes back by what is asked, the bones keep their length
+    const Vec3 S{0,150,0}, E{0,130,25}, W{0,135,55};
+    Vec3 hand = W+Vec3{0,0,-25};
+    const Vec3 e2 = elbowFor(S,E,W,hand);
+    expect(length(hand-(W+Vec3{0,0,-25}))<0.5f && std::fabs(length(e2-S)-length(E-S))<0.1f && std::fabs(length(hand-e2)-length(W-E))<0.1f,
+           "Fix 1668: the elbow bends for the hand drawn back, the bones keep their length");
+    Vec3 far = W+Vec3{0,0,200};
+    elbowFor(S,E,W,far);
+    expect(length(far-S)<=length(E-S)+length(W-E),"Fix 1668: no farther than the arm reaches");
+  }
+  {
+    // the head of a creature in the breast of the hero; an arm of his does not count
+    const std::vector<BoneHitCapsule> head{{9,8,BodyPart::Head,{0,110,-60},{0,115,-10},14.f}};
+    const std::vector<BoneHitCapsule> hero{{1,0,BodyPart::Chest,{0,100,0},{0,140,0},18.f},{5,1,BodyPart::Arm,{0,110,-40},{0,110,-20},6.f}};
+    const PartsTouch t = partsDepth(head,hero,true,3.f,12.f);
+    expect(t.boneA==9 && t.boneB==1 && t.depth>15.f,"Fix 1667: how deep the head is in the trunk, the arms left out");
   }
   std::printf(failures ? "%d failed\n" : "all passed\n",failures);
   return failures ? 1 : 0;

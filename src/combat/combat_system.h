@@ -249,7 +249,7 @@ class CombatSystem {
     float reach(const Fighter& f) const;
     // (Fix 1172) the WeaponTrigger shape of v (gCCharacterMovement_PS::CreateDependantShapes, Game.dll 0x100e8370):
     // what a weapon has to touch for OnTouchDamage (Script_Game.dll 0x100b47b0) to strike
-    Capsule weaponTrigger(const Fighter& v);
+    Capsule weaponTrigger(const Fighter& v, const Vec3& from);    // from: the one striking (a long body is met at its nearest point)
     float costOf(Action a) const;
     void  log(const std::string& s) { events_.onLog(s); }
 

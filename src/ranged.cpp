@@ -348,13 +348,21 @@ bool World::rayPerson(const Float3& o, const Float3& d, float maxT, float& t, in
     const float r = personRadius(n);
     const float h = n.e.kind.empty() ? 180.f : 160.f*n.scale;
     // quick: the distance of the middle of the body to the ray
-    const Float3 c{n.pos.x,n.pos.y+h*0.5f,n.pos.z};
+    // (Fix 1666) of a long body the place on its segment nearest to the ray
+    Float3 mid = n.pos;
+    if(n.bodyFront>0.f || n.bodyBack>0.f)
+      for(int k=0; k<3; ++k) {
+        const Float3 q = o+d*std::max(0.f,dot(mid-o,d));
+        const auto p = combat::bodyNearest(outlineOf(n),combat::Vec3{q.x,q.y,q.z});
+        mid = Float3{p.x,n.pos.y,p.z};
+        }
+    const Float3 c{mid.x,mid.y+h*0.5f,mid.z};
     const float along = dot(c-o,d);
     if(along<-h || along>t+h) continue;
     const Float3 off = c-(o+d*along);
     if(off.length()>r+h) continue;
     // the infinite vertical cylinder in xz, then the height
-    const float ox = o.x-n.pos.x, oz = o.z-n.pos.z;
+    const float ox = o.x-mid.x, oz = o.z-mid.z;
     const float a = d.x*d.x+d.z*d.z, b = 2.f*(ox*d.x+oz*d.z), cc = ox*ox+oz*oz-r*r;
     float tin = 0;
     if(a<1e-6f) {

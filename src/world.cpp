@@ -2422,18 +2422,18 @@ void World::animateHero(float dt, const HeroState& st, uint8_t frame) {
     }
   // (Fix 1246) on the graphics card: only the matrices of the pose go up (3 rows a bone, as the people: Fix 1063);
   // before, his ~10 thousand triangles skinned here and the whole vertex buffer copied up every frame
-  // (Fix 1499) his blade held at the surface of the body it strikes
-  if(heroWeapon && a.inHand && a.rangedKind==0 && a.drawing==0 && a.handSlot>=0 && combat::length(heroBladeTo-heroBladeFrom)>1.f &&
-     (heroStopVictim>=0 || a.stop.angle>0.f)) {
+  // (Fix 1499, 1668) his blade held at the surface of the bodies
+  if(heroWeapon && a.inHand && a.rangedKind==0 && a.drawing==0 && a.handSlot>=0 && combat::length(heroBladeTo-heroBladeFrom)>1.f) {
     const float tcs = tc, ds = dur(a.cur);
-    bladeStop(a.stop,a.skeleton,a.mats,a.handSlot,heroModel,[&]() {
+    bladeStop(a.stop,a.skeleton,a.mats,a.handSlot,a.leftHandSlot,heroModel,[&]() {
         const g3::Affine g = a.skeleton.global(a.mats,a.handSlot);
         Mat4 m;
         for(int r=0; r<3; ++r) for(int k=0; k<3; ++k) m.m[r*4+k] = g.r[k][r];
         m.m[12] = g.t[0]; m.m[13] = g.t[1]; m.m[14] = g.t[2];
         return diagonalSlashPose(m,&heroMoves,a.cur,tcs/std::max(ds,0.05f));
-        },heroBladeFrom,heroBladeTo,heroStopVictim,dt,"the hero");
+        },heroBladeFrom,heroBladeTo,-1,dt,"the hero");
     }
+  poseHeroCapsules();      // (Fix 1667)
   const bool heroGpu = a.gpuReady && gpuSkin && skinPso!=nullptr && shadowSkinPso!=nullptr;
   if(!heroGpu)
     g3::skin(a.bind,a.influences,a.mats,a.out);
@@ -3378,12 +3378,6 @@ void World::grassBend(SceneUbo& s, float dt, const Float3& hero, bool on) {
     onLog("grass: gives way to those who walk through it - " + std::to_string(grassBodies.size()) + " bodies, " + std::to_string(k) +
           " spots for the shader, reach " + std::to_string(int(reach)) + " cm (ours, the game has only the wind; Fix 1648)");
     }
-  }
-
-float World::personRadius(const Npc& n) const {
-  if(n.e.kind.empty()) return 42.f;
-  if(n.e.kind=="orc")  return 62.f;
-  return std::max(40.f,(30.f+bodyReach(n.e.kind))*n.scale);
   }
 
 // The template a GUID belongs to. A template's header has its own GUID and the GUIDs of the templates it refers to
@@ -6856,7 +6850,8 @@ void World::cacheWrite(const char* file, const std::string& key, const std::vect
 bool World::npcWall(const Npc& n, const Float3& from, const Float3& step, Float3& normal, Float3* point) const {
   if(!col.valid) return false;
   if(n.ghostT>0.f) return false;     // (Fix 1305) walking out of a thing it was caught in
-  const float radius = personRadius(n);
+  // (Fix 1666) against the walls no wider than before (ours: the ways through the doors were tried with these)
+  const float radius = std::min(personRadius(n),guessedRadius(n));
   const Float3 end = from+step;
   const float x0 = std::min(from.x,end.x)-radius, x1 = std::max(from.x,end.x)+radius;
   const float z0 = std::min(from.z,end.z)-radius, z1 = std::max(from.z,end.z)+radius;
@@ -6906,13 +6901,9 @@ bool World::stepNpc(Npc& n, float dx, float dz, float step) {
       if((nextFloor && gy-n.pos.y>45.f) || !movement::canStepFromFloor(onFloor,nextFloor,n.pos.y,gy)) shut = true;
       }
     if(!shut) {
-      const float nx2 = n.pos.x+dir.x*st, nz2 = n.pos.z+dir.z*st;
-      const float rn = personRadius(n);
       // nor into the hero (the orcs walked into him and the pushing apart shook them)
       if(!shut && heroVisible && std::fabs(heroAt.y-n.pos.y)<170.f) {
-        const float r = rn+40.f;
-        const float ox = heroAt.x-n.pos.x, oz = heroAt.z-n.pos.z, qx = heroAt.x-nx2, qz = heroAt.z-nz2;
-        if(qx*qx+qz*qz<r*r && qx*qx+qz*qz<ox*ox+oz*oz) shut = true;
+        if(stepInto(n,dir*st,heroOutline(heroAt))) shut = true;
         }
       }
     if(shut)
@@ -6923,36 +6914,6 @@ bool World::stepNpc(Npc& n, float dx, float dz, float step) {
     return true;
     }
   return false;
-  }
-
-// The capsules of the bones, once per character: each vertex of the bind mesh to its bone of the largest weight,
-// the bones with enough of them get a capsule along the bone over their span (combat::fitBoneCapsules)
-void World::fitHitCapsules(Npc& n, NpcChar& c) {
-  c.capsFitted = true;
-  const size_t count = c.skeleton.size();
-  if(count==0 || c.bind.size()!=c.influences.size()) return;
-  combat::SkeletonFitInput in;
-  in.parent.resize(count); in.name.resize(count); in.joint.resize(count);
-  const std::vector<g3::Affine> identity(count);
-  for(size_t i=0; i<count; ++i) {
-    in.parent[i] = c.skeleton.parentOf(int(i));
-    in.name[i]   = c.skeleton.nodeName(int(i));
-    const g3::Vec3 p = c.skeleton.position(identity,int(i));
-    in.joint[i]  = {p.x,p.y,p.z};
-    }
-  in.vertex.resize(c.bind.size()); in.vertexBone.resize(c.bind.size());
-  for(size_t v=0; v<c.bind.size(); ++v) {
-    in.vertex[v] = {c.bind[v].pos[0],c.bind[v].pos[1],c.bind[v].pos[2]};
-    const auto& f = c.influences[v];
-    int best = -1; float bw = 0.f;
-    for(int k=0; k<g3::Influence::kMax; ++k)
-      if(f.weight[k]>bw) { bw = f.weight[k]; best = f.bone[k]; }
-    in.vertexBone[v] = bw>=0.4f ? best : -1;
-    }
-  std::string why;
-  c.capDefs = combat::fitBoneCapsules(in,&why);
-  if(onLog && bonesLogged.insert(n.e.kind.empty() ? std::string("human") : n.e.kind).second)
-    onLog("fight: bones of " + n.e.name + ": " + why);
   }
 
 // The bend of the struck bones: for each kick (ancestors first) a rotation about its joint as it is posed now,
@@ -7033,30 +6994,11 @@ void World::fallTension(Npc& n, NpcChar& c) {
     }
   }
 
-void World::poseHitCapsules(Npc& n, NpcChar& c) {
-  if(!c.capsFitted) fitHitCapsules(n,c);
-  n.hitCaps.clear();
-  const float sc = std::max(0.1f,n.scale);
-  for(auto& d:c.capDefs) {
-    if(size_t(d.bone)>=c.mats.size()) continue;
-    const g3::Affine& m = c.mats[size_t(d.bone)];
-    auto pose = [&](const combat::Vec3& p) {
-      const Float3 q{m.r[0][0]*p.x+m.r[0][1]*p.y+m.r[0][2]*p.z+m.t[0],
-                     m.r[1][0]*p.x+m.r[1][1]*p.y+m.r[1][2]*p.z+m.t[1],
-                     m.r[2][0]*p.x+m.r[2][1]*p.y+m.r[2][2]*p.z+m.t[2]};
-      const Float3 w = n.model.transformPoint(q);
-      return combat::Vec3{w.x,w.y,w.z};
-      };
-    n.hitCaps.push_back({d.bone,d.parent,d.part,pose(d.a),pose(d.b),d.radius*sc});
-    }
-  }
-
 Float3 World::slideNpc(Npc& n, float dx, float dz) {
   if(n.ghostT>0) n.ghostT -= frameDt;   // (Fix 1305) the fight moves it here, not by moveTo
   Float3 step{dx,0,dz};
   float len = step.length();
   if(len<1e-3f) return {};
-  const float rn = personRadius(n);
   float currentGround = 0;
   const bool onFloor = groundHeight(n.pos.x,n.pos.z,n.pos.y+40.f,currentGround) && n.pos.y-currentGround<80.f;
   bool clear = false;
@@ -7066,20 +7008,14 @@ Float3 World::slideNpc(Npc& n, float dx, float dz) {
     bool hit = npcWall(n,n.pos,step,plane);
     if(!hit) {
       // others: a body (or the hero) it comes closer to and would overlap
-      auto against = [&](const Float3& o, float r) {
-        const float qx = o.x-(n.pos.x+step.x), qz = o.z-(n.pos.z+step.z);
-        const float ox = o.x-n.pos.x, oz = o.z-n.pos.z;
-        if(qx*qx+qz*qz<r*r && qx*qx+qz*qz<ox*ox+oz*oz) {
-          plane = normalize(Float3{-ox,0,-oz});
-          return true;
-          }
-        return false;
-        };
-      if(heroVisible && std::fabs(heroAt.y-n.pos.y)<170.f && against(heroAt,rn+40.f)) hit = true;
+      if(heroVisible && std::fabs(heroAt.y-n.pos.y)<170.f && stepInto(n,step,heroOutline(heroAt),&plane)) hit = true;
       for(auto& o:npcs) {
         if(hit) break;
         if(&o==&n || !o.ch || o.down() || o.off || std::fabs(o.pos.y-n.pos.y)>170.f) continue;
-        if(against(o.pos,rn+personRadius(o))) hit = true;
+        const float dx2 = o.pos.x-n.pos.x, dz2 = o.pos.z-n.pos.z;
+        const float far = personRadius(n)+personRadius(o)+std::max(n.bodyFront,n.bodyBack)+std::max(o.bodyFront,o.bodyBack)+len;
+        if(dx2*dx2+dz2*dz2>=far*far) continue;
+        if(stepInto(n,step,outlineOf(o),&plane)) hit = true;
         }
       }
     if(!hit) { clear = true; break; }
@@ -8246,63 +8182,6 @@ bool World::shove(Npc& n, float dx, float dz) {
   return true;
   }
 
-void World::separateNpcs(const Float3& hero) {
-  std::vector<Npc*> near;
-  for(auto& n:npcs) {
-    if(!n.ch || n.off || n.down() || n.puppet) continue;    // (a hero form's body is no one to push: src/transform.cpp)
-    const float dx = n.pos.x-hero.x, dz = n.pos.z-hero.z;
-    if(dx*dx+dz*dz<2500.f*2500.f) near.push_back(&n);
-    }
-  auto radius = [&](const Npc& n) { return personRadius(n); };
-  // bodies part at most about as fast as one walks (an orc a metre in the hero was put out of him at once: it jumped)
-  const float maxPush = std::max(4.f,260.f*std::max(frameDt,0.016f));
-  auto still = [&](const Npc& n) { return n.e.kind.empty() && n.walk==2 && n.action>0; };   // sitting, sleeping
-  // the one standing gives way less than the one walking into it: one talking to the hero not at all, one standing
-  // still (not fighting) little - the walker goes round (a slave pushed Hamlar a metre away from the hero)
-  auto weight = [&](const Npc& n) {
-    if(still(n) || (talkNpc>=0 && size_t(talkNpc)<npcs.size() && &n==&npcs[size_t(talkNpc)])) return 0.f;
-    if(n.defender && n.fight==0 && n.walk==2 && (n.pos-hamlarPost).length()<25.f) return 0.f;
-    if(n.moveSpd<20.f) return 0.2f;
-    return 1.f;
-    };
-  for(size_t a=0; a<near.size(); ++a) {
-    Npc& p = *near[a];
-    for(size_t b=a+1; b<near.size(); ++b) {
-      Npc& q = *near[b];
-      if(std::fabs(p.pos.y-q.pos.y)>170.f) continue;
-      float dx = q.pos.x-p.pos.x, dz = q.pos.z-p.pos.z;
-      const float r = radius(p)+radius(q), d2 = dx*dx+dz*dz;
-      if(d2>=r*r) continue;
-      float d = std::sqrt(d2);
-      if(d<1.f) { dx = 1.f; dz = 0.f; d = 1.f; }
-      const float push = (r-d);
-      const float mp = weight(p), mq = weight(q);
-      if(mp<=0 && mq<=0) continue;
-      const float wp = mp/(mp+mq), wq = 1.f-wp;
-      // a little a frame (no jump of the whole overlap at once)
-      const float pmax = std::min(push,maxPush);
-      if(wp>0 && shove(p,-dx/d*pmax*wp,-dz/d*pmax*wp)) placeNpc(p);
-      if(wq>0 && shove(q, dx/d*pmax*wq, dz/d*pmax*wq)) placeNpc(q);
-      }
-    // the hero: pushed off him
-    // (the ghost of a soul travel is in collision group 0x10, MagicSoulTravel: he passes through people)
-    if(!soul.active && weight(p)>0 && std::fabs(p.pos.y-hero.y)<170.f) {
-      float dx = p.pos.x-hero.x, dz = p.pos.z-hero.z;
-      const float r = radius(p)+40.f, d2 = dx*dx+dz*dz;
-      if(d2<r*r && d2>1.f) {
-        const float d = std::sqrt(d2);
-        if(onLog && r-d>15.f && overlapLog<=0) {
-          overlapLog = 1.f;
-          onLog("bodies: " + (p.title.empty() ? p.e.name : p.title) + " pushed off the hero, " +
-                std::to_string(int(d)) + " cm apart of " + std::to_string(int(r)));
-          }
-        const float pmax = std::min(r-d,maxPush);
-        if(shove(p,dx/d*pmax,dz/d*pmax)) placeNpc(p);
-        }
-      }
-    }
-  }
-
 int World::nearestFriend(const Float3& p) const {
   int best = -1;
   float bd = 2500.f*2500.f;
@@ -8985,6 +8864,7 @@ void World::updateNpcs(const Float3& hero, float dt, uint8_t frame) {
   updateDecals(dt);                                  // (Fix 1633)
   int built = 0;
   overlapLog  = std::max(0.f,overlapLog-dt);
+  partsLog    = std::max(0.f,partsLog-dt);
   if(dt>0)
     separateNpcs(hero);
   // (Fix 1613) Rtn_Player (0x10086ba0) clears the hero's PropertyRansacked: he is up again
@@ -9105,6 +8985,7 @@ void World::updateNpcs(const Float3& hero, float dt, uint8_t frame) {
       // at most one new person a frame: no stutter while walking into a town
       const auto buildStart = std::chrono::steady_clock::now();
       n.ch = buildNpc(n.e);
+      readBody(n);             // (Fix 1666)
       preMotion.clear();       // (Fix 1074) the motions of the kind not taken by motionsOf
       const auto buildUs = std::chrono::duration_cast<std::chrono::microseconds>(
           std::chrono::steady_clock::now()-buildStart).count();
@@ -9775,7 +9656,7 @@ void World::updateNpcs(const Float3& hero, float dt, uint8_t frame) {
   auto needsB = [&](const PoseJob& j) {
     const Npc& n = npcs[j.npc];
     const auto& c = *n.ch;
-    return c.flinch.active() || n.fight==1 || (n.fight==5 && n.fallDir.length()>0.5f) || (n.deathRagdoll && (n.fight==5 || n.fight==6) && (c.rag.on || (n.deathHitKnown && !c.rag.tried && (n.ragReady || n.fight==6))));
+    return c.flinch.active() || n.fight==1 || nearHeroBody(n) || (n.fight==5 && n.fallDir.length()>0.5f) || (n.deathRagdoll && (n.fight==5 || n.fight==6) && (c.rag.on || (n.deathHitKnown && !c.rag.tried && (n.ragReady || n.fight==6))));
     };
   for(auto& j:poseJobs) j.needB = needsB(j);
   auto stageAC = [&](size_t i) {
@@ -9794,23 +9675,24 @@ void World::updateNpcs(const Float3& hero, float dt, uint8_t frame) {
     dbg::who(n.e.name.c_str());
     if(c.flinch.active()) applyFlinch(n,c,j.fightHeld ? 0.f : j.dt);
     if(n.fight==5 && n.fallDir.length()>0.5f) fallTension(n,c);
-    if(n.fight==1) poseHitCapsules(n,c); else n.hitCaps.clear();
-    // (Fix 1499) its blade held at the surface of the body it strikes
-    if(n.fight==1 && n.weapon && n.weaponBlade && n.weaponInHand() && n.rangedKind==0 && c.handSlot>=0 && (n.stopVictim!=-1 || c.stop.angle>0.f)) {
+    if(n.fight==1 || nearHeroBody(n)) poseHitCapsules(n,c); else n.hitCaps.clear();
+    // (Fix 1499, 1668) its blade held at the surface of the bodies
+    if(n.fight==1 && n.weapon && n.weaponBlade && n.weaponInHand() && n.rangedKind==0 && c.handSlot>=0) {
       const MotionSet* fsj = j.fs;
       const float durj = j.dur;
-      bladeStop(c.stop,c.skeleton,c.mats,c.handSlot,n.model,[&]() {
+      bladeStop(c.stop,c.skeleton,c.mats,c.handSlot,c.leftSlot,n.model,[&]() {
           const g3::Affine g = c.skeleton.global(c.mats,c.handSlot);
           Mat4 m;
           for(int r=0; r<3; ++r) for(int k=0; k<3; ++k) m.m[r*4+k] = g.r[k][r];
           m.m[12] = g.t[0]; m.m[13] = g.t[1]; m.m[14] = g.t[2];
           return diagonalSlashPose(m,c.person ? &personFight.moves : (fsj ? &fsj->moves : nullptr),c.cur,c.tShown/std::max(durj,0.05f));
-          },n.weaponBladeFrom,n.weaponBladeTo,n.stopVictim,j.dt,n.e.name);
+          },n.weaponBladeFrom,n.weaponBladeTo,int(j.npc),j.dt,n.e.name);
       }
     if(n.deathRagdoll && (n.fight==5 || n.fight==6) && (c.rag.on || (n.deathHitKnown && !c.rag.tried && (n.ragReady || n.fight==6))))
       ragdoll(n,j.dt);
     poseLater.push_back(i);
     }
+  partsApart(dt);      // (Fix 1667)
   auto stageCLater = [&](size_t k) { stageC(poseLater[k]); };
   if(pool && poseLater.size()>1) jobs.run(poseLater.size(),stageCLater); else for(size_t k=0; k<poseLater.size(); ++k) stageCLater(k);
   poseUs += uint64_t(std::chrono::duration_cast<std::chrono::microseconds>(std::chrono::steady_clock::now()-poseStart).count());
@@ -9912,37 +9794,6 @@ void World::updateNpcs(const Float3& hero, float dt, uint8_t frame) {
   wetTick(dt);      // (Fix 1656)
   }
 
-bool World::bodyInWay(const Float3& from, const Float3& to, float radius, Float3& away, std::string& who) const {
-  float best = 1e30f;
-  bool found = false;
-  for(auto& n:npcs) {
-    if(!n.ch || n.off || n.down() || std::fabs(n.pos.y-to.y)>180.f) continue;
-    const float r = radius+personRadius(n);
-    const float tx = to.x-n.pos.x, tz = to.z-n.pos.z, t2 = tx*tx+tz*tz;
-    if(t2>=r*r) continue;
-    const float fx = from.x-n.pos.x, fz = from.z-n.pos.z, f2 = fx*fx+fz*fz;
-    if(t2>=f2) continue;                 // going away from it (out of it)
-    if(t2<best) {
-      best = t2; found = true;
-      const float f = std::sqrt(std::max(f2,1.f));
-      away = Float3{fx/f,0,fz/f};
-      who = n.title.empty() ? n.e.name : n.title;
-      }
-    }
-  return found;
-  }
-
-bool World::npcBlocks(const Float3& p, float radius) const {
-  for(auto& n:npcs) {
-    if(!n.ch || n.down() || n.puppet) continue;
-    const float dx = n.pos.x-p.x, dz = n.pos.z-p.z;
-    const float r = radius+personRadius(n);
-    if(dx*dx+dz*dz<r*r && std::fabs(n.pos.y-p.y)<180.f)
-      return true;
-    }
-  return false;
-  }
-
 void World::setHero(bool visible, const Float3& feet, float yaw) {
   heroVisible = visible;
   const float c = std::cos(yaw), s = std::sin(yaw);
@@ -10003,6 +9854,7 @@ size_t World::warmUp(const Float3& at) {
     readCreaturePlaces();
   else if(build!=nullptr) {
     build->ch = buildNpc(build->e);
+    readBody(*build);
     build->failed = !build->ch;
     if(onLog && build->ch)
       onLog("person at " + std::to_string(int(build->pos.x)) + "," + std::to_string(int(build->pos.z)) + ": " + build->e.body +
@@ -14438,105 +14290,6 @@ bool World::npcUseRanged(size_t i, bool ranged, const char* why) {
   return true;
   }
 
-// (Fix 1499, ours - asked for) the blade stopped at the surface of the body: the deepest point of the blade (9 along
-// it) inside the bone capsules of its foe (the hero: one capsule of his body) and the point of their surface nearest
-// to it; the arm turned at the shoulder (the upper arm and all under it: the forearm, the hand, its slot and the
-// weapon) by the turn that takes the one to the other, at most 0.8 rad. Out of the body again: the turn fades (80 ms)
-void World::bladeStop(BladeStop& st, const g3::Skeleton& sk, std::vector<g3::Affine>& mats, int handSlot, const Mat4& model,
-                      const std::function<Mat4()>& weaponLocal, const combat::Vec3& from, const combat::Vec3& to, int victim,
-                      float dt, const std::string& who) {
-  const size_t count = std::min(sk.size(),mats.size());
-  if(handSlot<0 || size_t(handSlot)>=count) return;
-  if(st.shoulder==-2) {
-    st.shoulder = -1;
-    for(int b=sk.parentOf(handSlot); b>=0; b=sk.parentOf(b))
-      if(sk.nodeName(b).find("_Arm_Arm_1")!=std::string::npos) { st.shoulder = b; break; }
-    if(st.shoulder<0) { int b = handSlot; for(int k=0; k<3 && sk.parentOf(b)>=0; ++k) b = sk.parentOf(b); st.shoulder = b!=handSlot ? b : -1; }
-    if(onLog) onLog("blade stop: " + who + " turns its arm at " + (st.shoulder>=0 ? sk.nodeName(st.shoulder) : std::string("(none)")) + " (Fix 1499)");
-    }
-  if(st.shoulder<0) return;
-  // the capsules of the foe (world)
-  std::vector<combat::BoneHitCapsule> caps;
-  std::string foe;
-  if(victim>=0 && size_t(victim)<npcs.size() && npcs[size_t(victim)].ch && !npcs[size_t(victim)].down()) {
-    const auto& v = npcs[size_t(victim)];
-    caps = v.hitCaps;
-    if(caps.empty()) {
-      combat::BoneHitCapsule c; c.a = {v.pos.x,v.pos.y+40.f*v.scale,v.pos.z}; c.b = {v.pos.x,v.pos.y+150.f*v.scale,v.pos.z}; c.radius = 25.f*v.scale;
-      caps.push_back(c);
-      }
-    foe = v.e.name;
-    }
-  else if(victim==-2) {
-    combat::BoneHitCapsule c; const Float3 f{heroModel.m[12],heroModel.m[13],heroModel.m[14]};
-    c.a = {f.x,f.y+40.f,f.z}; c.b = {f.x,f.y+150.f,f.z}; c.radius = 25.f;
-    caps.push_back(c);
-    foe = "the hero";
-    }
-  // model <-> world (as the ragdoll)
-  g3::Affine mdl;
-  for(int i=0; i<3; ++i) { for(int j=0; j<3; ++j) mdl.r[i][j] = model.m[j*4+i]; mdl.t[i] = model.m[12+i]; }
-  const g3::Affine inv = g3::affineInverse(mdl);
-  auto toModel = [&](const Float3& p) {
-    return Float3{inv.r[0][0]*p.x+inv.r[0][1]*p.y+inv.r[0][2]*p.z+inv.t[0],inv.r[1][0]*p.x+inv.r[1][1]*p.y+inv.r[1][2]*p.z+inv.t[1],
-                  inv.r[2][0]*p.x+inv.r[2][1]*p.y+inv.r[2][2]*p.z+inv.t[2]};
-    };
-  const g3::Vec3 pv = sk.position(mats,st.shoulder);
-  const Float3 pivot{pv.x,pv.y,pv.z};
-  bool in = false;
-  if(!caps.empty()) {
-    const Mat4 wm = weaponLocal()*model;
-    const Float3 A = wm.transformPoint(Float3{from.x,from.y,from.z}), B = wm.transformPoint(Float3{to.x,to.y,to.z});
-    float best = 1.f;                 // deeper than 1 cm
-    Float3 P{}, S{};
-    for(int k=0; k<=8; ++k) {
-      const Float3 p = A+(B-A)*(float(k)/8.f);
-      const combat::Vec3 pc{p.x,p.y,p.z};
-      for(const auto& c:caps) {
-        combat::Vec3 onP, onC;
-        const float d = combat::segmentDistance(pc,pc,c.a,c.b,&onP,&onC);
-        const float pen = c.radius-d;
-        if(pen<=best || d<1e-3f) continue;
-        best = pen;
-        const Float3 q{onC.x,onC.y,onC.z};
-        P = p; S = q+normalize(p-q)*c.radius;
-        }
-      }
-    if(best>1.f) {
-      const Float3 u = toModel(P)-pivot, v = toModel(S)-pivot;
-      const Float3 ax = cross(u,v);
-      if(u.length()>1.f && v.length()>1.f && ax.length()>1e-4f*u.length()*v.length()) {
-        const float ang = std::acos(std::clamp(dot(normalize(u),normalize(v)),-1.f,1.f));
-        st.axis = normalize(ax);
-        st.angle = std::min(ang,0.8f);
-        in = true;
-        if(onLog && st.logged<6) {
-          ++st.logged;
-          onLog("blade stop: " + who + "'s blade " + std::to_string(int(best)) + " cm into " + foe + ", the arm turned " +
-                std::to_string(int(st.angle*57.3f)) + " deg at " + sk.nodeName(st.shoulder) + " to its surface (Fix 1499, ours)");
-          }
-        }
-      }
-    }
-  if(!in) { st.angle *= std::exp(-std::max(dt,0.f)/0.08f); if(st.angle<1e-3f) st.angle = 0.f; }
-  if(st.angle<=0.f) return;
-  // the turn about the shoulder (as applyFlinch)
-  const float sn = std::sin(st.angle), co = std::cos(st.angle), t = 1.f-co;
-  const float x = st.axis.x, y = st.axis.y, z = st.axis.z;
-  const float R[3][3] = {{t*x*x+co,  t*x*y-sn*z, t*x*z+sn*y},
-                         {t*x*y+sn*z, t*y*y+co,  t*y*z-sn*x},
-                         {t*x*z-sn*y, t*y*z+sn*x, t*z*z+co }};
-  g3::Affine d;
-  const float pp[3] = {pivot.x,pivot.y,pivot.z};
-  for(int i=0; i<3; ++i) {
-    for(int j=0; j<3; ++j) d.r[i][j] = R[i][j];
-    d.t[i] = pp[i]-(R[i][0]*pp[0]+R[i][1]*pp[1]+R[i][2]*pp[2]);
-    }
-  auto under = [&](int i) { while(i>=0) { if(i==st.shoulder) return true; i = sk.parentOf(i); } return false; };
-  for(size_t i=0; i<count; ++i)
-    if(under(int(i))) mats[i] = g3::affineMul(d,mats[i]);
-  }
-
 // (Fix 1518) "Nowa gra": every person and creature back where the world files put it, with its weapon in the hand and no
 // pose of a death before. reviveAll put back only the raiders of Ardea and those following the hero (Fix 1484): the
 // friends of the hero who fought in the raid (Diego, Gorn, Milten) stayed where their fight ended, the orcs killed
@@ -14552,7 +14305,6 @@ void World::startPlaces() {
     n.walk = 0; n.phase = -1; n.path.clear(); n.turning = false; n.ghostT = 0;
     n.deathRagdoll = n.deathPierced = n.ragReady = n.deathHitKnown = n.musclesOn = false;
     n.fallDir = {}; n.fallPush = {}; n.fallT = n.fallU = 0; n.fallLogged = 0;
-    n.stopVictim = -1;
     n.nonlethal = false; n.heroFoeOnly = false;       // (Fix 1527) what the hero's blows of the game before left
     n.spellKind = 0; n.spellLeft = 0; n.misted = false; n.freezeLeft = 0; n.poisonLeft = 0; n.burnLeft = 0;
     n.frozenStatus = n.diseasedStatus = false;

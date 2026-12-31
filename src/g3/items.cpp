@@ -2,6 +2,8 @@
 #include "pak.h"
 
 #include <algorithm>
+#include <cmath>
+#include <cstdio>
 #include <cstring>
 
 #include "genome.h"
@@ -394,6 +396,70 @@ bool g3::templateVector(const std::vector<uint8_t>& d, const char* name, float o
         }
     });
   return found;
+  }
+
+std::vector<g3::TemplateShape> g3::templateShapes(const std::vector<uint8_t>& d, std::string* why) {
+  std::vector<TemplateShape> out;
+  std::vector<std::string> S;
+  size_t end = 0;
+  if(!readStringTable(d,S,end)) { if(why) *why = "no string table"; return out; }
+  auto finite = [](const float* v, int n, float lim) { for(int i=0; i<n; ++i) if(!std::isfinite(v[i]) || std::fabs(v[i])>lim) return false; return true; };
+  auto rotation = [&](const float* m) {        // three rows, 1 long and square to each other
+    if(!finite(m,9,1.01f)) return false;
+    auto dt = [&](int a, int b) { return m[a*3]*m[b*3]+m[a*3+1]*m[b*3+1]+m[a*3+2]*m[b*3+2]; };
+    return std::fabs(dt(0,0)-1.f)<0.02f && std::fabs(dt(1,1)-1.f)<0.02f && std::fabs(dt(2,2)-1.f)<0.02f &&
+           std::fabs(dt(0,1))<0.02f && std::fabs(dt(0,2))<0.02f && std::fabs(dt(1,2))<0.02f;
+    };
+  int seen = 0, odd = 0;
+  scanPropertyBlocks(d,S,14,end,[&](size_t, const std::vector<Property>& props){
+    TemplateShape t;
+    bool is = false;
+    for(auto& p:props) {
+      if(p.name=="ShapeType" && p.size==6 && p.type.find("eECollisionShapeType")!=std::string_view::npos) { t.type = int(p.enumValue()); is = true; }
+      if(p.name=="Group" && p.size==6 && p.type.find("eEShapeGroup")!=std::string_view::npos) t.group = int(p.enumValue());
+      }
+    if(!is || (t.type!=3 && t.type!=4 && t.type!=5)) return;
+    ++seen;
+    const size_t at = size_t(props.back().data-d.data())+props.back().size;      // the end of the block
+    auto floats = [&](size_t p, float* v, int n) {
+      if(p+size_t(n)*4>end) return false;
+      std::memcpy(v,d.data()+p,size_t(n)*4);
+      return true;
+      };
+    if(at+2>end) return;
+    uint16_t ver = 0;
+    std::memcpy(&ver,d.data()+at,2);
+    float v[15];
+    bool ok = false;
+    if(ver>=0x27 && ver<0x100) {
+      if(t.type==4 && floats(at+2,v,14) && finite(v,14,5000.f) && v[0]>=0.f && v[1]>0.5f && v[1]<1000.f && rotation(v+2)) {
+        t.length = v[0]; t.radius = v[1];
+        for(int i=0; i<3; ++i) { t.axis[i] = v[5+i]; t.centre[i] = v[11+i]; }
+        ok = true;
+        }
+      else if(t.type==3 && floats(at+2,v,15) && finite(v,15,5000.f) && v[3]>0.f && v[4]>0.f && v[5]>0.f && rotation(v+6)) {
+        for(int i=0; i<3; ++i) { t.centre[i] = v[i]; t.half[i] = v[3+i]; t.axis[i] = v[9+i]; }
+        ok = true;
+        }
+      else if(t.type==5 && floats(at+2,v,4) && finite(v,4,5000.f) && v[0]>0.5f) {
+        t.radius = v[0];
+        for(int i=0; i<3; ++i) t.centre[i] = v[1+i];
+        ok = true;
+        }
+      }
+    if(ok) { out.push_back(t); return; }
+    if(why && odd++==0) {
+      // for the log: the numbers of the shape not understood (one test shows how it is laid out)
+      char b[48];
+      std::snprintf(b,sizeof(b),"type %d version %u:",t.type,unsigned(ver));
+      *why = b;
+      const int n = 14;
+      if(floats(at+2,v,n)) for(int i=0; i<n; ++i) { std::snprintf(b,sizeof(b)," %.3g",double(v[i])); *why += b; }
+      }
+    });
+  if(why && odd>0) *why = std::to_string(odd) + " of " + std::to_string(seen) + " shapes not understood, " + *why;
+  else if(why)     *why = std::to_string(seen) + " shapes";
+  return out;
   }
 
 bool g3::templateBool(const std::vector<uint8_t>& d, const char* name, bool& out) {

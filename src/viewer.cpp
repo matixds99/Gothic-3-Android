@@ -1153,7 +1153,7 @@ void Viewer::tickWalk(float dt, float mx, float mz, bool run) {
     // round it (before, the slide forgot the body and he walked through the orcs)
     std::string bodyWho;
     auto body = [&](const Float3& dir, Float3& away) {
-      return world->bodyInWay(heroPos,heroPos+dir*(step+5.f),40.f,away,bodyWho);   // as far as the bodies are pushed off him
+      return world->bodyInWay(heroPos,heroPos+dir*(step+5.f),world->heroRadius(),away,bodyWho);   // as far as the bodies are pushed off him
       };
     Float3 wn;
     bool   blocked = wall(n,wn);

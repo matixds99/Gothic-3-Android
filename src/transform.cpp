@@ -112,7 +112,7 @@ float World::spawnBodyRadius(const std::string& tpl) const {
       const std::string ln = g3::lowerName(n.e.name);
       if(ln==lt || (!src && ln.size()>lt.size()+1 && ln.rfind(lt+"_",0)==0 && std::isdigit(uint8_t(ln[lt.size()+1])))) { src = &n; if(ln==lt) break; }
       }
-    if(src) { t.e.kind = src->e.kind; t.scale = src->scale; }
+    if(src) { t.e.kind = src->e.kind; t.scale = src->scale; t.bodyR = src->bodyR; }
     else    t.e.kind = g3::lowerName(tpl.substr(0,tpl.find('_')));
     }
   return personRadius(t);
