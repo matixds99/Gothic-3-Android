@@ -1424,6 +1424,7 @@ podniesione przedmioty, sektory historii). Zgadywane: `QuickSlot` 1..9 → miejs
 - **[nasze]** Fix 1497: wygięcie najbliższej kości przy trafieniu w `WeaponTrigger` (do 60 cm) i sprężyna „mięśni” (omega/zeta według części ciała, kość nadrzędna 30 ms później) – w grze tego nie ma, wszystkie liczby zgadywane.
 - **[nasze]** Fix 1498: NPC bez siadania po ciosie, bohater siada tylko po PowerAttack/HackAttack/WhirlAttack, ork pada przy 10% życia – wbrew `OnHit` (siła ≥4 sadza człowieka i orka), na życzenie gracza.
 - **[nasze]** Fix 1668 (zamiast Fix 1499): ostrze trzymane poza ciałami cofnięciem ręki (grubość ostrza 2 cm, dotyk 2 cm, najwyżej 60 cm, 15 i 4 m/s; rękojeść wspólna do 16 cm; ciało bez kapsuł kości – jedna 25 cm).
+- **[nasze]** Fix 1670: pysk i ogon cofane od ścian (połowa szerokości 12 cm, min. 3 m/s, do 25 m od bohatera, cel rutyny przy ścianie zaliczony z odległości pyska + 20 cm).
 - **[nasze]** Fix 1667: kości trzymane poza ciałem drugiego (luz 3 cm, przednie łapy 12 cm, najwyżej 5,5 m/s).
 - **[nasze]** Fix 1666: przód ciała stworzenia do głowy modelu, odległość od celu dłuższa o `bodyExtra`, szerokość o ściany jak przed poprawką; masa ciała nadal ze zgadywanej kapsuły gatunku.
 - **[nasze]** Fix 1500: upadek przy śmierci zwolniony 1,8× z krzywą 0,5u+0,5u² i przejściem z ostatniej pozy 0,6 s (zamiast 0,2 s) – w grze upadek to fizyka PhysX.

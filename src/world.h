@@ -1424,7 +1424,8 @@ class World {
     bool heroHasShield() const { return heroShield!=nullptr; }
     // (Fix 1165) the second one-handed weapon (Perk_1H1H_1): on Slot_MeleeBackLeft, drawn into Slot_LeftHand_Weapon
     // with Hero_Stand_1H_1H_P0_Hold_Begin/_End; the hero's fight then takes the pair's motions (heroMovesDual)
-    void setHeroOffWeapon(const std::string& mesh);
+    // (Fix 1669) blade: its own line (eCStrip_PS of its template), nullptr: that of the right weapon
+    void setHeroOffWeapon(const std::string& mesh, const combat::Vec3* bladeFrom = nullptr, const combat::Vec3* bladeTo = nullptr);
     // (Fix 1453) the burning torch in his hand (src/hero_torch.cpp): "" puts it away; its state for the viewer
     std::string setHeroTorch(const std::string& item, const std::string& why);
     bool        heroTorchHeld() const { return heroTorch!=nullptr && !heroTorchLeaving; }
@@ -1603,6 +1604,7 @@ class World {
       bool                                  inHand = false;   // the weapon in the right hand (else on the back)
       int                                   handSlot = -1, backSlot = -1;   // skeleton nodes of the slots
       BladeStop                             stop;                           // (Fix 1499)
+      BladeStop                             offStop;                        // (Fix 1669) of the second 1H
       std::vector<combat::BoneCapsuleDef>   capDefs;                        // (Fix 1667) the capsules of his bones, for the body worn
       const void*                           capsOf = nullptr;
       size_t                                capsN = 0;
@@ -1865,6 +1867,9 @@ class World {
       std::vector<combat::BoneHitCapsule>   hitCaps;    // its bone capsules in the world, posed this frame (fighting; a creature by the hero)
       // (Fix 1666) the room it takes: the Movement capsule of its template (cm, scaled); lying: front and back of its middle
       float                                 bodyR = 0, bodyFront = 0, bodyBack = 0;   // bodyR 0: not read
+      // (Fix 1670) the ends of a creature's model (cm, scaled; bind pose): the snout and the tail, how high they are
+      float                                 snout = 0, snoutY = 0, tail = 0, tailY = 0;
+      uint32_t                              wallTick = 0;    // animTick when its snout was last held at a wall
       Mat4                                  model;
       Float3                                pos;
       std::string                           title;      // its name in the language of the game (FO_<entity>)
@@ -2765,6 +2770,8 @@ class World {
     std::unordered_map<uint32_t,WeaponTrail> weaponTrails;   // fighter id * 2 + hand (1: the left)
     std::unordered_set<std::string>         weaponTrailLogged;
     static constexpr size_t   kWeaponTrailQuads = 384;
+    combat::Vec3              heroOffBladeFrom, heroOffBladeTo;      // (Fix 1669) the blade of the second 1H
+    bool                      heroOffBlade = false;
     std::string               heroOffWeaponMesh;           // (Fix 1442) the model of the second 1H (its template's eCStrip_PS)
     void                      stepWeaponTrail(uint32_t key, const std::string& mesh, const std::string& who, bool on,
                                               const Float3& l, const Float3& r, float dt);
@@ -3691,7 +3698,8 @@ class World {
                                                 const combat::Vec3& to, int self, float dt, const std::string& who);
     int                               bladeArmLogged = 0;
     // (Fix 1666-1667, src/bodies.cpp) the room of the bodies and the bones kept apart
-    struct BodyShape { combat::MoveShape m; bool read = false; std::string why; };
+    struct BodyShape { combat::MoveShape m; bool read = false; std::string why;
+                       float fore = 0, foreY = 0, aft = 0, aftY = 0; };        // (Fix 1670) how far the model reaches
     std::unordered_map<std::string,BodyShape> bodyOf;          // by the template and the model
     std::vector<uint32_t>             closeBodies;             // the npcs within 25 m of the hero this frame
     std::vector<combat::BoneHitCapsule> heroCaps;              // the bones of the hero posed this frame (world)
@@ -3706,6 +3714,8 @@ class World {
     float                             pushWeight(const Npc& n) const;
     bool                              nearHeroBody(const Npc& n) const;
     void                              partsApart(float dt);
+    void                              endsOffWalls(float dt);  // (Fix 1670) the snouts and the tails out of the walls
+    float                             wallLog = 0;
     void                              poseHeroCapsules();
     static std::vector<combat::BoneCapsuleDef> fitCapsules(const g3::Skeleton& sk, const std::vector<g3::Vertex>& bind,
                                                            const std::vector<g3::Influence>& influences, std::string& why);

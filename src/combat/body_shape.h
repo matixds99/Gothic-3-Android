@@ -90,6 +90,33 @@ inline float bladeDrawBack(const Vec3& a, const Vec3& b, float radius, const std
   return std::min(s,most);
   }
 
+// (Fix 1670) The end of a body (a snout, a tail) through a wall: how far it has to go back for its tip to be at it. from
+// (in the body) -> tip, hit: the way along it to the wall (cm), n: of the wall, either way round. Level, square to the
+// wall: what goes along it is left (it slides)
+inline Vec3 tipOutOfWall(const Vec3& from, const Vec3& tip, float hit, const Vec3& n) {
+  const Vec3 d = tip-from;
+  const float len = length(d);
+  Vec3 f = flat(n);
+  const float fl = length(f);
+  if(len<1e-3f || hit>=len || fl<1e-3f) return {};
+  f = f*(1.f/fl);
+  float into = dot(d,f)/len;                     // how square it goes in
+  if(into>0.f) { f = f*-1.f; into = -into; }
+  return f*((len-hit)*-into);
+  }
+
+// The two ends together: the deeper one where they agree, the difference where they are against each other (a gap shorter
+// than the body: it stays in the middle)
+inline Vec3 bothEnds(const Vec3& a, const Vec3& b) {
+  const float la = length(a), lb = length(b);
+  if(la<1e-4f) return b;
+  if(lb<1e-4f) return a;
+  const Vec3 u = a*(1.f/la);
+  const float along = dot(b,u);
+  if(along<=0.f) return a+b;
+  return u*std::max(la,along)+(b-u*along);       // of b only what is more than a
+  }
+
 // How deep the parts of one body are in those of another (cm); arms: also those of the first (a creature's), with armSlack
 struct PartsTouch {
   float depth = 0;

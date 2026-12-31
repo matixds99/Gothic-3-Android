@@ -2597,6 +2597,23 @@ int main() {
     expect(length(far-S)<=length(E-S)+length(W-E),"Fix 1668: no farther than the arm reaches");
   }
   {
+    // the snouts and the tails in the walls: a wall 100 cm ahead, a snout reaching 140
+    const Vec3 by = tipOutOfWall({0,90,0},{0,90,140},100.f,{0,0,-1});
+    expect(std::fabs(by.z+40.f)<0.01f && std::fabs(by.x)<0.01f && by.y==0.f,"Fix 1670: the snout goes back to the wall");
+    const Vec3 flip = tipOutOfWall({0,90,0},{0,90,140},100.f,{0,0,1});
+    expect(std::fabs(flip.z+40.f)<0.01f,"Fix 1670: whichever way round the triangle of the wall is");
+    // at 45 degrees: back square to the wall only, what goes along it stays
+    const float q = std::sqrt(0.5f);
+    const Vec3 tip{140*q,90,140*q};
+    const Vec3 slant = tipOutOfWall({0,90,0},tip,100.f,{0,0.3f,-1});
+    expect(std::fabs((tip+slant).z-100.f*q)<0.01f && std::fabs(slant.x)<0.01f,"Fix 1670: along the wall it slides");
+    const Vec3 none = tipOutOfWall({0,90,0},{0,90,140},150.f,{0,0,-1});
+    expect(length(none)==0.f,"Fix 1670: a wall past the tip does nothing");
+    expect(std::fabs(bothEnds({0,0,-40},{0,0,30}).z+10.f)<0.01f,"Fix 1670: a gap shorter than the body: the middle of it");
+    expect(std::fabs(bothEnds({0,0,-40},{0,0,-30}).z+40.f)<0.01f && std::fabs(bothEnds({0,0,-40},{-20,0,0}).x+20.f)<0.01f,
+           "Fix 1670: two that agree count once, a corner both ways");
+  }
+  {
     // the head of a creature in the breast of the hero; an arm of his does not count
     const std::vector<BoneHitCapsule> head{{9,8,BodyPart::Head,{0,110,-60},{0,115,-10},14.f}};
     const std::vector<BoneHitCapsule> hero{{1,0,BodyPart::Chest,{0,100,0},{0,140,0},18.f},{5,1,BodyPart::Arm,{0,110,-40},{0,110,-20},6.f}};

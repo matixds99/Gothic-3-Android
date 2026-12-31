@@ -2425,13 +2425,23 @@ void World::animateHero(float dt, const HeroState& st, uint8_t frame) {
   // (Fix 1499, 1668) his blade held at the surface of the bodies
   if(heroWeapon && a.inHand && a.rangedKind==0 && a.drawing==0 && a.handSlot>=0 && combat::length(heroBladeTo-heroBladeFrom)>1.f) {
     const float tcs = tc, ds = dur(a.cur);
-    bladeStop(a.stop,a.skeleton,a.mats,a.handSlot,a.leftHandSlot,heroModel,[&]() {
+    // (Fix 1669) two 1H drawn: each arm has a blade of its own, the left one held the same way
+    const bool pair = a.offWorn && a.offHand>=0 && !heroTorchLeft && heroOffWeapon!=nullptr;
+    bladeStop(a.stop,a.skeleton,a.mats,a.handSlot,pair ? -1 : a.leftHandSlot,heroModel,[&]() {
         const g3::Affine g = a.skeleton.global(a.mats,a.handSlot);
         Mat4 m;
         for(int r=0; r<3; ++r) for(int k=0; k<3; ++k) m.m[r*4+k] = g.r[k][r];
         m.m[12] = g.t[0]; m.m[13] = g.t[1]; m.m[14] = g.t[2];
         return diagonalSlashPose(m,&heroMoves,a.cur,tcs/std::max(ds,0.05f));
         },heroBladeFrom,heroBladeTo,-1,dt,"the hero");
+    if(pair)
+      bladeStop(a.offStop,a.skeleton,a.mats,a.offHand,-1,heroModel,[&]() {
+          const g3::Affine g = a.skeleton.global(a.mats,a.offHand);
+          Mat4 m;
+          for(int r=0; r<3; ++r) for(int k=0; k<3; ++k) m.m[r*4+k] = g.r[k][r];
+          m.m[12] = g.t[0]; m.m[13] = g.t[1]; m.m[14] = g.t[2];
+          return m;
+          },heroOffBlade ? heroOffBladeFrom : heroBladeFrom,heroOffBlade ? heroOffBladeTo : heroBladeTo,-1,dt,"the hero's left arm");
     }
   poseHeroCapsules();      // (Fix 1667)
   const bool heroGpu = a.gpuReady && gpuSkin && skinPso!=nullptr && shadowSkinPso!=nullptr;
@@ -4480,7 +4490,9 @@ void World::setHeroShield(const std::string& meshName) {
     onLog("hero shield " + meshName + (heroShield ? "" : ": model missing"));
   }
 
-void World::setHeroOffWeapon(const std::string& meshName) {
+void World::setHeroOffWeapon(const std::string& meshName, const combat::Vec3* bladeFrom, const combat::Vec3* bladeTo) {
+  heroOffBlade = bladeFrom!=nullptr && bladeTo!=nullptr && combat::length(*bladeTo-*bladeFrom)>1.f;
+  if(heroOffBlade) { heroOffBladeFrom = *bladeFrom; heroOffBladeTo = *bladeTo; }
   heroOffWeapon = meshName.empty() ? nullptr : mesh(meshName);
   heroOffWeaponMesh = meshName;
   const bool dual = heroOffWeapon!=nullptr;
@@ -8865,6 +8877,7 @@ void World::updateNpcs(const Float3& hero, float dt, uint8_t frame) {
   int built = 0;
   overlapLog  = std::max(0.f,overlapLog-dt);
   partsLog    = std::max(0.f,partsLog-dt);
+  wallLog     = std::max(0.f,wallLog-dt);
   if(dt>0)
     separateNpcs(hero);
   // (Fix 1613) Rtn_Player (0x10086ba0) clears the hero's PropertyRansacked: he is up again
@@ -9693,6 +9706,7 @@ void World::updateNpcs(const Float3& hero, float dt, uint8_t frame) {
     poseLater.push_back(i);
     }
   partsApart(dt);      // (Fix 1667)
+  endsOffWalls(dt);    // (Fix 1670)
   auto stageCLater = [&](size_t k) { stageC(poseLater[k]); };
   if(pool && poseLater.size()>1) jobs.run(poseLater.size(),stageCLater); else for(size_t k=0; k<poseLater.size(); ++k) stageCLater(k);
   poseUs += uint64_t(std::chrono::duration_cast<std::chrono::microseconds>(std::chrono::steady_clock::now()-poseStart).count());

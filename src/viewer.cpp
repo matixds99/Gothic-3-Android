@@ -8007,7 +8007,10 @@ void Viewer::equipOffWeapon(const std::string& name, const char* why) {
     say("equipment: shield " + removed + " off the left hand for the second weapon (FUN_10002550 case 2)");
     }
   offWeapon = name;
-  if(world!=nullptr) world->setHeroOffWeapon(it->tmpl.mesh);
+  if(world!=nullptr) {
+    const combat::Vec3 bf{it->tmpl.bladeFrom[0],it->tmpl.bladeFrom[1],it->tmpl.bladeFrom[2]}, bt{it->tmpl.bladeTo[0],it->tmpl.bladeTo[1],it->tmpl.bladeTo[2]};
+    world->setHeroOffWeapon(it->tmpl.mesh,it->tmpl.blade ? &bf : nullptr,it->tmpl.blade ? &bt : nullptr);   // (Fix 1669)
+    }
   say("equipment: second weapon " + name + " into the left hand beside " + weapon + " (" + why +
       "; FUN_10002550 case 2: Perk_1H1H_1, UseType 2 + 2; gESlot 5 BackLeft, 2 LeftHand drawn)");
   }

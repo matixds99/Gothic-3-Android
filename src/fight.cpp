@@ -577,8 +577,9 @@ struct World::FightImpl : combat::ICombatWorldQuery, combat::ICombatEvents {
       model.m[0] = c; model.m[2] = -s; model.m[8] = s; model.m[10] = c;
       model.m[12] = body.pos.x; model.m[13] = body.pos.y; model.m[14] = body.pos.z;
       const Mat4 weapon = w.heroAnim->offLocal*model;
-      a = cv(weapon.transformPoint(fv(localA)));
-      b = cv(weapon.transformPoint(fv(localB)));
+      // (Fix 1669) along its own blade (before: that of the right weapon)
+      a = cv(weapon.transformPoint(fv(w.heroOffBlade ? w.heroOffBladeFrom : localA)));
+      b = cv(weapon.transformPoint(fv(w.heroOffBlade ? w.heroOffBladeTo : localB)));
       return true;
       }
     };

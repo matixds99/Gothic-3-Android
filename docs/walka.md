@@ -1918,6 +1918,14 @@ wszystkich tych wyjątków ani fizyki PhysX.
 - **Ostrze (Fix 1668, nasze, zamiast obrotu barku z Fix 1499):** odcinek ostrza (grubość 2 cm) cofany w stronę bijącego do
   powierzchni kapsuł każdego ciała w pobliżu (dotyk 2 cm, najwyżej 60 cm, 15 m/s w tył, 4 m/s z powrotem); dłoń zachowuje obrót,
   łokieć liczony z długości kości; druga ręka idzie razem, gdy trzyma rękojeść (16 cm). Log: `blade stop: … held out of …`.
+- **Lewe ostrze (Fix 1669):** przy dwóch broniach 1H lewa ręka cofa się osobno tym samym sposobem; ostrze lewej broni
+  (`eCStrip_PS` jej szablonu) także przy trafieniach (`offWeaponSegment`). Dotyczy bohatera: NPC z drugą bronią port nie rysuje.
+- **Pysk i ogon o ściany (Fix 1670, nasze):** `World::endsOffWalls` po ruchu i ułożeniu kości: od środka ciała po dwie linie
+  (± połowa szerokości pyska, najwyżej 12 cm) do najdalszego wierzchołka modelu z przodu i z tyłu oraz do najdalszej kości w
+  walce; ściana (nachylenie jak w `clearLine`) przed końcem linii cofa ciało prostopadle do niej o to, co jest za nią
+  (`combat::tipOutOfWall`, `bothEnds`), najwyżej 1,3 × prędkość stworzenia (min. 3 m/s). Stworzenia do 25 m od bohatera.
+  `creatureGoto`: z pyskiem przy ścianie cel jest osiągnięty z odległości pyska + 20 cm. W grze robi to PhysX samym
+  kształtem ruchu. Log: `bodies: … its snout N cm … in a wall … moved off …`.
 
 ## Trucizna, broń naturalna, odtrutka (Fix 1405–1408)
 

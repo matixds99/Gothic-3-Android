@@ -493,7 +493,10 @@ void World::readCreaturePlaces() {
 // in the way), never put there. Stuck for 1.5 s: it goes round (startDetour); eight times: no way (-1)
 int World::creatureGoto(Npc& n, const Float3& goal, float dt, bool run) {
   const float dx = goal.x-n.pos.x, dz = goal.z-n.pos.z;
-  if(dx*dx+dz*dz<60.f*60.f) { n.dayStuck = 0; n.dayStuckN = 0; return 1; }
+  // (Fix 1670) its snout at a wall by the point: it is there (it cannot get its middle nearer)
+  const bool held = n.wallTick!=0 && animTick-n.wallTick<=2;
+  const float near = held ? std::max(60.f,n.snout+20.f) : 60.f;
+  if(dx*dx+dz*dz<near*near) { n.dayStuck = 0; n.dayStuckN = 0; return 1; }
   creatureMove(n,goal,dt,run);
   if(n.moveSpd<20.f && n.detourT<=0) n.dayStuck += dt; else n.dayStuck = 0;
   if(n.dayStuck>1.5f) {

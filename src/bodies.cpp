@@ -59,13 +59,17 @@ void World::readBody(Npc& n) {
   if(!n.ch) return;
   const std::string file = npcTemplateFile(n.e.name);
   const bool creature = !n.e.kind.empty() && n.e.kind!="orc";
-  float fore = 0.f, aft = 0.f;
+  float fore = 0.f, aft = 0.f, foreY = 0.f, aftY = 0.f;
   if(creature)
-    for(auto& v:n.ch->bind) { fore = std::max(fore,v.pos[2]); aft = std::max(aft,-v.pos[2]); }
+    for(auto& v:n.ch->bind) {
+      if(v.pos[2]>fore) { fore = v.pos[2];  foreY = v.pos[1]; }
+      if(-v.pos[2]>aft) { aft  = -v.pos[2]; aftY  = v.pos[1]; }
+      }
   const std::string key = (file.empty() ? "?"+n.e.kind : file) + "/" + std::to_string(n.ch->bind.size());
   auto it = bodyOf.find(key);
   if(it==bodyOf.end()) {
     BodyShape s;
+    s.fore = fore; s.foreY = foreY; s.aft = aft; s.aftY = aftY;
     s.read = moveShapeOfTemplate(file,s.m,s.why);
     if(!s.read) { s.m = MoveShape{}; s.m.radius = guessedRadius(n)/std::max(0.1f,n.scale); }
     s.m.front = std::max(0.f,s.m.front); s.m.back = std::max(0.f,s.m.back);
@@ -82,6 +86,8 @@ void World::readBody(Npc& n) {
     }
   const auto& m = it->second.m;
   n.bodyR = m.radius*n.scale; n.bodyFront = m.front*n.scale; n.bodyBack = m.back*n.scale;
+  const auto& b = it->second;
+  n.snout = b.fore*n.scale; n.snoutY = b.foreY*n.scale; n.tail = b.aft*n.scale; n.tailY = b.aftY*n.scale;
   }
 
 // The room of a body by its kind: the port's values before Fix 1666, for one whose template gave no shape
@@ -347,6 +353,75 @@ void World::partsApart(float dt) {
       const float by = std::min(depth,most);
       back(p,dir*-1.f,by*wp/(wp+wq));
       back(q,dir,by*wq/(wp+wq));
+      }
+    }
+  }
+
+// (Fix 1670, ours - asked for) the snouts and the tails of the creatures out of the walls. The walls stop a circle round
+// the middle of a body (npcWall), and a long one had its head and its tail in them. For each end a line from the middle
+// of the body to its tip (the model's farthest point forward and back; of one posed for a fight also the farthest bone),
+// both sides of it: one that meets a wall before the tip is moved back square to the wall by what is behind it, after
+// its own step and turn of this frame - it stops with the snout at the wall and slides along it. PhysX does this in the
+// game with the Movement shape alone; one walking out of a thing it was caught in (ghostT) is left
+void World::endsOffWalls(float dt) {
+  if(dt<=0.f || !col.valid) return;
+  for(uint32_t i:closeBodies) {
+    if(i>=npcs.size()) continue;
+    Npc& n = npcs[i];
+    if(!n.ch || n.off || n.down() || n.puppet || n.ghostT>0.f || n.e.kind.empty() || n.e.kind=="orc") continue;
+    const float circle = std::min(personRadius(n),guessedRadius(n));
+    const CVec at = toC(n.pos), F = forwardOf(n.yaw), side{F.z,0,-F.x};
+    const float half = std::min(12.f*n.scale,circle*0.5f);          // half the width of a snout (cm, ours)
+    float deepest = 0.f;
+    CVec fore{}, aft{};
+    auto end = [&](CVec& out, float along, float y) {              // along: ahead of the middle, behind it negative
+      const float len = std::fabs(along);
+      if(len<=circle+5.f) return;
+      y = std::max(y,30.f);
+      for(float s:{-half,half}) {
+        const CVec from = at+CVec{0,y,0}+side*s, tip = from+F*along;
+        float t = 0;
+        Float3 nn;
+        if(!raycast(toF(from),toF(F*(along>0.f ? 1.f : -1.f)),len,t,&nn) || std::fabs(nn.y)>=0.6f) continue;   // (the slope of clearLine)
+        const CVec by = tipOutOfWall(from,tip,t,toC(nn));
+        out = bothEnds(out,by);
+        deepest = std::max(deepest,length(by));
+        }
+      };
+    end(fore,n.snout,n.snoutY);
+    end(aft,-n.tail,n.tailY);
+    if(!n.hitCaps.empty()) {
+      CVec a = at, b = at;
+      float za = 0.f, zb = 0.f;
+      for(auto& c:n.hitCaps)
+        for(const CVec& p:{c.a,c.b}) {
+          const float z = dot(p-at,F);
+          if(z>za) { za = z; a = p; }
+          if(z<zb) { zb = z; b = p; }
+          }
+      if(za>n.snout*0.5f) end(fore,za,a.y-at.y);
+      if(zb<n.tail*-0.5f) end(aft,zb,b.y-at.y);
+      }
+    if(length(fore)>0.5f) n.wallTick = animTick;
+    CVec by = bothEnds(fore,aft);
+    const float l = length(by);
+    if(l<0.5f) continue;
+    // as fast as it goes itself, at least 3 m/s: one turned into a wall gets out of it in a few frames
+    const float most = std::max(300.f,n.moveSpd*1.3f)*std::min(dt,0.05f);
+    if(l>most) by = by*(most/l);
+    const Float3 was = n.pos;
+    const bool ok = shove(n,by.x,by.z);
+    if(ok) {
+      placeNpc(n);
+      const CVec d = toC(n.pos-was);
+      for(auto& c:n.hitCaps) { c.a = c.a+d; c.b = c.b+d; }
+      }
+    if(onLog && deepest>8.f && wallLog<=0.f) {
+      wallLog = 2.f;
+      onLog("bodies: " + n.e.kind + " " + n.e.name + ": " + (length(fore)>0.5f ? "its snout " + std::to_string(int(length(fore))) + " cm" : std::string()) +
+            (length(fore)>0.5f && length(aft)>0.5f ? ", " : "") + (length(aft)>0.5f ? "its tail " + std::to_string(int(length(aft))) + " cm" : std::string()) +
+            " in a wall (snout " + std::to_string(int(n.snout)) + ", tail " + std::to_string(int(n.tail)) + " cm from its middle): " +
+            (ok ? "moved off " + std::to_string(int((n.pos-was).length())) + " cm" : std::string("no room to move off")) + " (Fix 1670, ours)");
       }
     }
   }
