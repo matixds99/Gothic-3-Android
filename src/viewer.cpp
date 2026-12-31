@@ -7,6 +7,7 @@
 #include <tuple>
 #include "tts.h"
 #include "viewer.h"
+#include "g3/guires.h"
 #include "debuglog.h"
 #include "g3/rules.h"
 #include "g3/pcsave.h"
@@ -4627,120 +4628,241 @@ void Viewer::addTaken(const g3::ItemTemplate& it, const char* by) {
   if(!itemQuestQuiet) questsOnReceiveItem("","PC_Hero",it.name,std::max(1,it.amount));
   }
 
-// Fix 976: the wisp (ours, after Gothic 2 New Balance; an option, off by default). It flies after the hero at the height of
-// his shoulder and, every half second, looks for the nearest item lying within 12 m of him or the body of an enemy or a
-// creature not searched yet; it flies there, takes it into the bag and comes back. Never what is someone's: no item in
-// an owned room (an AI zone with a SecurityLevel - what PS_Normal_Take would count as a theft), no body of a person who
-// was not an enemy. Its look: the effect of the light spell (eff_magic_light_source_01) moved with it. Speeds: 900 cm/s
-// after the hero (he sprints at about that), 700 cm/s to a thing - [guess], to compare with New Balance
+// The wisp (Fix 976; an option, bought from Sebastian). (Fix 1643-1645) It does what the wisp "Plomyk" of Union_Ognik.vdf
+// does in Gothic 2: UNION_WISP_H.DLL (its part for Gothic 2 addon, read with Ghidra), its scripts and its motion.
+//  0x10010f50 every frame: without a thing to take the search (0x10010120), every 250 ms, within 2000 cm of the wisp: the
+//    nearest item its options allow that it sees, the nearest dead or unconscious body with something not worn on it, and of
+//    the two the nearer one; at the thing the star LIGHTSTAR_WISP (0x10010020);
+//  0x10010400 the way: while farther than 50 cm from the thing / 200 cm from the hero, turned to it, a step of
+//    the frame's ms x 0.9036144 (903.6 cm/s); a step cut to less than half of it counts as standing (0x1001a548);
+//  0x10010590 taken from 200 cm; each thing told as "<name>: <item> x<amount>" (0x1000fa00);
+//  0x10010d90 more than 3500 cm from the hero, or 2000 ms standing: put 200 cm behind the hero, the thing left;
+//  0x1000fb20 the text at the right edge, at half the height: "Szukanie." / "Coś znaleziono!".
+// The distances are between the origins of the bodies: the wisp's is 135.95 cm above the ground (the root of OGNIKKING_G2.MDH),
+// the hero's [zgad] 90 cm.
 void Viewer::wispUpdate(float dt) {
   auto& w = wisp;
   if(world==nullptr) return;
+  auto starOff = [&]() { if(w.star!=0) world->finishParticles(w.star); w.star = 0; };
   // (Fix 977) the option makes Sebastian of Reddock sell it; it flies when the hero has It_Wisp and let it out
-  const bool want = settings.wisp!=0 && screen==Screen::Game && walk && started && itemCount("It_Wisp")>0 &&
+  const bool want = settings.wisp!=0 && screen!=Screen::Main && walk && started && itemCount("It_Wisp")>0 &&
                     (!talkState.nums.count("wisp.on") || talkState.nums.at("wisp.on")!=0);   // (out once bought)
   if(!want) {
-    if(w.shown) { for(auto id:w.fx) world->stopParticles(id); w = Wisp{}; }
+    if(w.shown) {
+      starOff();
+      if(w.fx!=0) world->finishParticles(w.fx);
+      w = Wisp{};
+      }
     return;
     }
-  // (Fix 992) beside his shoulder as the camera sees him (its yaw, not his): behind his back by his own yaw it flew
-  // into the camera when he turned to the way at an angle or walked back - a dot a few cm from the lens filled the screen
-  const Float3 follow{heroPos.x+std::sin(yaw)*20.f+std::cos(yaw)*70.f,heroPos.y+160.f,
-                      heroPos.z+std::cos(yaw)*20.f-std::sin(yaw)*70.f};
+  // with a window open the world stands; in a talk the wisp goes on as in Gothic 2
+  if(screen!=Screen::Game && screen!=Screen::Dialog && screen!=Screen::Hint) return;
+  if(!world->collisionReady() || dt<=0.f) return;
+  constexpr float kSearch = 2000.f, kTake = 200.f, kLeash = 3500.f, kStuck = 2.f, kSpeed = 903.6144f, kRoot = 135.953f;
+  auto behindHero = [&]() {
+    const Float3 back{-std::sin(heroYaw),0.f,-std::cos(heroYaw)};
+    const Float3 from{heroPos.x,heroPos.y+90.f,heroPos.z};
+    float d = 200.f, t = 0;
+    if(world->raycast(from,back,240.f,t)) d = std::max(0.f,t-40.f);      // (0x778920 looks for a free place)
+    w.pos = Float3{heroPos.x+back.x*d,heroPos.y,heroPos.z+back.z*d};
+    float y = 0;
+    if(world->groundHeight(w.pos.x,w.pos.z,heroPos.y+150.f,y)) w.pos.y = y;
+    w.stuck = 0;
+    };
+  auto drop = [&]() { starOff(); w.kind = 0; w.body = SIZE_MAX; w.itemName.clear(); w.stuck = 0; };
+  const auto distance = [](const Float3& a, const Float3& b) { return (a-b).length(); };
+  const Float3 heroAt{heroPos.x,heroPos.y+90.f,heroPos.z};
+  auto origin = [&]() { return Float3{w.pos.x,w.pos.y+kRoot,w.pos.z}; };
   if(!w.shown) {
-    w.shown = true; w.pos = follow; w.kind = 0;
-    // (Fix 994) the effect of the light spell as it is, a fifth of its size and white (the user's choice: the
-    // effect, small; the dot of Fix 977-993 showed as a glow only)
-    w.fx = world->startScaledLight("eff_magic_light_source_01",w.pos,0.2f);
-    if(world->onLog) world->onLog("wisp: shown (" + std::to_string(w.fx.size()) + " emitter)");
+    w.shown = true;
+    behindHero();
+    if(world->onLog) world->onLog("wisp: let out 200 cm behind the hero (Union_Ognik.vdf: OGNIKKING 200 particles/s, 50 cm, 0.5 s; "
+                                  "texture AURA.TGA of Gothic 2 not here - the port's dot) (Fix 1643)");
     }
-  // (Fix 1020) as the wisp of Union_Ognik.vdf (UNION_WISP_H.DLL, its G2A part): every 250 ms the nearest thing within
-  // 20 m of the wisp that its options allow - an item lying (not in an owned room unless TakeRooms), else a dead body
-  // with something in it (TakeDead); taken within 2 m; more than 35 m from the hero or 2 s without coming nearer: put
-  // 2 m behind the hero and the thing dropped. Its speed as the mod's too (Fix 1021)
-  constexpr float kSearch = 2000.f, kTake = 200.f, kLeash = 3500.f, kStuck = 2.f;
-  w.lookT -= dt;
-  if(w.kind==0 && w.lookT<=0.f) {
-    w.lookT = 0.25f;
-    for(auto& f:world->itemsNear(w.pos,kSearch)) {
-      if(!((settings.wispTake>>8)&1)) {
-        const long z = world->ownerZoneAt(f.pos);
-        const auto* zz = z>=0 ? world->ownerZone(size_t(z)) : nullptr;
-        if(zz!=nullptr && zz->security>0) continue;             // someone's room: only with "Zbiera z pomieszczeń"
-        }
-      const auto* t = world->focusTemplate(f);
-      if(t==nullptr || !wispWants(*t)) continue;
-      w.kind = 1; w.goal = f.pos+Float3{0,30.f,0}; w.itemName = f.title;
-      break;
-      }
-    if(w.kind==0 && ((settings.wispTake>>7)&1)) {
-      float best = kSearch*kSearch;
-      for(size_t i=0; i<world->npcCount(); ++i) {
-        if(!world->npcDeadBody(i) || world->npcLooted(i)) continue;
-        const Float3 p = world->npcPos(i);
-        const float dx = p.x-w.pos.x, dy = p.y-w.pos.y, dz = p.z-w.pos.z;
-        const float d2 = dx*dx+dy*dy+dz*dz;
-        if(d2>=best) continue;
-        best = d2; w.kind = 2; w.body = i; w.goal = p+Float3{0,60.f,0};
+  const float ms = dt*1000.f;
+  // 0x1000fac0: a hero who may not act (dead, lying): no search and no way, the wisp stays
+  const bool may = !world->heroKnockedOut() && stats.hp>0.f;
+  if(may && w.kind==0) {
+    w.lookT -= dt;
+    if(w.lookT<=0.f) {
+      w.lookT = 0.25f;
+      wispSearch(origin(),kSearch);
+      if(w.kind!=0) {
+        w.star  = world->startWispFx(1,w.goal);
+        w.starT = 0;
+        if(world->onLog)
+          world->onLog("wisp: found " + (w.kind==1 ? "the item " + w.itemName : "the body of " + world->npcEntity(w.body)) + " " +
+                       std::to_string(int(distance(origin(),w.goal))) + " cm away (0x10010120, the nearer of an item and a body)");
         }
       }
-    if(w.kind!=0) { w.stuck = 0; w.lastDist = 1e9f; }
     }
-  const Float3 goal = w.kind==0 ? follow : w.goal;
-  Float3 d = goal-w.pos;
-  const float dist = d.length();
-  // (Fix 1021) the speed of the wisp of Union_Ognik: its step is the frame time in ms x 0.9036144 (a float of
-  // UNION_WISP_H.DLL, 0x100171a0) - 903.6 cm/s, following and to the loot alike (was ours: 900 / 2800, Fix 985)
-  const float speed = 903.6144f;
-  if(dist>1.f) w.pos = w.pos+d*(std::min(dist,speed*dt)/dist);
-  // back at the hero: 35 m from him, or 2 s on the way without coming nearer (the plugin: 200 cm behind him)
-  {
-    const Float3 h = w.pos-heroPos;
-    if(w.kind!=0) {
-      if(dist<w.lastDist-speed*dt*0.5f) { w.stuck = 0; w.lastDist = dist; } else w.stuck += dt;
-      }
-    if(h.length()>kLeash || (w.kind!=0 && w.stuck>=kStuck)) {
-      const Float3 behind{heroPos.x-std::sin(heroYaw)*200.f,heroPos.y+160.f,heroPos.z-std::cos(heroYaw)*200.f};
-      if(world->onLog) world->onLog(std::string("wisp: back behind the hero (") + (h.length()>kLeash ? "35 m from him" : "2 s without coming nearer") +
-                                    (w.kind!=0 ? ", " + (w.kind==1 ? w.itemName : world->npcEntity(w.body)) + " left" : std::string()) + ")");
-      w.pos = behind; w.kind = 0; w.body = SIZE_MAX; w.itemName.clear(); w.stuck = 0;
-      }
-  }
-  // never nearer the camera than 1.5 m (on its way to the loot past the camera)
-  Float3 shown = w.pos;
-  {
-    const Float3 c = shown-camPos;
-    const float d = c.length();
-    if(d<150.f) shown = camPos + (d>1.f ? c*(1.f/d) : forward())*150.f;
-  }
-  for(auto id:w.fx) world->moveParticles(id,shown);
-  if(w.kind!=0 && (w.goal-w.pos).length()<std::min(kTake,40.f+speed*dt)) {
-    if(w.kind==1) {
-      // there: the item again by its place (the lists of the cells change as things are taken)
-      for(auto& f:world->itemsNear(w.goal-Float3{0,30.f,0},kTake)) {
-        g3::ItemTemplate it; bool dropped = false;
-        if(f.title!=w.itemName || !world->takeItem(f,it,&dropped)) continue;
-        ++w.taken;
-        addTaken(it,"wisp took");
-        break;
+  if(may) {
+    // 0x10010400
+    const Float3 goal = w.kind==0 ? heroAt : w.goal;
+    if(distance(origin(),goal)>(w.kind==0 ? 200.f : 50.f)) {
+      const float step = ms*0.9036144f;
+      Float3 dir{goal.x-w.pos.x,0.f,goal.z-w.pos.z};
+      const float flat = dir.length();
+      float moved = 0;
+      if(flat>step) {
+        dir = dir*(1.f/flat);
+        // SetPositionWorld with the collision of a body: [nasze] a ray at the height of the light, 25 cm before it, and
+        // along the wall when it meets one
+        float len = step, t = 0;
+        Float3 n;
+        const Float3 at{w.pos.x,w.pos.y+75.f,w.pos.z};
+        if(world->raycast(at,dir,step+25.f,t,&n)) {
+          n.y = 0;
+          const float nl = n.length();
+          if(nl>0.01f) {
+            n = n*(1.f/nl);
+            const Float3 along = dir-n*(dir.x*n.x+dir.z*n.z);
+            const float  al = along.length();
+            len = step*al;
+            if(al>0.05f) dir = along*(1.f/al);
+            }
+          else len = 0;
+          if(len>0.f && world->raycast(at,dir,len+25.f,t)) len = 0;
+          }
+        float y = 0;
+        const Float3 to = w.pos+dir*len;
+        if(len>0.f && world->groundHeight(to.x,to.z,w.pos.y+150.f,y)) {
+          float wy = 0;
+          if(world->waterHeight(to.x,to.z,w.pos.y+150.f,wy)) y = std::max(y,wy);
+          const float up = std::clamp(y-w.pos.y,-kSpeed*dt,kSpeed*dt);
+          w.pos = Float3{to.x,w.pos.y+up,to.z};
+          moved = len;
+          }
         }
+      // (under or over the goal: the mod's wisp trembles there; [nasze] the port's stands, so the 2 s bring it back)
+      if(moved>=step*0.5f) w.stuck = 0;
+      else w.stuck += dt;
       }
-    else if(w.body<world->npcCount() && world->npcDeadBody(w.body) && !world->npcLooted(w.body)) {
-      const auto list = world->lootNpc(w.body);
-      std::string got;
-      for(auto& [name,n]:list) {
-        giveItem(name,n);
-        const auto* t = world->itemByName(name);
-        got += (got.empty() ? "" : ", ") + (n>1 ? std::to_string(n) + " " : std::string()) +
-               (g3::lowerName(name)=="it_gold" ? std::string("złoto") : (t ? world->itemTitle(*t) : name));
-        }
-      world->takeLoot(w.body);
+    if(w.kind!=0 && distance(origin(),w.goal)<=kTake) {
+      wispTakeGoal();
+      drop();
+      }
+    }
+  // 0x10010d90
+  if(const float far = distance(origin(),heroAt); far>kLeash || w.stuck>=kStuck) {
+    if(world->onLog)
+      world->onLog(std::string("wisp: put behind the hero (0x10010d90: ") + (far>kLeash ? std::to_string(int(far)) + " cm from him" : "2 s without moving") +
+                   (w.kind!=0 ? ", left: " + (w.kind==1 ? w.itemName : world->npcEntity(w.body)) : std::string()) + ")");
+    // [nasze] the thing it could not reach is not looked at for 30 s (the mod goes for it again at once)
+    if(w.kind!=0) { w.skip = w.goal; w.skipT = 30.f; }
+    drop();
+    behindHero();
+    }
+  w.skipT = std::max(0.f,w.skipT-dt);
+  // the light: S_FISTRUN of OGNIKKING_G2 moves its only bone up and down between 64 and 87 cm over the ground, 50 frames at
+  // 25 a second (top at frame 14, bottom at 37)
+  w.anim = std::fmod(w.anim+dt*25.f,50.f);
+  const float f = w.anim<14.f ? w.anim+50.f : w.anim;            // 14 .. 64
+  const float c = f<37.f ? std::cos((f-14.f)/23.f*3.14159265f) : -std::cos((f-37.f)/27.f*3.14159265f);
+  Float3 shown{w.pos.x,w.pos.y+75.75f+11.65f*c,w.pos.z};
+  // [nasze] never nearer the camera than 1.5 m (Fix 992: a light a few cm from the lens filled the screen)
+  {
+    const Float3 v = shown-camPos;
+    const float d = v.length();
+    if(d<150.f) shown = camPos + (d>1.f ? v*(1.f/d) : forward())*150.f;
+  }
+  if(w.fx==0 || !world->particlesAlive(w.fx)) w.fx = world->startWispFx(0,shown);     // (also after a game was loaded)
+  world->moveParticles(w.fx,shown);
+  // LIGHTSTAR_WISP: ppsScaleKeys "1 1 1" at 1 a second, not looping - it throws for 3 s
+  if(w.star!=0) {
+    w.starT += dt;
+    if(w.starT>=3.f) starOff();
+    }
+  }
+
+// 0x10010120: the thing the wisp goes for
+void Viewer::wispSearch(const Float3& from, float range) {
+  auto& w = wisp;
+  auto skipped = [&](const Float3& p) { return w.skipT>0.f && (p-w.skip).length()<30.f; };
+  float best = range;
+  // the items (those lying in the world and those dropped); it has to see them (0x7418e0, a free line)
+  for(auto& f:world->itemsNear(from,range,true)) {
+    const float d = (f.pos-from).length();
+    if(d>=best || skipped(f.pos)) continue;
+    const auto* t = world->focusTemplate(f);
+    if(t==nullptr || !wispWants(*t)) continue;
+    if(!((settings.wispTake>>8)&1)) {
+      const long z = world->ownerZoneAt(f.pos);
+      const auto* zz = z>=0 ? world->ownerZone(size_t(z)) : nullptr;
+      if(zz!=nullptr && zz->security>0) continue;             // someone's room: only with "Zbiera z pomieszczeń"
+      }
+    if(!world->focusVisible(from,f.pos+Float3{0,15.f,0})) continue;
+    best = d; w.kind = 1; w.goal = f.pos; w.itemName = f.title;
+    }
+  // the bodies (TakeDead), dead or unconscious (0x736740 / 0x736750), with something on them
+  if((settings.wispTake>>7)&1) {
+    for(size_t i=0; i<world->npcCount(); ++i) {
+      if(!world->npcLootable(i) || !(world->npcDeadBody(i) || world->npcUnconscious(i))) continue;
+      const Float3 p = world->npcPos(i);
+      const float d = (p-from).length();
+      if(d>=best || skipped(p) || world->lootNpc(i).empty()) continue;
+      best = d; w.kind = 2; w.body = i; w.goal = p; w.itemName.clear();
+      }
+    }
+  }
+
+// 0x10010590: the item, or everything the body does not wear, to the hero; each told by 0x1000fa00
+void Viewer::wispTakeGoal() {
+  auto& w = wisp;
+  auto tell = [&](const std::string& what, int n) {
+    printGameMessage("Płomyk: " + what + (n>1 ? " x" + std::to_string(n) : std::string()),0);
+    };
+  if(w.kind==1) {
+    // the item again by its place (the lists of the cells change as things are taken)
+    for(auto& f:world->itemsNear(w.goal,30.f,true)) {
+      g3::ItemTemplate it; bool dropped = false;
+      if(f.title!=w.itemName || !world->takeItem(f,it,&dropped)) continue;
       ++w.taken;
-      if(!got.empty()) { toast = "Ognik: " + got; toastUntil = Application::tickCount()+3000; }
-      if(world->onLog) world->onLog("wisp searched the body of " + world->npcEntity(w.body) + ": " + (got.empty() ? std::string("nothing") : got));
+      const std::string was = toast; const auto until = toastUntil;
+      addTaken(it,"wisp took");
+      toast = was; toastUntil = until;            // (its own message instead of "Podniesiono")
+      tell(world->itemTitle(it),it.amount);
+      return;
       }
-    w.kind = 0; w.body = SIZE_MAX; w.itemName.clear(); w.lookT = 0.08f;
+    if(world->onLog) world->onLog("wisp: " + w.itemName + " is not there any more");
+    return;
     }
+  if(!world->npcLootable(w.body) || !(world->npcDeadBody(w.body) || world->npcUnconscious(w.body))) {
+    if(world->onLog) world->onLog("wisp: the body of " + world->npcEntity(w.body) + " searched already or up again");
+    return;
+    }
+  const bool alive = !world->npcDeadBody(w.body);
+  const auto list  = world->lootNpc(w.body);
+  std::string got;
+  itemFrom = world->npcEntity(w.body);
+  for(auto& [name,n]:list) {
+    giveItem(name,n);
+    const auto* t = world->itemByName(name);
+    const std::string title = g3::lowerName(name)=="it_gold" ? std::string("złoto") : (t ? world->itemTitle(*t) : name);
+    tell(title,n);
+    got += (got.empty() ? "" : ", ") + title + " x" + std::to_string(n);
+    }
+  itemFrom.clear();
+  world->takeLoot(w.body,true);       // what it wears and holds stays (0x100100e0)
+  ++w.taken;
+  if(world->onLog) world->onLog("wisp searched the " + std::string(alive ? "unconscious " : "dead ") + world->npcEntity(w.body) + ": " + (got.empty() ? std::string("nothing") : got));
+  }
+
+// 0x1000fb20: its text, right aligned at 0x1f38 of 0x2000, in the middle of the height
+void Viewer::paintWispText(Painter& p) {
+  if(!wisp.shown || !fontOk || screen!=Screen::Game) return;
+  const std::string s = wisp.kind==0 ? "Szukanie." : "Coś znaleziono!";
+  const float W = float(w()), H = float(h());
+  fontSmall.setPixelSize(H*0.030f*uiScale());
+  float tw = 0;
+  Utf8Iterator i(s);
+  while(i.hasData()) tw += float(fontSmall.letterGeometry(char16_t(i.next())).advance.x);
+  const float x = W*float(0x1f38)/float(0x2000)-tw, y = H*0.5f;
+  p.setFont(fontSmall);
+  p.setBrush(Brush(Color(0,0,0,0.7f)));
+  p.drawText(int(x)+1,int(y)+1,s);
+  p.setBrush(Brush(Color(0.95f,0.92f,0.85f,1.f)));
+  p.drawText(int(x),int(y),s);
   }
 
 // (Fix 1020) the options of Union_Ognik.vdf by gEItemCategory (0 armour, 1 weapons, 2 shields and jewellery, 3 magic,
@@ -5055,6 +5177,142 @@ std::string thousands(int64_t v) {
   }
 }
 
+// (Fix 1642) The signs of the map of the journal. On the PC each place is a button of its own: gCHUDViewWorld2 (Game.dll,
+// ctor 0x10084f30, dialog 30041 = 0x7559) and its OnCommand (0x10088f00, table 0x10089004): the control 0x4fb2 + i is the
+// place i for i 0..20, 0x4fc8 Vangard, 0x4fc9 WolfClan, 0x4fcb Main, 0x4fca World; 0x502b / 0x502a the names under Main
+// and World. The places of the controls are in g3.gui.res (g3/guires.h). The picture of the map has only some of the signs
+// painted: those keep their painted place, the others (Reddock, Okara ...) are drawn with their own picture. Where the file
+// has no such control: [zgad] at the middle of the people of the town (as the arrow of the hero, by the corners of the map)
+void Viewer::mapSignsUpdate(const std::vector<World::MapIcon>& icons, const float* corners) {
+  const auto towns = world->cityNames();
+  if(mapSignsWorld==world && mapSignsTowns==towns.size()) return;
+  mapSignsWorld = world;
+  mapSignsTowns = towns.size();
+  mapSigns.clear();
+  mapSignsOwnMain = false;
+  for(auto& l:mapLabels) for(float& v:l) v = 0;
+  constexpr float mx = 40, my = 48, mw = 438, mh = 388;       // the picture of the map on the page
+  std::string log;
+  // the controls of the view
+  struct Ctl { bool has = false; float x = 0, y = 0, w = 0, h = 0; } ctl[25];
+  int controls = 0;
+  {
+    const auto data = world->readFile("g3.gui.res");
+    const auto all  = g3::loadGuiWindows(data);
+    std::vector<int> ids;
+    for(int i=0; i<21; ++i) ids.push_back(0x4fb2+i);
+    for(int id:{0x4fc8,0x4fc9,0x4fcb,0x4fca,0x502b,0x502a}) ids.push_back(id);
+    auto got = g3::findGuiControls(all,ids,8);
+    std::string how = "the numbers 0x4fb2.. of " + got.idAttr;
+    if(got.found==0) {
+      std::vector<std::vector<std::string>> words;
+      for(int l=0; l<25; ++l) {
+        const auto& jp = journalPlace(l);
+        words.push_back({g3::lowerName(jp.icon)});
+        if(l<23) { words.back().push_back(std::string("_") + jp.filter); words.back().push_back("_" + g3::lowerName(jp.enclave)); }
+        }
+      got = g3::findGuiControlsByWord(all,words,15);
+      how = "their names (" + got.idAttr + ")";
+      }
+    if(got.found>0) {
+      const auto& d = all[size_t(got.dialog)];
+      const float dw = d.rect[2]-d.rect[0], dh = d.rect[3]-d.rect[1];
+      // the view stands at 38,46 .. 480,438 of the page (the control 0x4fb1 of the quests view); of another size: scaled
+      const bool  same = std::fabs(dw-442.f)<30.f && std::fabs(dh-392.f)<30.f;
+      const float ox = same ? 38.f : mx, oy = same ? 46.f : my;
+      const float kx = same || dw<=0 ? 1.f : mw/dw, ky = same || dh<=0 ? 1.f : mh/dh;
+      for(size_t k=0; k<got.window.size(); ++k) {
+        if(got.window[k]<0) continue;
+        const auto& w = all[size_t(got.window[k])];
+        const float r[4] = {ox+w.rect[0]*kx,oy+w.rect[1]*ky,(w.rect[2]-w.rect[0])*kx,(w.rect[3]-w.rect[1])*ky};
+        if(k<25) { ctl[k] = {true,r[0]+r[2]*0.5f,r[1]+r[3]*0.5f,r[2],r[3]}; ++controls; }
+        else for(int q=0; q<4; ++q) mapLabels[k-25][q] = r[q];
+        }
+      const auto* nm = d.attr("ResName");
+      log += "g3.gui.res: " + std::to_string(controls) + " of 25 controls of the view " + (nm ? *nm : std::string("?")) + " (" +
+             std::to_string(int(dw)) + "x" + std::to_string(int(dh)) + ") by " + how;
+      }
+    else {
+      log += "g3.gui.res: " + std::to_string(data.size()) + " B, " + std::to_string(all.size()) + " elements, no view with the controls 0x4fb2..;";
+      // one test is to show how the file names them: the attributes of a few placed controls
+      int n = 0;
+      for(auto& w:all) {
+        if(!w.placed || w.parent<0 || n>=3) continue;
+        ++n;
+        log += " <" + w.tag;
+        for(auto& [k,v]:w.attrs) log += " " + k + (k.rfind("GUI.",0)==0 ? std::string() : "=" + v);
+        log += ">";
+        }
+      }
+  }
+  // the size of a sign painted on the map, for those without a control
+  float mean = 0;
+  for(auto& ic:icons) mean += ic.size*mw;
+  mean = icons.empty() ? 22.f : mean/float(icons.size());
+  // the signs painted, by the pictures (mapIconLoc) or, when the controls are known, by the nearest control
+  std::vector<int> painted(25,-1);
+  std::vector<uint8_t> used(icons.size(),0);
+  auto iconAt = [&](size_t i, float& x, float& y) { x = mx+icons[i].u*mw; y = my+icons[i].v*mh; };
+  auto nearestSign = [&](float x, float y, float within) {
+    int best = -1; float bd = within*within;
+    for(size_t i=0; i<icons.size(); ++i) {
+      if(used[i]) continue;
+      float ix, iy; iconAt(i,ix,iy);
+      const float d2 = (ix-x)*(ix-x)+(iy-y)*(iy-y);
+      if(d2<bd) { bd = d2; best = int(i); }
+      }
+    return best;
+    };
+  for(int l=0; l<25; ++l)
+    if(ctl[l].has) {
+      painted[size_t(l)] = nearestSign(ctl[l].x,ctl[l].y,12.f);
+      if(painted[size_t(l)]>=0) used[size_t(painted[size_t(l)])] = 1;
+      }
+  for(size_t i=0; i<icons.size() && i<mapIconLoc.size(); ++i)
+    if(const int l = mapIconLoc[i]; l>=0 && l<25 && !used[i] && painted[size_t(l)]<0 && !ctl[l].has) { painted[size_t(l)] = int(i); used[i] = 1; }
+  std::string drawn, none;
+  for(int l=0; l<25; ++l) {
+    const auto& jp = journalPlace(l);
+    MapSign sg;
+    sg.loc = l;
+    std::string from;
+    if(painted[size_t(l)]<0 && !ctl[l].has && l<23) {
+      // no control: the town by its people
+      for(auto& t:towns) {
+        const std::string n = g3::lowerName(t);
+        if(n!=g3::lowerName(jp.enclave) && n!=jp.filter) continue;
+        Float3 c;
+        if(!world->cityCentre(t,c)) continue;
+        sg.x = mx+(c.x-corners[0])/(corners[2]-corners[0])*mw;
+        sg.y = my+(c.z-corners[1])/(corners[3]-corners[1])*mh;
+        sg.w = sg.h = mean;
+        from = "town " + t;
+        // a painted sign nobody claimed standing there is this place
+        if(const int i = nearestSign(sg.x,sg.y,mean); i>=0) { painted[size_t(l)] = i; used[size_t(i)] = 1; }
+        break;
+        }
+      }
+    if(painted[size_t(l)]>=0) {
+      const auto& ic = icons[size_t(painted[size_t(l)])];
+      iconAt(size_t(painted[size_t(l)]),sg.x,sg.y);
+      sg.w = sg.h = ic.size*mw;
+      sg.painted = true;
+      }
+    else if(ctl[l].has) { sg.x = ctl[l].x; sg.y = ctl[l].y; sg.w = ctl[l].w; sg.h = ctl[l].h; from = "control"; }
+    else if(from.empty()) { none += std::string(" ") + jp.filter; continue; }
+    if(!sg.painted) {
+      drawn += std::string(" ") + jp.filter + "=" + std::to_string(int(sg.x)) + "," + std::to_string(int(sg.y)) + "(" + from +
+               (uiImage(g3::lowerName(jp.icon))==nullptr ? ", no picture" : "") + ")";
+      }
+    mapSigns.push_back(sg);
+    }
+  mapSignsOwnMain = ctl[23].has && ctl[24].has;
+  if(world->onLog)
+    world->onLog("journal map: " + std::to_string(mapSigns.size()) + " of 25 places; " + log + "; painted on the map " +
+                 std::to_string(std::count_if(mapSigns.begin(),mapSigns.end(),[](const MapSign& m){ return m.painted; })) +
+                 "; drawn:" + (drawn.empty() ? std::string(" none") : drawn) + "; not found:" + (none.empty() ? std::string(" none") : none) + " (Fix 1642)");
+  }
+
 // The quests page of the game (IDD_VIEW_QUESTS at 14,16): the title, the map of the world (later), the reputation,
 // the day and hour of the game, the tabs running / succeeded / failed, the list of the quests and the lines said
 // about the selected one (the speaker in red, the text below)
@@ -5249,15 +5507,17 @@ void Viewer::paintQuests(Painter& p, const PageXf& pg) {
           }
         if(world->onLog) world->onLog("journal map: " + how + " (Fix 1234)");
         }
-      for(size_t i=0; i<icons.size(); ++i) {
-        const int l = mapIconLoc[i];
-        if(l<0) continue;
-        const auto& ic = icons[i];
-        const float cx = X(40)+ic.u*438*S, cy = Y(48)+ic.v*388*S;
-        const float half = std::max(15.f*S,ic.size*438*S*0.5f+4*S);
+      mapSignsUpdate(icons,a);
+      for(auto& sg:mapSigns) {
+        const int   l  = sg.loc;
+        const float cx = X(sg.x), cy = Y(sg.y);
+        if(!sg.painted)
+          if(const g3::UiImage* im = uiImage(g3::lowerName(journalPlace(l).icon)))
+            sprite(p,HudSprite{im->tex.c_str(),im->x,im->y,im->w,im->h},cx-sg.w*0.5f*S,cy-sg.h*0.5f*S,sg.w*S,sg.h*S);
+        const float half = std::max(15.f*S,std::max(sg.w,sg.h)*0.5f*S+(sg.painted ? 4*S : 0.f));
         // [nasze] a gold frame round the sign of the place shown (not World)
         if(l==journalLoc && l!=24) {
-          const float r = ic.size*438*S*0.5f+3*S;
+          const float r = std::max(sg.w,sg.h)*0.5f*S+3*S;
           p.setBrush(Brush(Color(0.95f,0.80f,0.35f,1.f)));
           const float th = std::max(2.f,2.5f*S);
           p.drawRect(int(cx-r),int(cy-r),int(2*r),int(th));
@@ -5268,10 +5528,15 @@ void Viewer::paintQuests(Painter& p, const PageXf& pg) {
         menuItems.push_back({cx-half,cy-half,2*half,2*half,3700+int(journalLocs.size())});
         journalLocs.push_back(l);
         }
+      // the names under the signs Main and World (the labels 0x502b and 0x502a of the view)
+      for(int k=0; k<2; ++k)
+        if(mapLabels[k][2]>0)
+          centred(fontItem,14,text(journalPlace(23+k).nameKey,journalPlace(23+k).fallback),X(mapLabels[k][0]),
+                  X(mapLabels[k][0]+mapLabels[k][2]),Y(mapLabels[k][1]+mapLabels[k][3]*0.5f+5.f),journalLoc==23+k ? goldC : light);
     }
-    // (Fix 1293) [nasze] the buttons of the main quests and of all of them, in the lower right corner of the map (the signs
-    // Main and World of the game's map were not found on this map): the same as those signs (3698 Main, 3699 World)
-    {
+    // (Fix 1293) [nasze] the buttons of the main quests and of all of them, in the lower right corner of the map: the same as
+    // the signs Main and World (3698 Main, 3699 World). (Fix 1642) only when the places of those two signs are not known
+    if(!mapSignsOwnMain) {
       const float bw = 104, bh = 26, by = 404;
       const struct { float x; int loc; const char* key; const char* fb; int act; } bt[2] = {
         {262,23,"HUD_Main","Główne",3698},{370,24,"HUD_All","Wszystkie",3699}};
@@ -9457,6 +9722,7 @@ void Viewer::paintHud(Painter& p) {
     p.setBrush(Brush(Color(0.78f,0.65f,0.28f,a)));
     p.drawText(int(W*0.5f-tw*0.5f),int(y),toast);
     }
+  paintWispText(p);
   // the messages of the game (gCGUIManager::PrintGameMessage): the area "Game Messages" 87,308,937,524 of 1024 x 768,
   // centred lines, the newest at the bottom and the older above; DecayDelaySeconds is 3, they drift up 20 px/s
   if(walk && !gameMessages.empty()) {

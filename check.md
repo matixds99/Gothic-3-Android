@@ -348,6 +348,15 @@ Zasady:
 
 ## Świat i grafika
 
+- Fix 1642 (brakujące znaki na mapie dziennika): kompiluje się, w grze nie sprawdzone. Otworzyć „Zadania”, dotknąć Reddock
+  i Okary, odesłać zrzut i log – linia `journal map: N of 25 places; g3.gui.res: …`: `… controls … by the numbers 0x4fb2.. of X`
+  (położenia z pliku gry, X to nieznana dotąd nazwa atrybutu) albo `no view with the controls` z przykładami atrybutów (wtedy
+  znaki stoją w środkach miast); `painted on the map` / `drawn:` / `not found:`. Porównać ze zrzutem mapy z PC.
+- Fix 1643–1645 (ognik jak w `Union_Ognik.vdf`): kompiluje się, w grze nie sprawdzone. Kupić u Sebastiana, wypuścić, odesłać log
+  (linie `wisp:`: `let out`, `found the item/the body … cm away`, `wisp took`, `wisp searched`, `put behind the hero … left: …`).
+  Na oko z Gothic 2: wielkość i jasność kuli (przygaszenie pod HDR jest nasze; sprawdzić z Bloom/HDR), smuga w locie, gwiazda przy
+  rzeczy, wysokość lotu, napisy z prawej (czy nie zachodzą na przyciski).
+
 - Fix 1621–1624 (przebieg końcowy, kompiluje się, w grze nie sprawdzone): log `post effects: pictures` – czy
   `G3_Noisy_Urban.tga` (128x128), `G3_Color_LUT_HDR/LDR.tga` (256x16) i `G3_Masked_Urban.dds` (512..1024) wczytane;
   `post effects (Fix 1621): ...` – które etapy działają i ile przebiegów; `ge3.ini: post effects` – wartości DOF/bloom/szumu

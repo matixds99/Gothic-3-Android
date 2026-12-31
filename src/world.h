@@ -1085,7 +1085,7 @@ class World {
     // the goods of a trader: its treasure sets TS_Trader_* and TS_Refresh_* (all their stacks), made once; what the
     // hero bought is gone from them, what he sold is added
     std::vector<std::pair<std::string,int>>& tradeGoods(size_t i);
-    void           takeLoot(size_t i);   // all taken: the body is empty
+    void           takeLoot(size_t i, bool keepHand = false);   // all taken: the body is empty
     // the template whose name contains all the words (lower case), with a model; the most damage first
     const g3::ItemTemplate* findItem(std::initializer_list<const char*> words, bool weapon) const;
     // the corners of the world shown by the map of the world (It_Map_World, gCMap_PS): x,z top left, x,z bottom right
@@ -1135,18 +1135,12 @@ class World {
     bool heroStepEffect(int gait, bool right, const Float3& feet);
     bool heroLandEffect(const Float3& feet);       // (Fix 1629) EFF_Step_Human_Land_<material>_01
     // Fix 976: an effect started with startEffect(persistent ids): moved along (the wisp) / taken away
-    // Fix 977: the wisp's look - one small emitter made from the first textured spawn of an effect (its picture), a few
-    // tiny short-lived particles instead of the whole effect ([ours]: the size 8..12 cm, 3 particles); 0: none
-    // kind 0: the white glow of the wisp, 1: its trail of sparks (Fix 985)
-    uint32_t startTinyLight(const std::string& effect, const Float3& at, int kind = 0);
-    // (Fix 994) the whole effect of the light spell (all its emitters), its sizes, spread and speeds scaled by k and
-    // its colours white (the alpha of its curves kept): the wisp
-    std::vector<uint32_t> startScaledLight(const std::string& effect, const Float3& at, float k);
-    std::vector<std::pair<g3::ParticleTemplate,int>> scaledLight;   // the templates made, their textures
-    g3::ParticleTemplate              tinyLight[2];
-    int                               tinyLightTex = -1;
+    // (Fix 1643) the particles of the wisp as Union_Ognik.vdf has them: 0 OGNIKKING (itself), 1 LIGHTSTAR_WISP (the star at the
+    // thing it found). Before: the effect of the light spell made small (Fix 977-994)
+    uint32_t startWispFx(int kind, const Float3& at);
     void moveParticles(uint32_t id, const Float3& p);
     void stopParticles(uint32_t id);
+    bool particlesAlive(uint32_t id) const { for(auto& e:particles.emitters()) if(e.id==id) return true; return false; }
     void finishParticles(uint32_t id);               // no new ones, the living fade (Fix 1635)
     bool heroInWaterLogged = false;
     bool hasEffectMap() const { return effectMapState>0; }

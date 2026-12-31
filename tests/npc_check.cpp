@@ -7,6 +7,7 @@
 #include "g3/fleepoints.h"
 #include "g3/weather.h"
 #include "g3/rules.h"
+#include "g3/guires.h"
 
 #include <cmath>
 #include <cstdint>
@@ -338,7 +339,32 @@ static bool npcWallCheck() {
          !wall({90,0,150},{-180,0,0},62.f,205.f,250.f).blocked;
   }
 
+// Fix 1642: the signs of the map of the journal are controls of a view of g3.gui.res, found by their numbers whatever the
+// attribute is called, or by the names of the places
+static bool guiResCheck() {
+  auto load = [](const std::string& t) { return g3::loadGuiWindows(std::vector<uint8_t>(t.begin(),t.end())); };
+  const std::string head = "<?xml version=\"1.0\"?>\n<!-- <window> --><resources><dialogs>\n"
+    "<window ResName=\"OTHER\" Nr=\"1\" GUI.Window.Placement=\"0,0,10,10\"><window Nr=\"20402\" GUI.Window.Placement=\"1,1,2,2\"/></window>\n";
+  const std::string tail = "</dialogs></resources>";
+  auto all = load(head + "<window ResName=\"VIEW\" Nr=\"30041\" GUI.Window.Placement=\"0,0,442,392\">"
+    "<window Nr=\"20402\" GUI.Window.Placement=\"10,20,34,44\" GUI.Window.Name=\"a & b > c\"/>"
+    "<group><window Nr='0x4fc4' GUI.Window.Placement=\"100,200,124,224\"></window></group>"
+    "<window Nr=\"20403\"/></window>" + tail);
+  auto c = g3::findGuiControls(all,{0x4fb2,0x4fb3,0x4fc4},2);
+  if(c.found!=2 || c.idAttr!="Nr" || *all[size_t(c.dialog)].attr("ResName")!="VIEW" || c.window[1]!=-1) return false;
+  const auto& r = all[size_t(c.window[2])].rect;
+  if(r[0]!=100 || r[1]!=200 || r[2]!=124 || r[3]!=224) return false;
+  if(g3::findGuiControls(all,{0x4fb2,0x4fb3,0x4fc4},3).found!=0) return false;       // too few: nothing
+  auto named = load("<dialogs><window ResName=\"IDD_W\" GUI.Window.Placement=\"0,0,442,392\">"
+    "<window ResName=\"IDC_W_REDDOCK\" GUI.Window.Placement=\"5,6,7,8\"/>"
+    "<window GUI.Button.Bitmap=\"G3_HUD_Icon_Location_Okara.tga\" GUI.Window.Placement=\"9,6,17,8\"/></window></dialogs>");
+  auto n = g3::findGuiControlsByWord(named,{{"icon_location_okara","_okara"},{"_reddock"},{"_lago"}},2);
+  return n.found==2 && named[size_t(n.window[0])].rect[0]==9 && named[size_t(n.window[1])].rect[0]==5 && n.window[2]==-1 &&
+         load("<dialogs><window A=\"1").size()<=2 && load("").empty();              // a cut file ends quietly
+  }
+
 int main() {
+  if(!guiResCheck()) { std::fprintf(stderr,"the controls of g3.gui.res were not found\n"); return 1; }
   g3::WeatherStates storm;
   storm.name = "Rainy";
   if(!storm.isRain()) { std::fprintf(stderr,"Myrtana rain must follow the rain setting\n"); return 1; }

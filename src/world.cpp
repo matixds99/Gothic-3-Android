@@ -3706,98 +3706,51 @@ std::string World::itemDescription(const g3::ItemTemplate& t) const {
   return strings.get("ITEMDESC_"+t.name);
   }
 
-std::vector<uint32_t> World::startScaledLight(const std::string& effect, const Float3& at, float k) {
-  std::vector<uint32_t> ids;
-  if(scaledLight.empty()) {
-    if(effectMapState==0) startEffect("eff_none_wisp_probe",at,"wisp: the effect map read",false);   // (only the map read)
-    auto it = effectMap.find(g3::lowerName(effect));
-    if(it==effectMap.end()) return ids;
-    std::string names;
-    for(auto& sp:it->second.spawns) {
-      int tex = 0;
-      const g3::ParticleTemplate* t0 = vfxTemplate(sp.templateGuid,tex);
-      if(t0==nullptr || t0->texture.empty()) continue;
-      g3::ParticleTemplate t = *t0;
-      for(auto& v:t.startSize) v *= k;
-      for(auto& v:t.startBox) v *= k;
-      for(auto& v:t.startSphere) v *= k;
-      for(auto& v:t.startOffset) v *= k;
-      for(auto& v:t.startVelocity) v *= k;
-      for(auto& v:t.acceleration) v *= k;
-      for(auto& v:t.maxVelocity) v *= k;
-      // white: the colour keys to 1, the alpha key kept
-      if(t.useColorScale && t.colorScale.dims>=3) {
-        const size_t stride = size_t(t.colorScale.dims)+1;
-        for(size_t q=0; q+stride<=t.colorScale.keys.size(); q+=stride)
-          for(int c=0; c<3; ++c) t.colorScale.keys[q+1+size_t(c)] = 1.f;
-        }
-      t.autoKill = false; t.respawnDead = true;
-      scaledLight.emplace_back(std::move(t),tex);
-      names += " " + t0->name + " (" + t0->texture + ", " + std::to_string(t0->maxParticles) + ")";
+// (Fix 1643) the particles of the wisp of Union_Ognik.vdf, its PFX instances (Gothic 2 names) with the numbers of its script
+// and of the ini of its DLL:
+//  OGNIKKING (the wisp): ppsValue 200, shpType SPHERE shpDim 15, no direction (visible trail when it flies: the particles
+//    stay where they were thrown), life 500 +-100 ms, size 50 x 50 to 0.001 of it, white, ADD, alpha 0 -> 255;
+//  LIGHTSTAR_WISP (the star at the thing found): ppsValue 25, a point, every direction at 0.01 cm/ms, life 2000 +-100 ms,
+//    size 1 x 15 to 20 times it, turned along the flight (VELO3D), white, ADD, alpha 255 -> 0.
+// The sizes are of the whole quad (the port's StartSize is half of it). [zgad] shpDim of a sphere taken as its radius.
+// [nasze] AURA.TGA and GROUNDFOG.TGA are pictures of Gothic 2, neither in the .vdf nor in Gothic 3: a round soft dot made by
+// the port stands for both. [nasze] the brightness of one particle: Gothic 2 cuts the sum at white, the port's picture is
+// HDR (the sum of 100 of them would glow metres wide, Fix 993), so each is dimmed to a sum a little over white
+uint32_t World::startWispFx(int kind, const Float3& at) {
+  static const auto fx2 = [] {
+    std::array<g3::ParticleTemplate,2> r;
+    for(auto& t:r) {
+      t.respawnDead = true;
+      t.drawStyle = 6;
+      t.useSizeScale = t.useColorScale = true;
       }
-    if(onLog) onLog("wisp: the effect " + effect + " at " + std::to_string(k).substr(0,4) + " of its size, white:" + names);
+    auto& w = r[0];
+    w.name = "OGNIKKING"; w.texture = "AURA.TGA";
+    w.particlesPerSecond = 200; w.maxParticles = 130;            // 200 a second x 0.6 s at most
+    w.lifetime[0] = 0.4f; w.lifetime[1] = 0.6f;
+    w.startLocationShape = 1; w.startSphere[0] = w.startSphere[1] = 15.f;
+    for(float& v:w.startSize) v = 25.f;
+    w.sizeScale  = {1,{0,1, 1,0.001f}};
+    w.colorScale = {4,{0,0.35f,0.35f,0.35f,0, 1,0.35f,0.35f,0.35f,1}};
+    auto& q = r[1];
+    q.name = "LIGHTSTAR_WISP"; q.texture = "GROUNDFOG.TGA";
+    q.particlesPerSecond = 25; q.maxParticles = 53;
+    q.lifetime[0] = 1.9f; q.lifetime[1] = 2.1f;
+    q.startLocationShape = 1;
+    // every direction: the velocity out of the box of +-10 cm/s
+    for(int k=0; k<3; ++k) { q.startVelocity[k] = -10.f; q.startVelocity[k+3] = 10.f; }
+    q.startSize[0] = q.startSize[3] = 0.5f; q.startSize[1] = q.startSize[4] = 7.5f;
+    q.facing = 1;
+    q.sizeScale  = {1,{0,1, 1,20}};
+    q.colorScale = {4,{0,0.12f,0.12f,0.12f,1, 1,0.12f,0.12f,0.12f,0}};
+    return r;
+    }();
+  if(trailDotSlot<0) {
+    trailDot = trailMaskTexture(true);
+    trailDotSlot = int(partTextures.size());
+    partTextures.push_back(&trailDot);
     }
-  for(auto& [t,tex]:scaledLight)
-    if(const uint32_t id = particles.start(t,tex,fx::V3{at.x,at.y,at.z},++partSeed,0.f,true)) ids.push_back(id);
-  return ids;
-  }
-
-uint32_t World::startTinyLight(const std::string& effect, const Float3& at, int kind) {
-  // (ours) the wisp as in Gothic 2: a white flash with a trail of sparks behind it, from the texture of the effect
-  // given, added (brightening). Few particles: the glow 3, the trail 18
-  if(tinyLightTex<0) {
-    if(effectMapState==0) startEffect("eff_none_wisp_probe",at,"tiny light: the effect map read",false);   // (no such effect: only the map read)
-    auto it = effectMap.find(g3::lowerName(effect));
-    if(it==effectMap.end()) return 0;
-    const g3::ParticleTemplate* base = nullptr;
-    for(auto& sp:it->second.spawns) {
-      int tex = 0;
-      const g3::ParticleTemplate* t = vfxTemplate(sp.templateGuid,tex);
-      if(t==nullptr || t->texture.empty()) continue;
-      base = t;
-      tinyLightTex = tex;
-      break;
-      }
-    if(base==nullptr) return 0;
-    for(int k=0; k<2; ++k) {
-      auto& t = tinyLight[k];
-      t = *base;
-      for(auto& v:t.startVelocity) v = 0;
-      for(auto& v:t.acceleration)  v = 0;
-      for(auto& v:t.startBox)    v = 0;
-      t.startSphere[0] = t.startSphere[1] = 0;
-      for(auto& v:t.startOffset) v = 0;
-      t.uniformSize = true; t.useSizeScale = false; t.useVelocityScale = false; t.useCollision = false;
-      t.useColorScale = false; t.fadeIn = false;
-      t.facing = 0; t.drawStyle = 6; t.autoKill = false; t.respawnDead = true;
-      }
-    // the glow: a bright dot of about 8 cm, its two particles over each other (added: white)
-    auto& g = tinyLight[0];
-    g.maxParticles = 2; g.automaticSpawning = true; g.particlesPerSecond = 20.f;
-    g.lifetime[0] = 0.12f; g.lifetime[1] = 0.2f;
-    g.startSize[0] = 7.f; g.startSize[1] = 10.f;     // a dot (Fix 989; was 26..36) for(int k=2; k<6; ++k) g.startSize[k] = g.startSize[k&1];
-    g.fadeOut = false;
-    // the trail: small sparks left on the way, drifting a little, fading
-    auto& r = tinyLight[1];
-    r.maxParticles = 12; r.automaticSpawning = false; r.particlesPerSecond = 30.f;
-    r.lifetime[0] = 0.3f; r.lifetime[1] = 0.45f;
-    r.startSize[0] = 2.f; r.startSize[1] = 4.f; for(int k=2; k<6; ++k) r.startSize[k] = r.startSize[k&1];
-    for(int k=0; k<3; ++k) { r.startVelocity[k] = -15.f; r.startVelocity[k+3] = 15.f; }
-    r.fadeOut = true; r.fadeOutStart = 0.05f;
-    for(auto& v:r.faceOut) v = 0;
-    // (Fix 993) dimmed by a constant ColorScale: the two glows and the sparks added over each other went far above
-    // white, and the bloom of the HDR / Bloom setting spread them into a ball metres wide
-    auto dim = [](g3::ParticleTemplate& t, float a) {
-      t.useColorScale = true; t.colorRepeats = 0;
-      t.colorScale.dims = 4;
-      t.colorScale.keys = {0.f,a,a,a,a, 1.f,a,a,a,a};   // (colour and alpha: added either way)
-      };
-    g.maxParticles = 1;
-    dim(g,0.45f);
-    dim(r,0.35f);
-    if(onLog) onLog("wisp: white glow and trail from " + base->name + " (texture " + base->texture + "), 1 + 12 particles, dimmed (Fix 993)");
-    }
-  return particles.start(tinyLight[std::clamp(kind,0,1)],tinyLightTex,fx::V3{at.x,at.y,at.z},++partSeed,0.f,true);
+  return particles.start(fx2[size_t(std::clamp(kind,0,1))],trailDotSlot,fx::V3{at.x,at.y,at.z},++partSeed,0.f,true);
   }
 
 void World::moveParticles(uint32_t id, const Float3& p) { particles.moveTo(id,fx::V3{p.x,p.y,p.z},true); }

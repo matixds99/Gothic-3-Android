@@ -669,11 +669,12 @@ std::vector<std::pair<std::string,int>>& World::tradeGoods(size_t i) {
   return n.goods;
   }
 
-void World::takeLoot(size_t i) {
+void World::takeLoot(size_t i, bool keepHand) {
   if(i>=npcs.size()) return;
   npcs[i].loot.clear();
   npcs[i].healthPotions = 0;
   npcs[i].looted = true;
   // taken with the rest; (Fix 1470) a sleeper robbed keeps the weapon of its hand (not in its plunder)
-  if(!npcAsleep(i)) npcs[i].weapon = nullptr;
+  // (Fix 1643) the wisp leaves what one wears and holds (keepHand)
+  if(!npcAsleep(i) && !keepHand) npcs[i].weapon = nullptr;
   }

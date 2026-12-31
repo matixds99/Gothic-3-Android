@@ -826,6 +826,15 @@ class Viewer final : public Tempest::Window {
     std::vector<int>         journalLocs;         // the place of each sign button drawn
     std::vector<int>         mapIconLoc;          // the place of each sign of the map (-1 none), once
     const void*              mapIconLocWorld = nullptr;
+    // (Fix 1642) the signs of the map of the journal, on the page of the quests (centre, size): painted on the picture of
+    // the map, or drawn by the port with the picture of the place
+    struct MapSign { int loc = 0; float x = 0, y = 0, w = 0, h = 0; bool painted = false; };
+    std::vector<MapSign>     mapSigns;
+    float                    mapLabels[2][4] = {};       // x, y, w, h of the names of Main and World (w 0: none)
+    bool                     mapSignsOwnMain = false;    // Main and World have their signs (the port's two buttons not needed)
+    const void*              mapSignsWorld = nullptr;
+    size_t                   mapSignsTowns = 0;
+    void                     mapSignsUpdate(const std::vector<World::MapIcon>& icons, const float* corners);
     bool                     journalShows(const std::string& q) const;   // (Fix 1234) the quest in the place of the journal
     int                      questSel = -1;
     float                    questScroll = 0, questLogScroll = 0;
@@ -981,17 +990,22 @@ class Viewer final : public Tempest::Window {
 
     struct Wisp {
       bool                  shown = false;
-      Float3                pos;
-      std::vector<uint32_t> fx;            // its effect (eff_magic_light_source_01), moved with it
-      int                   kind = 0;      // 0 following, 1 to an item, 2 to a body
+      Float3                pos;                 // on the ground (or the water) under it
+      uint32_t              fx = 0, star = 0;    // its particles OGNIKKING, the star LIGHTSTAR_WISP at the thing found
+      float                 starT = 0, anim = 0; // how long the star throws; the frame of S_FISTRUN
+      int                   kind = 0;            // 0 with the hero, 1 to an item, 2 to a body
       Float3                goal;
       size_t                body = SIZE_MAX;
-      std::string           itemName;      // the item it goes for (checked again when there)
-      float                 lookT = 0;     // the next search for something to take
+      std::string           itemName;            // the item it goes for (checked again when there)
+      float                 lookT = 0;           // the next search for something to take
       size_t                taken = 0;
-      float                 stuck = 0;     // (Fix 1020) the time it went on without coming nearer (2 s: back to him)
-      float                 lastDist = 0;
+      float                 stuck = 0;           // the time it has not moved (2 s: behind the hero)
+      Float3                skip;                // what it could not reach, not looked at for skipT seconds
+      float                 skipT = 0;
       } wisp;
+    void                     wispSearch(const Float3& from, float range);
+    void                     wispTakeGoal();
+    void                     paintWispText(Tempest::Painter& p);
     bool                     wispWants(const g3::ItemTemplate& t) const;   // (Fix 1020) the options of what it takes
     void                     wispUpdate(float dt);
     void                     addTaken(const g3::ItemTemplate& it, const char* by);

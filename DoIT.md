@@ -621,8 +621,10 @@ Spis sekcji: Walka: śmierć, ogłuszenie, ciosy, wartości · Statusy i ochrony
   przy teleporcie nie przenosimy `Smn_Light`, nie gasimy `Smn_Mist`, nie zdejmujemy `Smn_Timebubble`.
 - **[nasze]** Członek drużyny poza zasięgiem przetwarzania (`Entity.ROI`) staje obok bohatera. Skrypty gry tego nie
   robią, a co robi silnik z członkami daleko – nieodczytane. Od Fix 686 nie dzieje się to w zasięgu wzroku.
-- **[nasze]** Fix 976: ognik (opcja) – cały dodatek nasz; prędkości 900/700 cm/s i zasięg 12 m zgadnięte (porównać z New Balance).
-- **[nasze]** Fix 977: ognik jako przedmiot u Sebastiana (5000 złota, sprzedaż 1500), kropka 8–12 cm z obrazka czaru Światło.
+- **[nasze]** Fix 976, 1643–1645: ognik (opcja) nie należy do Gothic 3 – odtwarza `Union_Ognik.vdf` (`docs/formats.md`). Nasze w nim:
+  przedmiot u Sebastiana (5000 złota, sprzedaż 1500) zamiast klawiszy LSHIFT+F5; miękka kropka zamiast `AURA.TGA` / `GROUNDFOG.TGA`
+  i przygaszenie cząsteczek pod HDR; brak dźwięków `WSP_*`; kolizja promieniem 25 cm; 30 s pomijania rzeczy, do której nie
+  doleciał; odsunięcie od kamery na 1,5 m; „Złoto i inne” jako opcja. **[zgad]** wysokość środka ciała bohatera 90 cm, `shpDim` kuli jako promień.
 - Fix 942: klucze linii strażnika bramy (`DontGoFurther`, `ISaidDontGoFurther`) dopasowane po nazwach do opisu użytkownika `[zgad]`; podział na 2 ostrzeżenia też. Fix 938: dobijanie bohatera przy powodach 12/13/19/20 wg `HasAttackReasonToKill`; strażnik bramy (10) nadal tylko powala `[nasze]` (PC). Fix 936: koniec ataku od razu po wyjściu ze strefy `[nasze]` (PC: czekają w WaitForFlee ok. 6 s). Fix 934: GetZone nie sprawdza wysokości dla stref z `UnlimitedHeight`, ale w logu każda strefa ma `no` (czytnik albo znaczenie do sprawdzenia); limit ±250 cm `[zgad]`. 
 
 ## Rozmowy i zadania
@@ -855,9 +857,10 @@ Spis sekcji: Walka: śmierć, ogłuszenie, ciosy, wartości · Statusy i ochrony
 
 ## Sterowanie, HUD, ekwipunek, ustawienia
 
-- **[zgad]** (Fix 1234) Mapa dziennika: który znak na `g3_hud_maps_03` jest którym miejscem, port rozpoznaje po podobieństwie
-  kolorów do obrazków `G3_HUD_Icon_Location_*` z `g3.igl` (próg 0,08 zgadnięty). Na PC przyciski są osobnymi kontrolkami
-  widoku, których położeń nie ma w plikach. Pozycje okienka miejsca z reputacją pod zegarem (Y 532 / 566) wzięte z nagrania.
+- **[zgad]** (Fix 1234, 1642) Mapa dziennika: położenia znaków są w `g3.gui.res`, ale nazwa atrybutu z numerem kontrolki
+  nieznana (plik czyta `GUI.dll`, której nie mamy) – port szuka atrybutu, pod którym stoją numery 0x4fb2…, potem nazw miejsc.
+  Bez nich: znak namalowany rozpoznawany po kolorach (próg 0,08 zgadnięty), a nienamalowany stoi w środku ludzi miasta.
+  Pozycje okienka miejsca z reputacją pod zegarem (Y 532 / 566) wzięte z nagrania.
 - **[nasze]** (Fix 1229, 1234) Złota ramka wokół znaku wybranego miejsca.
 - **[nasze]** (Fix 1235) Dźwięk awansu (`sfx_event_levelup_01`) przy ukończonym zadaniu – życzenie użytkownika. Gra przy zmianie
   stanu zadania nie odtwarza dźwięku.
