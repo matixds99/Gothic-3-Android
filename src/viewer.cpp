@@ -4241,9 +4241,16 @@ void Viewer::menuAction(int a) {
         bool was = false;
         for(auto& q:quick) if(q==n) { q.clear(); was = true; }
         if(!was && quickAssignOk(inventory[size_t(invSel)])) {
-          bool put = false;
-          for(auto& q:quick) if(q.empty()) { q = n; put = true; break; }
-          if(!put) { toast = "Pasek jest pełny"; toastUntil = Application::tickCount()+1500; }
+          int put = 0;
+          for(auto& q:quick) { ++put; if(q.empty()) { q = n; break; } if(put==int(quick.size())) put = -1; }
+          if(put<0) { toast = "Pasek jest pełny"; toastUntil = Application::tickCount()+1500; }
+          if(world!=nullptr && world->onLog)
+            world->onLog("quick slot: " + n + (put>0 ? " -> slot " + std::to_string(put) : std::string(": no free slot")) + " (OnPlayerAssignStackKey 0x1006b900)");
+          }
+        else if(!was) {                                      // (Fix 1662, ours) said, not only logged
+          const auto& e = inventory[size_t(invSel)];
+          toast = e.tmpl.category==9 && !e.tmpl.spell.empty() && !spellOfItemLearned(e,nullptr) ? "Nie znasz tego zaklęcia" : "Tego nie można dać na pasek";
+          toastUntil = Application::tickCount()+1500;
           }
         saveSettings();
         }
@@ -6684,15 +6691,12 @@ void Viewer::paintInventory(Painter& p) {
       centred(fontItem,18,s,X(bx),X(bx+bw),Y(by+28),down ? goldC : light);
       menuItems.push_back({X(bx),Y(by),bw*S,bh*S,action});
       };
-    // (Fix 991, ours) a rune of teleport: no quick slot - taken into the hand here, cast with the magic button
-    const bool tpRune = e.tmpl.useType==15 && g3::lowerName(e.tmpl.name).find("teleport")!=std::string::npos;
-    if(tpRune)
-      button(vx,vy+358,140,magicSel==e.tmpl.name ? "Schowaj" : "Do ręki",1316);
-    else
-      button(vx,vy+358,140,onBar>=0 ? "Zdejmij z paska" : "Na pasek",1310);
+    // (Fix 1662) a rune of teleport too: OnPlayerAssignStackKey (0x1006b900) takes every gEUseType 15 Cast (before, only
+    // "Do ręki", Fix 991); its slot casts it at once (useQuick, Fix 1188)
+    button(vx,vy+358,140,onBar>=0 ? "Zdejmij z paska" : "Na pasek",1310);
     if(e.tmpl.name=="It_Wisp")          // (ours) the wisp: let out / called back
       button(vx+147,vy+358,140,talkState.nums.count("wisp.on")==0 || talkState.nums.at("wisp.on")!=0 ? "Schowaj" : "Wypuść",1313);
-    else if(e.tmpl.useType==15 && !tpRune)
+    else if(e.tmpl.useType==15)
       // (ours) every rune (magic, summon, druid's transformation) can be taken into the hand here, as from the quick bar
       button(vx+147,vy+358,140,magicSel==e.tmpl.name ? "Schowaj" : "Do ręki",1316);
     else if(e.tmpl.useType==24)   // (Fix 1453) the torch into the hand / put away
