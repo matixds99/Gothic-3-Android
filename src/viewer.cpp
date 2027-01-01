@@ -87,8 +87,8 @@ constexpr float kCamDistance  = 330.f;
 // not one ray from the middle but a fan to the corners of the near plane round where the camera would be (the
 // near plane, 20 cm before the eye, is about 48 x 22 cm: one ray let its sides into walls and barrels standing
 // beside the line, the picture showed through them), less a margin. Ours, the camera of the game is not read
-static float cameraClearance(const World& w, const Float3& from, const Float3& dir, float len) {
-  constexpr float kMargin = 25.f;
+// (Fix 1729) side, up: the corners at the end of the looks, margin: how far before the wall (the dialogue camera: 30, 18, 25)
+static float cameraClearance(const World& w, const Float3& from, const Float3& dir, float len, float side = 30.f, float high = 18.f, float margin = 25.f) {
   Float3 right = cross(dir,Float3{0,1,0});
   const float rl = right.length();
   right = rl>1e-3f ? right*(1.f/rl) : Float3{1,0,0};
@@ -98,14 +98,14 @@ static float cameraClearance(const World& w, const Float3& from, const Float3& d
   for(const auto& o:off) {
     // the end of the ray: where the camera would be, moved to a corner of its near plane (30 cm sideways,
     // 18 cm up or down)
-    const Float3 end = from + dir*len + right*(o[0]*30.f) + up*(o[1]*18.f);
+    const Float3 end = from + dir*len + right*(o[0]*side) + up*(o[1]*high);
     Float3 d = end-from;
     const float dl = d.length();
     if(dl<1.f) continue;
     d = d*(1.f/dl);
     float t = 0;
-    if(w.raycast(from,d,dl+kMargin,t))
-      best = std::min(best,(t-kMargin)*(len/dl));   // along dir: the share of the ray before the wall
+    if(w.raycast(from,d,dl+margin,t))
+      best = std::min(best,(t-margin)*(len/dl));   // along dir: the share of the ray before the wall
     }
   return std::max(0.f,best);
   }
@@ -1203,6 +1203,20 @@ void Viewer::tickWalk(float dt, float mx, float mz, bool run) {
       world->onLog(buf);
       }
     }
+  // (Fix 1728) the floor along his way: the ramp of the stairs for his body and the camera, and the gaps between their boards
+  walkview::Ground profile{heroPos.y,heroPos.y};
+  bool profiled = false;
+  {
+    const float mx1 = heroPos.x-before.x, mz1 = heroPos.z-before.z, moved = std::hypot(mx1,mz1);
+    if(moved>0.5f) { stairDirX = mx1/moved; stairDirZ = mz1/moved; }
+    else if(stairDirX==0.f && stairDirZ==0.f) { stairDirX = std::sin(heroYaw); stairDirZ = std::cos(heroYaw); }
+    if(placed && onGround && !sliding && heroWater!=2 && !sleepBedOn) {
+      profile = walkview::stairGround(heroPos.y,[&](float along, float top, float& y) {
+        return world->groundHeight(heroPos.x+stairDirX*along,heroPos.z+stairDirZ*along,top,y);
+        });
+      profiled = true;
+      }
+  }
   if(placed) {
     float g = 0;
     // the water over his feet (swimming they hang under it)
@@ -1213,6 +1227,8 @@ void Viewer::tickWalk(float dt, float mx, float mz, bool run) {
     const bool waterSolid = inWater0 && world->heroWaterSolid();
     const bool inWater = inWater0 && !waterSolid;
     bool hasGround = world->groundHeight(heroPos.x,heroPos.z,heroWater==2 && inWater ? wy+10.f : heroPos.y+kStepHeight,g);
+    // (Fix 1728, ours) a gap up to 30 cm wide between two boards, less than 65 cm deep: he goes over it (a deeper one: floorHolds)
+    if(profiled && hasGround && g<heroPos.y-20.f && profile.stand>g+15.f && profile.stand<=heroPos.y+1.f) g = profile.stand;
     if(waterSolid && (!hasGround || g<wy)) {
       g = wy; hasGround = true;
       static uint64_t lastSolidLog = 0;
@@ -1434,55 +1450,51 @@ void Viewer::tickWalk(float dt, float mx, float mz, bool run) {
     // the hero's steps come from his motions as the game's (heroSteps: 0x100dc5d0, at 0.1 and 0.6 of the cycle) - the two
     // sounded together, each step twice. Without an effect of the material the game plays nothing (0x10060850)
   }
-  // (Fix 1725, ours) his body goes up stairs as up a ramp (g3::rules::stairLine), on the step itself where he stands still. The
-  // camera follows the same height: with Fix 1723 (the formulas of the game for the camera's height only) the picture was calm,
-  // but his body went up at once by each step - on the recording 16 points of the screen five times a second - and going down he
-  // was 60 cm under the middle of it, behind the quick slots: the game turns its camera after the head, ours keeps its turn
-  const float bodyWas = heroBodyY;
+  // (Fix 1728, ours) his body and the camera go up stairs as up a ramp (walkview::Height); standing, his body is on the step itself.
+  // Fix 1725 did it with the floor of 50 cm round him and lost it in the gaps between the boards of the stairs of Geldern (steps
+  // 40 cm high, the ground seen between them), came back to each step when he walked slowly, and its two filters left him 15 cm behind
+  const float bodyWas = heroBodyY, eyeWas = camEyeY, eyeRateWas = camEyeRate;
   {
-    const float mx = heroPos.x-before.x, mz = heroPos.z-before.z, moved = std::hypot(mx,mz);
-    if(moved>0.5f) { stairDirX = mx/moved; stairDirZ = mz/moved; }
-    if(!placed || sliding || heroWater==2 || sleepBedOn || std::fabs(heroPos.y-heroBodyY)>100.f) heroBodyY = heroPos.y;
-    else if(!onGround) {
-      // in the air: his own height, what was left of the ramp at the jump given back at 12/s
-      const float off = bodyWas-before.y;
-      heroBodyY = heroPos.y+(std::fabs(off)<40.f ? off*std::max(0.f,1.f-dt*12.f) : 0.f);
+    const float moved = std::hypot(heroPos.x-before.x,heroPos.z-before.z), rose = heroPos.y-before.y;
+    const bool  ground = profiled && onGround && !sliding && heroWater!=2;
+    if(!placed || !heroHeightSet || std::fabs(rose)>150.f || moved>300.f) { heroHeight.snap(heroPos.y); heroHeightSet = placed; }
+    else heroHeight.step(ground ? profile.line : heroPos.y,!ground,moved,rose,heroPos.y,heroSpeed>25.f,dt);
+    heroBodyY = heroHeight.body();
+  }
+  // the camera over the water he swims in (the feet hang deep under it; ours), and under a ceiling or a beam over his head
+  {
+    const float cam = heroHeight.cam();
+    float want = heroWater==2 ? std::max(0.f,heroWaterY+30.f-kEyeHeight-cam) : 0.f;
+    if(placed && heroWater!=2) {
+      float t = 0;
+      const float reach = kEyeHeight+camUpS-100.f+15.f;
+      if(world->raycast(Float3{heroPos.x,cam+100.f,heroPos.z},Float3{0,1,0},reach,t)) want = std::min(0.f,t-reach);
       }
-    else {
-      const float going = std::clamp(heroSpeed/150.f,0.f,1.f);
-      float want = heroPos.y;
-      if(going>0.03f && (stairDirX!=0.f || stairDirZ!=0.f)) {
-        const float line = g3::rules::stairLine(heroPos.y,[&](float along, float near, float& y) {
-          return world->groundHeight(heroPos.x+stairDirX*along,heroPos.z+stairDirZ*along,near+65.f,y);
-          });
-        want += (line-want)*going;
-        }
-      heroBodyY += (want-heroBodyY)*std::min(1.f,dt*30.f);
-      }
-    }
-  // camera behind the hero, pulled in front of walls and rocks
-  // the height of his body followed, 12/s of the way left (ours); far at once (a teleport)
-  // swimming: the eye over the surface (the feet hang deep under it; our camera, not read from the game)
-  const float eyeFeet = heroWater==2 ? std::max(heroPos.y,heroWaterY+30.f-kEyeHeight) : heroBodyY;
-  const float eyeWas = camEyeY;
-  if(std::fabs(eyeFeet-camEyeY)>150.f || !placed) camEyeY = eyeFeet;
-  else camEyeY += (eyeFeet-camEyeY)*std::min(1.f,dt*12.f);
-  // for the log: a climb of 150 cm within 3 s and the most the camera rose in one frame of it
-  stairT += dt;
-  stairMax = std::max(stairMax,std::fabs(camEyeY-eyeWas));
+    if(!placed) { camLift = want; camLiftV = 0; }
+    else walkview::spring(camLift,camLiftV,want,8.f,dt);
+    camEyeY = cam+camLift;
+  }
+  // for the log: a climb of 150 cm within 3 s - the most the camera rose in a frame, how unevenly, what else moved
+  stairT += dt; ++stairFrames;
+  camEyeRate = dt>1e-4f ? (camEyeY-eyeWas)/dt : 0.f;
+  stairMax   = std::max(stairMax,std::fabs(camEyeY-eyeWas));
+  stairJolt  = std::max(stairJolt,std::fabs(camEyeRate-eyeRateWas)*dt);
   stairSwing = std::max(stairSwing,std::fabs((heroBodyY-camEyeY)-(bodyWas-eyeWas)));
+  stairLong  = std::max(stairLong,frameRawMs);
   if(std::fabs(camEyeY-stairLow)>150.f || stairT>3.f) {
     static int told = 0;
-    if(stairT<=3.f && onGround && std::fabs(camEyeY-stairLow)<250.f && told<16 && world->onLog) {
+    if(stairT<=3.f && onGround && std::fabs(camEyeY-stairLow)<250.f && told<24 && world->onLog) {
       ++told;
-      char b[320];
-      std::snprintf(b,sizeof(b),"camera: %.0f cm %s in %.1f s, at most %.1f cm in a frame (evenly %.1f), the hero on the screen at most %.1f cm in a frame, "
-                    "the camera nearer by at most %.0f cm at once, %.0f cm behind the hero (Fix 1725)",
+      char b[420];
+      std::snprintf(b,sizeof(b),"camera: %.0f cm %s in %.1f s, at most %.1f cm in a frame (evenly %.1f), its rise changed by at most %.1f cm from one frame to the next, "
+                    "the hero on the screen moved at most %.1f cm in a frame, its distance changed by at most %.1f cm in a frame (now %.0f), narrow things let by in %d frames, "
+                    "the longest frame %.0f ms (Fix 1726-1729)",
                     double(std::fabs(camEyeY-stairLow)),camEyeY>stairLow ? "up" : "down",double(stairT),double(stairMax),
-                    double(std::fabs(camEyeY-stairLow)/std::max(1.f,stairT/std::max(dt,1e-3f))),double(stairSwing),double(stairNear),double(std::fabs(eyeFeet-camEyeY)));
+                    double(std::fabs(camEyeY-stairLow)/float(std::max(1,stairFrames))),double(stairJolt),double(stairSwing),double(stairNear),double(camDist.cur),
+                    camNarrow,double(stairLong));
       world->onLog(b);
       }
-    stairLow = camEyeY; stairT = 0; stairMax = stairSwing = stairNear = 0;
+    stairLow = camEyeY; stairT = 0; stairMax = stairSwing = stairNear = stairJolt = stairLong = 0; stairFrames = camNarrow = 0;
     }
   // PSCamera::SetMode(2) of PS_Ghost (0x100673f0) and PS_DuskToDawn (0x10066fc0): the camera mode 2 = CamModeRanged of
   // PC_Camera (Camera_PC_Camera.tple): the distance BestRange, the point looked at raised by TargetOffsetY and the field of
@@ -1517,14 +1529,29 @@ void Viewer::tickWalk(float dt, float mx, float mz, bool run) {
       }
   }
   const Float3 target = Float3{heroPos.x,camEyeY+kEyeHeight+camUpS,heroPos.z};
-  const float dist = std::max(40.f,cameraClearance(*world,target,f*-1.f,camDistWanted));
-  // in before a wall at once, out again slowly (on stairs the ray behind him touched the steps every other frame:
-  // the camera jumped in and out)
-  if(camDistS>dist) stairNear = std::max(stairNear,camDistS-dist);      // (Fix 1725) for the log
-  if(camDistS<0 || dist<camDistS) camDistS = dist;
-  else camDistS += (dist-camDistS)*std::min(1.f,dt*3.f);
-  camPos = target - f*camDistS;
-  world->setHero(true,Float3{heroPos.x,heroBodyY,heroPos.z},heroYaw);      // (Fix 1725)
+  // (Fix 1729, ours) the room behind him: with a margin all round (soft: the camera goes there gently) and without one (hard: a
+  // wall, at once). A narrow thing between the two (a post, a rail, a beam, a lamp) is let go by: before, it took the camera in
+  // by 39 and 61 cm in one frame on the stairs of Geldern
+  float soft = cameraClearance(*world,target,f*-1.f,camDistWanted), hard = cameraClearance(*world,target,f*-1.f,camDistWanted,26.f,12.f,10.f);
+  const float distWas = camDist.cur;
+  if(hard<camDistWanted-5.f) {
+    const Float3 back = f*-1.f, r0 = cross(back,Float3{0,1,0});
+    const Float3 side = r0.length()>1e-3f ? normalize(r0) : Float3{1,0,0}, high = cross(side,back);
+    auto v = [](const Float3& p) { return combat::Vec3{p.x,p.y,p.z}; };
+    const float past = walkview::pastNarrow(v(target),v(back),v(side),v(high),camDistWanted,hard,[&](const combat::Vec3& o, const combat::Vec3& d, float l, float& t) {
+      return world->raycast(Float3{o.x,o.y,o.z},Float3{d.x,d.y,d.z},l,t);
+      });
+    if(past>hard+1.f) {
+      // near the camera it would fill the picture: gently before it; else it goes by
+      if(hard<camDistWanted*0.6f) soft = past;
+      hard = past;
+      ++camNarrow;
+      }
+    }
+  camDist.step(std::max(40.f,soft),std::max(40.f,hard),dt);
+  if(distWas>=0.f) stairNear = std::max(stairNear,std::fabs(camDist.cur-distWas));      // for the log
+  camPos = target - f*camDist.cur;
+  world->setHero(true,Float3{heroPos.x,heroBodyY,heroPos.z},heroYaw);      // (Fix 1728)
   if(takeWhat.valid && world->heroGrabs()!=takeGrab) {
     takeItem(takeWhat);
     takeWhat = World::Focus{};
@@ -1671,7 +1698,13 @@ void Viewer::render() {
     const uint64_t frameMs = lastTick!=0 && now>=lastTick ? now-lastTick : 0;
     // the fast-forward button: the whole game runs faster (movement, motions, the day; option "Przewijanie"),
     // sounds as they are
-    const float    dt  = std::clamp(float(now-lastTick)/1000.f,0.f,0.1f)*(fastTime && screen==Screen::Game ? fastFactor() : 1.f)*engineTimeScale;
+    // (Fix 1726, ours) measured finer than a millisecond and evened; a frame held long does not make the next one a jump
+    const uint64_t nowNs = uint64_t(std::chrono::duration_cast<std::chrono::nanoseconds>(std::chrono::steady_clock::now().time_since_epoch()).count());
+    const float    raw   = lastTick!=0 && lastTickNs!=0 ? float(double(nowNs-lastTickNs)*1e-9) : 0.f;
+    lastTickNs = nowNs;
+    const float    usualMs = frameTime.usual()*1000.f;
+    frameRawMs = raw*1000.f;
+    const float    dt  = std::clamp(frameTime.step(raw),0.f,0.1f)*(fastTime && screen==Screen::Game ? fastFactor() : 1.f)*engineTimeScale;
     if(screen==Screen::Game && profilePreviousGame && lastTick!=0) {
       profileFrames.frame(frameMs);
       if(frameMs>5000 && world && world->onLog)
@@ -1792,9 +1825,11 @@ void Viewer::render() {
       }
     // a frame held long in the menu or the game (not the loading screen, which loads on purpose): written down, a
     // few of them, so that a stutter can be found in the log
-    if(lastTick!=0 && now-lastTick>150 && slowFrames<30 && world!=nullptr && world->onLog &&
+    // (Fix 1727) in the game also the shorter ones that are seen as a jerk: 40 ms and twice the usual frame
+    const bool hitch = screen==Screen::Game && frameRawMs>40.f && frameRawMs>usualMs*2.f && hitchTold<60;
+    if(lastTick!=0 && ((now-lastTick>150 && slowFrames<30) || hitch) && world!=nullptr && world->onLog &&
        (screen==Screen::Main || screen==Screen::Game || screen==Screen::Pause)) {
-      ++slowFrames;
+      if(now-lastTick>150) ++slowFrames; else ++hitchTold;
       // (Fix 1494) where the time of that frame went: the parts of the profile summed since the frame before
       const auto& a = profSplit; const auto& b = profSnap;
       auto d = [](uint64_t x, uint64_t y) { return std::to_string((x>=y ? x-y : x)/1000); };
@@ -12068,7 +12103,7 @@ void Viewer::scriptSelfTest() {
     std::string pre;
     for(const auto& key:keys) {
       pre = "svm_" + g3::lowerName(voice) + "_" + key;
-      for(auto& f:world->findFiles(pre)) if(f.starts_with(pre) && f.ends_with(".ogg")) { has = true; break; }
+      has = svmSample(pre);
       if(has) break;
       }
     svmBlockSeen[cacheKey] = has;
@@ -12361,8 +12396,7 @@ void Viewer::scriptSelfTest() {
     const std::string pre = "svm_" + g3::lowerName(voice) + "_" + g3::lowerName(block);
     auto it = svmBlockSeen.find(pre);
     if(it!=svmBlockSeen.end()) return it->second;
-    bool has = false;
-    for(auto& f:world->findFiles(pre)) if(f.starts_with(pre) && f.ends_with(".ogg")) { has = true; break; }
+    const bool has = svmSample(pre);
     svmBlockSeen[pre] = has;
     if(world->onLog) world->onLog("svm: HasSVMBlock " + block + " of the voice " + voice + ": " + (has ? "yes" : "no") + " (samples " + pre + "*, guessed)");
     return has;

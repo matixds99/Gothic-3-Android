@@ -1625,6 +1625,11 @@ class World {
       bool         looked = false;
       int          right[3] = {-1,-1,-1}, left[3] = {-1,-1,-1};   // the shoulder (*_Arm_Arm_1), the elbow, the wrist (-1 none)
       combat::Vec3 pull;         // (Fix 1668) how far the hand is drawn back now (world, cm)
+      // (Fix 1730) the tip turned out of a wall: how far now (world, cm); while it is, where the blade of the motion is (in the
+      // wall: its touch is that of OnItemTouchesLevel)
+      combat::Vec3 tip, freeA, freeB;
+      bool   atWall = false;
+      int    wallLogged = 0;
       int    logged = 0;
       };
     struct HeroAnim {

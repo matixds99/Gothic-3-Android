@@ -426,6 +426,25 @@ void World::endsOffWalls(float dt) {
     }
   }
 
+// (Fix 1730) the least turn that takes u0 to v0, about p
+static g3::Affine turnAbout(const CVec& u0, const CVec& v0, const CVec& p) {
+  const CVec u = normalize(u0), v = normalize(v0);
+  const float c = std::clamp(dot(u,v),-1.f,1.f);
+  CVec ax{u.y*v.z-u.z*v.y,u.z*v.x-u.x*v.z,u.x*v.y-u.y*v.x};
+  const float s = length(ax);
+  float R[3][3] = {{1,0,0},{0,1,0},{0,0,1}};
+  if(s>1e-5f) {
+    ax = ax*(1.f/s);
+    const float t = 1.f-c, x = ax.x, y = ax.y, z = ax.z;
+    const float Q[3][3] = {{t*x*x+c, t*x*y-s*z, t*x*z+s*y},{t*x*y+s*z, t*y*y+c, t*y*z-s*x},{t*x*z-s*y, t*y*z+s*x, t*z*z+c}};
+    std::copy(&Q[0][0],&Q[0][0]+9,&R[0][0]);
+    }
+  g3::Affine d;
+  const float pp[3] = {p.x,p.y,p.z};
+  for(int i=0; i<3; ++i) { for(int j=0; j<3; ++j) d.r[i][j] = R[i][j]; d.t[i] = pp[i]-(R[i][0]*pp[0]+R[i][1]*pp[1]+R[i][2]*pp[2]); }
+  return d;
+  }
+
 // The arm drawn back: the hand (and all it holds) moved by D (model space) keeping its turn, the elbow bent for it
 static bool drawArm(const g3::Skeleton& sk, std::vector<g3::Affine>& mats, int shoulder, int elbow, int wrist, const CVec& D) {
   const size_t count = std::min(sk.size(),mats.size());
@@ -435,24 +454,7 @@ static bool drawArm(const g3::Skeleton& sk, std::vector<g3::Affine>& mats, int s
   if(length(E-S)<1.f || length(W-E)<1.f) return false;
   CVec hand = W+D;
   const CVec E2 = elbowFor(S,E,W,hand);
-  // the least turn that takes u to v, about p
-  auto turnTo = [](const CVec& u0, const CVec& v0, const CVec& p) {
-    const CVec u = normalize(u0), v = normalize(v0);
-    const float c = std::clamp(dot(u,v),-1.f,1.f);
-    CVec ax{u.y*v.z-u.z*v.y,u.z*v.x-u.x*v.z,u.x*v.y-u.y*v.x};
-    const float s = length(ax);
-    g3::Affine d;
-    const float pp[3] = {p.x,p.y,p.z};
-    float R[3][3] = {{1,0,0},{0,1,0},{0,0,1}};
-    if(s>1e-5f) {
-      ax = ax*(1.f/s);
-      const float t = 1.f-c, x = ax.x, y = ax.y, z = ax.z;
-      const float Q[3][3] = {{t*x*x+c, t*x*y-s*z, t*x*z+s*y},{t*x*y+s*z, t*y*y+c, t*y*z-s*x},{t*x*z-s*y, t*y*z+s*x, t*z*z+c}};
-      std::copy(&Q[0][0],&Q[0][0]+9,&R[0][0]);
-      }
-    for(int i=0; i<3; ++i) { for(int j=0; j<3; ++j) d.r[i][j] = R[i][j]; d.t[i] = pp[i]-(R[i][0]*pp[0]+R[i][1]*pp[1]+R[i][2]*pp[2]); }
-    return d;
-    };
+  auto turnTo = [](const CVec& u0, const CVec& v0, const CVec& p) { return turnAbout(u0,v0,p); };
   auto under = [&](int i, int b) { while(i>=0) { if(i==b) return true; i = sk.parentOf(i); } return false; };
   const g3::Affine handWas = mats[size_t(wrist)];
   const g3::Affine d1 = turnTo(E-S,E2-S,S);
@@ -534,11 +536,65 @@ void World::bladeStop(BladeStop& st, const g3::Skeleton& sk, std::vector<g3::Aff
     const CVec h = toC(Float3{heroModel.m[12],heroModel.m[13],heroModel.m[14]});
     if(near(h,heroBodyR)) against(h,heroCaps,"the hero");
     }
+  // (Fix 1730, ours - asked for) a wall, a thing on it, a post: the hand before it, then the blade turned about the wrist along it.
+  // The looks go from the middle of the body (what is between it and the hand) and from the wrist to the tip; a floor is left out
+  CVec turn{}, W{};
+  float inWall = 0.f;
+  bool  hitWall = false;
+  const float fromHero = length(toC(Float3{heroAt.x,heroAt.y,heroAt.z})-me);
+  if(col.valid && (self<0 || fromHero<1500.f)) {
+    constexpr float kOff = 4.f;                  // the blade kept this far before the surface (cm)
+    const g3::Vec3 wp = sk.position(mats,st.right[2]);
+    W = toC(model.transformPoint(Float3{wp.x,wp.y,wp.z}));
+    auto look = [&](const CVec& o, const CVec& e, CVec& at, CVec& n) {
+      const CVec d = e-o;
+      const float l = length(d);
+      float t = 0; Float3 nn;
+      if(l<1.f || !raycast(toF(o),toF(d*(1.f/l)),l,t,&nn) || std::fabs(nn.y)>0.75f) return false;
+      at = o+d*(t/l); n = toC(nn);
+      if(dot(o-at,n)<0.f) n = n*-1.f;
+      return true;
+      };
+    CVec at, n;
+    const CVec mid{me.x,W.y,me.z};
+    // the hand itself in the wall: back before it
+    const CVec w0 = W+want;
+    const CVec reach = w0-mid;
+    if(length(reach)>1.f && look(mid,w0+normalize(reach)*8.f,at,n)) {
+      const float deep = 8.f-dot(w0-at,n);
+      if(deep>0.f) { want = want+n*std::min(deep,45.f); hitWall = true; }
+      }
+    // half of what the blade is in the wall by the arm (up to 25 cm), the rest by the wrist
+    const CVec tip0 = B+want;
+    if(look(W+want,tip0,at,n)) {
+      inWall = std::max(0.f,-dot(tip0-at,n));
+      want = want+n*std::min(inWall*0.5f,25.f);
+      hitWall = true;
+      }
+    const CVec w1 = W+want;
+    CVec tip = B+want;
+    for(int k=0; k<3; ++k) {                     // a corner has two
+      if(!look(w1,tip,at,n)) break;
+      const CVec next = bladeAlongWall(w1,tip,at,n,mid,kOff);
+      if(length(next-tip)<0.2f) break;
+      tip = next; hitWall = true;
+      }
+    turn = tip-(B+want);
+    }
+  st.atWall = hitWall;
+  if(hitWall) { st.freeA = A; st.freeB = B; }
+  // the tip as fast as a blow in, 6 m/s out
+  {
+    const CVec d = turn-st.tip;
+    const float l = length(d), lim = (dot(turn,turn)>dot(st.tip,st.tip) ? 2500.f : 600.f)*std::max(dt,0.f);
+    st.tip = l<=lim || l<1e-3f ? turn : st.tip+d*(lim/l);
+  }
   // follows at 15 m/s into the draw, lets go at 4 m/s (no jump of the arm)
   const CVec d = want-st.pull;
   const float l = length(d), lim = (dot(want,want)>dot(st.pull,st.pull) ? 1500.f : 400.f)*std::max(dt,0.f);
   st.pull = l<=lim || l<1e-3f ? want : st.pull+d*(lim/l);
-  if(length(st.pull)<0.3f) return;
+  const bool pulled = length(st.pull)>=0.3f, turned = length(st.tip)>=0.5f;
+  if(!pulled && !turned) return;
   // the way in the space of the model
   g3::Affine mdl;
   for(int i=0; i<3; ++i) { for(int j=0; j<3; ++j) mdl.r[i][j] = model.m[j*4+i]; mdl.t[i] = 0.f; }
@@ -553,8 +609,42 @@ void World::bladeStop(BladeStop& st, const g3::Skeleton& sk, std::vector<g3::Aff
     const CVec L = toC(model.transformPoint(Float3{lw.x,lw.y,lw.z})), hilt = A-normalize(B-A)*45.f;
     both = segmentDistance(L,L,hilt,B)<16.f;
     }
-  drawArm(sk,mats,st.right[0],st.right[1],st.right[2],D);
-  if(both) drawArm(sk,mats,st.left[0],st.left[1],st.left[2],D);
+  if(pulled) drawArm(sk,mats,st.right[0],st.right[1],st.right[2],D);
+  CVec leftBy = D;
+  if(turned) {
+    // (Fix 1730) the hand with the blade turned about the wrist, in the space of the model
+    auto toModel = [&](const CVec& v) {
+      return CVec{inv.r[0][0]*v.x+inv.r[0][1]*v.y+inv.r[0][2]*v.z, inv.r[1][0]*v.x+inv.r[1][1]*v.y+inv.r[1][2]*v.z, inv.r[2][0]*v.x+inv.r[2][1]*v.y+inv.r[2][2]*v.z};
+      };
+    const g3::Vec3 wp = sk.position(mats,st.right[2]);
+    const CVec wr{wp.x,wp.y,wp.z}, wWorld = toC(model.transformPoint(Float3{wp.x,wp.y,wp.z}));
+    const CVec now = toC((weaponLocal()*model).transformPoint(toF(to)))-wWorld;
+    if(length(now)>5.f && length(now+st.tip)>1.f) {
+      const g3::Affine d = turnAbout(toModel(now),toModel(now+st.tip),wr);
+      const int wrist = st.right[2];
+      auto under = [&](int i) { while(i>=0) { if(i==wrist) return true; i = sk.parentOf(i); } return false; };
+      for(size_t i=0; i<count; ++i) if(under(int(i))) mats[i] = g3::affineMul(d,mats[i]);
+      if(both) {
+        // the left hand stays on the hilt: where the turn takes its place
+        const g3::Vec3 lp = sk.position(mats,st.left[2]);
+        const CVec l{lp.x+D.x*float(pulled),lp.y+D.y*float(pulled),lp.z+D.z*float(pulled)};
+        const CVec l2{d.r[0][0]*l.x+d.r[0][1]*l.y+d.r[0][2]*l.z+d.t[0], d.r[1][0]*l.x+d.r[1][1]*l.y+d.r[1][2]*l.z+d.t[1],
+                      d.r[2][0]*l.x+d.r[2][1]*l.y+d.r[2][2]*l.z+d.t[2]};
+        leftBy = l2-CVec{lp.x,lp.y,lp.z};
+        }
+      }
+    }
+  if(both && (pulled || turned)) drawArm(sk,mats,st.left[0],st.left[1],st.left[2],leftBy);
+  if(onLog && hitWall && inWall>10.f && st.wallLogged<4) {
+    ++st.wallLogged;
+    const CVec tipNow = toC((weaponLocal()*model).transformPoint(toF(to))), wristNow = W+st.pull;
+    const CVec way = tipNow-wristNow;
+    float t = 0; Float3 nn;
+    const bool still = length(way)>1.f && raycast(toF(wristNow),toF(normalize(way)),length(way),t,&nn) && std::fabs(nn.y)<=0.75f;
+    onLog("blade stop: " + who + "'s blade " + std::to_string(int(inWall)) + " cm in a wall: " + (both ? "both hands" : "the hand") + " drawn back " +
+          std::to_string(int(length(st.pull))) + " cm, the tip turned by " + std::to_string(int(length(st.tip))) + " of " + std::to_string(int(length(turn))) + " cm, " +
+          (still ? std::to_string(int(length(way)-t)) + " cm still in it" : std::string("out of it")) + " (Fix 1730, ours)");
+    }
   if(onLog && deepest>5.f && st.logged<4) {
     ++st.logged;
     const Mat4 now = weaponLocal()*model;

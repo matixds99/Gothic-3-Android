@@ -4156,7 +4156,7 @@ void World::fightUpdate(float dt, Float3& heroPos, float& heroYaw, HeroFight& hf
     for(auto& [k,t]:weaponTrails) t.seen = false;
     for(auto& [k,t]:bladeTouches) t.seen = false;
     const auto trail = [&](combat::FighterId id, const combat::IAnimationDriver* drv, const std::string& mesh,
-                           const std::string& offMesh, const std::string& who, const Float3& owner, bool isHero) {
+                           const std::string& offMesh, const std::string& who, const Float3& owner, bool isHero, const BladeStop* stopOf) {
       if(id==combat::kNone || drv==nullptr || !cs.has(id)) return;
       const auto v = cs.view(id);
       const bool blow = v.action!=combat::Action::None && v.action!=combat::Action::BlockPress &&
@@ -4168,15 +4168,20 @@ void World::fightUpdate(float dt, Float3& heroPos, float& heroYaw, HeroFight& hf
       const bool right = blow && drv->weaponSegment(wd->bladeFrom,wd->bladeTo,a,b);
       if(right || weaponTrails.count(id*2u)) stepWeaponTrail(id*2u,mesh,who,right,fv(a),fv(b),dt);
       const bool raising = v.state==combat::State::Windup;
-      bladeTouchesLevel(id*2u,right,raising,dt,fv(a),fv(b),mesh,owner,isHero,who);   // (Fix 1634) OnItemTouchesLevel
+      // (Fix 1634) OnItemTouchesLevel; (Fix 1730) a blade held before a wall touches it where the motion has it
+      const auto* stop = isHero ? (heroAnim ? &heroAnim->stop : nullptr) : stopOf;
+      const auto* offStop = isHero && heroAnim ? &heroAnim->offStop : nullptr;
+      if(right && stop!=nullptr && stop->atWall) { a = stop->freeA; b = stop->freeB; }
+      bladeTouchesLevel(id*2u,right,raising,dt,fv(a),fv(b),mesh,owner,isHero,who);
       const auto* fd = cs.dataOf(id);
       const bool left = blow && fd && fd->dualWield && !offMesh.empty() && drv->offWeaponSegment(wd->bladeFrom,wd->bladeTo,a,b);
       if(left || weaponTrails.count(id*2u+1u)) stepWeaponTrail(id*2u+1u,offMesh,who,left,fv(a),fv(b),dt);
+      if(left && offStop!=nullptr && offStop->atWall) { a = offStop->freeA; b = offStop->freeB; }
       if(left || bladeTouches.count(id*2u+1u)) bladeTouchesLevel(id*2u+1u,left,raising,dt,fv(a),fv(b),offMesh,owner,isHero,who);
       };
-    if(F.puppet==combat::kNone) trail(F.hero,&F.heroDrv,hf.weaponMesh,heroOffWeaponMesh,"PC_Hero",heroPos,true);
+    if(F.puppet==combat::kNone) trail(F.hero,&F.heroDrv,hf.weaponMesh,heroOffWeaponMesh,"PC_Hero",heroPos,true,nullptr);
     for(auto& sl:F.slots)
-      if(sl.npc<npcs.size()) trail(sl.id,sl.anim.get(),npcs[sl.npc].weaponMesh,std::string(),npcs[sl.npc].e.name,npcs[sl.npc].pos,false);
+      if(sl.npc<npcs.size()) trail(sl.id,sl.anim.get(),npcs[sl.npc].weaponMesh,std::string(),npcs[sl.npc].e.name,npcs[sl.npc].pos,false,npcs[sl.npc].ch ? &npcs[sl.npc].ch->stop : nullptr);
     for(auto it = weaponTrails.begin(); it!=weaponTrails.end();) it = it->second.seen ? std::next(it) : weaponTrails.erase(it);
     for(auto it = bladeTouches.begin(); it!=bladeTouches.end();) it = it->second.seen ? std::next(it) : bladeTouches.erase(it);
   }

@@ -2627,6 +2627,27 @@ int main() {
     expect(length(far-S)<=length(E-S)+length(W-E),"Fix 1668: no farther than the arm reaches");
   }
   {
+    // Fix 1730: a wall 50 cm before the wrist, a blade of 90 cm turned round through it: never in the wall, its length kept, no jump
+    const Vec3 wrist{0,120,0}, wall{0,120,50}, inside{0,120,-30};
+    bool in = false, len = true;
+    float jump = 0;
+    Vec3 last;
+    for(int k=-90; k<=90; ++k) {
+      const float a = float(k)*0.0174533f;
+      const Vec3 tip = wrist+Vec3{std::sin(a)*90.f,-10.f,std::cos(a)*90.f};
+      const Vec3 t = bladeAlongWall(wrist,tip,wall,{0,0,k%2 ? 1.f : -1.f},inside,4.f);
+      if(t.z>46.01f) in = true;
+      if(std::fabs(length(t-wrist)-length(tip-wrist))>0.01f) len = false;
+      if(k>-90) jump = std::max(jump,length(t-last));
+      last = t;
+      }
+    std::printf("  Fix 1730: the tip at most %.0f cm between two degrees of the turn\n",jump);
+    expect(!in && len && jump<12.f,"Fix 1730: the blade turns along the wall");
+    const Vec3 freeTip{40,120,30};
+    expect(length(bladeAlongWall(wrist,freeTip,wall,{0,0,-1},inside,4.f)-freeTip)<0.01f,"Fix 1730: a blade before the wall is left");
+    expect(bladeAlongWall(wrist,{0,120,90},wall,{0,0,-1},inside,4.f).y>180.f,"Fix 1730: straight into it: it turns up");
+  }
+  {
     // the snouts and the tails in the walls: a wall 100 cm ahead, a snout reaching 140
     const Vec3 by = tipOutOfWall({0,90,0},{0,90,140},100.f,{0,0,-1});
     expect(std::fabs(by.z+40.f)<0.01f && std::fabs(by.x)<0.01f && by.y==0.f,"Fix 1670: the snout goes back to the wall");

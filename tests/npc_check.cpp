@@ -3,6 +3,7 @@
 #include "g3/animation.h"
 #include "g3/items.h"
 #include "grounding.h"
+#include "walkview.h"
 #include "bodywall.h"
 #include "combat/types.h"
 #include "g3/fleepoints.h"
@@ -541,39 +542,128 @@ int main() {
       }
     if(std::fabs(y+155.f)>1.f) { std::fprintf(stderr,"putToGround stopped at %g\n",y); return 1; }
     }
-  // Fix 1725: on stairs the body and the camera rise evenly and the hero keeps his place on the screen (before: the camera of Fix
-  // 1723 was calm, his body jumped by a whole step)
-  for(float speed:{160.f,400.f,-400.f,600.f})
-    for(float tread:{28.f,40.f,55.f}) {
-      const float rise = tread*0.55f, dt = 1.f/45.f;
-      auto floorOf = [&](float x) { return std::floor(x/tread)*rise; };
-      float x = 0, body = 0, cam = 0, most = 0, least = 1e9f, swing = 0, off = 0;
-      for(int i=0; i<135; ++i) {
-        x += speed*dt;
-        const float line = g3::rules::stairLine(floorOf(x),[&](float along, float, float& y) { y = floorOf(x+along); return true; });
-        const float b = body, c = cam;
-        body += (line-body)*std::min(1.f,dt*30.f);
-        cam  += (body-cam)*std::min(1.f,dt*12.f);
-        if(i<60) continue;
-        most  = std::max(most,std::fabs(cam-c)); least = std::min(least,std::fabs(cam-c));
-        swing = std::max(swing,std::fabs((body-cam)-(b-c)));
-        off   = std::max(off,std::fabs(body-floorOf(x)));
-        }
-      const float even = std::fabs(speed)*0.55f*dt;
-      if(most>even*1.1f+0.5f || least<even*0.9f-0.5f || swing>1.1f || off>rise) {      // half a centimetre is less than a point of the screen
-        std::fprintf(stderr,"stairs %g at %g cm/s: camera %g..%g cm a frame (evenly %g), hero on the screen %g, feet off %g\n",
-                     double(tread),double(speed),double(least),double(most),double(even),double(swing),double(off));
-        return 1;
-        }
-      }
+  // Fix 1726-1728: the stairs of Geldern - boards 46 cm deep 40 cm one over the other, 20 cm of gap between them through which the
+  // ground shows (400 or 55 cm lower) -, lower ones too; frames of 22 ms, some of 30, one of 85. The camera and the body go
+  // evenly, the hero keeps his place on the screen; standing he is on the board. Fix 1725 lost its ramp in the gaps
+  for(float rise:{22.f,40.f})
+    for(float tread:{40.f,66.f})
+      for(float under:{400.f,55.f})
+        for(float speed:{96.f,160.f,400.f,-400.f,600.f}) {
+          auto floorOf = [&](float x, float top, float& y) {
+            if(x<0) { y = 0; return y<=top; }
+            const float k = std::floor(x/tread), board = (k+1)*rise;
+            y = x-k*tread>tread-20.f ? board-under : board;
+            if(y>top) y = board-under-300.f;
+            return true;
+            };
+          float x = speed<0 ? 1500.f : -150.f, feet = 0;
+          if(speed<0) floorOf(x,1e9f,feet);
+          walkview::Height    h;
+          walkview::FrameTime time;
+          h.snap(feet);
+          float last = h.cam(), rate = 0, rel = 0, jolt = 0, swing = 0, off = 0, total = 0;
+          for(int i=0; i<220; ++i) {
+            const float raw = i%61==40 ? 0.085f : i%17==5 ? 0.030f : 0.022f, dt = time.step(raw);
+            const bool  walks = i<160;
+            const float way = walks ? speed*dt : 0.f, was = feet, ahead = speed>0 ? 1.f : -1.f;
+            x += way;
+            const auto g = walkview::stairGround(feet,[&](float a, float top, float& y) { return floorOf(x+ahead*a,top,y); });
+            float y = 0;
+            floorOf(x,feet+65.f,y);
+            if(y<feet-20.f && g.stand>y+15.f && g.stand<=feet+1.f) y = g.stand;
+            if(y>=feet-65.f) feet = y;
+            h.step(g.line,false,std::fabs(way),feet-was,feet,walks,dt);
+            const float cam = h.cam(), r = (cam-last)/dt;
+            if(i>40 && walks) {
+              jolt  = std::max(jolt,std::fabs(r-rate)*0.022f);
+              swing = std::max(swing,std::fabs((h.body()-cam)-rel));
+              off   = std::max(off,std::fabs(h.body()-feet));
+              total += cam-last;
+              }
+            last = cam; rate = r; rel = h.body()-cam;
+            }
+          if(jolt>1.f || swing>0.05f || off>rise*1.1f || std::fabs(h.body()-feet)>0.1f || std::fabs(total)<std::fabs(speed)*rise/tread*2.f) {
+            std::fprintf(stderr,"stairs %g/%g, the ground %g under, %g cm/s: the camera's rise changes by %g cm a frame, hero on the screen %g, feet off %g, standing %g, %g cm in all\n",
+                         double(rise),double(tread),double(under),double(speed),double(jolt),double(swing),double(off),double(h.body()-feet),double(total));
+            return 1;
+            }
+          }
   {
-    // the edge of a platform, a wall: no slope of it, he stays at his height
-    auto edge = [](float along, float, float& y) { y = along>10.f ? -120.f : along<-20.f ? 300.f : 0.f; return true; };
-    if(std::fabs(g3::rules::stairLine(0.f,edge))>0.01f) { std::fprintf(stderr,"stairLine bends at an edge\n"); return 1; }
-    // a plain slope is itself
-    const float s = g3::rules::stairLine(0.f,[](float along, float, float& y) { y = along*0.5f; return true; });
-    if(std::fabs(s)>0.01f) { std::fprintf(stderr,"stairLine %g off a slope\n",double(s)); return 1; }
-    }
+    // the edge of a platform, a wall: no slope of it, he stays at his height; a plain slope is itself
+    const auto e = walkview::stairGround(0.f,[](float along, float, float& y) { y = along>10.f ? -120.f : along<-20.f ? 300.f : 0.f; return true; });
+    const auto s = walkview::stairGround(0.f,[](float along, float, float& y) { y = along*0.5f; return true; });
+    if(std::fabs(e.line)>0.01f || std::fabs(e.stand)>0.01f || std::fabs(s.line)>0.01f) {
+      std::fprintf(stderr,"stairGround: %g at an edge, %g off a slope\n",double(e.line),double(s.line));
+      return 1;
+      }
+    // he jumps down 60 cm: body and camera do not jump
+    walkview::Height h; h.snap(60.f);
+    float last = 60.f, most = 0;
+    for(int i=0; i<90; ++i) {
+      h.step(i<10 ? 60.f : 0.f,false,9.f,i==10 ? -60.f : 0.f,i<10 ? 60.f : 0.f,true,0.022f);
+      most = std::max(most,std::fabs(h.cam()-last)); last = h.cam();
+      }
+    if(most>6.f || std::fabs(last)>0.5f) { std::fprintf(stderr,"a step of 60 cm: the camera %g cm in a frame, ends at %g\n",double(most),double(last)); return 1; }
+  }
+  {
+    // he falls 200 cm and lands: the camera does not stop at once, goes at most 25 cm past him and comes back
+    walkview::Height h; h.snap(200.f);
+    float y = 200.f, v = 0, last = 200.f, rate = 0, jolt = 0, past = 0;
+    for(int i=0; i<150; ++i) {
+      const float was = y;
+      bool air = i>10 && y>0.f;
+      if(air) { v -= 2000.f*0.022f; y = std::max(0.f,y+v*0.022f); air = y>0.f; }
+      h.step(y,air,3.f,y-was,y,true,0.022f);
+      const float r = h.cam()-last;
+      jolt = std::max(jolt,std::fabs(r-rate)); past = std::min(past,h.cam()); rate = r; last = h.cam();
+      }
+    if(jolt>10.f || past<-25.f || std::fabs(last)>0.5f) {
+      std::fprintf(stderr,"landing: the camera's fall changes by %g cm a frame, %g cm past him, ends at %g\n",double(jolt),double(-past),double(last));
+      return 1;
+      }
+  }
+  {
+    // Fix 1726: a frame held for 85 ms is not a jump, a slower game goes on at its own time
+    walkview::FrameTime t;
+    float most = 0, sum = 0;
+    for(int i=0; i<200; ++i) { const float d = t.step(i==100 ? 0.085f : 0.022f); if(i>10) most = std::max(most,d); }
+    for(int i=0; i<200; ++i) { const float d = t.step(0.050f); if(i>=100) sum += d; }
+    if(most>0.026f || std::fabs(sum-5.f)>0.05f) { std::fprintf(stderr,"frame time: %g s at most, 100 frames of 50 ms are %g s\n",double(most),double(sum)); return 1; }
+  }
+  {
+    // Fix 1729: steps that take the room behind him every 0.16 s: the distance does not pump; a wall takes it in at once
+    walkview::Distance d;
+    float most = 0, last = d.step(330.f,330.f,0.022f);
+    for(int i=0; i<300; ++i) {
+      const float c = d.step(i%7==3 ? 290.f : 330.f,330.f,0.022f);
+      if(i>60) most = std::max(most,std::fabs(c-last));
+      last = c;
+      }
+    if(most>0.5f) { std::fprintf(stderr,"camera distance pumps by %g cm a frame\n",double(most)); return 1; }
+    if(d.step(120.f,120.f,0.022f)>120.01f) { std::fprintf(stderr,"camera in a wall\n"); return 1; }
+    for(int i=0; i<200; ++i) last = d.step(330.f,330.f,0.022f);
+    if(last<320.f) { std::fprintf(stderr,"camera stays at %g cm\n",double(last)); return 1; }
+    // a post 10 cm wide 150 cm behind him is let by, a wall there and a post right before a wall are not
+    using combat::Vec3;
+    auto plane = [](const Vec3& o, const Vec3& v, float z, float halfX, float len, float& t) {
+      if(std::fabs(v.z)<1e-5f) return false;
+      const float k = (z-o.z)/v.z, x = o.x+v.x*k;
+      if(k<0.f || k>len || std::fabs(x)>halfX || k>=t) return false;
+      t = k; return true;
+      };
+    auto past = [&](float wallZ, float postZ) {
+      return walkview::pastNarrow({0,165,0},{0,0,1},{1,0,0},{0,1,0},330.f,std::min(wallZ,postZ)-10.f,[&](const Vec3& o, const Vec3& v, float len, float& t) {
+        t = 1e9f;
+        const bool a = plane(o,v,postZ,5.f,len,t), b = plane(o,v,wallZ,1e6f,len,t);
+        return a || b;
+        });
+      };
+    if(past(1e6f,150.f)<329.f || past(150.f,1e6f)>141.f || past(170.f,150.f)>141.f || past(280.f,150.f)<220.f || past(280.f,150.f)>270.f) {
+      std::fprintf(stderr,"a post %g, a wall %g, a post before a wall %g, a wall far behind a post %g\n",double(past(1e6f,150.f)),double(past(150.f,1e6f)),
+                   double(past(170.f,150.f)),double(past(280.f,150.f)));
+      return 1;
+      }
+  }
   // Fix 1640: a blow at a wall without a material crashed the game (a null name); None and the gaps are "earth"
   for(int m=-1; m<=32; ++m) {
     const char* name = g3::rules::shapeMaterialName(m);

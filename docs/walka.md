@@ -1957,6 +1957,8 @@ wszystkich tych wyjątków ani fizyki PhysX.
 - **Ostrze (Fix 1668, nasze, zamiast obrotu barku z Fix 1499):** odcinek ostrza (grubość 2 cm) cofany w stronę bijącego do
   powierzchni kapsuł każdego ciała w pobliżu (dotyk 2 cm, najwyżej 60 cm, 15 m/s w tył, 4 m/s z powrotem); dłoń zachowuje obrót,
   łokieć liczony z długości kości; druga ręka idzie razem, gdy trzyma rękojeść (16 cm). Log: `blade stop: … held out of …`.
+- **Ostrze przed ścianą (Fix 1730, nasze):** promień od nadgarstka do czubka; gdy trafi w ścianę, ręka cofa się o połowę głębokości (do 25 cm), a ostrze
+  obraca się wokół nadgarstka, aż czubek jest 4 cm przed powierzchnią (`combat::bladeAlongWall`). `OnItemTouchesLevel` dostaje ostrze tam, gdzie prowadzi je ruch.
 - **Lewe ostrze (Fix 1669):** przy dwóch broniach 1H lewa ręka cofa się osobno tym samym sposobem; ostrze lewej broni
   (`eCStrip_PS` jej szablonu) także przy trafieniach (`offWeaponSegment`). Dotyczy bohatera: NPC z drugą bronią port nie rysuje.
 - **Pysk i ogon o ściany (Fix 1670, nasze):** `World::endsOffWalls` po ruchu i ułożeniu kości: od środka ciała po dwie linie
@@ -6719,7 +6721,7 @@ zostaje na swojej wysokości. Port: `World::floorHolds` (dolna kula kapsuły: 35
 Kamera (odczytana w Fix 1723, w porcie nieużywana od Fix 1725): `UpdatePlayerPosition` (0x10025410) dzieli drogę głowy na część wzdłuż wzroku i w poprzek. Z e = różnica² / 10000 i
 k = dt / (T · 0,025), T = 2 (+0x370): wzdłuż f = k · (3e₂ + 1) / (e₂ + 1) (e₂ z samej części w poprzek), w poprzek f = k · (e + 0,1) / (e + 2); gdy cel idzie ku kamerze,
 e zmniejszone o 0,1 · droga wzdłuż wzroku. Nowa wartość = (stara + f · cel) / (1 + f). Gra obraca przy tym kamerę za punktem
-patrzenia; port nie, więc bohater uciekał z kadru. Port: schody jako pochylnia dla ciała i kamery (`g3::rules::stairLine`, nasze).
+patrzenia; port nie, więc bohater uciekał z kadru. Port: schody jako pochylnia dla ciała i kamery (`walkview::stairGround`, Fix 1728, nasze).
 
 Chodzenie (Fix 1719, `World::walkFloor`): podłoga po kroku jest szukana tak samo, od stóp + `StepHeight` + 2 (punkt 1), a gdy pod stopami nie ma nic – z 400 cm
 nad nimi. Głębsza niż `StepHeight` nie jest brana od razu: postać spada (punkt 2). **[nasze]** Krok dłuższy niż 65 cm (postacie daleko, ruszane raz na wiele

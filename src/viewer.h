@@ -19,6 +19,7 @@
 #include <Tempest/SoundEffect>
 #include <Tempest/Sound>
 
+#include "walkview.h"
 #include "ambience.h"
 #include "music.h"
 #include "g3/weather.h"
@@ -392,6 +393,12 @@ class Viewer final : public Tempest::Window {
     struct InfoAsked { uint64_t round = 0; bool important = false, comment = false; };
     std::unordered_map<size_t,InfoAsked> infoAsked;
     size_t                   infoQueries = 0, infoCached = 0;
+    // (Fix 1727) the infos of zonesCursor were asked in the frame before, its script is next; the names of the recordings of the voices
+    bool                     zonesCut = false;
+    int                      zonesSlowTold = 0;
+    bool                     svmNamesRead = false;
+    std::vector<std::string> svmNames;
+    bool                     svmSample(const std::string& prefix);
     size_t                   zonesCursor = 0;     // (Fix 991) the next person of the round of zonesUpdate
     int                      zonesAsked = 0, zonesActed = 0;
     uint64_t                 zonesSteps0 = 0;
@@ -1476,17 +1483,26 @@ class Viewer final : public Tempest::Window {
     float    fallSpeed = 0;       // > 0: down
     bool     onGround  = false;
     float    camEyeY   = 0;       // the height the camera follows (smoothed: steps of stairs do not jolt it)
-    float    heroBodyY = 0;       // (Fix 1725) the height his body is drawn at: stairs as a ramp
+    float    heroBodyY = 0;       // the height his body is drawn at: stairs as a ramp
+    // (Fix 1728) the height of both over stairs; the lift of the camera over water (+) or under a beam (-)
+    walkview::Height heroHeight;
+    bool     heroHeightSet = false;
+    float    camLift = 0, camLiftV = 0, camEyeRate = 0;
+    walkview::Distance  camDist;                          // (Fix 1729) how far behind him the camera is
+    walkview::FrameTime frameTime;                        // (Fix 1726)
+    uint64_t lastTickNs = 0;
+    float    frameRawMs = 0;                              // the time of the last frame as measured
+    int      hitchTold = 0;
     float    stairDirX = 0, stairDirZ = 0;                // (Fix 1725) the way he went last
-    // (Fix 1723, 1725) for the log: the height climbed, the time, the most the camera rose in a frame, the most he moved on the
-    // screen, the most the camera came nearer
-    float    stairLow = 0, stairT = 0, stairMax = 0, stairSwing = 0, stairNear = 0;
+    // (Fix 1723-1729) for the log: the height climbed, the time, the most the camera rose in a frame, the most he moved on the
+    // screen, the most its distance changed, the most its rise changed, the longest frame
+    float    stairLow = 0, stairT = 0, stairMax = 0, stairSwing = 0, stairNear = 0, stairJolt = 0, stairLong = 0;
+    int      stairFrames = 0, camNarrow = 0;
     int      gapHeld = 0;         // (Fix 1722) over a gap between planks (the first ones written to the log)
     float    camDistWanted = -1;  // the distance the camera mode asks for (eased)
     float    camUpS = 0.f;        // the raise of the point looked at (TargetOffsetY of the camera mode), eased
     float    camFov = 1.0f;       // vertical field of view, radians (the port's 1.0; the camera mode's in a ghost / dusk to dawn)
     int      camModeLogged = -2;
-    float    camDistS  = -1;      // the distance of the camera (smoothed: it comes back slowly after a wall)
     bool     runToggle = false;   // the run button
     // sneaking (Fix 644, gEAniState 3 Sneak): the walk button goes walking -> sneaking -> off; the scripts see the
     // hero's AniState 3 (AssessPlayerSneaking, the hearing and the creatures of FUN_10008bd0)

@@ -6,6 +6,8 @@
 #include <Tempest/AndroidApi>
 #endif
 
+#include <chrono>
+#include <condition_variable>
 #include <csignal>
 #if defined(__unix__) || defined(__ANDROID__)
 #include <dlfcn.h>
@@ -21,7 +23,9 @@
 #include <filesystem>
 #include <fstream>
 #include <memory>
+#include <mutex>
 #include <string>
+#include <thread>
 #include <vector>
 
 #include "g3/pak.h"
@@ -37,16 +41,64 @@ namespace {
 // a copy of the log next to the data, readable with any file manager
 FILE* logFile = nullptr;
 
+// (Fix 1727) the lines are written by a thread of their own: a line written and flushed to the shared storage of Android now and
+// then takes milliseconds, and someone just met writes ten at once - the picture stood still. Nothing is lost in a crash:
+// onCrash writes what waits. fileLock: who uses logFile; waitLock: the lines waiting
+struct LogWriter {
+  std::mutex              fileLock, waitLock;
+  std::condition_variable wake;
+  std::string             waiting;
+  bool                    started = false;
+
+  void put(const std::string& s) {
+    {
+      std::lock_guard<std::mutex> g(waitLock);
+      waiting += s; waiting += '\n';
+      if(!started) { started = true; std::thread([this]{ run(); }).detach(); }
+      }
+    wake.notify_one();
+    }
+  // what waits into the file (fileLock held)
+  void write() {
+    std::string s;
+    { std::lock_guard<std::mutex> g(waitLock); s.swap(waiting); }
+    if(logFile==nullptr || s.empty()) return;
+    std::fwrite(s.data(),1,s.size(),logFile);
+    std::fflush(logFile);
+    }
+  void run() {
+    for(;;) {
+      { std::unique_lock<std::mutex> g(waitLock); wake.wait(g,[this]{ return !waiting.empty(); }); }
+      std::lock_guard<std::mutex> f(fileLock);
+      write();
+      }
+    }
+  // in a crash: the thread may be anywhere, a lock may never be let go - asked for a moment only
+  void crash() {
+    bool file = false, wait = false;
+    for(int i=0; i<200 && !file; ++i) if(!(file = fileLock.try_lock())) std::this_thread::sleep_for(std::chrono::milliseconds(1));
+    for(int i=0; i<50  && !wait; ++i) if(!(wait = waitLock.try_lock())) std::this_thread::sleep_for(std::chrono::milliseconds(1));
+    if(logFile!=nullptr && wait && !waiting.empty()) std::fwrite(waiting.data(),1,waiting.size(),logFile);
+    if(wait) waiting.clear();
+    if(wait) waitLock.unlock();
+    // fileLock stays taken: only the crash writes from here on
+    }
+  };
+LogWriter& logWriter = *new LogWriter;      // never freed: its thread runs until the process ends
+// the file changed or closed by hand: what waits goes into the old one first
+struct LogHold {
+  LogHold()  { logWriter.fileLock.lock(); logWriter.write(); }
+  ~LogHold() { logWriter.fileLock.unlock(); }
+  };
+
 template<class... A>
 void log(const A&... a) {
   Log::i(a...);
   std::string s;
   ((s += [&]{ if constexpr(std::is_arithmetic_v<A>) return std::to_string(a); else return std::string(a); }()), ...);
   dbg::log(s);       // the Log tab of the debug panel of the console
-  if(logFile!=nullptr && dbg::logToFile(s)) {
-    std::fprintf(logFile,"%s\n",s.c_str());
-    std::fflush(logFile);
-    }
+  if(logFile!=nullptr && dbg::logToFile(s))
+    logWriter.put(s);
   }
 
 // what the program was doing, written to the log when it crashes
@@ -85,6 +137,7 @@ void writeCrashTrace(FILE* f) {
 
 void onCrash(int sig) {
   if(logFile!=nullptr) {
+    logWriter.crash();
     std::fprintf(logFile,"CRASH: signal %d during: %s, step: %s, person: %s\n",sig,step,dbg::crashStep,dbg::crashWho);
     std::fflush(logFile);
 #if defined(__unix__) || defined(__ANDROID__)
@@ -104,6 +157,7 @@ void installCrashLog() {
     std::signal(s,onCrash);
   std::set_terminate([]{
     if(logFile!=nullptr) {
+      logWriter.crash();
       std::fprintf(logFile,"CRASH: unhandled exception during: %s\n",step);
       if(auto e = std::current_exception()) {
         try { std::rethrow_exception(e); }
@@ -159,6 +213,7 @@ fs::path findData(int argc, char** argv, const fs::path& appDir) {
 static void moveLogToDownload(const char* why) {
 #if defined(__ANDROID__)
   if(FILE* f = std::fopen("/storage/emulated/0/Download/Gothic3-log.txt","w")) {
+    LogHold hold;
     if(logFile!=nullptr) {
       std::fprintf(logFile,"the log goes on in /storage/emulated/0/Download/Gothic3-log.txt (%s)\n",why);
       std::fclose(logFile);
@@ -224,6 +279,8 @@ int main(int argc, char** argv) {
       const fs::path probe = user/"Gothic3-log.txt";
       if(!ec) {
         if(FILE* f = std::fopen(probe.string().c_str(),"w")) {
+          {
+          LogHold hold;
           std::fprintf(f,"Gothic-3-Android viewer, app folder: %s\nport: up to Fix %d\nlog and saves: %s\ndata: %s\n",
                        appDir.string().c_str(),G3_LAST_FIX,user.string().c_str(),data.string().c_str());
           if(logFile!=nullptr) {
@@ -231,6 +288,7 @@ int main(int argc, char** argv) {
             std::fclose(logFile);
             }
           logFile = f;
+          }
           userDir = user;
           // the saves made before (in the folder of the application): copied over, not overwritten
           for(const fs::path& old:{appDir/"saves"}) {
@@ -430,8 +488,10 @@ int main(int argc, char** argv) {
       world->loadAll(Float3{x,y,z});
     viewer.screenshot(file,1280,720,Float3{x,y,z},yaw,pitch);
     log("screenshot: ",std::string(file));
+    LogHold hold;
     if(logFile!=nullptr)
       std::fclose(logFile);
+    logFile = nullptr;
     return 0;
     }
   step = "rendering";
@@ -439,7 +499,9 @@ int main(int argc, char** argv) {
   if(world)
     viewer.playStartVideos();
   int ret = app.exec();
+  LogHold hold;
   if(logFile!=nullptr)
     std::fclose(logFile);
+  logFile = nullptr;
   return ret;
   }

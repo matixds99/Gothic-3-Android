@@ -66,26 +66,6 @@ inline float putToGround(float y, float floor, float speed, float forwardMax, fl
   return (y+f*floor)/(1.f+f);
   }
 
-// (Fix 1725, ours) the line he walks on over stairs: the floor under him and up to 50 cm before and behind him along his way, the
-// nearer the more - a flight of steps is a ramp to it, a plain slope stays what it is. floorAt(along, near, y): the floor that far
-// along his way, looked for about the height near; false: none. A floor more than 65 cm (StepHeight) over or under the one
-// beside it is a wall, an edge or a gap: the one before it goes on
-template<class F>
-float stairLine(float here, F&& floorAt) {
-  constexpr int   n = 12;
-  constexpr float half = 50.f, step = 65.f;
-  float sum = here*float(n+1), weight = float(n+1);
-  for(float side:{1.f,-1.f}) {
-    float last = here;
-    for(int k=1; k<=n; ++k) {
-      float y = 0;
-      if(floorAt(side*float(k)*half/float(n),last,y) && y-last<=step && last-y<=step) last = y;
-      sum += last*float(n+1-k); weight += float(n+1-k);
-      }
-    }
-  return sum/weight;
-  }
-
 inline constexpr bool canPassTownGate(int reputation) { return reputation>=75; }
 
 // Prefer subjects near the reticle; distance breaks ties and limits the lock to practical range.

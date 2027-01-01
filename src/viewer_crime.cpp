@@ -642,6 +642,19 @@ bool Viewer::pickPocket(size_t npc) {
   return false;
   }
 
+// (Fix 1727) a recording of the voices that begins with this (svm_<voice>_<key>...)? All their names sorted once; before, every
+// new voice went through the names of all the files of the game: up to 40 ms in one frame
+bool Viewer::svmSample(const std::string& prefix) {
+  if(world==nullptr) return false;
+  if(!svmNamesRead) {
+    svmNamesRead = true;
+    for(auto& f:world->findFiles("svm_")) if(f.starts_with("svm_") && f.ends_with(".ogg")) svmNames.push_back(f);
+    std::sort(svmNames.begin(),svmNames.end());
+    }
+  const auto it = std::lower_bound(svmNames.begin(),svmNames.end(),prefix);
+  return it!=svmNames.end() && it->starts_with(prefix);
+  }
+
 void Viewer::zonesUpdate() {
   startPendingTalks();
   if(world==nullptr || !scriptDll || screen!=Screen::Game) return;
@@ -690,7 +703,26 @@ void Viewer::zonesUpdate() {
     if(world->npcHasGuardPoint(i) && scriptDll->callFunction("IsGateGuard",ScriptDll::npcHandle(i),ScriptDll::kHero,0,r) && r!=0)
       continue;
     ++asked;
+    const auto tOne = std::chrono::steady_clock::now();
+    auto msSince = [](const std::chrono::steady_clock::time_point& t) {
+      return double(std::chrono::duration_cast<std::chrono::microseconds>(std::chrono::steady_clock::now()-t).count())/1000.0;
+      };
     infoOf(i);          // (Fix 970: its infos asked before the script, which only reads them)
+    const double infoMs = msSince(tOne);
+    // (Fix 1727) its infos took long (someone just met): its script in the next frame, the infos stay asked for this round
+    if(infoMs>3.0 && i>0 && !(zonesCursor==i && zonesCut)) {
+      --asked;
+      zonesCut = true; zonesCursor = i;
+      if(infoMs>10.0 && zonesSlowTold<30 && world->onLog) {
+        ++zonesSlowTold;
+        world->onLog("profile: the infos of " + world->npcEntity(i) + " took " + std::to_string(int(infoMs)) + " ms, its script in the next frame (Fix 1727)");
+        }
+      startPendingTalks();
+      return;
+      }
+    zonesCut = false;
+    const auto tScript = std::chrono::steady_clock::now();
+    const uint64_t stepsOne = scriptDll->m.steps;
     scriptActs = true;
     // (Fix 1607) its SetTask towards another NPC is carried out (setTask: the branch of the perceptions of a fight)
     activePerception = true;
@@ -701,6 +733,11 @@ void Viewer::zonesUpdate() {
     if(hostileIdle) scriptDll->aiModeHint[hi] = 0;
     const bool ok = scriptDll->callFunction("AssessActivePerception",hi,ScriptDll::kHero,0,r);
     if(hostileIdle) scriptDll->aiModeHint.erase(hi);
+    if(const double ms = msSince(tScript); ms>10.0 && zonesSlowTold<30 && world->onLog) {
+      ++zonesSlowTold;
+      world->onLog("profile: AssessActivePerception of " + world->npcEntity(i) + " took " + std::to_string(int(ms)) + " ms, " +
+                   std::to_string(scriptDll->m.steps-stepsOne) + " x86 instructions (Fix 1727)");
+      }
     fightPerceiving.clear();
     activePerception = activePerceptionNpcOnly = false;
     scriptActs = false;
