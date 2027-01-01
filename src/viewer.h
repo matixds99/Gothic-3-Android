@@ -1486,6 +1486,8 @@ class Viewer final : public Tempest::Window {
     float    heroBodyY = 0;       // the height his body is drawn at: stairs as a ramp
     // (Fix 1728) the height of both over stairs; the lift of the camera over water (+) or under a beam (-)
     walkview::Height heroHeight;
+    int      wallPushLogged = 0;  // (Fix 1737)
+    uint64_t wallPushAt = 0;
     bool     heroHeightSet = false;
     void     placeHero();                                 // (Fix 1731)
     void     cameraWatch(float dt);

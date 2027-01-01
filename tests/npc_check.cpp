@@ -571,7 +571,7 @@ int main() {
             const auto g = walkview::stairGround(feet,[&](float a, float top, float& y) { return floorOf(x+ahead*a,top,y); });
             float y = 0;
             floorOf(x,feet+65.f,y);
-            if(y<feet-20.f && g.stand>y+15.f && g.stand<=feet+1.f) y = g.stand;
+            if(g.holds && y<feet-20.f && g.stand>y+15.f && g.stand<=feet+1.f) y = g.stand;
             if(y>=feet-65.f) feet = y;
             h.step(g.line,false,std::fabs(way),feet-was,feet,walks,dt);
             const float cam = h.cam(), r = (cam-last)/dt;
@@ -597,6 +597,16 @@ int main() {
       std::fprintf(stderr,"stairGround: %g at an edge, %g off a slope\n",double(e.line),double(s.line));
       return 1;
       }
+    // Fix 1736: off the end of a platform 3 m high, and a gap of 60 cm in it: nothing holds him; a gap of 20 cm does
+    for(float x:{20.f,40.f,90.f,150.f,1000.f}) {
+      const auto off = walkview::stairGround(300.f,[x](float along, float top, float& y) { y = x+along<0.f ? 300.f : 0.f; return y<=top; });
+      const auto wide = walkview::stairGround(300.f,[](float along, float top, float& y) { y = std::fabs(along)>30.f ? 300.f : 0.f; return y<=top; });
+      const auto slit = walkview::stairGround(300.f,[](float along, float top, float& y) { y = std::fabs(along)>10.f ? 300.f : 0.f; return y<=top; });
+      if(off.holds || wide.holds || !slit.holds || std::fabs(slit.stand-300.f)>0.1f) {
+        std::fprintf(stderr,"stairGround: %g cm past the edge of a platform held %d, a gap of 60 cm %d, of 20 cm %d\n",double(x),off.holds,wide.holds,slit.holds);
+        return 1;
+        }
+      }
     // he jumps down 60 cm: body and camera do not jump
     walkview::Height h; h.snap(60.f);
     float last = 60.f, most = 0;
@@ -620,6 +630,26 @@ int main() {
       }
     if(jolt>10.f || past<-25.f || std::fabs(last)>0.5f) {
       std::fprintf(stderr,"landing: the camera's fall changes by %g cm a frame, %g cm past him, ends at %g\n",double(jolt),double(-past),double(last));
+      return 1;
+      }
+  }
+  {
+    // Fix 1737: along a wall at 10 degrees into it, 35 cm between it and his middle; in a corner; in a passage 50 cm wide its middle
+    struct V { float x=0, y=0, z=0; V operator+(const V& o) const { return {x+o.x,y+o.y,z+o.z}; } V operator-(const V& o) const { return {x-o.x,y-o.y,z-o.z}; }
+               V operator*(float k) const { return {x*k,y*k,z*k}; } };
+    std::vector<V> tris;
+    auto wall = [&](const V& a, const V& b) { for(const V& v:{a,b,V{b.x,300,b.z},a,V{b.x,300,b.z},V{a.x,300,a.z}}) tris.push_back(v); };
+    auto each = [&](auto&& f) { for(size_t i=0; i+2<tris.size(); i+=3) f(tris[i],tris[i+1],tris[i+2]); };
+    auto out = [&](const V& p) { return p+movement::outOfWalls(p,75.f,165.f,35.f,each); };
+    wall({0,0,-500},{0,0,500});
+    tris.push_back({-300,0,-300}); tris.push_back({300,0,-300}); tris.push_back({0,0,300});      // the floor is no wall
+    const V a = out({-6,0,10}), far = out({-60,0,10}), high = V{-6,-400,10}+movement::outOfWalls(V{-6,-400,10},-325.f,-235.f,35.f,each);
+    wall({-300,0,100},{300,0,100});
+    const V c = out({-10,0,85});
+    wall({-50,0,-500},{-50,0,0});
+    const V mid = out({-8,0,-200});
+    if(std::fabs(a.x+35.f)>0.3f || std::fabs(a.z-10.f)>0.01f || far.x!=-60.f || high.x!=-6.f || c.x>-34.5f || c.z>65.5f || std::fabs(mid.x+25.f)>3.f) {
+      std::fprintf(stderr,"outOfWalls: wall %g %g, far %g, under it %g, corner %g %g, passage %g\n",double(a.x),double(a.z),double(far.x),double(high.x),double(c.x),double(c.z),double(mid.x));
       return 1;
       }
   }

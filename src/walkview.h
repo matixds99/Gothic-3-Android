@@ -42,7 +42,9 @@ struct FrameTime {
 // even for steps up to 70 cm deep), stand - the floor under him, a gap between two boards (up to 30 cm wide) closed.
 // floorAt(along, top, y): the highest floor under top that far along his way; false: none. A floor more than 65 cm (StepHeight)
 // over or under the highest of the last 30 cm is a wall, an edge or the ground seen through a gap: the one before it goes on
-struct Ground { float line = 0, stand = 0; };
+// (Fix 1736) holds: there is a floor to stand on - under him, or a gap up to 30 cm wide with boards before and behind him. Before, a
+// place without any floor near his height (past the edge of a platform) gave his own height as stand: he walked on through the air
+struct Ground { float line = 0, stand = 0; bool holds = false; };
 template<class F>
 Ground stairGround(float here, F&& floorAt) {
   constexpr int   n = 14, pad = 6, m = n+pad;
@@ -81,6 +83,7 @@ Ground stairGround(float here, F&& floorAt) {
     g.line += c*w; weight += w;
     }
   g.line /= weight;
+  g.holds = under || (next[0]>0 && next[1]>0 && float(next[0]+next[1])*cm<=30.f);
   return g;
   }
 

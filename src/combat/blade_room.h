@@ -71,9 +71,10 @@ struct BladeRoom {
     return false;
     }
 
+  // front: the way he looks (flat, unit; none: only towards the body)
   // mid: the middle of his body (on the ground); wrist, tip: of the motion; own: his bones; budget: the most places looked at a step
   template<class Ray>
-  void step(const Vec3& feet, const Vec3& wrist, const Vec3& tip, const std::vector<BoneHitCapsule>& own, int budget, float dt, const Ray& ray) {
+  void step(const Vec3& feet, const Vec3& wrist, const Vec3& tip, const std::vector<BoneHitCapsule>& own, int budget, float dt, const Ray& ray, const Vec3& front = {}) {
     looks = 0;
     const Vec3 way = tip-wrist;
     const float len = length(way);
@@ -106,18 +107,27 @@ struct BladeRoom {
           const float tilt = angleOf(u,d)/kRad;
           return tilt+std::max(0.f,tilt-60.f)+length(h)*1.1f+(w>0.f ? 0.5f*angleOf(dir,d)/kRad : 0.f);
           };
+        auto turns = [&](const Vec3& h) {
+          all.push_back({h,u,costOf(h,u)});
+          for(float t:{12.f,25.f,40.f,58.f,78.f,100.f,125.f,150.f})
+            for(int k=0; k<10; ++k) {
+              const Vec3 d = normalize(turned(turned(u,a,t*kRad),u,6.2831853f*float(k)/10.f));
+              all.push_back({h,d,costOf(h,d)});
+              }
+          };
         for(float s:{0.f,10.f,20.f,30.f}) {
           if(s>0.f && far-s<18.f) break;                      // the hand not in his belly
-          for(float low:{0.f,-15.f}) {
-            if(low<0.f && s<=0.f) continue;
-            const Vec3 h = inDir*s+Vec3{0,low,0};
-            all.push_back({h,u,costOf(h,u)});
-            for(float t:{12.f,25.f,40.f,58.f,78.f,100.f,125.f,150.f})
-              for(int k=0; k<10; ++k) {
-                const Vec3 d = normalize(turned(turned(u,a,t*kRad),u,6.2831853f*float(k)/10.f));
-                all.push_back({h,d,costOf(h,d)});
-                }
-            }
+          for(float low:{0.f,-15.f})
+            if(low>=0.f || s>0.f) turns(inDir*s+Vec3{0,low,0});
+          }
+        // (Fix 1738) squeezed against a wall (his middle nearer than ~30 cm) no place beside him is free: the hand before his body
+        if(!keeps && length(front)>0.5f) {
+          const Vec3 side{front.z,0,-front.x};
+          for(float fwd:{24.f,34.f})
+            for(float aside:{-16.f,0.f,16.f}) {
+              const Vec3 h = feet+front*fwd+side*aside+Vec3{0,std::clamp(wrist.y-feet.y,85.f,125.f),0}-wrist;
+              if(length(h)<=75.f) turns(h);
+              }
           }
         std::sort(all.begin(),all.end(),[](const Cand& x, const Cand& y) { return x.cost<y.cost; });
         const float keepCost = keeps ? costOf(goalHand,goalDir) : 1e9f;
@@ -125,7 +135,7 @@ struct BladeRoom {
         int n = 0;
         for(auto& c:all) {
           // (nothing to keep: three times as many places, rather than the blade in the wall)
-          if(c.cost>=keepCost-12.f || n>=(keeps ? budget : 3*budget)) break;
+          if(c.cost>=keepCost-12.f || n>=(keeps ? budget : 5*budget)) break;
           if(throughHim(wrist+c.h,c.d,len,own)) continue;
           ++n;
           if(!good(c.h,c.d,5.f)) continue;

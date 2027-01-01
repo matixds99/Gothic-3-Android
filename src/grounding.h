@@ -113,6 +113,69 @@ bool ballTouchesFloor(const V& feet, const V& a, const V& b, const V& c) {
   return d.x*d.x+d.y*d.y+d.z*d.z<kBodyBall*kBodyBall;
   }
 
+// (Fix 1737) How far the middle of a body (at) is from the steep surface of a triangle, between the heights low and high: the flat
+// distance, and the nearest point of it. false: the triangle is a floor, a slope or not at these heights
+template<class V>
+bool wallDistance(const V& at, float low, float high, const V& a, const V& b, const V& c, float& dist, V& nearest) {
+  const V u = b-a, v = c-a;
+  const V n{u.y*v.z-u.z*v.y,u.z*v.x-u.x*v.z,u.x*v.y-u.y*v.x};
+  const float len = std::sqrt(n.x*n.x+n.y*n.y+n.z*n.z);
+  if(len<1e-6f || std::fabs(n.y)>=0.6f*len) return false;
+  V poly[8] = {a,b,c}, cut[8];
+  int m = 3;
+  for(int plane=0; plane<2; ++plane) {                 // the part of it between the two heights
+    int k = 0;
+    auto in = [&](const V& p) { return plane==0 ? p.y-low : high-p.y; };
+    for(int i=0; i<m; ++i) {
+      const V& p = poly[i]; const V& q = poly[(i+1)%m];
+      const float dp = in(p), dq = in(q);
+      if(dp>=0.f) cut[k++] = p;
+      if((dp>=0.f)!=(dq>=0.f)) cut[k++] = p+(q-p)*(dp/(dp-dq));
+      }
+    m = k;
+    if(m<1) return false;
+    for(int i=0; i<m; ++i) poly[i] = cut[i];
+    }
+  dist = 1e9f;
+  for(int i=0; i<m; ++i) {
+    const V& p = poly[i]; const V& q = poly[(i+1)%m];
+    const float ex = q.x-p.x, ez = q.z-p.z, l2 = ex*ex+ez*ez;
+    const float t = l2>1e-6f ? std::fmin(1.f,std::fmax(0.f,((at.x-p.x)*ex+(at.z-p.z)*ez)/l2)) : 0.f;
+    const float dx = at.x-(p.x+ex*t), dz = at.z-(p.z+ez*t), d = std::sqrt(dx*dx+dz*dz);
+    if(d<dist) { dist = d; nearest = p+(q-p)*t; }
+    }
+  return true;
+  }
+
+// (Fix 1737) out of the walls: each(f) gives f(a,b,c) the triangles near him. The body of the game is a capsule (radius 33-35 cm), its
+// middle is never nearer to a wall; the port stopped him only at what was before him, so along a wall he came to within a few cm of it
+// and his shoulder and his weapon were in it. The way to go (flat); between two walls nearer than that: the middle, never nearer to one
+template<class V, class Each>
+V outOfWalls(const V& at, float low, float high, float radius, const Each& each) {
+  auto room = [&](const V& p, V& away) {
+    float best = radius;
+    each([&](const V& a, const V& b, const V& c) {
+      float d = 0; V q{};
+      if(!wallDistance(p,low,high,a,b,c,d,q) || d>=best || d<0.5f) return;
+      best = d; away = V{(p.x-q.x)/d,0,(p.z-q.z)/d};
+      });
+    return best;
+    };
+  V p = at, away{};
+  const float was = room(p,away);
+  float best = was;
+  V out = at;
+  float part = 1.f;
+  for(int i=0; i<8 && best<radius-0.1f; ++i) {
+    const float now = i==0 ? was : room(p,away);
+    if(now>best+0.05f) { best = now; out = p; }
+    if(now>=radius-0.1f) break;
+    p = p+away*((radius-now)*part+0.05f);
+    if(i>=2) part = 0.5f;
+    }
+  return out-at;
+  }
+
 inline Settle settleOnFloor(float feet, float floor, float fall, float stepHeight, float speedPart, float dt) {
   Settle r{feet,fall,false};
   const float gap = feet-floor;

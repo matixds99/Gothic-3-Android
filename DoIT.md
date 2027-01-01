@@ -22,6 +22,9 @@ Spis sekcji: Walka: śmierć, ogłuszenie, ciosy, wartości · Statusy i ochrony
 - **[nasze]** (Fix 1726) Czas klatki: medianą 9 klatek, nadmiar ponad 1,5 zwykłej klatki pominięty, wygładzanie 0,2.
 - **[nasze]** (Fix 1729, 1732) Odległość kamery: sprężyna 12/s i 6/s, przed ścianą 30/s, najbliższe miejsce trzymane 0,7 s, patrzenie 0,15 i 0,35 s naprzód, rzeczy wąskie (45 cm obok
   wolne z obu stron) przepuszczane.
+- **[nasze]** (Fix 1737) Odstęp bohatera od ścian bocznych: promień z szablonu + 2 cm, odsuwanie do 150 cm/s (stojąc 80), ściany w pasie 75–165 cm nad stopami. Gra sprawdza całą kapsułę w PhysX
+  na swoich kształtach kolizji, port na siatkach modeli. NPC nie są tak odsuwani.
+- **[nasze]** (Fix 1738) Przy ścianie bliższej niż ok. 30 cm ręka z bronią idzie przed tułów (24 lub 34 cm do przodu).
 - **[nasze]** (Fix 1735) Miejsce dla ostrza przy ścianie (`src/combat/blade_room.h`): ręka do 30 cm bliżej ciała, ostrze obrócone do 150°, zapas 3–5 cm, nowe miejsce co 50 ms, przejście
   60 ms, powrót 0,2 s. Postać stoi wtedy spokojnie, bez `Ambient_Loop`. Nie dotyczy broni schowanej, tarczy, łuku ani postaci poza walką; przedramię nie pomaga nadgarstkowi.
 - **[brak]** (Fix 1723) Kamera gry (`gCCameraAI_PS`): punkt patrzenia (0x10025410), pozycja kamery goniona stałą 20 (`UpdateCameraPosition` 0x10026350), odległość stałą

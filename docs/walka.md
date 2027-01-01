@@ -1960,6 +1960,8 @@ wszystkich tych wyjątków ani fizyki PhysX.
 - **Ostrze przy ścianie (Fix 1735, nasze):** promienie od środka ciała do nadgarstka i od nadgarstka wzdłuż ostrza (środek i cztery obok). Gdy coś trafią, `combat::BladeRoom` bierze
   najbliższe wolne miejsce: ręka bliżej ciała i inny kierunek ostrza, koszt to kąt od ruchu, droga ręki i kąt od tego, co już jest rysowane; własny tułów, głowa i nogi też je zajmują.
   `OnItemTouchesLevel` dostaje ostrze tam, gdzie prowadzi je ruch.
+- **Odstęp od ścian (Fix 1737):** kapsuła ruchu bohatera ma promień 33 cm (`humans_master_pc_hero.tple`), więc jego środek nie bywa bliżej ściany. Port: `movement::outOfWalls`
+  (`src/grounding.h`) po każdym kroku, z pominięciem ruchów walki i dojścia do przedmiotu.
 - **Lewe ostrze (Fix 1669):** przy dwóch broniach 1H lewa ręka cofa się osobno tym samym sposobem; ostrze lewej broni
   (`eCStrip_PS` jej szablonu) także przy trafieniach (`offWeaponSegment`). Dotyczy bohatera: NPC z drugą bronią port nie rysuje.
 - **Pysk i ogon o ściany (Fix 1670, nasze):** `World::endsOffWalls` po ruchu i ułożeniu kości: od środka ciała po dwie linie

@@ -1228,6 +1228,8 @@ class World {
     size_t collisionTriangles() const { return col.tris.size()/3; }
     // (Fix 1722) CanFallDown (Game.dll 0x100ea650) the other way round: a floor holds the body standing there
     bool   floorHolds(const Float3& feet) const;
+    // (Fix 1737) the way the hero has to go to have radius cm between his middle and every wall (flat; 0: he has)
+    Float3 outOfWalls(const Float3& feet, float low, float high, float radius) const;
     // the highest water surface over (x,z) below yMax (the water parts of the models near the hero); false: none
     bool   waterHeight(float x, float z, float yMax, float& y) const;
     // Height of the highest surface at (x,z) not above yMax; false: none (or collision not built there yet)
@@ -1634,7 +1636,7 @@ class World {
       struct Seen { float t = 0, deep = 0, turn = 0; int frames = 0, in = 0, him = 0, none = 0, looks = 0, told = 0; } seen;   // for the log
       combat::Vec3 freeA, freeB;
       bool   atWall = false;
-      int    wallLogged = 0;
+      int    wallLogged = 0, tight = 0;
       int    logged = 0;
       };
     struct HeroAnim {

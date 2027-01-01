@@ -560,7 +560,8 @@ void World::bladeStop(BladeStop& st, const g3::Skeleton& sk, std::vector<g3::Aff
       };
     static const std::vector<BoneHitCapsule> none;
     const bool wasHeld = room.held;
-    room.step(me,W0+bodyWant,B+bodyWant,self<0 ? heroCaps : npcs[size_t(self)].hitCaps,self<0 ? 130 : 40,dt,ray);
+    const float yaw = self<0 ? heroNowYaw_ : npcs[size_t(self)].yaw;
+    room.step(me,W0+bodyWant,B+bodyWant,self<0 ? heroCaps : npcs[size_t(self)].hitCaps,self<0 ? 130 : 40,dt,ray,CVec{std::sin(yaw),0,std::cos(yaw)});
     bladeLen = length(B-W0);
     along = bladeLen>1.f ? (B-W0)*(1.f/bladeLen) : CVec{};
     inRoom = room.w>0.f;
@@ -651,6 +652,16 @@ void World::bladeStop(BladeStop& st, const g3::Skeleton& sk, std::vector<g3::Aff
         onLog("blade room: " + who + " drawn beside something for " + std::to_string(q.frames) + " frames: in it in " + std::to_string(q.in) + " (at most " +
               std::to_string(int(q.deep)) + " cm), through himself in " + std::to_string(q.him) + ", no free place in " + std::to_string(q.none) +
               "; turned by at most " + std::to_string(int(q.turn)) + " degrees, at most " + std::to_string(q.looks) + " looks a frame (Fix 1735, ours)");
+      if(q.none>0 && q.none*4>q.frames && onLog && st.tight++<4) {
+        // (Fix 1738) the walls round his middle, so the log tells how tight the place is
+        std::string walls;
+        for(int k=0; k<8; ++k) {
+          const float a = heroNowYaw_+float(k)*0.785398f;
+          float t = 0;
+          walls += (k>0 ? "/" : "") + (raycast(Float3{me.x,me.y+110.f,me.z},Float3{std::sin(a),0,std::cos(a)},200.f,t) ? std::to_string(int(t)) : std::string("-"));
+          }
+        onLog("blade room: no free place mostly; the walls round his middle every 45 degrees from the front: " + walls + " cm (Fix 1738)");
+        }
       const int told = q.told;
       q = {}; q.told = told;
       }

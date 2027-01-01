@@ -3349,6 +3349,26 @@ bool World::floorHolds(const Float3& feet) const {
   return false;
   }
 
+Float3 World::outOfWalls(const Float3& feet, float low, float high, float radius) const {
+  if(!col.valid || col.n<=0) return {};
+  auto bucket = [](float x, float origin) { return int(std::floor((x-origin)/kColBucket)); };
+  const float r = radius*2.f;                          // he is moved by up to radius while looking
+  static thread_local std::vector<uint32_t> at;
+  at.clear();
+  for(int z=std::max(0,bucket(feet.z-r,col.z0)), ze=std::min(col.n-1,bucket(feet.z+r,col.z0)); z<=ze; ++z)
+    for(int x=std::max(0,bucket(feet.x-r,col.x0)), xe=std::min(col.n-1,bucket(feet.x+r,col.x0)); x<=xe; ++x)
+      for(uint32_t t:col.buckets[size_t(z*col.n+x)]) {
+        const auto& box = col.triBox[t];
+        if(box[1]<feet.x-r || box[0]>feet.x+r || box[3]<feet.z-r || box[2]>feet.z+r) continue;
+        const float y0 = col.tris[t*3].y, y1 = col.tris[t*3+1].y, y2 = col.tris[t*3+2].y;
+        if(std::max({y0,y1,y2})<feet.y+low || std::min({y0,y1,y2})>feet.y+high) continue;
+        at.push_back(t);
+        }
+  return movement::outOfWalls(feet,feet.y+low,feet.y+high,radius,[&](auto&& f) {
+    for(uint32_t t:at) f(col.tris[t*3],col.tris[t*3+1],col.tris[t*3+2]);
+    });
+  }
+
 // (Fix 1722, ours) One whose body a wide floor goes through: fallen between the planks of a platform before this fix (a saved
 // game keeps it) - Jared of Geldern stood in the boards up to his knees and could not take a step. 17 looks down (the middle, 30
 // and 60 cm round it): at least 12 meet a surface 20 to 150 cm over the feet, all at one height, and there is room to stand on it

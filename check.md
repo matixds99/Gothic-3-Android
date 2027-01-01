@@ -20,11 +20,12 @@ Zasady:
 - ~~Fix 1725: kamera na schodach~~ – nadal skakała (log 1.01, do 44 cm w klatce): zacięcia gry, szpary między stopniami, przybliżanie kamery. Zastąpione przez Fix 1726–1729.
 - ~~Fix 1726–1730: schody i ostrze przy ścianie~~ – nie zadziałały (log i nagranie 1.01): wygładzona wysokość ciała była nadpisywana przed rysowaniem (Fix 1731), nowe dźwięki zacinały
   obraz na ok. 30 ms (Fix 1733), a obrócone ostrze wchodziło w trofeum i w głowę (Fix 1735).
-- Fix 1731–1734 (kompiluje się, w grze nie sprawdzone): schody w Geldern i Ardei w górę i w dół, biegiem, chodem i z zatrzymaniem. Log `picture on stairs: …`: `his body changes its speed`
-  i `the camera` po ok. 1–2 cm, `he moves on the screen` ok. 1 cm (więcej tylko przy obracaniu widoku), `off the height asked for` 0,0. `slow frame: … fight 30` ma zniknąć;
-  `profile: the sound … took` powie, jeśli nie.
-- Fix 1732: wejście na górę w domu w Geldern i obrót plecami do ściany – kamera podjeżdża płynnie. Przez ok. 0,1 s może być widać wnętrze ściany.
+- ~~Fix 1731–1734: kamera na schodach~~ – potwierdzone przez użytkownika („Kamera po schodach już naprawiona!”).
+- Fix 1736 (kompiluje się, w grze nie sprawdzone): zejść z pomostu w Geldern poza krawędź – bohater ma spaść. Wczytany zapis, w którym stał w powietrzu, zaczyna się upadkiem.
+- Fix 1737 (kompiluje się, w grze nie sprawdzone): chodzić wzdłuż ścian, przez drzwi i wąskie przejścia, stać przy ścianie i w kącie. Log: `walk: his middle N cm too near to a wall`.
+  Sprawdzić, czy nigdzie nie blokuje przejścia i nie drży między dwiema ścianami.
 - Fix 1727: po awarii log nadal kończy się liniami sprzed niej i `CRASH: …` (zapis z osobnego wątku).
+- Fix 1738 (kompiluje się, w grze nie sprawdzone): to samo miejsce co niżej, dociśnięty do ściany; `blade room: no free place mostly; the walls round his middle …` mówi, gdzie miejsca nadal brak.
 - Fix 1735 (kompiluje się, w grze nie sprawdzone): to samo miejsce przy trofeum w Geldern, obrót przy ścianie, cios w ścianę (iskry i dźwięk), broń dwuręczna i dwie bronie. Log
   `blade room: … drawn beside something for N frames: in it in 0, through himself in 0, no free place in 0`. Nadgarstek może być mocno wygięty (`turned by at most`).
 - Fix 1718 (kompiluje się, w grze nie sprawdzone): podejść do szamana orków w Geldern przy księdze albo stole alchemicznym i zagadać – bez awarii. Log:

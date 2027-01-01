@@ -1264,6 +1264,30 @@ void Viewer::tickWalk(float dt, float mx, float mz, bool run) {
       world->onLog(buf);
       }
     }
+  // (Fix 1737) his middle as far from the walls beside him as the capsule of his Movement shape (33 cm in humans_master_pc_hero.tple;
+  // 2 cm more, as far as he stops before a wall). [ours] only aside of his way (what is before him the looks above hold), at most
+  // 150 cm/s (80 standing), where a floor is; not while he goes to a thing to use it, nor in the motions of a fight
+  if(placed && onGround && !busy && !approach && !sliding && !sleepBedOn && heroWater!=2) {
+    const float radius = std::min(world->heroRadius(),45.f)+2.f;
+    Float3 out = world->outOfWalls(heroPos,kStepHeight+10.f,165.f,radius);
+    const float mvx = heroPos.x-before.x, mvz = heroPos.z-before.z, went = std::hypot(mvx,mvz);
+    if(went>0.5f) {
+      const float back = (out.x*mvx+out.z*mvz)/went;
+      if(back<0.f) { out.x -= mvx/went*back; out.z -= mvz/went*back; }
+      }
+    const float want = std::hypot(out.x,out.z), by = std::min(want,(went>0.5f ? 150.f : 80.f)*dt);
+    if(want>0.5f) {
+      const Float3 way{out.x/want,0,out.z/want}, next = heroPos+way*by;
+      float t = 0, g = 0;
+      const bool free = !world->raycast(heroPos+Float3{0,100.f,0},way,by+5.f,t) && world->groundHeight(next.x,next.z,next.y+kStepHeight,g) && g>heroPos.y-65.f;
+      if(free) heroPos = next;
+      if(world->onLog && want>8.f && wallPushLogged<12 && Application::tickCount()-wallPushAt>3000) {
+        ++wallPushLogged; wallPushAt = Application::tickCount();
+        world->onLog("walk: his middle " + std::to_string(int(want)) + " cm too near to a wall at " + std::to_string(int(heroPos.x)) + "," + std::to_string(int(heroPos.z)) +
+                     " (Movement capsule " + std::to_string(int(world->heroRadius())) + " cm): " + (free ? "he goes off it" : "no room on the other side") + " (Fix 1737)");
+        }
+      }
+    }
   // (Fix 1728) the floor along his way: the ramp of the stairs for his body and the camera, and the gaps between their boards
   walkview::Ground profile{heroPos.y,heroPos.y};
   bool profiled = false;
@@ -1289,7 +1313,7 @@ void Viewer::tickWalk(float dt, float mx, float mz, bool run) {
     const bool inWater = inWater0 && !waterSolid;
     bool hasGround = world->groundHeight(heroPos.x,heroPos.z,heroWater==2 && inWater ? wy+10.f : heroPos.y+kStepHeight,g);
     // (Fix 1728, ours) a gap up to 30 cm wide between two boards, less than 65 cm deep: he goes over it (a deeper one: floorHolds)
-    if(profiled && hasGround && g<heroPos.y-20.f && profile.stand>g+15.f && profile.stand<=heroPos.y+1.f) g = profile.stand;
+    if(profiled && profile.holds && hasGround && g<heroPos.y-20.f && profile.stand>g+15.f && profile.stand<=heroPos.y+1.f) g = profile.stand;
     if(waterSolid && (!hasGround || g<wy)) {
       g = wy; hasGround = true;
       static uint64_t lastSolidLog = 0;

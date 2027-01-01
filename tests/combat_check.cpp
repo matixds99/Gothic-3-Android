@@ -2677,6 +2677,23 @@ int main() {
       if(i>40 && (angleOf(r.drawn(u),u)>0.001f || length(r.hand)>0.01f || r.looks>6)) ++changed;
       }
     expect(changed==0,"Fix 1735: away from the walls the motion is as it was");
+    // Fix 1738: squeezed against the wall (his middle 28 to 5 cm from it): the hand before his body, still no blade in it
+    walls = true;
+    for(float x:{28.f,20.f,12.f,5.f}) {
+      BladeRoom q;
+      int bad = 0;
+      auto one = [&](const Vec3& a, const Vec3& b, bool) { return crosses(Box{{x,-10,-400},{x+22,300,400}},a,b); };
+      for(int i=0; i<600; ++i) {
+        const float t = float(i)*0.022f;
+        const Vec3 w{34+8*std::sin(t*1.3f),105+25*std::sin(t*0.9f),20+12*std::cos(t*1.7f)};
+        const Vec3 u = normalize(Vec3{std::sin(t*2.1f),0.6f*std::sin(t*1.1f)+0.3f,std::cos(t*2.1f)});
+        q.step({0,0,0},w,w+u*92.f,own,130,0.022f,one,{0,0,1});
+        const Vec3 d = q.drawn(u), h = w+q.hand;
+        int looks = 0;
+        bad += !BladeRoom::free({0,std::clamp(h.y,60.f,150.f),0},h,d,92.f,0.5f,false,one,looks) || (q.held && BladeRoom::throughHim(h,d,92.f,own));
+        }
+      expect(bad==0,"Fix 1738: squeezed against a wall the blade is before him, not in the wall");
+      }
   }
   {
     // the snouts and the tails in the walls: a wall 100 cm ahead, a snout reaching 140
