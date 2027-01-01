@@ -11,6 +11,9 @@ Zasady:
 
 ## Postacie i walka
 
+- Fix 1711–1712 (kompiluje się, w grze nie sprawdzone): łuk i kusza bez krzyżyka; z dobytą bronią nad przyciskiem strzału przycisk z obrazkiem
+  i liczbą strzał, stuknięcie daje następny rodzaj, także w trakcie naciągania (strzała na cięciwie zmienia się od razu); po schowaniu broni
+  znika; wybór wraca po wczytaniu. Log: `ranged: the button of the kinds of ammunition: … -> …; in the bag: …`.
 - Fix 1693 (kompiluje się, w grze nie sprawdzone): żyła siarki / rudy z kilofem – ok. 10 s kopania i dopiero wtedy bryły; przycisk akcji
   przerywa bez rudy. Także piła przy kłodzie, ruszt, bęben orków, tablica. Log: `PS_Interact_PickOre (0x10072830)` z numerami ruchów
   `begin / loop`, potem `dug 10 s`. Czy kilof leży w dłoni dobrze, czy słychać uderzenia (`frame effect … pickore`).

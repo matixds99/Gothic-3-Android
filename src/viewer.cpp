@@ -2490,6 +2490,12 @@ Float3 Viewer::defaultButtonPos(int b) const {
     case BtnQuickSave: return { W-r*1.7f, r*3.5f, r*0.75f };
     case BtnQuickLoad: return { W-r*3.7f, r*3.5f, r*0.75f };
     case BtnQuickLoot: return { W-r*4.4f, H-r*8.2f, r*0.75f };
+    // (Fix 1712, ours) the kind of arrow / bolt: above the button of the shot, wherever the player put that (below it at the top)
+    case BtnAmmo: {
+      const Float3 a = buttonPos(BtnAttack);
+      const float  d = a.z+r*0.95f;
+      return { a.x, a.y-d>r*0.9f ? a.y-d : a.y+d, r*0.75f };
+      }
     }
   return {};
   }
@@ -2524,6 +2530,8 @@ bool Viewer::buttonShown(int b) const {
   // the blow and the parade: with the weapon drawn (the fight of src/combat)
   if(b==BtnTarget)
     return (walk && world!=nullptr && (world->heroRangedDrawn() || attackCasts())) || editLayout;
+  if(b==BtnAmmo)           // (Fix 1712) only with a bow or a crossbow drawn
+    return (walk && world!=nullptr && world->heroRangedDrawn()) || editLayout;
   if(b==BtnParry && world!=nullptr && world->heroRangedDrawn())
     return editLayout;
   // (Fix 1017) the blow button casts the spell in the hand (PC: the attack key in PS_Magic) - shown with a rune chosen
@@ -2961,6 +2969,8 @@ void Viewer::pointer(const MouseEvent& e, bool down, bool up) {
         }
       } else if(t.button==BtnTarget) {
       if(walk && world!=nullptr) world->toggleRangedTarget(camPos,forward());
+      } else if(t.button==BtnAmmo) {
+      if(walk) nextAmmoKind();
       } else if(t.button==BtnPierce) {
       if(walk && world!=nullptr) { heroYaw = yaw; world->heroFightPierce(); }
       } else if(t.button==BtnMagic) {
@@ -6993,6 +7003,8 @@ bool Viewer::saveGame(int i) {
         out << "shield=" << shield << "\n";
       if(!offWeapon.empty())
         out << "offweapon=" << offWeapon << "\n";   // (Fix 1165) the second 1H (gESlot 5)
+      if(!ammoSlot.empty())
+        out << "ammo=" << ammoSlot << "\n";         // (Fix 1712) the arrows / bolts of the right hand (gESlot 0xe)
       for(size_t j=0; j<jewels.size(); ++j)
         if(!jewels[j].empty())
           out << "jewel" << j << "=" << jewels[j] << "\n";
@@ -7107,6 +7119,7 @@ void Viewer::resetGame() {
   weapon.clear();
   shield.clear();
   offWeapon.clear();
+  ammoSlot.clear();
   jewels = {};
   if(!armour.empty()) equipArmour(std::string());
   if(world!=nullptr) {
@@ -7547,7 +7560,7 @@ bool Viewer::loadGame(int i, const std::string& path) {
   std::vector<std::pair<std::string,int>> uniqueSaved;   // Fix 1106
   std::set<uint64_t> spellUnlockedSaved;             // chests unlocked by a spell (Fix 709)
   std::vector<std::tuple<int,Float3,std::string>> story;   // going with the hero, staying elsewhere
-  std::string wpn, arm, shd, offw;
+  std::string wpn, arm, shd, offw, ammo;
   std::array<std::string,3> jw;      // worn jewellery (its attributes are in the saved ones already)
   std::vector<std::pair<std::string,int>> battlesSaved;
   std::vector<std::pair<std::string,std::string>> routinesSaved;   // person, routine
@@ -7662,6 +7675,7 @@ bool Viewer::loadGame(int i, const std::string& path) {
     if(k=="armour") arm = v;
     if(k=="shield") shd = v;
     if(k=="offweapon") offw = v;
+    if(k=="ammo")   ammo = v;
     if(k.size()==6 && k.rfind("jewel",0)==0 && k[5]>='0' && k[5]<='2') jw[size_t(k[5]-'0')] = v;
     if(k=="stats")  std::sscanf(v.c_str(),"%f %f %f %f %f %f",&st.hp,&st.hpMax,&st.mana,&st.manaMax,&st.sta,&st.staMax);
     if(k=="item") {
@@ -7821,6 +7835,7 @@ bool Viewer::loadGame(int i, const std::string& path) {
   world->setTakenItems(taken);
   offWeapon.clear();
   if(world!=nullptr) world->setHeroOffWeapon("");
+  ammoSlot = ammo;          // (Fix 1712; before: the one of the game played before stayed)
   equipWeapon(wpn);
   equipArmour(arm);
   equipShield(shd);
@@ -7902,6 +7917,7 @@ void Viewer::equipWeapon(const std::string& name) {
       if(world!=nullptr && world->onLog)
         world->onLog("ranged: " + name + (ammoSlot.empty() ? " out of" : " into") + " the slot of the right hand (gEUseType " +
                      std::to_string(e.tmpl.useType) + ")");
+      if(world!=nullptr) world->heroAmmoChanged();       // (Fix 1712)
       return;
       }
   weapon.clear();
@@ -8771,6 +8787,7 @@ void Viewer::useQuick(int i) {
       if(wpnType()!=need) { log("- nothing, no " + std::string(need==5 ? "bow" : "crossbow") + " in the hand"); return; }
       ammoSlot = name;
       log("-> EquipStackToSlot 0xe (the ammunition of the right hand)");
+      if(world!=nullptr) world->heroAmmoChanged();       // (Fix 1712)
       return;
       }
     if(ut==15) {
@@ -8885,6 +8902,42 @@ int Viewer::potionStack(int kind) const {
   for(size_t k=0; k<inventory.size(); ++k)
     if(inventory[k].tmpl.name==names[kind] && inventory[k].count>0) return int(k);
   return -1;
+  }
+
+int Viewer::ammoStack() {
+  World::Ammo am;
+  if(world==nullptr || !world->heroRangedDrawn() || !world->pickAmmo || !world->pickAmmo(world->heroRangedKind()==2,am)) return -1;
+  for(size_t k=0; k<inventory.size(); ++k)
+    if(inventory[k].tmpl.name==am.name && inventory[k].count>0) return int(k);
+  return -1;
+  }
+
+// (Fix 1712, ours: the player's wish) a tap: the next kind of arrow (bolt) the bag has, in the order of FUN_10002af0, into the
+// slot of the right hand - what the quick slot of an arrow does on the PC (OnPlayerUseQuickSlot 0x10064450 -> EquipStackToSlot 0xe)
+void Viewer::nextAmmoKind() {
+  if(world==nullptr || !world->heroRangedDrawn()) return;
+  const bool crossbow = world->heroRangedKind()==2;
+  std::vector<std::string> have;
+  for(const auto& e:inventory)
+    if(e.count>0 && e.tmpl.useType==(crossbow ? 7 : 4)) have.push_back(e.tmpl.name);
+  const int now = ammoStack();
+  const std::string was = now>=0 ? inventory[size_t(now)].tmpl.name : std::string();
+  const std::string to  = g3::rules::nextAmmo(crossbow,have,was);
+  toastUntil = Application::tickCount()+2000;
+  if(to.empty()) {
+    toast = crossbow ? "Brak bełtów" : "Brak strzał";
+    if(world->onLog) world->onLog("ranged: the button of the kinds of ammunition: none in the bag (Fix 1712)");
+    return;
+    }
+  ammoSlot = to;
+  for(const auto& e:inventory)
+    if(e.tmpl.name==to) { toast = e.title + " (" + std::to_string(e.count) + ")"; break; }
+  if(world->onLog) {
+    std::string l;
+    for(const auto& n:have) l += " " + n + " " + std::to_string(itemCount(n));
+    world->onLog("ranged: the button of the kinds of ammunition: " + was + " -> " + to + " (EquipStackToSlot 0xe); in the bag:" + l + " (Fix 1712)");
+    }
+  world->heroAmmoChanged();
   }
 
 bool Viewer::potionQuickUse(int kind) {
@@ -9014,10 +9067,13 @@ void Viewer::editPointer(const MouseEvent& e, bool down, bool up) {
         }
     // what is under the finger: a button, the stick, the quick bar
     editSel = -1;
+    // (Fix 1712: the nearest one, where two places lie over each other - the arrows and the thrust, never shown together in the game)
+    float nearest = 1e30f;
     for(int b=0; b<BtnCount; ++b) {
       if(!isButton(b)) continue;
       const Float3 p = buttonPos(b);
-      if((x-p.x)*(x-p.x)+(y-p.y)*(y-p.y)<=p.z*p.z*1.3f) { editSel = b; editDx = p.x-x; editDy = p.y-y; break; }
+      const float d = (x-p.x)*(x-p.x)+(y-p.y)*(y-p.y);
+      if(d<=p.z*p.z*1.3f && d<nearest) { nearest = d; editSel = b; editDx = p.x-x; editDy = p.y-y; }
       }
     if(editSel<0) {
       const Float3 h = stickHome();
@@ -9544,11 +9600,9 @@ void Viewer::paintHud(Painter& p) {
   const Color goldC(0.92f,0.80f,0.52f,1.f), light(0.95f,0.92f,0.85f,1.f);
   fontItem.setPixelSize(H*0.042f*uiScale());
   fontSmall.setPixelSize(H*0.030f*uiScale());
-  // PS_Ranged: the cross-hair of the game (g3_hud_crossshair.ximg) in the middle of the screen while he aims
-  // (GUI2::ShowCrossHair), its size by OnGetAimAngle (SetCrossHairSize: 1 near .. 0 far). The two sizes the GUI
-  // resource sizes it between are not read: half to the whole size of the picture (at 768 lines) - GUESSED
+  // (Fix 1711, ours: the player's wish) the cross-hair of the game (g3_hud_crossshair, GUI2::ShowCrossHair) is not drawn while he
+  // aims; the one aimed at shows by his name and life (Fix 1488), the one locked by its mark
   if(walk && world!=nullptr) {
-    float chs = 0;
     Float3 lockedPoint;
     if(world->rangedLockedPoint(lockedPoint)) {
       const float* m = lastVp.m;
@@ -9562,26 +9616,6 @@ void Viewer::paintHud(Painter& p) {
           p.drawRect((cx/cw*0.5f+0.5f)*W-size*0.5f,(cy/cw*0.5f+0.5f)*H-size*0.5f,
                      size,size,0.f,0.f,float(tex->w()),float(tex->h()));
           }
-      }
-    else if(world->rangedCrosshair(chs)) {
-      const Texture2d* t = world->uiTexture("g3_hud_crossshair");
-      static bool logged = false;
-      if(!logged && world->onLog) {
-        logged = true;
-        world->onLog(std::string("ranged: cross-hair g3_hud_crossshair ") + (t ? std::to_string(t->w()) + "x" + std::to_string(t->h()) : std::string("missing: a drawn cross")));
-        }
-      const float k = (0.5f+0.5f*std::clamp(chs,0.f,1.f))*H/768.f;
-      if(t!=nullptr) {
-        const float cw = float(t->w())*k, ch = float(t->h())*k;
-        p.setBrush(Brush(*t,Color(1.f,1.f,1.f,1.f),PaintDevice::Alpha,ClampMode::ClampToEdge));
-        p.drawRect((W-cw)*0.5f,(H-ch)*0.5f,cw,ch, 0.f,0.f,float(t->w()),float(t->h()));
-        }
-      else {
-        const float a = 24.f*k*2.f, b = std::max(1.f,2.f*H/768.f);
-        p.setBrush(Brush(Color(0.95f,0.92f,0.85f,0.9f)));
-        p.drawRect(int(W*0.5f-a*0.5f),int(H*0.5f-b*0.5f),int(a),int(b));
-        p.drawRect(int(W*0.5f-b*0.5f),int(H*0.5f-a*0.5f),int(b),int(a));
-        }
       }
     }
   // the life of the enemy fighting him: a red bar at the top of the screen, its name red over its head (as before
@@ -9666,7 +9700,7 @@ void Viewer::paintHud(Painter& p) {
     static const char* names[BtnCount] = {"jump","walk",nullptr,"fast_forward","pause","interact","sprint","inventory",
                                           "settings","weapon","attack","block","finish","target","cast","pierce",
                                           nullptr,nullptr,nullptr,"character",nullptr,nullptr,nullptr,nullptr,
-                                          "quicksave","quickload","inventory"};
+                                          "quicksave","quickload","inventory",nullptr};
     if(names[b]==nullptr || !buttonShown(b))
       continue;
     const char* n = (b==BtnAction && focus.valid && focus.talk) ? "talk" : names[b];
@@ -9694,12 +9728,13 @@ void Viewer::paintHud(Painter& p) {
     }
   // (Fix 1162) the potion buttons: the potion's picture (its model's thumbnail, as on the quick bar) and the count; in
   // the layout editor without one a dot of the colour of its bar (life, mana, stamina)
-  for(int b=BtnPotionHealth; b<=BtnPotionStamina; ++b) {
+  // (Fix 1712) the button of the arrows / bolts too: the kind he shoots now
+  for(int b:{int(BtnPotionHealth),int(BtnPotionMana),int(BtnPotionStamina),int(BtnAmmo)}) {
     if(!buttonShown(b))
       continue;
     const Float3 bp = buttonPos(b);
     const float  s  = bp.z*1.3f;
-    const int    k  = potionStack(b-BtnPotionHealth);
+    const int    k  = b==BtnAmmo ? ammoStack() : potionStack(b-BtnPotionHealth);
     bool drawn = false;
     if(k>=0) {
       const auto& e = inventory[size_t(k)];
@@ -9717,7 +9752,13 @@ void Viewer::paintHud(Painter& p) {
       p.setBrush(Brush(goldC));
       p.drawText(int(bp.x+bp.z*0.75f-textW(fontSmall,n)),int(bp.y+bp.z*0.95f),n);
       }
-    if(!drawn) {
+    if(!drawn && b==BtnAmmo) {
+      if(const auto* tex = icon("shoot")) {       // (none in the bag; in the layout editor)
+        p.setBrush(Brush(*tex,Color(1,1,1,0.4f),PaintDevice::Alpha,ClampMode::ClampToEdge));
+        p.drawRect(bp.x-s*0.4f,bp.y-s*0.4f,s*0.8f,s*0.8f, 0.f,0.f,float(tex->w()),float(tex->h()));
+        }
+      }
+    else if(!drawn) {
       static const Color dot[3] = {Color(0.85f,0.15f,0.10f,0.9f),Color(0.20f,0.35f,0.90f,0.9f),Color(0.90f,0.75f,0.15f,0.9f)};
       p.setBrush(Brush(dot[b-BtnPotionHealth]));
       p.drawRect(int(bp.x-bp.z*0.3f),int(bp.y-bp.z*0.3f),int(bp.z*0.6f),int(bp.z*0.6f));
@@ -12782,8 +12823,6 @@ void Viewer::scriptSelfTest() {
       rc(0x10107418,rcst.shootVelocity,10.f,2000.f,"ShootVelocity");
       rc(0x101074f8,rcst.damping,0.0001f,1.f,"damping");
       rc(0x100fcf04,rcst.muzzle,1.f,500.f,"muzzle");
-      rc(0x10107440,rcst.aimNear,1.f,1000.f,"aimNear");
-      rc(0x10107510,rcst.aimFar,100.f,100000.f,"aimFar");
       rc(0x10107518,rcst.xbowPerk3,0.5f,5.f,"Perk_Crossbow_3");
       rc(0x10107638,rcst.xbowPerk2,0.5f,5.f,"Perk_Crossbow_2");
       rc(0x10107468,rcst.fireMin,0.01f,1.5f,"fireMin");

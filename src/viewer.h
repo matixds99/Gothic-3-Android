@@ -228,11 +228,11 @@ class Viewer final : public Tempest::Window {
                   BtnPotionHealth=16, BtnPotionMana=17, BtnPotionStamina=18, BtnChar=19,
                   // (Fix 1190) quick save / quick load: after the places of the stick, the quick bar and the bars (20..23,
                   // saved in settings.ini by number), so the old layouts keep theirs; 20..23 are no buttons
-                  BtnQuickSave=24, BtnQuickLoad=25, BtnQuickLoot=26, BtnCount=27 };   // Fix 1162: the potion keys 0x2d..0x2f   // BtnRun: walk slowly, BtnSprint, BtnTime: toggles; BtnGear: layout
+                  BtnQuickSave=24, BtnQuickLoad=25, BtnQuickLoot=26, BtnAmmo=27, BtnCount=28 };   // Fix 1162: the potion keys 0x2d..0x2f   // BtnRun: walk slowly, BtnSprint, BtnTime: toggles; BtnGear: layout
     // where the player put a control (fractions of the screen, -1: the default place) and its size
     struct Place { float x = -1, y = -1, scale = 1; };
     // places of the stick and the quick bar: fixed numbers (saved in settings.ini), after room for more buttons
-    static constexpr int kStick = 20, kQuick = 21, kBars = 22, kPlaces = 27;
+    static constexpr int kStick = 20, kQuick = 21, kBars = 22, kPlaces = 28;
     static bool isButton(int b) { return b>=0 && b<BtnCount && (b<kStick || b>=BtnQuickSave); }
     void barsBox(float& x, float& y, float& fw, float& fh) const;
     std::array<Place,kPlaces> places;
@@ -248,6 +248,8 @@ class Viewer final : public Tempest::Window {
     // the stack of arrows or bolts in the slot of his right hand (gESlot 0xe; FUN_10002af0 takes it first when it
     // fits the weapon): chosen in the inventory, else the first of the game's order the bag has
     std::string              ammoSlot;
+    int                      ammoStack();          // (Fix 1712) the stack of the bag FUN_10002af0 gives for the weapon drawn, -1 none
+    void                     nextAmmoKind();       // the button of the kinds of ammunition (ours)
     std::string              armour;               // template of the armour he wears (empty: none)
     std::string              shield;               // template of the shield he carries (empty: none)
     // (Fix 1165) the second one-handed weapon (Perk_1H1H_1): gESlot 5 BackLeft, held in the left hand (gESlot 2) while

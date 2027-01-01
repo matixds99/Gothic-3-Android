@@ -2401,8 +2401,8 @@ void ScriptDll::bindEngine() {
     if(auto it = consumingSet.find(h); it!=consumingSet.end()) { c.ret(it->second); return; }
     c.ret(h==kHero && host.consuming && host.consuming());
     });
-  // GUI2::ShowCrossHair (the scripts of the bow and crossbow, PS_Ranged): the port shows the cross-hair itself while he aims
-  // (Viewer, GUI2::ShowCrossHair of the game by OnGetAimAngle), so the call is written down only
+  // GUI2::ShowCrossHair (the scripts of the bow and crossbow, PS_Ranged): the port draws no cross-hair (Fix 1711, the player's wish),
+  // so the call is written down only
   M.bind("?ShowCrossHair@GUI2@@QAEX_N@Z", [this](Machine& c) {
     change(std::string("ShowCrossHair ") + (c.arg(0)&0xff ? "true" : "false"));
     });

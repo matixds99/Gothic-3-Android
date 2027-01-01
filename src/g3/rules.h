@@ -6,6 +6,7 @@
 #include <utility>
 
 #include <algorithm>
+#include <cctype>
 #include <cstdint>
 #include <cstdlib>
 #include <cmath>
@@ -688,8 +689,6 @@ struct RangedConst {
   float shootVelocity = 200.f; // 0x10107418 Shoot: gCProjectile_PS ShootVelocity = HitMultiplier x this
   float damping      = 0.01f;  // 0x101074f8 Shoot: LinearDamping and AngularDamping of the projectile's body
   float muzzle       = 100.f;  // 0x100fcf04 Shoot / OnGetAimAngle: the start, the item's pose less its Z axis x this (cm)
-  float aimNear      = 100.f;  // 0x10107440 OnGetAimAngle: the distance of the pick point clamped to [aimNear, aimFar]
-  float aimFar       = 4000.f; // 0x10107510 (and 0x101074c8)
   float xbowPerk3    = 2.f;    // 0x10107518 FUN_100042a0: the speed of cocking a crossbow with Perk_Crossbow_3
   float xbowPerk2    = 1.5f;   // 0x10107638 FUN_100042a0: with Perk_Crossbow_2 (an NPC always this)
   float fireMin      = 0.5f;   // 0x10107468 CanBurn (0x1002d530): a fire arrow sets on fire from this HitMultiplier on
@@ -849,12 +848,6 @@ inline bool canHit(double stamp, double now, float minHit, bool arena = false, b
 inline float powerAimMultiplier(float t, const RangedConst& c) {
   return std::min(1.f,std::max(0.f,t)/std::max(0.01f,c.powerTime))*c.powerScale + c.powerBase;
   }
-// OnGetAimAngle (0x10083300) for the player: GUI2::SetCrossHairSize(1 - clamp(distance, near, far) / far) - near 1,
-// far 0. (gCGUIManager::SetCrossHairSize, Game.dll 0x1007d9b0, sizes the window of the cross-hair by it between two
-// sizes of its GUI resource, which are not read.)
-inline float crosshairSize(float dist, const RangedConst& c) {
-  return 1.f - std::clamp(dist,c.aimNear,c.aimFar)/std::max(1.f,c.aimFar);
-  }
 // FUN_100042a0: the speed of the motion of an action. Cocking a crossbow (gEAction 0x2b) of the player: Perk_Crossbow_3
 // 2.0, Perk_Crossbow_2 1.5, else 1.0; of an NPC 1.5. Other actions 1.0 (the normal balance).
 inline float crossbowCockSpeed(bool hero, bool perk2, bool perk3, const RangedConst& c) {
@@ -867,6 +860,21 @@ inline const std::vector<std::string>& ammoOrder(bool crossbow) {
   static const std::vector<std::string> bow  = {"Arrow","PoisonArrow","FireArrow","ExplosiveArrow","BluntArrow","SharpArrow"};
   static const std::vector<std::string> xbow = {"Bolt","Bolt_Sharp"};
   return crossbow ? xbow : bow;
+  }
+// (Fix 1712, ours) the button of the kinds of ammunition: the next after `now` among those of the bag (`have`: their names), in
+// the game's order, the ones of no name of it last; round to the first. "": nothing in the bag
+inline std::string nextAmmo(bool crossbow, const std::vector<std::string>& have, const std::string& now) {
+  auto same = [](const std::string& a, const std::string& b) {
+    return a.size()==b.size() && std::equal(a.begin(),a.end(),b.begin(),[](unsigned char x, unsigned char y) { return std::tolower(x)==std::tolower(y); });
+    };
+  std::vector<std::string> list;
+  auto add = [&](const std::string& n) { for(auto& l:list) if(same(l,n)) return; list.push_back(n); };
+  for(const auto& want:ammoOrder(crossbow))
+    for(const auto& n:have) if(same(n,want)) add(n);
+  for(const auto& n:have) add(n);
+  if(list.empty()) return {};
+  for(size_t i=0; i<list.size(); ++i) if(same(list[i],now)) return list[(i+1)%list.size()];
+  return list.front();
   }
 // AssessHit (0x1002b580) with a projectile as the damager: its DamageAmount (Shoot: the projectile's own plus the
 // DamageAmount of the bow) x its HitMultiplier (ftol), x2 when the bone touched has "_Head" in its name; the hero adds

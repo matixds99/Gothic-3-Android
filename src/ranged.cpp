@@ -174,23 +174,6 @@ bool World::rangedAimInterrupted() const {
   return heroSitting() || heroKnockedOut() || heroFightDead();
   }
 
-bool World::rangedCrosshair(float& size) const {
-  if(rangedAimInterrupted()) return false;
-  size = ranged.crossSize;
-  // PS_Ranged_Sneak (0x100860c0): a crossbow in the hands of the one sneaking - GUI2::ShowCrossHair(false) and
-  // EnableAutoAiming(false), PS_Ranged_CrossBowSneak_Loop (0x10086320) until the sneaking ends
-  if(rangedWeapon.kind==2 && heroSneaking) {
-    if(!crossSneakLogged) {
-      crossSneakLogged = true;
-      if(onLog) onLog("ranged: PS_Ranged_Sneak (0x100860c0): crossbow while sneaking - no cross-hair (ShowCrossHair false, no auto-aiming) "
-                      "until the sneaking ends (PS_Ranged_CrossBowSneak_Loop 0x10086320)");
-      }
-    return false;
-    }
-  crossSneakLogged = false;
-  return ranged.cross && heroRangedDrawn();
-  }
-
 bool World::rangedTargetPoint(size_t i, Float3& point) const {
   if(!npcAlive(i) || !npcs[i].ch || npcs[i].knocked || npcCompanion(i)) return false;
   // (Fix 1706, ours: the player's wish) the gulls (a flock, gCFlock_PS) are no target: neither the focus of a bow, a crossbow
@@ -392,6 +375,18 @@ bool World::rayPerson(const Float3& o, const Float3& d, float maxT, float& t, in
     hit = true;
     }
   return hit;
+  }
+
+// (Fix 1712) EquipStackToSlot(stack, 0xe) of OnPlayerUseQuickSlot (0x10064450) / the inventory: the stack in the slot of the right hand is another
+// one - the arrow on the string (the bolt in the crossbow) is that one at once, the draw goes on
+bool World::heroAmmoChanged() {
+  if(!heroRangedDrawn() || !ranged.nocked || !pickAmmo) return false;
+  Ammo am;
+  if(!pickAmmo(rangedWeapon.kind==2,am) || am.count<=0 || am.name==ranged.ammo.name) return false;
+  if(onLog) onLog("ranged: " + am.name + " in the hand in place of " + ranged.ammo.name + " (EquipStackToSlot 0xe, Fix 1712)");
+  ranged.ammo = am;
+  heroAmmoMesh = am.mesh.empty() ? nullptr : mesh(am.mesh);
+  return true;
   }
 
 bool World::heroAmmoInstance(Instance& out) const {
@@ -823,7 +818,6 @@ void World::rangedUpdate(float dt, const RangedTick& in, float& heroYaw) {
     const Float3 to = ranged.pick-hand;
     ranged.pickDist = to.length();
     ranged.pitch = ranged.pickDist>1.f ? to.y/ranged.pickDist : 0.f;
-    ranged.crossSize = g3::rules::crosshairSize(ranged.pickDist,c);
     }
 
   ranged.t += dt;

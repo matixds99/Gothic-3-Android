@@ -3637,7 +3637,9 @@ Port (Fix 658–662):
 - Fix 660: pocisk z lotem (prędkość × 100 cm/s, grawitacja 981 cm/s², tłumienie, wbijanie), `CombatSystem::missileHit`
   (wzór ciosu, głowa, zręczność, parada tarczą, `IsDeadlyDamage`), trucizna i ogień ze strzał;
 - Fix 661: amunicja z ekwipunku w kolejności `FUN_10002af0` i wybór stosu do slotu, stałe z DLL;
-- Fix 662: tempo zegara 12 odczytane z Game.dll.
+- Fix 662: tempo zegara 12 odczytane z Game.dll;
+- Fix 1711–1712: celownik HUD nie jest rysowany (życzenie użytkownika); przycisk rodzaju amunicji ustawia slot 0xe (jak `OnPlayerUseQuickSlot`
+  0x10064450 dla strzał i bełtów), kolejność z `FUN_10002af0`; stos w ręce wymienia się od razu.
 
 Zgadywane i brakujące rzeczy: `DoIT.md`, sekcja „Łuk i kusza”.
 ### Szybkość ruchów walki w porcie (Fix 669)

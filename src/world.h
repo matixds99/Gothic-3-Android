@@ -646,7 +646,7 @@ class World {
     void updateSpellFocus(const Float3& camPos, const Float3& camDir);
     int  lockedTarget() const { return rangedTargetLocked() ? ranged.lock : -1; }
     bool rangedLockedPoint(Float3& point) const;
-    bool rangedCrosshair(float& size) const;  // the cross-hair is shown (GUI2::ShowCrossHair) and its size (OnGetAimAngle)
+    bool heroAmmoChanged();                   // (Fix 1712) another stack in the slot 0xe: into the hand now
     bool heroRangedBusy() const;              // aiming, shooting, reloading: no blow, no parade
     void rangedReset();                       // a game loaded: no projectile, nothing aimed
     struct HeroFight {
@@ -2422,8 +2422,7 @@ class World {
       float    clipT = 0, clipRate = 1;
       bool     clipLoop = false;
       float    pitch = 0;           // the aim angle: dot(up, direction) (OnGetAimAngle)
-      float    crossSize = 0;
-      bool     cross = false;
+      bool     cross = false;       // GUI2::ShowCrossHair: he aims, his body turned after the view (the picture itself not drawn, Fix 1711)
       int      lock = -1;           // selected ranged target, retained until released or obstructed
       Float3   pick;                // ScreenCenterPickPoint
       float    pickDist = 0;
@@ -2498,7 +2497,6 @@ class World {
     void updateDroppedItems(float dt);
     bool droppedInstance(const DroppedItem& d, Instance& out) const;
     bool sneakMeleeLogged = false;
-    mutable bool crossSneakLogged = false;
     bool heroSneaking = false;       // PS_Melee_Sneak / PS_Ranged_Sneak: movement mode 3 (set by animateHero)
     // ---- magic (src/magic.cpp): the spells of the items (gCMagic_PS) and the hero's cast (PS_Magic, _AI_Cast_*) ----
   public:

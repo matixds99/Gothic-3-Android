@@ -840,8 +840,10 @@ Spis sekcji: Walka: śmierć, ogłuszenie, ciosy, wartości · Statusy i ochrony
   nieodczytane. Mnożnik ×2 przy `FUN_10007250 == 2` w `AssessHit` – nieodczytane, czego dotyczy; nie zrobione.
 - **[zgad]** Start pocisku: ręka z amunicją + kierunek celowania × 100 cm (gra: poza przedmiotu − jego oś Z × 100;
   osie przedmiotu w szkielecie portu nieznane). Model strzały obrócony osią Z wzdłuż lotu (oś modelu nieodczytana).
-- **[zgad]** Rozmiar celownika: `SetCrossHairSize` (1 blisko, 0 daleko) skaluje okno między dwoma rozmiarami zasobu GUI,
-  nieodczytanymi – port: od połowy do całego rozmiaru obrazka `g3_hud_crossshair` (przy 768 liniach).
+- **[nasze]** Fix 1711 (życzenie użytkownika): krzyżyk celowania (`g3_hud_crossshair`, `GUI2::ShowCrossHair` / `SetCrossHairSize`) nie jest
+  rysowany.
+- **[nasze]** Fix 1712 (życzenie użytkownika): przycisk rodzaju strzał / bełtów przy dobytym łuku / kuszy; kolejność z `FUN_10002af0`, rodzaje
+  spoza niej na końcu. Podmiana strzały już nałożonej bez animacji – jak po `EquipStackToSlot(stos, 0xe)`.
 - **[zgad]** Mieszanie póz celowania Fwd/Up/Down liniowo wg kąta `dot(góra, kierunek)`; przenikanie nakładek 0,1 s.
 - **[zgad]** Kusza po strzale przeładowuje się sama (gra: `PS_Ranged_Walk` czeka na akcję 0x27/0x2a – kto ją wysyła po
   strzale, nieodczytane). Po napięciu kusza od razu wraca do celowania (`PS_Ranged_Reload` → `PS_Ranged_Aim`, z gry).
@@ -893,7 +895,7 @@ Spis sekcji: Walka: śmierć, ogłuszenie, ciosy, wartości · Statusy i ochrony
   ani położyć na pasek.
 - **[częściowo] Interfejs gry:** natywne strony portu blokują sterowanie i walkę podczas ekwipunku, mapy, dziennika
   i handlu; kategoria kupca oraz pojedynczy/hurtowy handel są obsługiwane. HUD aktualizuje paski z atrybutów bohatera,
-  pokazuje celownik przy celowaniu, nazwę fokusu i pasek życia przeciwnika w walce. Komunikaty `PrintGameMessage`
+  pokazuje nazwę fokusu (bez krzyżyka celowania, Fix 1711) i pasek życia przeciwnika w walce. Komunikaty `PrintGameMessage`
   trafiają teraz do kolejki HUD (maks. 10, `DecayDelaySeconds=3`); zachowane kolory typów są z palety portu.
   Fix 953: `GUI2::Open<Page>`/`ClosePage` dla stron portu (inwentarz, umiejętności, czary, zadania, mapa, księga, list); niedowiązane: `OpenTrade`, `OpenLoot`, `OpenAlchemy`, `OpenSmithing`, `OpenCooking`, `OpenFry`, `OpenBless`, `OpenPoison`, `OpenSharpen`, `OpenDialog`, `ToggleQuickSlots`. Brakuje pełnej konfiguracji kanałów `log.ini` (w tym
   `Battle.L0–L2`) i `PSInfoManager::ChildMode`. `PlayerOpenMap` nadal otwiera stronę Dokumenty; zgodność z osobną

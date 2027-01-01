@@ -2627,6 +2627,14 @@ int main() {
     const PartsTouch t = partsDepth(head,hero,true,3.f,12.f);
     expect(t.boneA==9 && t.boneB==1 && t.depth>15.f,"Fix 1667: how deep the head is in the trunk, the arms left out");
   }
+  {
+    // the button of the kinds of arrows: the game's order of FUN_10002af0, only what the bag has, a kind of a mod last
+    using g3::rules::nextAmmo;
+    const std::vector<std::string> bag{"ModArrow","SharpArrow","arrow","FireArrow"};
+    expect(nextAmmo(false,bag,"Arrow")=="FireArrow" && nextAmmo(false,bag,"FireArrow")=="SharpArrow","Fix 1712: the next kind of arrow in the bag");
+    expect(nextAmmo(false,bag,"SharpArrow")=="ModArrow" && nextAmmo(false,bag,"ModArrow")=="arrow","Fix 1712: round to the first");
+    expect(nextAmmo(true,{"Bolt_Sharp"},"Bolt_Sharp")=="Bolt_Sharp" && nextAmmo(true,{},"Bolt").empty(),"Fix 1712: one kind stays, none gives none");
+  }
   std::printf(failures ? "%d failed\n" : "all passed\n",failures);
   return failures ? 1 : 0;
   }
