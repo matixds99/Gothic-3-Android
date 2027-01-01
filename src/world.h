@@ -1723,8 +1723,8 @@ class World {
       // (Fix 1454) the torch in the left hand: moving with it (Hero_Stand_Torch_None_P0_Move_*), with it and a drawn 1H
       // (Hero_Stand_Torch_1H_P0_Move_*), taking it / putting it away (HoldLeft_Begin / _End, [0] no weapon, [1] a 1H
       // drawn), drawing the 1H beside it (Hero_Stand_Torch_1H_P0_HoldRight_Begin / _End); the plain 1H drawing kept aside
-      Set                                   torchSet, torch1HSet;
-      int                                   torchOwn = 0, torch1HOwn = 0;
+      Set                                   torchSet, torch1HSet, shield1HSet;      // (Fix 1747) Hero_Stand_Shield_1H_P0_Move_*
+      int                                   torchOwn = 0, torch1HOwn = 0, shield1HOwn = 0;
       int                                   torchTake[2] = {-1,-1}, torchPut[2] = {-1,-1};
       int                                   drawBeginT = -1, drawEndT = -1, drawBegin1H = -1, drawEnd1H = -1;
       // (Fix 1455) the torch in the RIGHT hand with no weapon (the user's wish): the game's Torch motions (left hand)
@@ -3712,7 +3712,7 @@ class World {
     combat::MoveSet                   heroMoves;          // the hero's motions of the fight (into heroAnim->motions)
     // (Fix 1165) the hero's fight with one weapon and with two 1H (Hero_*_1H_1H_* first, the one-weapon motion where the
     // files have none); heroMoves is the one in use
-    combat::MoveSet                   heroMovesSingle, heroMovesDual, heroMovesTorch, heroMoves2H;   // (Fix 1460) 2H   // (Fix 1454) the torch's: Hero_Stand_Torch_1H_*
+    combat::MoveSet                   heroMovesSingle, heroMovesDual, heroMovesTorch, heroMovesShield, heroMoves2H;   // (Fix 1460) 2H   // (Fix 1454) the torch's: Hero_Stand_Torch_1H_*
     bool                              heroMovesAreDual = false;
     bool                              heroMovesChanged = false;   // the combat system takes heroMoves anew
     // the motions of the fight of a kind (k: "hero" for people and the hero, "orc", "wolf"...): find(prefix) loads the

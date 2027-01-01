@@ -44,6 +44,8 @@ struct FighterView {
   Vec3      push;                    // the push going on (cm/s)
   int       lieKind = -1;            // (Fix 1655) down: 0 LieKnockDown, 1 LieKnockOut, 2 LiePiercedKO, -1 sitting
   bool      diedLying = false;       // (Fix 1741) dead: killed while it lay
+  bool      paradeHeld = false;      // (Fix 1745) the parade raised and held (AniState 4)
+  bool      canParadeFoe = true;     // (Fix 1746) CanParadeMoveOf (0x1000d640): the move its target does is one it can parry
   int       downPhase = 0;           // (Fix 1655) down: 0 falling, 1 lying, 2 and 3 getting up
   };
 
@@ -149,7 +151,8 @@ class CombatSystem {
       float            speedRatio = 1.f;
       int              blowPose = 1;         // the pose the blow playing began in    // the alternative balancing: the blow slower by the stamina left
       float            nextSpeed = 0.f;     // the speed of the next non-blow move (0: by its motion)       // rad/s: turned to its target over the motion (sAICombatMoveStart)
-      float            paradeT = 0;         // since it raised the parade (OnAI_Parade: holds after 0.5 s)
+      float            paradeT = 0;         // since it raised the parade
+      float            paradeAfter = 0;     // (Fix 1745) the parade holds from then on (_AI_Parade: 0 at once, else OnAI_Parade)
       bool             sitByBlow = false;
       Action           sitBlow = Action::None;   // the blow that sat it down (GetUpParade after a Power / Pierce / Hack blow)
       int              getUpIdx = 0;             // the step of the NPC's get-up motions (phase 3)
@@ -223,6 +226,7 @@ class CombatSystem {
     void  carry(Fighter& f, float dt);
     void  turn(Fighter& f, float dt);              // turned to its target over the motion of the blow
     int   sideOf(Fighter& f, Action a);            // sAICombatMoveStart: Fwd / Left / Right to its target
+    void  raiseParade(Fighter& f);                 // (Fix 1745) _AI_Parade
     void  aimAt(Fighter& f);                       // the turning speed of the motion just begun
     float harmAfter(Action a) const;
     Fighter* downedFoe(const Fighter& f, bool fallback = true); // an unconscious foe in reach; NPCs may require their own target

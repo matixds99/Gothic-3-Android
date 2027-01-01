@@ -506,9 +506,11 @@ bool CombatSystem::startAction(Fighter& f, Action a) {
     // the phases the command plays (the phase table g_pstrPhaseString of Game.dll: 0 Raise, 1 Hit, 3 Recover):
     // _AI_Attack, _AI_QuickAttack only the Hit; _AI_PowerAttack the Raise, then the Hit. The Recover after a Hit
     // the engine starts itself (sAICombatMoveStartRecover) and lets go of: any next command cuts it
-    // the special attacks: Pierce, Whirl and Finishing play their Raise first (the files have one), SimpleWhirl and
-    // Hack only the Hit (_AI_WhirlAttack's phases are read as Raise + Hit - GUESSED, its body is not read)
-    const bool raise = (a==Action::PowerAttack || a==Action::PierceAttack || a==Action::WhirlAttack || a==Action::FinishingAttack) && b.raise.valid;
+    // the special attacks: Pierce, Whirl and Finishing play their Raise first (the files have one), SimpleWhirl only
+    // the Hit (_AI_WhirlAttack's phases are read as Raise + Hit - GUESSED, its body is not read)
+    // (Fix 1744) HackAttack too: _AI_HackAttack (0x10042ee0) plays Raise, then Hit - the blow is seen coming
+    const bool raise = (a==Action::PowerAttack || a==Action::PierceAttack || a==Action::WhirlAttack || a==Action::FinishingAttack ||
+                        (a==Action::HackAttack && isSpecial(a) && f.moves.special[1].hit.valid)) && b.raise.valid;
     if(raise) enter(f,State::Windup,&b.raise);
     else      enter(f,State::Strike,&b.hit);
     f.rate = rateNow;
@@ -610,7 +612,7 @@ void CombatSystem::advance(Fighter& f, float dt) {
   switch(f.state) {
     case State::Idle: {
       if(f.in.blockHeld()) {
-        enter(f,State::Block,&f.moves.paradeBegin);
+        raiseParade(f);
         f.action = Action::None;
         events_.onActionStarted(f.id,Action::BlockPress,0);
         break;
@@ -641,7 +643,7 @@ void CombatSystem::advance(Fighter& f, float dt) {
         if(f.id==player_ && !f.comboInput.empty()) { a = f.comboInput.front(); f.comboInput.pop_front(); }
         else a = f.in.take(now(),keep,anyAction);
         if(a!=Action::None && startAction(f,a)) break;
-        if(f.in.blockHeld()) { f.comboInput.clear(); enter(f,State::Block,&f.moves.paradeBegin); break; }
+        if(f.in.blockHeld()) { f.comboInput.clear(); raiseParade(f); break; }
       }
       if(f.t>=f.dur) { f.comboInput.clear(); f.action = Action::None; enter(f,State::Idle,nullptr); }
       break;
@@ -660,8 +662,7 @@ void CombatSystem::advance(Fighter& f, float dt) {
         break;
         }
       // raised: held (the pose of holding the parade, looped)
-      if((f.move==&f.moves.paradeBegin || f.move==&f.moves.paradeStumble || f.move==&f.moves.paradeStumbleR) && f.t>=f.dur && f.anim &&
-         f.moves.paradeHold.valid) {
+      if(f.move!=nullptr && f.move!=&f.moves.paradeHold && f.t>=f.dur && f.anim && f.moves.paradeHold.valid) {
         f.move = &f.moves.paradeHold;
         f.anim->play(f.moves.paradeHold.clip,f.moves.paradeHold.rate,true);
         }
@@ -927,6 +928,32 @@ bool CombatSystem::inCone(const Fighter& f, const Fighter& t) const {
 
 // sAICombatMoveStart (Game.dll 0x1016abb0) for an attack: the turning speed of the motion is the angle to the
 // target over the time of the motion (GetMaxTime / speed) - it faces the target when the motion ends
+// (Fix 1745) _AI_Parade (Script_Game.dll 0x10046810) by the pose of now (GetPrimaryPoseExt of Parade): in the pose the
+// parade is held in - P0 without a shield; P1 with a shield, with two 1H or with the fists - AniState 4 at once, no
+// motion of raising: the next blow is parried already. In any other pose Parade_Begin plays and the parade holds when
+// OnAI_Parade (0x10046d80) finds the state 0.5 s old (0x10107468; 0.3 s with the option +0x1eb) or the motion ends
+// (0x10046c94), whichever comes first. Before, the port waited the 0.5 s every time
+void CombatSystem::raiseParade(Fighter& f) {
+  const int  pose   = poseNow(f);
+  const bool pair   = f.data.dualWield && !f.data.shield;
+  const bool atOnce = f.data.shield ? pose==2 : pose==1 || (pose==2 && (pair || f.weapon.fist));
+  const MoveData& begin = f.moves.paradeBeginOf(pose);
+  f.paradeT = 0.f;
+  if(atOnce && f.moves.paradeHold.valid) enter(f,State::Block,&f.moves.paradeHold,true);
+  else                                   enter(f,State::Block,&begin);
+  const float cap = tuning_.altParade ? tuning_.paradeReadyAlt : tuning_.paradeReady;
+  f.paradeAfter = atOnce ? 0.f : begin.valid ? std::min(cap,f.dur) : cap;
+  // PS_Melee_Parade (0x1007f960) of the player: SetAlignmentTarget to his target - he turns to it. How fast is not read
+  // (the time of turning here: GUESSED, tuning_.paradeAlign)
+  f.turnSpeed = 0.f;
+  if(f.id==player_ && f.body)
+    if(const Fighter* t = find(f.target); t && t->body && t->state!=State::Dead)
+      f.turnSpeed = std::fabs(std::remainder(yawTo(f.body->position(),t->body->position())-f.body->yaw(),6.2831853f))/std::max(0.05f,tuning_.paradeAlign);
+  log("fight: " + f.data.name + " raises the parade from P" + std::to_string(pose-1) + (f.data.shield ? " with a shield" : pair ? " with two 1H" : "") +
+      ": " + (atOnce ? std::string("it holds at once") : "Parade_Begin, it holds after " + std::to_string(int(f.paradeAfter*1000.f)) + " ms") +
+      " (_AI_Parade 0x10046810, Fix 1745)");
+  }
+
 void CombatSystem::aimAt(Fighter& f) {
   f.turnSpeed = 0.f;
   if(!f.body || f.dur<=0.f) return;
@@ -937,7 +964,8 @@ void CombatSystem::aimAt(Fighter& f) {
   }
 
 void CombatSystem::turn(Fighter& f, float dt) {
-  if(!f.body || f.turnSpeed<=0.f || !(f.state==State::Windup || f.state==State::Strike)) return;
+  const bool parade = f.state==State::Block && f.paradeT<=tuning_.paradeAlign;      // (Fix 1745) PS_Melee_Parade
+  if(!f.body || f.turnSpeed<=0.f || !(f.state==State::Windup || f.state==State::Strike || parade)) return;
   const Fighter* t = find(f.target);
   if(!t || t->state==State::Dead || !t->body) return;
   const Vec3 p = f.body->position();
@@ -1392,7 +1420,7 @@ bool CombatSystem::boneContact(const Fighter& f, const Fighter& v, HitContactRes
   std::vector<BoneHitCapsule> caps;
   if(!v.anim->boneCapsules(caps) || caps.empty()) return false;
   HitContactResult body = sweepBlade(f.blade,caps);
-  if(v.state==State::Block && v.body && f.body &&
+  if(v.state==State::Block && v.paradeT>=v.paradeAfter && paradeMoveOk(f,v) && v.body && f.body &&
      canParade(v.data,v.body->yaw(),v.body->position(),f.body->position(),tuning_.paradeArc)) {
     std::vector<GuardShape> guards;
     Vec3 ga, gb;
@@ -1411,10 +1439,10 @@ bool CombatSystem::boneContact(const Fighter& f, const Fighter& v, HitContactRes
 // a weapon is not parried with the fists; PierceAttack and HackAttack only with a shield (the port's fighters have
 // neither); a power attack is parried (with the option byte +0x1eb, two weapons in the hands, only with a shield)
 bool CombatSystem::paradeMoveOk(const Fighter& att, const Fighter& vic) const {
-  // CanParadeMoveOf: Pierce and Hack only with a shield (FUN_100040f0(9,2)); CanParade 0x1000d480: with the option
-  // byte +0x1eb the Pierce, Whirl and Finishing attacks are not parried at all
+  // CanParadeMoveOf: Pierce and Hack only with a shield (FUN_100040f0(9,2)). (Fix 1746) CanParade 0x1000d480 names
+  // the Pierce, Whirl and Finishing attacks (with the option byte +0x1eb) too, but as the action of the one parrying
+  // (his own blow is no parade) - the port had refused to parry those of the one striking
   if(att.action==Action::PierceAttack || att.action==Action::HackAttack) { if(!vic.data.shield) return false; }
-  if(tuning_.altParade && (att.action==Action::PierceAttack || att.action==Action::WhirlAttack || att.action==Action::FinishingAttack)) return false;
   // (Fix 1165) CanParadeMoveOf 0x1000d640: with the option byte +0x1eb the PowerAttack of one with a 1H in each hand
   // (FUN_100040f0(2,2) of the one striking) is parried only with a shield (FUN_100040f0(9,2))
   if(tuning_.altParade && att.action==Action::PowerAttack && att.data.dualWield && !vic.data.shield) return false;
@@ -1685,17 +1713,24 @@ Outcome CombatSystem::resolve(Fighter& att, Fighter& vic, const Vec3& point, boo
       }
     return vic.res.damage(amount);
     };
-  // the parade (AssessHit 0x1002c656): CanParade (0x1000d480) - the parade held (IsInParadeMode: raised
-  // paradeReady s ago), the move one that is parried (CanParadeMoveOf 0x1000d640), the one striking in its field of
+  // the parade (AssessHit 0x1002c656): CanParade (0x1000d480) - the parade held (IsInParadeMode: since
+  // paradeAfter, raiseParade), the move one that is parried (CanParadeMoveOf 0x1000d640), the one striking in its field of
   // view. It costs stamina: half the blow before the protection (-(blow/2)); with a shield three quarters of that,
   // the hero with Perk_Shield_2 half of it. What the stamina lacks is taken off the life (AddHitPoints of
   // min(0, SP - cost)). Still alive: ZS_ParadeStumble (strength under 3, the parade held) or ZS_HeavyParadeStumble
   // (3 and more, the parade let go). The one striking gets nothing: no parry, no counter in the scripts
-  const float readyAfter = tuning_.altParade ? tuning_.paradeReadyAlt : tuning_.paradeReady;
-  const bool paradeHeld = vic.state==State::Block && vic.paradeT>=readyAfter;
+  const bool paradeHeld = vic.state==State::Block && vic.paradeT>=vic.paradeAfter;
   if(vic.state==State::Block && !paradeHeld)
     log("fight: the parade of " + vic.data.name + " not held yet (" + std::to_string(int(vic.paradeT*1000.f)) + " of " +
-        std::to_string(int(readyAfter*1000.f)) + " ms, OnAI_Parade): the blow goes in");
+        std::to_string(int(vic.paradeAfter*1000.f)) + " ms, OnAI_Parade): the blow goes in");
+  else if(paradeHeld && !missile_) {      // (Fix 1746) why a held parade does not stop this blow
+    if(!paradeMoveOk(att,vic))
+      log("fight: the parade of " + vic.data.name + " does not stop the " + std::string(att.action==Action::HackAttack ? "HackAttack" :
+          att.action==Action::PierceAttack ? "PierceAttack" : "blow") + " of " + att.data.name + " (gEAction " + std::to_string(gameAction(att.action)) +
+          ", CanParadeMoveOf 0x1000d640" + (isSpecial(att.action) ? ": only with a shield)" : ")"));
+    else if(!canParade(vic.data,vic.body->yaw(),pv,pa,tuning_.paradeArc))
+      log("fight: the parade of " + vic.data.name + " does not stop " + att.data.name + ": not in its field of view (CanParade 0x1000d480)");
+    }
   // A projectile (AssessHit 0x1002c656 with a missile): parried only with a shield (FUN_100040f0(9,2)), the parade
   // held (FUN_1000d870), the shooter in the field of view (FUN_1000de80); it costs the whole blow in stamina, half of
   // it with Perk_Shield_2, then ZS_ParadeStumble as a blow
@@ -2046,6 +2081,7 @@ FighterView CombatSystem::view(FighterId id) const {
   if(f->body) { v.pos = f->body->position(); v.yaw = f->body->yaw(); }
   v.hp = f->res.hp(); v.hpMax = f->res.hpMax(); v.sp = f->res.sp(); v.spMax = f->res.spMax();
   v.blocking = f->state==State::Block;
+  v.paradeHeld = v.blocking && f->paradeT>=f->paradeAfter;
   v.hero = f->data.hero;
   v.unconscious = f->unconscious;
   v.target = f->target;
@@ -2053,6 +2089,7 @@ FighterView CombatSystem::view(FighterId id) const {
   v.push = f->kb.vel;
   v.lieKind = f->lieKind;
   v.downPhase = f->knockDownPhase;
+  if(const Fighter* t = find(f->target)) v.canParadeFoe = paradeMoveOk(*t,*f);   // (Fix 1746)
   v.diedLying = f->state==State::Dead && f->diedLying;
   return v;
   }

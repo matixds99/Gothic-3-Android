@@ -4573,7 +4573,8 @@ nieużywane), `0x101074cc` = 360. Port czyta je w czasie działania (`scriptdll:
 | `FinishingAttack` | 15 | 0 | Raise, Hit, Recover | od razu; zabija po 1,2 s leżącego (AIMode 8) | `_AI_FinishingAttack` 0x10041400, `OnAI_FinishingAttack` 0x10041900 |
 
 - Pliki ruchów: `<Aktor>_Parade_None_<Broń>_P0_<Akcja>_<Faza>_N_Fwd` (para 1H: `_Parade_1H_1H_P0_`, wirowanie 1H: `_Stand_1H_1H_P0_WhirlAttack`).
-  `HackAttack` nie ma plików - **zgad:** gra ruch `PowerAttack` (obrażenia i koszt zostają Hacka: x2, `OnHit` 0x1002c255).
+  `HackAttack` bierze pliki `FinishingAttack` broni dwuręcznej (Fix 1744: tabela nazw `Game.dll`, sekcja „Parada, `HackAttack` i tarcza”);
+  ruch `PowerAttack` zostaje tylko pod przyciskiem bohatera, gdy pliku nie ma [nasze].
 - Parady (`CanParadeMoveOf` 0x1000d640, `CanParade` 0x1000d480): `Pierce` i `Hack` paruje tylko tarcza; z opcją +0x1eb nie paruje się
   `Pierce`, `Whirl`, `Finishing`. Wirowanie (`Whirl`, `SimpleWhirl`) bije dookoła, `Finishing` tylko leżącego.
 - Sterowanie (`OnPlayerAction` 0x10062480): klawisz ataku trzymany razem z klawiszem parady dłużej niż 100 ms to `FinishingAttack`
@@ -4611,7 +4612,7 @@ nieużywane), `0x101074cc` = 360. Port czyta je w czasie działania (`scriptdll:
 `FAI_Active` (0x1004ee00) zwraca także ruchy 6 (`SimpleWhirl`), 10 (`WhirlAttack`), 11 (`PierceAttack`), 14 (`HackAttack`),
 15 (`FinishingAttack`). Port: punktacja w `g3::rules::duelMove`/`freeMove`, wysyłka `combat.input(id, Action::X)`.
 Silnik ciosów (ruchy `*_Parade_*`, koszty, obrażenia): Fix 794–798. Rodzaj wybiera cios tylko, gdy ma jego ruch
-(`MoveSet::special`); `HackAttack` gra ruch `PowerAttack` (plików `HackAttack` w grze nie ma – zgadywane).
+(`MoveSet::special`) i właściwą bronią; `HackAttack` gra pliki `FinishingAttack` (Fix 1744).
 
 ## NPC: reszta `ZS_Attack` (Fix 770–776)
 
@@ -6805,3 +6806,37 @@ trzymania 2 ani 3 z `UseType` 0x2f w ręce), potem:
 `ZS_HangAround_FryMeat` (0x10095490) to `_AI_AniStateAction` 79 i akcja 73, a fajka wodna 79 i 86, czyli stan SitGround: port
 uznawał je za stojące. Port (Fix 1694): siedząca część rutyny zostaje w pozie, ruch trwa. **[nasze]** także z bohaterem za
 plecami i z rzeczą w ręce (życzenie użytkownika); głowa się nie obraca (port nie ma patrzenia postaci).
+
+## Parada, `HackAttack` i tarcza (Fix 1743–1747)
+
+**Kiedy parada trzyma – `_AI_Parade` (0x10046810).** Stan `AniState` 4 (`IsInParadeMode` 0x1000d870) zależy od pozy, w której
+stoi parujący (`GetPrimaryPoseExt` dla akcji 16):
+
+| Lewa ręka | Poza | Co robi |
+|---|---|---|
+| bez tarczy | P0 | `AniState` 4 od razu, bez ruchu |
+| tarcza | P1 | od razu |
+| para 1H albo pięści | P1 | od razu |
+| reszta (tarcza w P0, jedna broń w P1, P2, P3) | | `Parade_Begin` z `OnAI_Parade` (0x10046d80): trzyma po 0,5 s (0x10107468), przy +0x1eb po 0,3 s, a gdy ruch skończy się wcześniej – z jego końcem (0x10046c94) |
+
+Port: `CombatSystem::raiseParade`; `Tuning::altParade` = `[Game] AIMode`. `PS_Melee_Parade` (0x1007f960) ustawia bohatera do celu
+(`SetAlignmentTarget`); szybkość obrotu nieodczytana, w porcie 0,2 s [zgad].
+
+**Czego nie da się sparować – `CanParadeMoveOf` (0x1000d640):** `PierceAttack` (11) i `HackAttack` (14) tylko tarczą (`UseType` 9 w lewej,
+1H w prawej); przy +0x1eb także cios mocy pary broni; pięści tylko pięściami. `CanParade` (0x1000d480): akcja **parującego** ≠ 14, przy
++0x1eb także ≠ 10, 11, 15, a akcja **atakującego** ≠ 9 (`SprintAttack`; port zamienia go w `PowerAttack`, więc da się go sparować).
+Nie ma w porcie: w zwykłej SI parowania samym ciosem `PierceAttack` / `WhirlAttack` / `FinishingAttack` (mają `AniState` 4).
+
+**Kiedy NPC wybiera paradę:** `FUN_10006b30` +0x40 = `gEAction` przeciwnika jest ciosem (cały cios), +0x44 = przeciwnik sięga; wtedy parada,
+obroty i zwykłe ciosy mają po 65 punktów (`FUN_100057d0`), więc ork paruje co któryś cios, nie każdy. `FUN_10004f80` dla akcji 16: gatunki
+0, 1, 2, 5, 8, `AniState` ≠ 4 i `CanParadeMoveOf`. `ZS_Attack_Parade` (0x10017c00) trzyma ją 2000 ms, gdy przeciwnik bije.
+
+**`HackAttack` (`_AI_HackAttack` 0x10042ee0):** `Raise`, −20 wytrzymałości, `Hit` (rani od początku, `OnAI_HackAttack` 0x100433d0), `Recover`.
+Nazwy ruchów: `g_pstrActionString` (`Game.dll` 0x103f75c0, wypełniana od 0x102174d2): 14 i 15 = „FinishingAttack”, 6 i 10 = „WhirlAttack”;
+„TwirlAttack” nie występuje jako nazwa ruchu. Kto może (`FUN_10004f80`): gatunki 0, 1, 2, 5; 14 i 10 – `UseType` 3, 0xc, 0x33, 0x34;
+11 – 1H; 15 – dwuręczna albo 1H; 6 – para 1H.
+
+**Jęk:** `_AI_Die` (0x1003e510) zaczyna się od `StartSaySVM` `DEAD`, przed ruchem umierania; idą przez nią `ZS_Dead` (0x1001b770) i dobijanie.
+
+**Tarcza:** trzecie słowo nazwy ruchu to lewa ręka: `Hero_Stand_Shield_1H_*`, `Hero_Parade_Shield_1H_P1_*`. Koszt parady z tarczą ¾ połowy ciosu,
+z `Perk_Shield_2` połowa (`AssessHit` 0x1002c656).

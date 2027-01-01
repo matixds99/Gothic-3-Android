@@ -148,6 +148,11 @@ struct MoveSet {
   // (Fix 1625) paradeStumble: ParadeStumbleL (gEAction 23), paradeStumbleR: ParadeStumbleR (22) - _AI_ParadeStumble
   // (0x10046f80) plays L when the motion the parrying one plays now has "_L." in its file name, else R
   MoveData paradeBegin, paradeHold, paradeStumble, paradeStumbleR;
+  // (Fix 1745) Parade_Begin from the poses P1, P2, P3 (<Kind>_Stand_<L>_<W>_P1_Parade_Begin_N_Fwd): a parade raised out of a blow
+  std::array<MoveData,3> paradeBeginP;
+  const MoveData& paradeBeginOf(int pose) const {
+    return pose>=2 && pose<=4 && paradeBeginP[size_t(pose-2)].valid ? paradeBeginP[size_t(pose-2)] : paradeBegin;
+    }
   // walking holding the parade: <Kind>_Parade_None_<W>_P0_Move_Walk_N_<Fwd|Back|Left|Right>, per way (fwd back left
   // right); where the kind has none, the legs of walking in the stance (Stand_None_<W>_P0_Move_Walk_N_*) under the
   // arms of holding the parade (the caller mixes them)
@@ -181,8 +186,10 @@ struct MoveSet {
   // missing - Fwd; the pose missing - P0 (the game then fails the command; the port plays the P0 one)
   const Blow& blow(Action a, int combo, int pose = 1) const {
     if(isSpecial(a)) {
-      // no motion of its own (the game's files have no HackAttack): the power attack's (HackAttack) or the plain
-      // blow's - GUESSED stand-in, the damage and the cost stay those of the special attack
+      // no motion of its own: in the game the command does nothing then (sAICombatMoveStart false). OURS for the
+      // player's button: the power attack's (HackAttack) or the plain blow's; an NPC chooses a special attack only with
+      // its motion. (Fix 1744) the motion of HackAttack are the FinishingAttack files: Game.dll names the action 14
+      // "FinishingAttack" as the action 15 (g_pstrActionString 0x103f75c0)
       const auto& sp = special[size_t(int(a)-int(Action::PierceAttack))];
       if(sp.hit.valid) return sp;
       return a==Action::HackAttack ? blows[1][0] : blows[0][0];
@@ -237,11 +244,14 @@ struct Tuning {
   float regenBlockFactor = 1.f;
   // the parade. _AI_Parade (0x10046810) plays Parade_Begin; OnAI_Parade (0x10046d80) makes it hold (AniState 4,
   // which IsInParadeMode 0x1000d870 asks) once the state has run 0.5 s (0x10107468; 0.3 s, 0x10107708, with the
-  // option byte +0x1eb of the engine setup). Before that a blow goes in as on anyone. No parry window, no counter:
+  // option byte +0x1eb of the engine setup), or when the motion ends, if sooner. Before that a blow goes in as on
+  // anyone. (Fix 1745) That is only for a parade that plays Parade_Begin: raised from the pose it is held in (P0
+  // without a shield; P1 with a shield, with two 1H or with the fists) it holds at once. No parry window, no counter:
   // AssessHit (0x1002c48d) has none - the parade holds or it does not
   float paradeReady    = 0.5f;
   float paradeReadyAlt = 0.3f;
-  bool  altParade      = false;       // the option byte +0x1eb of the engine setup (not read from the port's settings)
+  bool  altParade      = false;       // the option byte +0x1eb of the engine setup: [Game] AIMode of ge3.ini (Fix 1745: the caller sets it)
+  float paradeAlign = 0.2f;           // (Fix 1745) the hero raising the parade turned to his target over this long (s) - GUESSED
   float paradeArc   = 1.5708f;        // CanParade: the one striking within its field of view (±90 deg) - the scripts
   float blockDamageFactor = 0.f;      // a blow held on the parade takes no life (AssessHit 0x1002c656) - scripts
   // the jump back

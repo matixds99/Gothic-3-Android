@@ -25,7 +25,10 @@ MotionLookup lookUpFightMotion(const std::string& k, const std::vector<std::stri
       const std::string none = "_none_";
       const auto at = p.find(none,k.size());
       // only the melee motions of the right hand's weapon (UseType 1H beside 1H): not casting, drinking, the bow
-      if(at!=std::string::npos && at==p.find('_',k.size()+1) && word(p,4)==left) all.push_back(p.substr(0,at)+"_"+left+"_"+p.substr(at+none.size()));
+      // (Fix 1747) a shield or a torch in the left hand stands beside a 1H (Hero_Stand_Shield_1H_..., _Torch_1H_...): the
+      // right word asked for is the 1H then, not the left one again - the torch had found none of its own motions
+      const std::string rightOf = left=="shield" || left=="torch" ? std::string("1h") : left;
+      if(at!=std::string::npos && at==p.find('_',k.size()+1) && word(p,4)==rightOf) all.push_back(p.substr(0,at)+"_"+left+"_"+p.substr(at+none.size()));
       }
     // (Fix 1171) a prefix written with the pair's word already (<Actor>_Stand_1H_1H_P0_WhirlAttack_...) is one of
     // the pair's own too: before, it stood after the one-weapon prefixes and the one-weapon file won
@@ -64,7 +67,9 @@ MotionLookup lookUpFightMotion(const std::string& k, const std::vector<std::stri
           return r;
           }
       }
-    if(blowRole) {
+    // (Fix 1747) a shield / a torch: a blow without a file of its own takes the one-weapon one (OURS, the engine plays
+    // nothing - a name not in the archive of this version must not leave the hero without his blow)
+    if(blowRole && left!="shield" && left!="torch") {
       // no stand-in: the command fails in the game (sAICombatMoveStart returns false); a Raise missing - the port
       // plays the Hit at once, a Hit missing - the role is empty
       r.pick = MotionPick::PairNoBlow;

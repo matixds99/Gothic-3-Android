@@ -130,7 +130,12 @@ combat::MoveSet World::fightMoves(const std::string& k, const std::vector<std::u
       }
   ms.useType = ws[0]=="1h" ? 2 : ws[0]=="2h" ? 3 : ws[0]=="fist" ? 8 : 0;
   auto stand  = [&](const std::string& act) { std::vector<std::string> v; for(auto& w:ws) v.push_back(k+"_stand_none_"+w+"_p0_"+act); return v; };
-  auto parade = [&](const std::string& act) { std::vector<std::string> v; for(auto& w:ws) v.push_back(k+"_parade_none_"+w+"_p0_"+act); return v; };
+  auto parade = [&](const std::string& act) {
+    std::vector<std::string> v;
+    if(left=="shield") for(auto& w:ws) v.push_back(k+"_parade_none_"+w+"_p1_"+act);      // (Fix 1747) held in P1 with a shield
+    for(auto& w:ws) v.push_back(k+"_parade_none_"+w+"_p0_"+act);
+    return v;
+    };
   // the plain blows of the combination: forward, from the left, from the right (Attack_Raise / _Hit / _Recover)
   const char* sides[3] = {"fwd","left","right"};
   const int recFwd = first(stand("attack_recover_n_fwd_"));
@@ -158,15 +163,21 @@ combat::MoveSet World::fightMoves(const std::string& k, const std::vector<std::u
       }
   }
   // the special attacks (Fix 794): <Actor>_Parade_None_<W>_P0_<Act>_<Phase>_N_Fwd (a pair of one-handers:
-  // _Parade_1H_1H_P0_ and, for the whirl, _Stand_1H_1H_P0_). SimpleWhirl (gEAction 6) is the TwirlAttack of the files;
-  // the files have no HackAttack - the power attack's motion stands in for it (see MoveSet::blow)
+  // _Parade_1H_1H_P0_ and, for the whirl, _Stand_1H_1H_P0_). SimpleWhirl (gEAction 6) is the TwirlAttack of the files
+  // (GUESSED: Game.dll names the action 6 "WhirlAttack"). (Fix 1744) HackAttack (14): its name in the table of
+  // Game.dll (g_pstrActionString 0x103f75c0) is "FinishingAttack", as of the action 15 - so the files of the two-handed
+  // FinishingAttack, with their Raise. Only a two-handed weapon strikes it (FUN_10004f80 case 14), so only its files
   {
-    static const char* names[5] = {"pierceattack","hackattack","twirlattack","whirlattack","finishingattack"};
+    static const char* names[5] = {"pierceattack","finishingattack","twirlattack","whirlattack","finishingattack"};
+    static const char* label[5] = {"pierceattack","hackattack","twirlattack","whirlattack","finishingattack"};
     int found = 0;
     std::string specialLog;
     for(int i=0; i<5; ++i) {
       std::vector<std::string> pre;
       for(auto& w:ws) {
+        if(i==1 && w!="2h") continue;
+        // (Fix 1747) with a shield the parade is held in P1 (IsInParadePose 0x1000d980) and the special attacks begin there
+        if(left=="shield") pre.push_back(k+"_parade_none_"+w+"_p1_"+names[i]+"_");
         pre.push_back(k+"_parade_none_"+w+"_p0_"+names[i]+"_");
         pre.push_back(k+"_parade_"+w+"_"+w+"_p0_"+names[i]+"_");
         pre.push_back(k+"_stand_"+w+"_"+w+"_p0_"+names[i]+"_");
@@ -190,8 +201,9 @@ combat::MoveSet World::fightMoves(const std::string& k, const std::vector<std::u
         std::string stem = hitName.substr(0,at);
         // the Recover begins in the pose the Hit ends in (sAICombatMoveStartRecover 0x1016e360: GetPrimaryPoseExt), so after
         // ..._P0_PierceAttack_Hit_..._P1 comes ..._P1_PierceAttack_Recover (Fix 1742)
-        if(ph==std::string("recover") && b.hit.endPose!=1)
-          if(const auto p0 = stem.find("_p0_"); p0!=std::string::npos) stem.replace(p0,4,"_p"+std::to_string(b.hit.endPose-1)+"_");
+        if(ph==std::string("recover"))
+          for(const char* from:{"_p0_","_p1_"})
+            if(const auto p0 = stem.find(from); p0!=std::string::npos) { stem.replace(p0,4,"_p"+std::to_string(b.hit.endPose-1)+"_"); break; }
         return data(first({stem+"_"+ph+"_n_fwd_"},&name));
         };
       std::string raiseName, recoverName;
@@ -201,7 +213,7 @@ combat::MoveSet World::fightMoves(const std::string& k, const std::vector<std::u
         ++found;
         auto part = [](const combat::MoveData& m, const std::string& name) {
           return m.valid ? name + " " + std::to_string(int(m.duration*1000.f)) + " ms" : std::string("none"); };
-        specialLog += std::string("\n  ") + names[i] + ": Raise " + part(b.raise,raiseName) + ", Hit " + part(b.hit,hitName) + ", Recover " +
+        specialLog += std::string("\n  ") + label[i] + ": Raise " + part(b.raise,raiseName) + ", Hit " + part(b.hit,hitName) + ", Recover " +
                       part(b.recover,recoverName) + " (Fix 1740)";
         }
       }
@@ -216,7 +228,7 @@ combat::MoveSet World::fightMoves(const std::string& k, const std::vector<std::u
   const size_t recPair = recFiles.size();
   // (Fix 1175) the pair: only its own Recovers - the engine names the Recover with the left hand's UseType and falls
   // back only to its Fwd side (recoverAfter), never to the one-weapon one
-  if(left=="none")
+  if(left=="none" || (recFiles.empty() && left!="1h"))      // (Fix 1747: a shield / a torch without files of its own)
     for(auto& f:vfs.findPrefix(k+"_stand_none_"+ws[0]+"_p")) recFiles.push_back(f);
   int recFromPair = 0;
   for(size_t rf=0; rf<recFiles.size(); ++rf) {
@@ -256,6 +268,11 @@ combat::MoveSet World::fightMoves(const std::string& k, const std::vector<std::u
     posedLog += " P" + std::to_string(p) + " " + std::to_string(n);
     }
   ms.paradeBegin   = data(first(stand("parade_begin_n_fwd_")));
+  for(int p=1; p<=3; ++p) {      // (Fix 1745) raised out of the pose a blow has left the body in
+    std::vector<std::string> v;
+    for(auto& w:ws) v.push_back(k+"_stand_none_"+w+"_p"+std::to_string(p)+"_parade_begin_n_fwd_");
+    ms.paradeBeginP[size_t(p-1)] = data(first(v));
+    }
   ms.paradeHold    = data(first(parade("move_stand_n_fwd_")));
   ms.paradeStumble = data(first(parade("paradestumblel_hit_n_fwd_")));
   ms.paradeStumbleR = data(first(parade("paradestumbler_hit_n_fwd_")));    // (Fix 1625)
@@ -457,7 +474,7 @@ combat::MoveSet World::fightMoves(const std::string& k, const std::vector<std::u
   log += " weapon " + ws[0] + ", poses:" + posedLog + " (attack" + poseChain + "), recovers " + std::to_string(ms.recovers.size()) + ", blows " + std::to_string(blows) + "/3, power " + has(ms.blows[1][0].hit) +
          ", quick " + has(ms.blows[2][0].hit) + has(ms.blows[2][1].hit) + ", recover " + has(ms.blows[0][0].recover) +
          ", pierce stumble " + has(ms.pierceStumble) +
-         ", parade " + has(ms.paradeBegin) + has(ms.paradeHold) + has(ms.paradeStumble) + has(ms.paradeStumbleR) +
+         ", parade " + has(ms.paradeBegin) + has(ms.paradeBeginP[0]) + has(ms.paradeBeginP[1]) + has(ms.paradeBeginP[2]) + "/" + has(ms.paradeHold) + has(ms.paradeStumble) + has(ms.paradeStumbleR) +
          ", parade walk " + has(ms.paradeWalk[0]) + has(ms.paradeWalk[1]) + has(ms.paradeWalk[2]) + has(ms.paradeWalk[3]) +
          ", stance walk " + has(ms.stanceWalk[0]) + has(ms.stanceWalk[1]) + has(ms.stanceWalk[2]) + has(ms.stanceWalk[3]) +
          ", reel " + has(ms.quickStumble) +
@@ -485,7 +502,7 @@ combat::MoveSet World::fightMoves(const std::string& k, const std::vector<std::u
            ", sit " + sitDownName + " / " + sitUpName + ", lying " + fileOf(ms.dead) +
            "; without a file of the pair " + std::to_string(nMiss) + ":" + (nMiss ? miss : std::string(" none"));
     // (Fix 1175) the set of the pair role by role: the file each took (as named / by its Fwd side), the stand-ins
-    log += "\n" + k + " two 1H set (Fix 1175, sAICombatMoveStart 0x1016abb0: the pair's name, else its Fwd side, else none): roles of the pair " +
+    log += "\n" + k + (left=="1h" ? std::string(" two 1H") : " " + left + " and 1H") + " set (Fix 1175, sAICombatMoveStart 0x1016abb0: the pair's name, else its Fwd side, else none): roles of the pair " +
            std::to_string(pairRoles.size()) + ":";
     std::unordered_set<std::string> once;
     for(auto& r:pairRoles) if(once.insert(r).second) log += " " + r + ";";
@@ -736,14 +753,24 @@ struct World::FightImpl : combat::ICombatWorldQuery, combat::ICombatEvents {
     float rnd() { rng = rng*1664525u+1013904223u; return float(rng>>8)/float(1u<<24); }
     bool  has(int kind, int c = 0) const { return moves && moves->blows[size_t(kind)][size_t(c)].hit.valid; }
     // special blows (gEAction 11 Pierce, 14 Hack, 6 SimpleWhirl, 10 Whirl): the game's command fails without the motion,
-    // so a kind may choose one only with its own <Kind>_Parade_None_<W>_P0_<Act> files (MoveSet::special). HackAttack has
-    // no files in the archives at all: CombatSystem plays it on the PowerAttack motion (MoveSet::blow) - GUESSED stand-in
+    // so a kind may choose one only with its own <Kind>_Parade_None_<W>_P0_<Act> files (MoveSet::special). (Fix 1744)
+    // and only as FUN_10004f80 (CanDo) lets it: the species 0, 1, 2, 5 (people, orcs, undead), Pierce with a 1H
+    // (FUN_10004260), Hack and Whirl with a two-handed weapon (UseType 3, 12, 51, 52: FUN_100030c0), Finishing with either.
+    // SimpleWhirl needs a 1H in each hand there (FUN_100040f0(2,2)): the NPCs of the port hold one weapon - never
+    int   weaponUse = -1;                 // gEUseType of the weapon in its hand (-1 not known: by the motions alone)
+    bool  weaponAllows(int act) const {
+      if(act==6) return false;
+      if(act!=10 && act!=11 && act!=14 && act!=15) return true;
+      if(!(species>=0 && (species<3 || species==5))) return false;
+      if(weaponUse<0) return true;
+      const bool twoH = weaponUse==3 || weaponUse==12 || weaponUse==51 || weaponUse==52;
+      return act==11 ? weaponUse==2 : act==15 ? twoH || weaponUse==2 : twoH;
+      }
     bool  hasSpecial(int act) const {
-      if(!moves) return false;
+      if(!moves || !weaponAllows(act)) return false;
       const int k = act==11 ? 0 : act==14 ? 1 : act==6 ? 2 : act==10 ? 3 : act==15 ? 4 : -1;
       if(k<0) return false;
-      if(moves->special[size_t(k)].hit.valid) return true;
-      return act==14 && has(1);
+      return moves->special[size_t(k)].hit.valid;
       }
     // the speed (cm/s) of walking this way (0 fwd, 1 back, 2 left, 3 right) as the motion of the stance names it
     float stepSpeed(int way) const {
@@ -785,7 +812,7 @@ struct World::FightImpl : combat::ICombatWorldQuery, combat::ICombatEvents {
         int fa = combat::gameAction(foe.action); if(fa==0) fa = 1;
         if(dist<=g3::rules::classicAttackRange(foeSpecies,fa)) {
           g3::rules::DuelChoice c;
-          c.classic = true; c.chance = chance; c.canParade = parades; c.canBack = canBack; c.canSide = canLeft || canRight; c.canMove = true;
+          c.classic = true; c.chance = chance; c.canParade = parades && self.canParadeFoe; c.canBack = canBack; c.canSide = canLeft || canRight; c.canMove = true;
           c.mistake = mistake; c.reach = dist<=reach+40.f;
           const int m = g3::rules::duelMove(c,roll);
           if(m!=0) return m;
@@ -884,7 +911,8 @@ struct World::FightImpl : combat::ICombatWorldQuery, combat::ICombatEvents {
       if(coming) {
         g3::rules::DuelChoice c;
         c.reach = near; c.recovering = recovering; c.lastMove = lastMove;
-        c.canParade = parades; c.canAttack = canAttack;
+        c.canParade = parades && self.canParadeFoe;      // (Fix 1746) FUN_10004f80 case 0x10: CanParadeMoveOf of the foe's move
+        c.canAttack = canAttack;
         c.canPower = canAttack && has(1); c.canQuick = canAttack && has(2);
         c.canMove = true; c.canBack = canBack; c.canSide = canLeft || canRight; c.mistake = mistake;
         for(int a:{6,10,11,14}) c.canSpecial[a] = hasSpecial(a);
@@ -958,24 +986,20 @@ struct World::FightImpl : combat::ICombatWorldQuery, combat::ICombatEvents {
       const bool  near = dist<=reach+40.f;
       // the foe's blow coming and aimed at it (it faces it)
       const bool foeFaces = dist>1.f && combat::dot(combat::forwardOf(foe->yaw),d*(-1.f/dist))>0.5f;
-      const bool foeStrikes = foe->state==State::Windup || (foe->state==State::Strike && foe->stateTime<0.15f);
+      // (Fix 1746) FUN_10006b30 (+0x40): the gEAction of the foe is a blow - through the whole of it, not only its first
+      // 0.15 s (that was ours: an orc deciding later in the swing never thought of the parade)
+      const bool foeStrikes = foe->state==State::Windup || foe->state==State::Strike;
       const bool coming   = near && foeFaces && foeStrikes;
       if(self.state==State::Block) {
         holdT += dt;
-        if(extended) {
-          // ZS_Attack_Parade (0x10017c00): after _AI_Parade, when the foe's action is a blow (1-6, 9-11, 14) it waits
-          // 2000 ms (sAIWaitInstr) - the parade is held at least so long; then the loop asks again (here: when the foe
-          // no more strikes, after OnAI_Parade's 0.5 s, 0x10107468)
-          const float hold = std::max(holdMin,combat::Tuning{}.paradeReady);
-          if(holdT<hold || coming) return Action::None;
-          const int move = select(self,*foe,dist,false);
-          if(move==16) { holdT = hold-0.2f; return Action::None; }      // the parade again: it stays up
-          holdT = 0; wait = std::min(wait,0.15f);
-          return Action::BlockRelease;
-          }
-        // (let go only once it has held: OnAI_Parade makes it hold after 0.5 s - the 0.35 s after that is ours)
-        if(!coming && holdT>combat::Tuning{}.paradeReady+0.35f) { holdT = 0; wait = std::min(wait,0.15f); return Action::BlockRelease; }
-        return Action::None;
+        // ZS_Attack_Parade (0x10017c00), both A.I.s: after _AI_Parade, when the foe's action is a blow (1-6, 9-11, 14) it
+        // waits 2000 ms (sAIWaitInstr) - the parade is held at least so long; then the loop asks again (here: when the
+        // foe no more strikes; (Fix 1745) the parade itself may hold at once, so its 0.5 s is no longer waited for)
+        if(holdT<holdMin || !self.paradeHeld || coming) return Action::None;
+        const int move = select(self,*foe,dist,false);
+        if(move==16) { holdT = holdMin-0.2f; return Action::None; }      // the parade again: it stays up
+        holdT = 0; wait = std::min(wait,0.15f);
+        return Action::BlockRelease;
         }
       if(self.state==State::Strike) {
         // the next blow of the combination now and then (the better ones more often)
@@ -1820,7 +1844,7 @@ struct World::FightImpl : combat::ICombatWorldQuery, combat::ICombatEvents {
       }
     }
   void onKill(const combat::HitEvent& e) override {
-    shout(e.victim,"dead");
+    if(e.victim==hero) shout(hero,"dead");
     // Fix 809: ZS_Attack_End of the killer (a person), its target dead (AIMode 9): StartSayAttackEnd
     if(const int vi = whoOf(e.victim), ai = whoOf(e.attacker); vi!=-2 && ai>=0 && w.attackEnd) w.attackEnd(ai,vi,true);
     if(auto* s = slotOf(e.victim)) {
@@ -1847,6 +1871,10 @@ struct World::FightImpl : combat::ICombatWorldQuery, combat::ICombatEvents {
     if(auto* s = slotOf(id)) { auto& n = w.npcs[s->npc]; n.hp = hp; n.hpMax = hpMax; }
     }
   void onDeath(combat::FighterId victim, combat::FighterId killer) override {
+    // (Fix 1743) _AI_Die (0x1003e510), the first thing it does: StartSaySVM DEAD, before its motion - so one finished off
+    // lying on the ground (ZS_Dead 0x1001b770 -> _AI_Die) groans too, and one killed by a script. Before, only the killing
+    // blow on one standing said it (onKill; the hero's deaths still say it where they happen)
+    if(victim!=hero) shout(victim,"dead");
     if(victim==hero) {
       heroDead = true;
       if(w.onLog) w.onLog("fight: the hero is killed by " + (killer==combat::kNone ? std::string("no one (Kill of a script or the world: lava, a fall - Fix 1401)") : nameOf(killer)));
@@ -2059,6 +2087,7 @@ struct World::FightImpl : combat::ICombatWorldQuery, combat::ICombatEvents {
     s.brain->selfName = d.name;
     s.brain->log = [this](const std::string& line) { if(w.onLog) w.onLog("fight: " + line); };
     s.brain->parades = d.canParade;
+    s.brain->weaponUse = n.weapon ? n.weaponUseType : 8;      // (Fix 1744)
     s.id = cs->add(d,weaponOf(n),moves ? *moves : none,s.body.get(),s.anim.get(),s.brain.get());
     cs->setResources(s.id,n.hp,n.hpMax,100.f,100.f);
     if(d.staffParade && w.onLog)
@@ -3071,7 +3100,12 @@ void World::fightUpdate(float dt, Float3& heroPos, float& heroYaw, HeroFight& hf
     // (Fix 1438) [nasze] with two 1H quick taps during a blow: the PowerAttack each time (the user's wish)
     auto t = fightImpl->cs->tuning();
     t.dualTapPower = true;
+    // (Fix 1745) the option byte +0x1eb of eSSetupEngine is [Game] AIMode of ge3.ini: the parade that plays Parade_Begin
+    // holds after 0.3 s, a power attack of two 1H parried only with a shield (CanParadeMoveOf)
+    t.altParade = aiModeCP;
     fightImpl->cs->setTuning(t);
+    if(onLog) onLog(std::string("fight: the parade (_AI_Parade 0x10046810): at once from the stance, else after Parade_Begin, at most ") +
+                    (aiModeCP ? "300 ms (AIMode on)" : "500 ms (AIMode off)") + " (Fix 1745)");
     if(onLog) onLog("fight: two 1H - a tap during a blow is the next PowerAttack (ours, Fix 1438); the key let go in a PowerAttack as the game (Fix 1437)");
     }
   auto& F  = *fightImpl;
@@ -3514,6 +3548,7 @@ void World::fightUpdate(float dt, Float3& heroPos, float& heroYaw, HeroFight& hf
       }
     auto d = F.dataOf(s.npc);
     s.brain->extended = aiModeCP;
+    s.brain->weaponUse = npcs[s.npc].weapon ? npcs[s.npc].weaponUseType : 8;      // (Fix 1744)
     s.brain->heroParty = npcCompanion(s.npc);
     {
       // what ZS_Attack reads of the world (OnAttack 0x100147c0, FUN_10010240, Entity::CanEvade): the clock, the reason, the

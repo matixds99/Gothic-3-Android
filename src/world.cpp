@@ -1070,6 +1070,33 @@ void World::loadHeroMotions() {
                "; drawing the 1H beside it " + std::to_string(a.drawBeginT) + "/" + std::to_string(a.drawEndT) + "; fight: " +
                (heroMovesTorch.blows[0][0].hit.valid ? "yes" : "no blow") + "\n";
     heroLog += "hero torch fight motions (Fix 1454): " + tl + "\n";
+    // (Fix 1747) a shield in the left hand: the motions of GetAniName with the UseType of the left hand, Shield
+    // (Hero_Stand_Shield_1H_*, Hero_Parade_Shield_1H_P1_*: the parade with a shield is held in P1, IsInParadePose
+    // 0x1000d980). Before, he fought with the motions of one weapon, the shield only carried along
+    loadSet("hero_stand_shield_1h_p0_",a.shield1HSet);
+    a.shield1HOwn = own(a.shield1HSet);
+    fillFrom(a.shield1HSet,a.singleSet);
+    std::string sl;
+    heroMovesShield = fightMoves("hero",a.motions,[&](const std::string& f) {
+      const bool loop = f.find("_move_")!=std::string::npos || f.find("_loop")!=std::string::npos;
+      return add(f,0,!loop);
+      },sl,"shield");
+    for(auto& pw:heroMovesShield.paradeWalk)
+      if(pw.valid && size_t(pw.clip)<a.speed.size() && pw.speed>0.f) a.speed[size_t(pw.clip)] = pw.speed;
+    {
+      std::unordered_set<std::string> have;
+      for(auto& m:a.motions) if(m) have.insert(m->name);
+      std::string left;
+      int ns = 0, nl = 0;
+      for(auto& f:vfs.findPrefix("hero_"))
+        if(f.ends_with(".xmot") && f.find("_shield_")!=std::string::npos) {
+          ++ns;
+          if(!have.count(f)) { ++nl; left += " " + f; }
+          }
+      heroLog += "hero shield motions (Fix 1747): moving " + std::to_string(a.shield1HOwn) + " of 10 own (Hero_Stand_Shield_1H_P0_Move_*), files with a shield " +
+                 std::to_string(ns) + ", not used " + std::to_string(nl) + ":" + left + "\n";
+      heroLog += "hero shield fight motions (Fix 1747): " + sl + "\n";
+    }
     // (Fix 1460) the 2H: its moving set (what it lacks: the 1H one), drawing it, its fight
     loadSet("hero_stand_none_2h_p0_",a.twoHSet);
     a.twoHOwn = own(a.twoHSet);
@@ -4725,7 +4752,11 @@ bool World::heroToggleWeapon() {
 
 void World::setHeroShield(const std::string& meshName) {
   heroShield = meshName.empty() ? nullptr : mesh(meshName);
-  if(heroAnim) heroAnim->shieldWorn = heroShield!=nullptr;
+  if(heroAnim) {
+    const bool was = heroAnim->shieldWorn;
+    heroAnim->shieldWorn = heroShield!=nullptr;
+    if(was!=heroAnim->shieldWorn) heroWeaponSets("the shield");      // (Fix 1747) its motions, moving and fighting
+    }
   if(onLog && !meshName.empty())
     onLog("hero shield " + meshName + (heroShield ? "" : ": model missing"));
   }

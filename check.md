@@ -11,7 +11,13 @@ Zasady:
 
 ## Postacie i walka
 
-- Fix 1740–1742 (kompiluje się, w grze nie sprawdzone): dobić leżącego orka i człowieka jedną bronią, dwuręczną i dwiema, z bliska i z 3 m. Jeden ruch, miecz w środek ciała, przeciwnik ginie w chwili
+- Fix 1743–1747 (kompiluje się, w grze nie sprawdzone): jęk, parada i tarcza.
+  - dobity ork jęczy: `<ork> StartSaySVM dead`; przy `sounds svm_…_dead: 0 files` trzeba listy plików głosu;
+  - parada bohatera: `raises the parade from P0: it holds at once`, potem `holds the blow of …`; gdy cios przejdzie, `does not stop the HackAttack … only with a shield`;
+  - `HackAttack` orka ma zamach (`hackattack: Raise … Hit …` przy starcie, także w zestawie orka);
+  - ork paruje co któryś cios: `Orc_… raises the parade` i `Orc_… holds the blow of PC_Hero`. Jeśli dalej rzadziej niż na PC – log loggera z PC;
+  - tarcza: `hero shield motions (Fix 1747)`, ile plików i które nieużyte; jak wygląda chód, ciosy i parada z tarczą; z pochodnią i mieczem to samo.
+- ~~Fix 1740–1742, jedna broń~~ – działa według użytkownika (1.01.2027). Zostają dwuręczna, dwie bronie i ludzie: dobić leżącego orka i człowieka jedną bronią, dwuręczną i dwiema, z bliska i z 3 m. Jeden ruch, miecz w środek ciała, przeciwnik ginie w chwili
   pchnięcia i nie wstaje. Log: `FinishingAttack: N cm from the one lying, the thrust comes down at 200 cm: steps N cm back/forward`, `killed lying (…)`. Przy starcie pliki ciosów: `(Fix 1740)`.
   Obejrzeć też `PierceAttack`, `SimpleWhirl` i `WhirlAttack` (jedna broń, dwuręczna, orkowie): mają teraz `Raise`/`Recover` tylko ze swojej nazwy.
 - Fix 1713 (kompiluje się, w grze nie sprawdzone): ognik w domu, na podwórku i w Reddock niczego nie bierze; poza osadą, siarkę w kopalni i rośliny na

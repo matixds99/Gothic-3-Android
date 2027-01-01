@@ -17,7 +17,10 @@ Zasady:
 - Encje wyłączone w pliku świata (`Enabled` = 0, Fix 1676): log z 1.01.2027 ma dwie grupy, przy -75900,3200,38500 i -76600,3600,40500 (wóz, kufle, wiadra, beczki, skrzynie, worki, talerze). Gra ich nie rysuje, dopóki ktoś ich nie włączy: znaleźć w DLL, kto to robi, i dopiero wtedy ukryć.
 - ~~Morze: cienkie jasne kreski (słabsze po Fix 1677) – obejrzeć prawdziwe mapy `G3_Special_Water_01_Normal_01/03/04`.~~ Fix 1679: to fale przyboju z gry, `Normal_04`.
 - Padanie od ciosu w plecy: gra ma osobne ruchy `LieKnockDown_Begin_N_Back` i `LieKnockOut_Begin_N_Back` (ludzie i orkowie, próbki z 1.01.2027), port zawsze gra `N_Fwd`. Do nich `…_Die_Begin_N_Back`.
-- Ciosy specjalne z pozy P1 (`Hero_Parade_1H_1H_P1_PierceAttack_…`, `…_P1_FinishingAttack_…`, tarcza `Shield_1H_P1`): gra bierze ruch z pozy, w której bohater stoi, port zawsze P0.
+- Ciosy specjalne z pozy P1 (`Hero_Parade_1H_1H_P1_PierceAttack_…`, `…_P1_FinishingAttack_…`, tarcza `Shield_1H_P1`): gra bierze ruch z pozy, w której bohater stoi, port zawsze P0. Tarcza: Fix 1747 (najpierw P1).
+- Parada: w zwykłej SI (`AIMode` wyłączone) parują też `PierceAttack` / `WhirlAttack` / `FinishingAttack` w trakcie ruchu, a `SprintAttack` przy włączonej nie daje się sparować (`CanParade` 0x1000d480). Postawa bohatera z tarczą po paradzie (P1) – port wraca do P0, więc każda parada zaczyna się od `Parade_Begin`.
+- `SimpleWhirl` (akcja 6): `Game.dll` nazywa go `WhirlAttack`, port gra pliki `TwirlAttack`, których żadna DLL nie woła po nazwie. Sprawdzić, co gra pokazuje na PC.
+- NPC z tarczą i z dwiema broniami: port nie zna ich lewej ręki (parada tarczą, `SimpleWhirl`, ruchy `Shield_1H` / `1H_1H`).
 - ~~Powieszeni w Gocie (`Gotha_Hang`): szubienica i poza powieszonego~~ – to nie ludzie, tylko punkty świata (Fix 1739).
 - ~~Oczy NPC jako szare owale bez tęczówki~~ (Fix 1368: głowy z wariantem; zrzuty 21.12 z tęczówkami).
 - ~~Twarz Miltena: obrazek `…_New_S1` z materiału nie pasuje do siatki głowy~~ (Fix 1373: obrazek siatki).

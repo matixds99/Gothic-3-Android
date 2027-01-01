@@ -48,18 +48,20 @@ void World::heroWeaponSets(const char* why) {
   a.drawBegin = draw2 ? a.drawBegin2H : drawT ? a.drawBeginT : a.drawBegin1H;
   a.drawEnd   = draw2 ? a.drawEnd2H   : drawT ? a.drawEndT   : a.drawEnd1H;
   auto& target = a.rangedKind==0 ? a.sets[1] : a.meleeSet;
-  target = twoH ? a.twoHSet : torch && a.torch1HOwn>0 ? a.torch1HSet : a.offWorn ? a.dualSet : a.singleSet;
+  const bool shield = !both && !torch && !a.offWorn && a.shieldWorn;      // (Fix 1747)
+  target = twoH ? a.twoHSet : torch && a.torch1HOwn>0 ? a.torch1HSet : a.offWorn ? a.dualSet : shield && a.shield1HOwn>0 ? a.shield1HSet : a.singleSet;
   if(a.rangedKind==0 && a.stance==1) useSet(a,1);
   a.waterMode = -1;     // the moving mode picked again
   const bool fight2 = both && heroMoves2H.useType==3 && heroMoves2H.blows[0][0].hit.valid;
   const bool fightT = torch && (heroMovesTorch.blows[0][0].hit.valid || heroMovesTorch.paradeBegin.valid);
   heroMovesAreDual = !both && !torch && a.offWorn && (heroMovesDual.blows[0][0].hit.valid || heroMovesDual.paradeBegin.valid);
-  heroMoves = fight2 ? heroMoves2H : fightT ? heroMovesTorch : heroMovesAreDual ? heroMovesDual : heroMovesSingle;
+  const bool fightS = shield && (heroMovesShield.blows[0][0].hit.valid || heroMovesShield.paradeBegin.valid);
+  heroMoves = fight2 ? heroMoves2H : fightT ? heroMovesTorch : heroMovesAreDual ? heroMovesDual : fightS ? heroMovesShield : heroMovesSingle;
   heroMovesChanged = true;
   if(onLog) onLog(std::string("hero weapon motions (") + why + ", useType " + std::to_string(heroHandUseType) + "): moving " +
-                  (twoH ? "Hero_Stand_None_2H" : torch && a.torch1HOwn>0 ? "Hero_Stand_Torch_1H" : a.offWorn ? "two 1H" : "Hero_Stand_None_1H") +
+                  (twoH ? "Hero_Stand_None_2H" : torch && a.torch1HOwn>0 ? "Hero_Stand_Torch_1H" : a.offWorn ? "two 1H" : shield && a.shield1HOwn>0 ? "Hero_Stand_Shield_1H" : "Hero_Stand_None_1H") +
                   ", drawing " + (draw2 ? "Hero_Stand_None_2H Hold" : drawT ? "Hero_Stand_Torch_1H HoldRight" : "Hero_Stand_None_1H HoldRight") +
-                  ", fight " + (fight2 ? "2H" : fightT ? "torch and 1H" : heroMovesAreDual ? "two 1H" : "one weapon") +
+                  ", fight " + (fight2 ? "2H" : fightT ? "torch and 1H" : heroMovesAreDual ? "two 1H" : fightS ? "shield and 1H" : "one weapon") +
                   (both && !twoH ? " (no 2H moving set in the files - the 1H's)" : "") + " (Fix 1454/1460)");
   }
 

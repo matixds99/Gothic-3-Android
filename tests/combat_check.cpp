@@ -1408,9 +1408,76 @@ int main() {
     expect(d.cs.view(d.orc).state==State::Dead && d.cs.resources(d.orc)->hp()==0.f && d.ev.deaths==1,
            "an explicit script kill still kills a protected person");
   }
-  std::printf("-- a parade raised too late (OnAI_Parade: it holds after 0.5 s)\n");
+  // Fix 1745: _AI_Parade (0x10046810) - raised from the stance (P0, no shield) the parade holds at once: before, the port
+  // waited 0.5 s every time and this blow went in (the user: no way to parry an orc)
+  std::printf("-- Fix 1745: a parade raised 0.15 s before the weapon harms, from the stance: it holds at once\n");
   {
     Duel d;
+    d.cs.input(d.hero,Action::Attack);
+    d.run(0.1f);
+    d.cs.input(d.orc,Action::BlockPress);
+    d.run(0.6f);
+    expect(d.saw(Outcome::Blocked) && !d.saw(Outcome::Hit) && d.cs.resources(d.orc)->hp()==200.f,"the blow is parried");
+  }
+  {
+    // the hero the same against the orc
+    Duel d;
+    d.cs.input(d.orc,Action::Attack);
+    d.run(0.1f);
+    d.cs.input(d.hero,Action::BlockPress);
+    d.run(0.8f);
+    expect(d.saw(Outcome::Blocked) && d.cs.resources(d.hero)->hp()==200.f,"the hero parries the blow of an orc");
+  }
+  std::printf("-- Fix 1745/1747: with a shield from P0 Parade_Begin plays first: at most 0.5 s, 0.3 s with AIMode\n");
+  for(int alt=0; alt<2; ++alt) {
+    MoveSet hm;
+    hm.paradeBegin.valid = true; hm.paradeBegin.clip = 50; hm.paradeBegin.duration = 2.f;
+    hm.paradeHold.valid = true;  hm.paradeHold.clip = 51;  hm.paradeHold.duration = 1.f;
+    Duel d(200,80.f,true,{},false,hm);
+    { auto t = d.cs.tuning(); t.altParade = alt!=0; d.cs.setTuning(t); }
+    FighterData h = *d.cs.dataOf(d.hero); h.shield = true; d.cs.setData(d.hero,h);
+    d.cs.input(d.hero,Action::BlockPress);
+    d.cs.update(1.f/60.f);
+    expect(!d.ha.clips.empty() && d.ha.clips.back()==50 && !d.cs.view(d.hero).paradeHeld,"Parade_Begin plays, not held yet");
+    d.run(0.35f);
+    expect(d.cs.view(d.hero).paradeHeld==(alt!=0),alt ? "held after 0.3 s (AIMode on)" : "after 0.35 s not held yet (AIMode off)");
+    d.run(0.25f);
+    expect(d.cs.view(d.hero).paradeHeld,"held");
+  }
+  {
+    // no shield: the holding motion at once, no Parade_Begin
+    MoveSet hm;
+    hm.paradeBegin.valid = true; hm.paradeBegin.clip = 50; hm.paradeBegin.duration = 2.f;
+    hm.paradeHold.valid = true;  hm.paradeHold.clip = 51;  hm.paradeHold.duration = 1.f;
+    Duel d(200,80.f,true,{},false,hm);
+    d.cs.input(d.hero,Action::BlockPress);
+    d.cs.update(1.f/60.f);
+    expect(!d.ha.clips.empty() && d.ha.clips.back()==51 && d.cs.view(d.hero).paradeHeld,"without a shield the parade is held from its first frame");
+  }
+  std::printf("-- Fix 1744/1746: HackAttack has a Raise and only a shield parries it (CanParadeMoveOf 0x1000d640)\n");
+  for(int shield=0; shield<2; ++shield) {
+    MoveSet om;
+    auto& hk = om.special[1];
+    hk.raise.valid = true; hk.raise.clip = 60; hk.raise.duration = 0.56f;
+    hk.hit.valid = true;   hk.hit.clip = 61;   hk.hit.duration = 0.6f; hk.hit.moveLength = 50.f;
+    Duel d(200,80.f,false,om);
+    FighterData h = *d.cs.dataOf(d.hero); h.shield = shield!=0; d.cs.setData(d.hero,h);
+    d.cs.input(d.hero,Action::BlockPress);
+    d.run(0.6f);
+    d.cs.input(d.orc,Action::HackAttack);
+    d.cs.update(1.f/60.f);
+    expect(d.cs.view(d.orc).state==State::Windup && !d.oa.clips.empty() && d.oa.clips.back()==60,"the Raise of the HackAttack plays first");
+    expect(d.cs.view(d.hero).canParadeFoe==(shield!=0),"CanParadeMoveOf as the brain sees it");
+    d.run(0.4f);
+    expect(!d.saw(Outcome::Hit) && !d.saw(Outcome::Blocked),"it does not harm during the Raise");
+    d.run(1.2f);
+    expect(shield ? d.saw(Outcome::Blocked) && !d.saw(Outcome::Hit) : d.saw(Outcome::Hit) && !d.saw(Outcome::Blocked),
+           shield ? "a shield stops it" : "without a shield it goes through the parade");
+  }
+  std::printf("-- a parade raised too late (OnAI_Parade: Parade_Begin out of another pose, it holds after 0.5 s)\n");
+  {
+    Duel d;
+    FighterData o = *d.cs.dataOf(d.orc); o.shield = true; d.cs.setData(d.orc,o);      // (Fix 1745) a shield raised from P0
     d.cs.input(d.hero,Action::Attack);
     d.run(0.1f);
     d.cs.input(d.orc,Action::BlockPress);         // raised 0.15 s before the weapon harms
@@ -1616,8 +1683,9 @@ int main() {
   }
   {
     Duel d(1000,80.f,false);
+    FighterData o = *d.cs.dataOf(d.orc); o.shield = true; d.cs.setData(d.orc,o);      // (Fix 1745) from the stance only a shield waits
     d.cs.input(d.orc,Action::BlockPress);
-    d.run(0.5f);
+    d.run(0.55f);
     for(int i=0; i<3; ++i) d.cs.input(d.hero,Action::Attack);
     for(int i=0; i<240 && d.ev.attacks.size()<2; ++i) d.run(1.f/60.f);
     d.cs.input(d.orc,Action::BlockRelease);
@@ -1626,7 +1694,7 @@ int main() {
     d.run(2.f);
     expect(d.saw(Outcome::Blocked) && d.saw(Outcome::Hit) && !d.saw(Outcome::Parried) && d.ev.attacks.size()==2 &&
            d.cs.resources(d.orc)->hp()<1000.f,
-           "a parade raised again between two blows holds only after 0.5 s: the second blow goes in");
+           "a parade raised again between two blows holds only after 0.5 s: the second blow goes in");      // (Fix 1745: with a shield)
   }
   {
     Duel d(1000);
@@ -2598,6 +2666,19 @@ int main() {
            "Fix 1171: a role that is not a blow keeps the one-weapon stand-in (ours)");
     const auto one = combat::lookUpFightMotion("hero",pre("attack_hit_n_left_"),"none",find,load);
     expect(one.pick==MotionPick::OneWeapon && one.file==files[1],"one weapon: the one-weapon file as named");
+  }
+  {
+    // Fix 1747: a shield beside a 1H - Hero_Stand_Shield_1H_... (the right word 1H, not Shield again), else the one-weapon file
+    const std::vector<std::string> files = {
+      "hero_stand_none_1h_p0_attack_hit_n_fwd_p0_x.xmot", "hero_stand_none_1h_p0_quickattackr_hit_n_fwd_p0_x.xmot",
+      "hero_stand_shield_1h_p0_attack_hit_n_fwd_p0_x.xmot" };
+    auto find = [&](const std::string& p) {
+      std::vector<std::string> v; for(auto& f:files) if(f.starts_with(p)) v.push_back(f); return v; };
+    auto load = [&](const std::string& f) { for(size_t i=0; i<files.size(); ++i) if(files[i]==f) return int(i); return -1; };
+    const auto own = combat::lookUpFightMotion("hero",{"hero_stand_none_1h_p0_attack_hit_n_fwd_"},"shield",find,load);
+    expect(own.file==files[2],"Fix 1747: the shield's own motion");
+    const auto sub = combat::lookUpFightMotion("hero",{"hero_stand_none_1h_p0_quickattackr_hit_n_fwd_"},"shield",find,load);
+    expect(sub.file==files[1],"Fix 1747: a blow the shield has no file for - the one-weapon one (ours)");
   }
   std::printf("-- the bodies against each other (Fix 1666-1668)\n");
   {
