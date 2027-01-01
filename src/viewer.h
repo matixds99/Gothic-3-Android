@@ -20,6 +20,7 @@
 #include <Tempest/Sound>
 
 #include "walkview.h"
+#include "wayback.h"
 #include "ambience.h"
 #include "music.h"
 #include "g3/weather.h"
@@ -1499,6 +1500,14 @@ class Viewer final : public Tempest::Window {
     // (Fix 1728) the height of both over stairs; the lift of the camera over water (+) or under a beam (-)
     walkview::Height heroHeight;
     int      wallPushLogged = 0;  // (Fix 1737)
+    // (Fix 1762-1763) caught between rocks: the fall that gets no lower, and the way back to the last good place
+    wayback::Caught<Float3> caught;
+    wayback::Places<Float3> goodPlaces;
+    Float3 caughtWas, backTo;
+    bool     fallHeld = false, backOn = false;
+    float    fallStuck = 0, pushStuck = 0;
+    int      caughtLogged = 0;
+    void     caughtUpdate(float dt, const Float3& before, const Float3& dir, float len, bool busy, bool hasGround);
     uint64_t wallPushAt = 0;
     bool     heroHeightSet = false;
     void     placeHero();                                 // (Fix 1731)

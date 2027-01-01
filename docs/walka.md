@@ -1962,6 +1962,13 @@ wszystkich tych wyjątków ani fizyki PhysX.
   `OnItemTouchesLevel` dostaje ostrze tam, gdzie prowadzi je ruch.
 - **Odstęp od ścian (Fix 1737):** kapsuła ruchu bohatera ma promień 33 cm (`humans_master_pc_hero.tple`), więc jego środek nie bywa bliżej ściany. Port: `movement::outOfWalls`
   (`src/grounding.h`) po każdym kroku, z pominięciem ruchów walki i dojścia do przedmiotu.
+- **Bohater w skale (Fix 1761–1763):** krok ciosu (`HeroBody::moveAndSlide`) i zjeżdżanie idą przez `World::bodyWall` (całe ciało, promień do 35 cm, 65–165 cm nad
+  stopami), chód ma strażnika 12 cm wokół środka ciała.
+  - `CanWalkOnFloor` (0x100ea420): kąt normalnej podłogi do pionu najwyżej `SteepGroundAngleMax` (+0x54; bohater 49). Port pyta o to w kroku ciosu w górę, tu i 30 cm dalej (to drugie nasze, dla schodów).
+    Czy gra zwalnia ruch ciosu pod górę, nie odczytano.
+  - `CheckChangedMovementStates` (0x100e5cd0), tryb 13: licznik +0x398 rośnie, gdy wysokość zmieniła się o mniej niż 2 cm w klatce (0x102bc524) albo prędkość w pionie jest dodatnia, inaczej wraca do 0.
+    Ponad 0,3 s (0x103080bc) albo nowa podłoga: `CanSlide` → tryb 12, inaczej 4 lub poprzedni tryb (+0x104). Port: `Viewer::caughtUpdate`, `fallHeld`.
+  - Nasze (`src/wayback.h`): po 1,5 s bez wyjścia powrót na ostatnie dobre miejsce (400 cm/s, przez to, co między nimi; do 6 m, potem najbliższa podłoga do 5 m, potem miejsce do 15 m).
 - **Lewe ostrze (Fix 1669):** przy dwóch broniach 1H lewa ręka cofa się osobno tym samym sposobem; ostrze lewej broni
   (`eCStrip_PS` jej szablonu) także przy trafieniach (`offWeaponSegment`). Dotyczy bohatera: NPC z drugą bronią port nie rysuje.
 - **Pysk i ogon o ściany (Fix 1670, nasze):** `World::endsOffWalls` po ruchu i ułożeniu kości: od środka ciała po dwie linie
@@ -2037,6 +2044,8 @@ Port (Fix 1405–1408): tabela w `rules::naturalWeapon`, zatrucie bohatera w `fi
    pocisku łuku/kuszy (0x1002c21f). Tarcza (`FUN_100040f0(9,2)`) parując pocisk bierze cały cios w wytrzymałość
    (z `Perk_Shield_2` połowę).
 5. `IsDeadlyDamage`: pocisk zabija, poza tępą strzałą (Impact) na człekokształtnym – ogłusza.
+
+Kolejność w porcie (Fix 1765): `fightUpdate` → czary → pociski → `World::heroResourcesOut` → paski bohatera. Przed tą poprawką paski brały życie z końca `fightUpdate`, więc trafienie pocisku w bohatera znikało po klatce.
 
 Strzały specjalne nie mają w DLL nic poza szablonem: `gCEntity::DoExplode` (0x1008f130) tylko zwraca `true`, więc
 **wybuchowa strzała nie zadaje obrażeń obszarowych** – to jej `DamageAmount`, jakość 0x8 (podpala, `CanBurn` od
@@ -5795,6 +5804,12 @@ bohatera (`ZS_Threaten` 0x10026290, `ZS_Threaten_Loop` 0x10026440):
 - bliżej niż 700 cm (`DAT_101074c4`) albo `TaskTime` > 5 s (`DAT_101073f4`) → `AssessTarget` 7;
 - dalej niż 1000 cm (`DAT_10107588`) → `ContinueRoutine`.
 Port: `World::npcThreatenNpc`, `Npc::zoneFoe`; atak przez `npcForceFoe` (walka NPC z NPC, Fix 1160).
+
+**Zasięg ataku na bohatera (Fix 1764).** `ZS_Attack` (0x10014480) ustawia `AIMode` 3 i idzie do `ZS_Attack_Loop`, `OnAttack` (0x100147c0) kończy go tylko przy celu None, `AIMode` 8 / 9,
+intruzie, arenie, zjadaniu ciała i wodzie – odległości nie sprawdza żaden; dalekiego pościgu pilnuje czas (`FUN_10010240`). Zasięg daje percepcja: `AssessActivePerception` 2000 cm,
+`AssessFightSound` 2000 cm od ofiary lub napastnika (4000 w rewolucji), `AssessMurder` i `AssessDefeat` 2000 cm z wolną linią wzroku. Port: `Npc::heroCall` (ustawia `npcAttackHero` i wynik
+`AssessActivePerception` wrogiego w rutynie) → cel i dołączenie do walki w całym ROI (`combat::heroSeekRange`); bez wezwania zostaje 1500 cm [nasze]. Skrypty dostają `AIMode` 3 tylko
+od walczących (`combat::hostileAiMode`). Cel na innym poziomie (`sameCombatArea`: ponad 180 cm i 0,4 odległości w pionie) nadal pomijany [nasze].
 
 **Zasięg percepcji (Fix 1616).** Runda `AssessActivePerception` portu obejmuje postacie do `Entity.ROI` (4000 cm, `ge3.ini`),
 a wrogie postacie-ludzie bez celu pytają jak wrogie stworzenia (Fix 1608).

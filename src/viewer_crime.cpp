@@ -683,9 +683,11 @@ void Viewer::zonesUpdate() {
     // (Fix 1616) the hostile people too (bandits ...: humanoids in their routines have the same callback), not only the
     // creatures
     const bool hostileIdle = world->npcHostile(i) && !world->npcKnocked(i) && !world->npcFleeing(i) &&
-                             world->npcFightTarget(i)==-2 && !world->npcInPortBattle(i) && !world->npcCompanion(i);
+                             world->npcFightTarget(i)==-2 && !world->npcInPortBattle(i) && !world->npcCompanion(i) &&
+                             !world->npcHeroCalled(i);      // (Fix 1764) on its way into the fight
     if(!world->npcAlive(i) || (world->npcHostile(i) && !hostileIdle) || world->npcFleeing(i) || world->npcZoneReaction(i)!=0 ||
        world->npcPartyMember(i) || int(i)==world->talkNpc || (world->npcAiMode(i)!=0 && !hostileIdle)) continue;
+    if(hostileIdle && world->npcAsleep(i)) continue;      // (Fix 1764) ZS_Sleep has its own callback, not OnGoto
     const int sp = world->npcSpecies(i);
     // the people and the orcs (IsHumanoid), and the creatures: their ZS_Ambient's callback OnGoto (0x10086d50) is
     // AssessActivePerception too - not of an ambient creature (IsAmbientCreature: ZS_Ambient sets no callback), not

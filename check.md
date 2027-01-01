@@ -11,6 +11,14 @@ Zasady:
 
 ## Postacie i walka
 
+- Fix 1765 (kompiluje się, w grze nie sprawdzone): dać się trafić łucznikowi kilka razy – pasek życia spada i zostaje niżej. Log: kolejne `ranged: arrow of … struck the hero: hit, life A -> B` zaczynają się tam, gdzie poprzednie
+  skończyło, i `ranged: the hero's life … kept after the projectiles`. Także: śmierć od strzały, strzała w tarczę (wytrzymałość), trafienie w przemianie, czar maga.
+- Fix 1764 (kompiluje się, w grze nie sprawdzone): w Reddock zaatakować Coppera 15–25 m od ogniska i zabić go: ci do 20 m, którzy słyszą albo widzą, ruszają od razu (dalsi niż 20 m nie muszą – tak jest w DLL).
+  To samo po powaleniu bohatera i jego wstaniu. Log: `goes for hero at N cm (sent by a script …)` z N ponad 1500, `ZS_Attack: sent at the hero again`, `perception: … from N cm, Fix 1764`. Czy nie
+  zbiega się za dużo wrogów naraz i czy nie spadają klatki.
+- Fix 1761–1763 (kompiluje się, w grze nie sprawdzone): w jaskini Reddock (ok. 68130, −12040) bić mieczem tuż przy skale: bohater nie wchodzi w nią ani na nią. Zapis testera z pułapki, jeśli jest: po 1,5 s
+  wychodzi sam. Zejście po stromej skale, walka w drzwiach i na schodach: czy nic go nie zatrzymuje bez powodu. Log: `fight: the hero's step not onto the rock …`, `fall: no lower for 0.3 s …`, `caught: …`
+  (`caught` przy zwykłej grze to błąd do zgłoszenia, z miejscem).
 - Fix 1757 (kompiluje się, w grze nie sprawdzone): biegać wokół siedzących przy ognisku w Ardei i wpaść na stojących: nikt się nie przesuwa. Log: `bodies: the hero against … not pushed`; nie
   powinno być `follow: … cm off the place it took … something moved it`. Czy ktoś nie blokuje bohatera w ciasnym przejściu (drzwi, schody).
 - Fix 1758–1760 (kompiluje się, w grze nie sprawdzone): NPC z bliska przy „Szczegóły postaci” wysokie, średnie i niskie (zrzut z każdego), najlepiej w słońcu i wieczorem. Czy skóra nie świeci za

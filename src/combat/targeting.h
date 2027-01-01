@@ -16,6 +16,21 @@ inline bool sameCombatArea(const Vec3& a, const Vec3& b) {
   return std::fabs(d.y)<=std::max(180.f,length(flat(d))*0.4f);
   }
 
+// (Fix 1764) How far a hostile one takes the hero on (cm). called: a script set ZS_Attack towards him (AssessActivePerception from 2000 cm,
+// AssessFightSound, AssessMurder, CallHelp ...): ZS_Attack (Script_Game.dll 0x10014480, OnAttack 0x100147c0) asks no distance, he goes
+// for him wherever the engine runs them (Entity.ROI). Not called: 1500, in a raid 3000 (the port's own)
+inline float heroSeekRange(bool raid, bool called, float roi) {
+  const float own = raid ? 3000.f : 1500.f;
+  return called ? std::max(own,roi) : own;
+  }
+
+// (Fix 1764) gEAIMode of a hostile one for the scripts: 3 (Combat) only while it fights or a script has just sent it to; else it is in
+// its routine. AssessFightSound (0x1002a510) leaves out whoever is in AIMode 3: one marked hostile that stood too far to be in the
+// fight heard no fight and saw no murder any more
+inline int hostileAiMode(int mode, bool hostile, bool fights, bool hasFoe, bool called) {
+  return mode==3 && hostile && !fights && !hasFoe && !called ? 0 : mode;
+  }
+
 // Port approximation: companions react to hostile creatures within 20 m, not peaceful wildlife or orcs.
 inline bool companionMonsterThreat(const Vec3& from, const Vec3& to, bool hostile, bool creature,
                                    bool orc, bool available) {

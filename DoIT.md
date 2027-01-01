@@ -24,6 +24,9 @@ Spis sekcji: Walka: śmierć, ogłuszenie, ciosy, wartości · Statusy i ochrony
   wolne z obu stron) przepuszczane.
 - **[nasze]** (Fix 1737) Odstęp bohatera od ścian bocznych: promień z szablonu + 2 cm, odsuwanie do 150 cm/s (stojąc 80), ściany w pasie 75–165 cm nad stopami. Gra sprawdza całą kapsułę w PhysX
   na swoich kształtach kolizji, port na siatkach modeli. NPC nie są tak odsuwani.
+- **[nasze]** (Fix 1764) Wrogi bez wezwania skryptu bierze bohatera na cel do 1500 cm bez pytania o wzrok (w grze tylko percepcja: 2000 cm, wzrok albo słuch). Wezwanie gaśnie po 4 s, gdy
+  postać nie dostała się do walki; cel dużo wyżej lub niżej pomijany.
+- **[nasze]** (Fix 1763) Powrót uwięzionego bohatera: 1,5 s bez wyjścia, 24 miejsca co 1 m, 400 cm/s przez skałę. Łata na brak pełnej kapsuły PhysX; przyczyny wejścia (Fix 1761) ważniejsze.
 - **[nasze]** (Fix 1738) Przy ścianie bliższej niż ok. 30 cm ręka z bronią idzie przed tułów (24 lub 34 cm do przodu).
 - **[nasze]** (Fix 1735) Miejsce dla ostrza przy ścianie (`src/combat/blade_room.h`): ręka do 30 cm bliżej ciała, ostrze obrócone do 150°, zapas 3–5 cm, nowe miejsce co 50 ms, przejście
   60 ms, powrót 0,2 s. Postać stoi wtedy spokojnie, bez `Ambient_Loop`. Nie dotyczy broni schowanej, tarczy, łuku ani postaci poza walką; przedramię nie pomaga nadgarstkowi.

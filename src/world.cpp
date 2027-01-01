@@ -3376,6 +3376,36 @@ bool World::floorHolds(const Float3& feet) const {
   return false;
   }
 
+// (Fix 1762) gCCharacterMovement_PS::CanWalkOnFloor (Game.dll 0x100ea420): the floor there no steeper than SteepGroundAngleMax
+bool World::walkableFloor(const Float3& feet) const {
+  float  t = 0;
+  Float3 n;
+  if(heroSteepMax<=0.f || !raycast(feet+Float3{0,40.f,0},Float3{0,-1,0},80.f,t,&n)) return true;
+  return std::acos(std::clamp(std::fabs(n.y),0.f,1.f))*57.29578f<=heroSteepMax;
+  }
+
+// (Fix 1763, ours) the nearest place up to reach cm away where the hero can stand and go on from: a floor he can walk on, room
+// for his body and over his head, and at least 3 of 8 ways open for 150 cm
+bool World::standingPlace(const Float3& at, float reach, Float3& out) const {
+  Float3 w;
+  for(float r=50.f; r<=reach; r+=50.f)
+    for(int i=0; i<16; ++i) {
+      const float a = float(i)*0.39269908f;
+      Float3 p{at.x+std::sin(a)*r,at.y,at.z+std::cos(a)*r};
+      float  g = 0, t = 0;
+      if(!groundHeight(p.x,p.z,at.y+150.f,g) || g<at.y-300.f) continue;
+      p.y = g;
+      if(!walkableFloor(p) || raycast(p+Float3{0,20.f,0},Float3{0,1,0},170.f,t) || bodyWall(p,Float3{},heroBodyR,65.f,165.f,w)) continue;
+      int open = 0;
+      for(int k=0; k<8; ++k) {
+        const float b = float(k)*0.78539816f;
+        open += !bodyWall(p,Float3{std::sin(b)*150.f,0,std::cos(b)*150.f},heroBodyR,65.f,165.f,w);
+        }
+      if(open>=3) { out = p; return true; }
+      }
+  return false;
+  }
+
 Float3 World::outOfWalls(const Float3& feet, float low, float high, float radius) const {
   if(!col.valid || col.n<=0) return {};
   auto bucket = [](float x, float origin) { return int(std::floor((x-origin)/kColBucket)); };
@@ -7318,17 +7348,20 @@ void World::cacheWrite(const char* file, const std::string& key, const std::vect
 
 // Query loaded solid geometry only; the bucket bounds include the NPC's full radius.
 bool World::npcWall(const Npc& n, const Float3& from, const Float3& step, Float3& normal, Float3* point) const {
-  if(!col.valid) return false;
   if(n.ghostT>0.f) return false;     // (Fix 1305) walking out of a thing it was caught in
   // (Fix 1666) against the walls no wider than before (ours: the ways through the doors were tried with these)
-  const float radius = std::min(personRadius(n),guessedRadius(n));
+  return bodyWall(from,step,std::min(personRadius(n),guessedRadius(n)),50.f,n.e.kind=="orc" ? 195.f : 160.f,normal,point);
+  }
+
+// A body of this radius on its step (flat; none: does it stand in a wall?), its steep surfaces between low and high over the feet
+bool World::bodyWall(const Float3& from, const Float3& step, float radius, float low, float high, Float3& normal, Float3* point) const {
+  if(!col.valid) return false;
   const Float3 end = from+step;
   const float x0 = std::min(from.x,end.x)-radius, x1 = std::max(from.x,end.x)+radius;
   const float z0 = std::min(from.z,end.z)-radius, z1 = std::max(from.z,end.z)+radius;
   auto bucket = [](float x, float origin) { return int(std::floor((x-origin)/kColBucket)); };
   if(rayStamp.size()<col.tris.size()/3) rayStamp.assign(col.tris.size()/3,0u);
   if(++rayStampNow==0) { std::fill(rayStamp.begin(),rayStamp.end(),0u); rayStampNow = 1; }
-  const float top = from.y+(n.e.kind=="orc" ? 195.f : 160.f);
   movement::WallHit<Float3> hit;
   for(int z=std::max(0,bucket(z0,col.z0)), ze=std::min(col.n-1,bucket(z1,col.z0)); z<=ze; ++z)
     for(int x=std::max(0,bucket(x0,col.x0)), xe=std::min(col.n-1,bucket(x1,col.x0)); x<=xe; ++x)
@@ -7337,7 +7370,7 @@ bool World::npcWall(const Npc& n, const Float3& from, const Float3& step, Float3
         rayStamp[t] = rayStampNow;
         const auto& box = col.triBox[t];
         if(box[1]<x0 || box[0]>x1 || box[3]<z0 || box[2]>z1) continue;
-        movement::sweepWallTriangle(from,step,radius,from.y+50.f,top,
+        movement::sweepWallTriangle(from,step,radius,from.y+low,from.y+high,
                                     col.tris[t*3],col.tris[t*3+1],col.tris[t*3+2],hit);
         }
   if(!hit.blocked) return false;

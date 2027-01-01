@@ -12,6 +12,7 @@ struct WallHit {
   V normal{};
   V point{};
   bool blocked = false;
+  float near = 0.f; // Of a body already in a wall (time 0): how far that point is.
 };
 
 template<class V>
@@ -25,12 +26,15 @@ void sweepWallSegment(const V& from, const V& step, float radius, const V& a, co
   const V edge = b-a;
   const float length2 = dotXZ(edge,edge);
   auto submit = [&](float t, const V& point) {
-    if(t<0.f || t>=hit.time) return;
+    if(t<0.f || t>=1.f || t>hit.time) return;
     V n = from+step*t-point;
     n.y = 0.f;
     const float mag = std::sqrt(dotXZ(n,n));
+    // (Fix 1761) standing in several edges at once: the nearest one counts. Before, the first one found - the far end of an edge gave
+    // a slanting normal, and along it the body crept deeper into the wall
+    if(t==hit.time && !(t==0.f && hit.blocked && mag<hit.near)) return;
     if(mag<=1e-4f || dotXZ(n,step)>=-1e-4f*mag) return;
-    hit = {t,n*(1.f/mag),point,true};
+    hit = {t,n*(1.f/mag),point,true,mag};
     };
   const float u = length2>1e-6f ? std::clamp(dotXZ(from-a,edge)/length2,0.f,1.f) : 0.f;
   const V nearest = a+edge*u;

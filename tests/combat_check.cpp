@@ -2931,6 +2931,14 @@ int main() {
     expect(!nearRoom(room,-60,150,0) && !nearRoom(room,-150,150,100) && !nearRoom(room,490,390,100) && !nearRoom(std::vector<P>{},0,0,100),
            "Fix 1713: the street before the house is not the room");
   }
+  {
+    // the rebels of Reddock: sent at the hero from 20 m they stood by their fire, and heard no fight after that
+    expect(combat::heroSeekRange(false,true,4000.f)==4000.f && combat::heroSeekRange(false,false,4000.f)==1500.f && combat::heroSeekRange(true,false,4000.f)==3000.f,
+           "Fix 1764: one sent by a script takes the hero on across the region of interest");
+    expect(combat::hostileAiMode(3,true,false,false,false)==0 && combat::hostileAiMode(3,true,true,false,false)==3 && combat::hostileAiMode(3,true,false,true,false)==3 &&
+           combat::hostileAiMode(3,true,false,false,true)==3 && combat::hostileAiMode(3,false,false,false,false)==3 && combat::hostileAiMode(9,true,false,false,false)==9,
+           "Fix 1764: a hostile one out of the fight is in its routine for the perceptions");
+  }
   std::printf(failures ? "%d failed\n" : "all passed\n",failures);
   return failures ? 1 : 0;
   }

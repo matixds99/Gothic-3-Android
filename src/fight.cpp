@@ -538,6 +538,7 @@ struct World::FightImpl : combat::ICombatWorldQuery, combat::ICombatEvents {
     World& w;
     Float3 pos;
     float  ang = 0;
+    int    steepLogged = 0;
     explicit HeroBody(World& w) : w(w) {}
     combat::Vec3 position() const override { return cv(pos); }
     float        yaw() const override { return ang; }
@@ -546,27 +547,46 @@ struct World::FightImpl : combat::ICombatWorldQuery, combat::ICombatEvents {
       Float3 step{d.x,0,d.z};
       float len = step.length();
       if(len<1e-3f) return {};
-      // walls at the knees and the chest stop him; along one he slides (as his walking does)
-      for(int pass=0; pass<2; ++pass) {
+      // walls at the knees and the chest stop him; along one he slides (as his walking does). (Fix 1761) his whole body, as the
+      // capsule of his Movement shape: before only two lines from his middle, at 50 and 110 cm - beside a rock the blows carried
+      // his middle into it (a player in the cave of Reddock, three blows), and from there nothing held him any more
+      for(int pass=0; pass<4; ++pass) {
         const Float3 dir = step*(1.f/len);
-        bool shut = false;
+        bool   shut = false;
+        Float3 hn;
         for(float h:{50.f,110.f}) {
           float t = 0; Float3 nn;
-          if(w.raycast(pos+Float3{0,h,0},dir,len+35.f,t,&nn) && std::fabs(nn.y)<0.6f) {
-            shut = true;
-            const Float3 hn = normalize(Float3{nn.x,0,nn.z});
-            step = step-hn*dot(step,hn);
-            len  = step.length();
-            break;
-            }
+          if(w.raycast(pos+Float3{0,h,0},dir,len+35.f,t,&nn) && std::fabs(nn.y)<0.6f) { shut = true; hn = normalize(Float3{nn.x,0,nn.z}); break; }
           }
+        if(!shut) shut = w.bodyWall(pos,step,std::min(w.heroRadius(),35.f),65.f,165.f,hn);
         if(!shut) break;
-        if(pass==1 || len<1e-3f) return {};
+        if(dot(step,hn)>0.f) hn = hn*-1.f;
+        step = step-hn*dot(step,hn);
+        len  = step.length();
+        if(pass==3 || len<1e-3f) return {};
         }
       const Float3 before = pos;
       pos = pos+step;
       float g = 0;
       const bool ground = w.groundHeight(pos.x,pos.z,pos.y+50.f,g);   // (Fix 1040) asked once, not twice
+      // (Fix 1762) nor up onto a rock too steep to walk on (CanWalkOnFloor, Game.dll 0x100ea420): step by step the blows climbed
+      // it - 109 cm in three of them. (30 cm farther too: a slanting riser of stairs is no rock)
+      auto steep = [&](float ahead) {
+        const float l = std::max(1e-3f,step.length());
+        const float x = pos.x+step.x/l*ahead, z = pos.z+step.z/l*ahead;
+        float y = g;
+        if(ahead>0.f && !w.groundHeight(x,z,g+65.f,y)) return true;
+        return !w.walkableFloor(Float3{x,y,z});
+        };
+      if(ground && g>pos.y+1.f && steep(0.f) && steep(30.f)) {
+        pos = before;
+        if(w.onLog && steepLogged<10) {
+          ++steepLogged;
+          w.onLog("fight: the hero's step not onto the rock at " + std::to_string(int(before.x)) + "," + std::to_string(int(before.z)) +
+                  ": steeper than SteepGroundAngleMax " + std::to_string(int(w.heroSteepMax)) + " (CanWalkOnFloor 0x100ea420, Fix 1762)");
+          }
+        return {};
+        }
       if(ground && g>pos.y-65.f) pos.y = g;
       else if(!ground) { pos = before; return {}; }   // no ground: stays
       return cv(pos-before);
@@ -3139,6 +3159,30 @@ World::MusicSituation World::musicSituation(const Float3& hero) const {
 
 bool World::heroInFight() const { return fightImpl && fightImpl->cs->fightingPlayer(); }
 
+// The life and the stamina of the hero from the fight to the player's. At the end of fightUpdate, and (Fix 1765) again after
+// the projectiles flew (rangedUpdate, magicUpdate run after it): an arrow, a bolt or a spell of a person took the life in the
+// fight only, and the next frame set it back from the player's (archers struck for 0: 200 -> 185, 200 -> 185 ...)
+void World::heroResourcesOut(HeroFight& hf) {
+  if(!fightImpl || fightImpl->hero==combat::kNone) return;
+  auto& F  = *fightImpl;
+  auto& cs = *F.cs;
+  if(const auto* r = cs.resources(F.hero)) { hf.hp = r->hp(); hf.sp = r->sp(); }
+  if(F.puppet!=combat::kNone) {
+    // the life of the form (StartTransform / EndTransform keep the proportion life / maximum): a change of D points
+    // (a blow, a potion) is D of the animal's maximum, so the hero's share changes by D x his maximum / the animal's
+    if(F.puppetPrevHp>=0.f && F.puppetHpMax>1.f && hf.hpMax>1.f && std::fabs(F.puppetPrevHp-hf.hp)>0.01f) {
+      const float scaled = std::clamp(F.puppetPrevHp+(hf.hp-F.puppetPrevHp)*hf.hpMax/F.puppetHpMax,0.f,hf.hpMax);
+      if(onLog && std::fabs(scaled-hf.hp)>1.f && F.logT<=0.f)
+        onLog("transform: life proportion (StartTransform 0x1001afe0): " + std::to_string(int(hf.hp-F.puppetPrevHp)) + " points of the animal (max " +
+              std::to_string(int(F.puppetHpMax)) + ") = " + std::to_string(int(scaled-F.puppetPrevHp)) + " of the hero's " + std::to_string(int(hf.hpMax)));
+      hf.hp = scaled;
+      cs.setResources(F.hero,hf.hp,hf.hpMax,hf.sp,hf.spMax);
+      }
+    F.puppetPrevHp = hf.hp;
+    cs.setResources(F.puppet,hf.hp,hf.hpMax,hf.sp,hf.spMax);
+    }
+  }
+
 void World::fightUpdate(float dt, Float3& heroPos, float& heroYaw, HeroFight& hf) {
   // (Fix 1079) its parts timed: the roster (who fights), the combat system (cs.update), the rest after it
   const auto tf0 = std::chrono::steady_clock::now();
@@ -3358,6 +3402,7 @@ void World::fightUpdate(float dt, Float3& heroPos, float& heroYaw, HeroFight& hf
   const float fx = std::sin(heroYaw), fz = std::cos(heroYaw);
   for(size_t i:loaded) {      // (only the loaded may join: want needs n.ch)
     auto& n = npcs[i];
+    if(n.heroCall>0.f) n.heroCall = n.hostile ? std::max(0.f,n.heroCall-dt) : 0.f;      // (Fix 1764)
     const float dx = n.pos.x-heroPos.x, dz = n.pos.z-heroPos.z, d2 = dx*dx+dz*dz;
     const bool ahead = swing && d2<350.f*350.f && d2>1.f && (dx*fx+dz*fz)>0.35f*std::sqrt(d2) && !F.companion(n);
     const bool fighter = n.hostile || n.ally || n.militia || F.companion(n) || (companionNear && F.isOrc(n)) ||
@@ -3368,7 +3413,7 @@ void World::fightUpdate(float dt, Float3& heroPos, float& heroYaw, HeroFight& hf
                       " cm) - in the fight to be struck, not hostile (Fix 1192, ours)");
       }
     // (Fix 1609) one in a fight a perception began (its foe, or the foe of someone): the region of interest
-    const bool perceived = (n.spellFoe>=0 && n.foeReason!=0x11) || foeOfSomeone[i];
+    const bool perceived = (n.spellFoe>=0 && n.foeReason!=0x11) || foeOfSomeone[i] || npcHeroCalled(i);      // (Fix 1764) or sent at the hero
     const float range = inRaid(i) ? 9000.f : perceived ? perceptionFightRange : 2500.f;
     // Drawing a weapon is a perception reaction (ZS_ReactToWeapon), not a reason to enlist every nearby peaceful
     // NPC into the combat simulation. Otherwise a person who was only defending against an earlier theft wakes,
@@ -3380,7 +3425,7 @@ void World::fightUpdate(float dt, Float3& heroPos, float& heroYaw, HeroFight& hf
   for(size_t k=F.slots.size(); k-->0;) {
     auto& n = npcs[F.slots[k].npc];
     const float dx = n.pos.x-heroPos.x, dz = n.pos.z-heroPos.z;
-    const bool perceived = (n.spellFoe>=0 && n.foeReason!=0x11) || foeOfSomeone[F.slots[k].npc];
+    const bool perceived = (n.spellFoe>=0 && n.foeReason!=0x11) || foeOfSomeone[F.slots[k].npc] || npcHeroCalled(F.slots[k].npc);
     const float range = inRaid(F.slots[k].npc) ? 9500.f : perceived ? perceptionFightRange+500.f : 3000.f;
     n.shotKeep = std::max(0.f,n.shotKeep-dt);
     const bool keep = !n.off && n.ch && !n.down() && (!n.knocked || n.knockedInCombat) &&
@@ -3640,6 +3685,7 @@ void World::fightUpdate(float dt, Float3& heroPos, float& heroYaw, HeroFight& hf
         b.endAttack = false;
         const combat::FighterId foeId = cs.target(s.id);
         n.giveUpFoe = foeId; n.giveUpT = 10.f;
+        n.heroCall = 0.f;
         cs.setTarget(s.id,combat::kNone);
         cs.clearInput(s.id);
         b.active = false; b.mv = g3::rules::AttackMove::Loop;
@@ -3899,7 +3945,8 @@ void World::fightUpdate(float dt, Float3& heroPos, float& heroYaw, HeroFight& hf
         consider(was,wv.pos,2500.f);
       }
     else if(!moving && d.team==1) {
-      if(heroUp) consider(F.hero,heroV.pos,seek);
+      // (Fix 1764) sent at him by a script: however far he is
+      if(heroUp) consider(F.hero,heroV.pos,combat::heroSeekRange(inRaid(s.npc),npcHeroCalled(s.npc),roi));
       for(auto& o:F.slots) if(&o!=&s && cs.view(o.id).team==0) consider(o.id,cs.view(o.id).pos,seek);
       }
     else if(!assignedRaider && !moving && d.team==0 && raid && F.raidDefender(n)) {
@@ -4056,6 +4103,7 @@ void World::fightUpdate(float dt, Float3& heroPos, float& heroYaw, HeroFight& hf
       }
     // ZS_Attack (0x10014480) against the player: LastFightAgainstPlayer Running (4)
     if(best==F.hero && was!=F.hero) setNpcLastFight(s.npc,4);
+    if(best==F.hero && n.hostile && n.heroCall>0.f) n.heroCall = kHeroCall;      // (Fix 1764) as long as it goes for him
     // ZS_Attack (0x10014480) says StartSayAttackReason as it starts: the reason ReactToDamage (9) when the target
     // goes for it, else Enemy (12) - the reasons the scripts would have set (AssessHit / AssessTarget; a guess for
     // the fights the port starts itself). Without the scripts: the orcs' DieEnemy (as before)
@@ -4071,7 +4119,8 @@ void World::fightUpdate(float dt, Float3& heroPos, float& heroYaw, HeroFight& hf
             std::to_string(int(n.hp)) + "/" + std::to_string(int(n.hpMax)) + ") goes for " + F.nameOf(best) + " at " +
             // (Fix 1581) the distance to the foe itself: a foe of the perception (spellFoe, AssessTarget) left bestD unset -
             // "at 2147483647 cm" in the log of 24.12
-            std::to_string(int(combat::length(cs.view(best).pos-cv(n.pos)))) + " cm");
+            std::to_string(int(combat::length(cs.view(best).pos-cv(n.pos)))) + " cm" +
+            (best==F.hero && n.heroCall>0.f ? " (sent by a script, ZS_Attack asks no distance - Fix 1764)" : ""));
     const auto sv = cs.view(s.id);
     s.brain->active = best!=combat::kNone;
     // (Fix 1484) a raider with no foe going (back) to its AttackPoint: ContinueRoutine gives ZS_RevolutionAttack again (Fix 1197)
@@ -4599,21 +4648,7 @@ void World::fightUpdate(float dt, Float3& heroPos, float& heroYaw, HeroFight& hf
     heroYaw = F.heroBody.ang;
     }
   else if(onLog) onLog("fight: the hero was put elsewhere during the update (a teleport): his fight body follows");
-  if(const auto* r = cs.resources(F.hero)) { hf.hp = r->hp(); hf.sp = r->sp(); }
-  if(F.puppet!=combat::kNone) {
-    // the life of the form (StartTransform / EndTransform keep the proportion life / maximum): a change of D points
-    // (a blow, a potion) is D of the animal's maximum, so the hero's share changes by D x his maximum / the animal's
-    if(F.puppetPrevHp>=0.f && F.puppetHpMax>1.f && hf.hpMax>1.f && std::fabs(F.puppetPrevHp-hf.hp)>0.01f) {
-      const float scaled = std::clamp(F.puppetPrevHp+(hf.hp-F.puppetPrevHp)*hf.hpMax/F.puppetHpMax,0.f,hf.hpMax);
-      if(onLog && std::fabs(scaled-hf.hp)>1.f && F.logT<=0.f)
-        onLog("transform: life proportion (StartTransform 0x1001afe0): " + std::to_string(int(hf.hp-F.puppetPrevHp)) + " points of the animal (max " +
-              std::to_string(int(F.puppetHpMax)) + ") = " + std::to_string(int(scaled-F.puppetPrevHp)) + " of the hero's " + std::to_string(int(hf.hpMax)));
-      hf.hp = scaled;
-      cs.setResources(F.hero,hf.hp,hf.hpMax,hf.sp,hf.spMax);
-      }
-    F.puppetPrevHp = hf.hp;
-    cs.setResources(F.puppet,hf.hp,hf.hpMax,hf.sp,hf.spMax);
-    }
+  heroResourcesOut(hf);
 
   F.logT -= dt;
   if(onLog && F.logT<=0.f && !F.slots.empty() && cs.fightingPlayer()) {

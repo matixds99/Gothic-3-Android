@@ -1288,7 +1288,9 @@ void Viewer::tickWalk(float dt, float mx, float mz, bool run) {
           return true;
           }
       }
-      return false;
+      // (Fix 1761) his middle never nearer than 12 cm to a steep surface on his way: the looks above leave out what he already
+      // stands in (within 2 cm), and pressed so near to a wall he walked through it. Out of it he may go, never deeper
+      return world->bodyWall(heroPos,d*step,12.f,kStepHeight+10.f,165.f,wn);
       };
     // a person in the way: the step may not bring him nearer to its body (out of one he may walk); he slides
     // round it (before, the slide forgot the body and he walked through the orcs)
@@ -1347,7 +1349,9 @@ void Viewer::tickWalk(float dt, float mx, float mz, bool run) {
     if(want>0.5f) {
       const Float3 way{out.x/want,0,out.z/want}, next = heroPos+way*by;
       float t = 0, g = 0;
-      const bool free = !world->raycast(heroPos+Float3{0,100.f,0},way,by+5.f,t) && world->groundHeight(next.x,next.z,next.y+kStepHeight,g) && g>heroPos.y-65.f;
+      Float3 wn;
+      const bool free = !world->raycast(heroPos+Float3{0,100.f,0},way,by+5.f,t) && !world->bodyWall(heroPos,way*by,5.f,kStepHeight+10.f,165.f,wn) &&   // (Fix 1761)
+                        world->groundHeight(next.x,next.z,next.y+kStepHeight,g) && g>heroPos.y-65.f;
       if(free) heroPos = next;
       if(world->onLog && want>8.f && wallPushLogged<12 && Application::tickCount()-wallPushAt>3000) {
         ++wallPushLogged; wallPushAt = Application::tickCount();
@@ -1483,7 +1487,7 @@ void Viewer::tickWalk(float dt, float mx, float mz, bool run) {
     else if(heroWater==2) {
       }
     else if(onGround && hasGround && g>=heroPos.y-(heroJumped ? 40.f : sliding ? 2.f*heroMove.stepHeight : 65.f) &&
-            groundSlope()<=kCliffAngle) {
+            (groundSlope()<=kCliffAngle || fallHeld)) {
       heroPos.y = g;
       fallSpeed = 0;
       fallTime  = 0;
@@ -1576,6 +1580,7 @@ void Viewer::tickWalk(float dt, float mx, float mz, bool run) {
         fallSpeed = 0;          // nothing below (not loaded yet): hold
       }
     slideUpdate(dt,dir,len,hasGround);
+    caughtUpdate(dt,before,dir,len,busy,hasGround);
     }
 
   // standing: he turns after the camera once it looks well aside, with the motion of turning
@@ -10279,6 +10284,7 @@ void Viewer::readHeroMove() {
   if(!(heroMove.slow>0.f)) heroMove.slow = 0.375f;
   if(!(heroMove.slopeInertia>0.f)) heroMove.slopeInertia = 0.15f;
   if(heroMove.steepMin<0.f || heroMove.steepMax<=heroMove.steepMin) heroMove.steepMax = -1.f;
+  world->heroSteepMax = std::max(0.f,heroMove.steepMax);
   if(world->onLog)
     world->onLog("hero movement (gCCharacterMovement_PS of " + file + "):" + got +
                  (heroMove.steepMax>0.f ? "" : "; no sliding (the angles are missing)"));
@@ -10421,7 +10427,9 @@ void Viewer::slideUpdate(float dt, const Float3& dir, float len, bool hasGround)
   const Float3 next = heroPos+down*step;
   float  t = 0, g2 = 0;
   Float3 nn;
-  if(world->raycast(heroPos+Float3{0,kStepHeight+10.f,0},down,step+kRadius,t,&nn) && std::fabs(nn.y)<0.6f)
+  Float3 wall;
+  if((world->raycast(heroPos+Float3{0,kStepHeight+10.f,0},down,step+kRadius,t,&nn) && std::fabs(nn.y)<0.6f) ||
+     world->bodyWall(heroPos,down*step,std::min(world->heroRadius(),kRadius),kStepHeight+10.f,165.f,wall))     // (Fix 1761) all of him
     slideSpeed = 0;            // a wall below him
   else if(world->groundHeight(next.x,next.z,heroPos.y+kStepHeight,g2))
     heroPos = Float3{next.x,heroPos.y,next.z};
@@ -10441,6 +10449,79 @@ void Viewer::slideUpdate(float dt, const Float3& dir, float len, bool hasGround)
     }
   else if(slideBrake>0.2f)  endSlide("braked on ground flatter than " + std::to_string(int(heroMove.steepMax*0.7f)) + " deg");
   else if(slopeAng<10.f)    endSlide("ground flatter than 10 deg");
+  }
+
+// (Fix 1762) gCCharacterMovement_PS::CheckChangedMovementStates (Game.dll 0x100e5cd0), mode 13: one who falls and for more than 0.3 s
+// (0x103080bc) gets no lower (under 2 cm a frame, 0x102bc524; ours: in 1/60 s) falls no more - CanSlide, or he walks. The port let him
+// fall again from every floor steeper than kCliffAngle: slide and fall took turns each frame and he never got to walk off it.
+// (Fix 1763, ours) Still no way for 1.5 s - no footing, or walls on all sides: led back to the last good place (src/wayback.h), at
+// the pace of his run, through what is between; without one (a game saved there) to the nearest floor with room for him
+void Viewer::caughtUpdate(float dt, const Float3& before, const Float3& dir, float len, bool busy, bool hasGround) {
+  if(!placed || world==nullptr || dt<=1e-5f) return;
+  goodPlaces.since += dt;
+  auto say = [&](const Float3& p) { return std::to_string(int(p.x)) + "," + std::to_string(int(p.y)) + "," + std::to_string(int(p.z)); };
+  if((before-caughtWas).length()>300.f) { goodPlaces.at.clear(); caught = {}; backOn = false; fallHeld = false; fallStuck = 0; }   // put elsewhere
+  if(backOn) {
+    const Float3 d = backTo-before;
+    const float  l = d.length(), s = kWalkSpeed*dt;
+    heroPos   = l<=s ? backTo : before+d*(s/l);
+    fallSpeed = 0; fallTime = 0; onGround = true; jumpArc = false;
+    if(sliding) endSlide("led back to a good place (Fix 1763)");
+    if(l<=s) {
+      backOn = false; caught = {};
+      if(world->onLog) world->onLog("caught: he stands at " + say(heroPos) + " again (Fix 1763, ours)");
+      }
+    caughtWas = heroPos;
+    return;
+    }
+  caughtWas = heroPos;
+  if(sleepBedOn || heroWater!=0) { caught = {}; fallHeld = false; fallStuck = 0; return; }
+  const float slope = groundSlope();
+  const bool  cliff = hasGround && slope>kCliffAngle;
+  // mode 13 without getting lower
+  if((cliff || !onGround) && !heroJumped && fallSpeed>=0.f && std::fabs(heroPos.y-before.y)<2.f*dt*60.f) fallStuck += dt;
+  else fallStuck = 0;
+  if(!cliff) fallHeld = false;
+  else if(!fallHeld && fallStuck>0.3f) {
+    fallHeld = true;
+    if(world->onLog)
+      world->onLog("fall: no lower for 0.3 s on ground of " + std::to_string(int(slope)) + " deg at " + say(heroPos) +
+                   ": he falls no more (CheckChangedMovementStates 0x100e5cd0, Fix 1762)");
+    }
+  // walls on every side (asked only once he pushes and gets nowhere)
+  bool boxed = false;
+  if(!busy && len>0.3f && !cliff && onGround) {
+    const float went = std::hypot(heroPos.x-before.x,heroPos.z-before.z);
+    pushStuck = went<20.f*dt ? pushStuck+dt : 0.f;
+    if(pushStuck>0.3f) {
+      Float3 n;
+      boxed = true;
+      for(int i=0; i<16 && boxed; ++i) {
+        const float a = float(i)*0.39269908f;
+        boxed = world->bodyWall(heroPos,Float3{std::sin(a)*30.f,0,std::cos(a)*30.f},12.f,kStepHeight+10.f,165.f,n);
+        }
+      }
+    }
+  else if(!busy && len<=0.3f) pushStuck = 0;
+  const bool good = onGround && hasGround && !sliding && !boxed && slope<=(heroMove.steepMax>0.f ? heroMove.steepMax : 49.f);
+  if(good && !busy && goodPlaces.wants(heroPos) && world->outOfWalls(heroPos,kStepHeight+10.f,165.f,20.f).length()<0.5f)
+    goodPlaces.add(heroPos);
+  // (jumping in place: in the air he is neither caught nor free)
+  const bool air = !onGround && !cliff && hasGround && fallStuck<=0.3f;
+  if(!caught.step(heroPos,cliff || boxed || (!onGround && fallStuck>0.3f),!busy && !air,dt)) return;
+  Float3 to;
+  const char* what = "the last good place he stood on";
+  bool ok = goodPlaces.find(heroPos,600.f,to);
+  if(!ok && hasGround && world->standingPlace(heroPos,500.f,to)) { ok = true; what = "the nearest floor with room for him"; }
+  if(!ok) ok = goodPlaces.find(heroPos,1500.f,to);
+  if(world->onLog && (ok || caughtLogged++<5))       // (no place: where the world is still being loaded, too)
+    world->onLog("caught: no way out of " + say(heroPos) + " for 1.5 s (" + (boxed ? std::string("walls on every side") : "ground " + std::to_string(int(slope)) + " deg") +
+                 "): " + (ok ? "he goes back to " + say(to) + ", " + what : std::string("no good place near")) + " (Fix 1763, ours)");
+  caught = {};
+  if(!ok) return;
+  goodPlaces.led(to);
+  backTo = to; backOn = true;
+  fallHeld = false; fallStuck = 0; pushStuck = 0;
   }
 
 // (Fix 1680) swimming: the template of eff_ani_swim_waves_01 starts its waves 285 cm over its emitter and the offset of
@@ -12116,7 +12197,10 @@ void Viewer::scriptSelfTest() {
   host.aiMode        = [this](uint32_t h) {
     size_t n;
     if(h==ScriptDll::kHero) return stats.hp<=0.f ? 9 : world && world->heroKnockedOut() ? 8 : (screen==Screen::Dialog ? 6 : 0);
-    return ScriptDll::isNpc(h,n) && world ? world->npcAiMode(n) : 0;
+    if(!ScriptDll::isNpc(h,n) || !world) return 0;
+    const int mode = world->npcAiMode(n);
+    if(mode!=3 || world->npcInPortBattle(n)) return mode;
+    return combat::hostileAiMode(mode,world->npcHostile(n),world->npcInFight(n),world->npcFightTarget(n)!=-2,world->npcHeroCalled(n));   // (Fix 1764)
     };
   host.standing      = [this](uint32_t h) {
     size_t n;
@@ -12471,7 +12555,9 @@ void Viewer::scriptSelfTest() {
     // enemy, a body): towards the hero it is the port's fight (every hostile one near him is in it)
     if(activePerceptionNpcOnly) {
       if(perceptionLogged.insert("npcOnly/" + world->npcEntity(n) + "/" + task).second)
-        log("perception: " + world->npcEntity(n) + " " + task + " towards the hero: hostile to him - the port's fight (Fix 1608/1616)");
+        log("perception: " + world->npcEntity(n) + " " + task + " towards the hero: hostile to him - the port's fight (Fix 1608/1616" +
+            (task=="ZS_Attack" ? ", from " + std::to_string(int((world->npcPos(n)-heroPos).length())) + " cm, Fix 1764)" : std::string(")")));
+      if(task=="ZS_Attack" && !world->raidFriendOfHero(n)) world->npcCallHero(n);      // (Fix 1764) from where it perceived him, not first at 1500 cm
       return;
       }
     if(task=="ZS_Attack" && world->raidFriendOfHero(n)) {
@@ -12483,8 +12569,14 @@ void Viewer::scriptSelfTest() {
       if(!gateFightPerceptionTown.empty() && reason!=attackReasons.end() && reason->second==8 &&
          world->npcSpecies(n)==5 && gateTown(n)==gateFightPerceptionTown && gateFightReinforcements.insert(n).second)
         log("guard: " + world->npcEntity(n) + " reinforces the gate fight in " + gateFightPerceptionTown);
+      const bool before = world->npcHostile(n);
       world->npcAttackHero(n);
       if(!world->npcHostile(n)) return;
+      // (Fix 1764) hostile already, but in its routine: sent again by this perception (its cry comes as it takes him on)
+      if(before) {
+        log("scriptdll: " + world->npcEntity(n) + " ZS_Attack: sent at the hero again, " + std::to_string(int((world->npcPos(n)-heroPos).length())) + " cm (Fix 1764)");
+        return;
+        }
       log("scriptdll: " + world->npcEntity(n) + " ZS_Attack: attacks the hero");
       if(std::find(attackSays.begin(),attackSays.end(),n)==attackSays.end()) attackSays.push_back(n);
       }
@@ -13613,6 +13705,12 @@ void Viewer::fightTick(float dt) {
     const auto tFr = pclk::now();
     world->rangedUpdate(dt,rt,heroYaw);
     profSplit.fightRanged += usSince(tFr);
+  }
+  {
+    const float hpWas = hf.hp;
+    world->heroResourcesOut(hf);      // (Fix 1765) the arrows, bolts and spells that struck him just now
+    if(hf.hp<hpWas-0.5f && world->onLog)
+      world->onLog("ranged: the hero's life " + std::to_string(int(hpWas)) + " -> " + std::to_string(int(hf.hp)) + " kept after the projectiles (Fix 1765)");
   }
   placeHero();
   stats.hp  = hf.hp;

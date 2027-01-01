@@ -1,3 +1,4 @@
+#include "../src/wayback.h"
 #include "grassbend.h"
 #include "g3/assets.h"
 #include "g3/animation.h"
@@ -726,6 +727,45 @@ int main() {
       std::fprintf(stderr,"outOfWalls: wall %g %g, far %g, under it %g, corner %g %g, passage %g\n",double(a.x),double(a.z),double(far.x),double(high.x),double(c.x),double(c.z),double(mid.x));
       return 1;
       }
+  }
+  {
+    // Fix 1763: the hero of the player in the cave of Reddock: slide and fall take turns, he hops in place - led back after 1.5 s;
+    // one who walks, falls for real, or is moved by a blow is not
+    using V = combat::Vec3;
+    const float dt = 1.f/60.f;
+    wayback::Caught<V> stuck, walks, falls, hit;
+    float after = -1.f;
+    bool  wrong = false;
+    for(int i=0; i<300; ++i) {
+      const float t = float(i)*dt;
+      if(stuck.step(V{68113,1076+(i%40)*2.f,-11917},true,i%40<30,dt) && after<0.f) after = t;
+      wrong |= walks.step(V{t*300.f,0,0},true,true,dt) || falls.step(V{0,-t*500.f,0},true,true,dt) || hit.step(V{0,0,0},true,false,dt);
+      }
+    // the newest good place near; caught there again at once: one farther back
+    wayback::Places<V> places;
+    for(int i=0; i<40; ++i) if(const V p{i*60.f,0,0}; places.wants(p)) places.add(p);
+    V to{}, again{}, none{};
+    const size_t kept = places.at.size();
+    const bool a1 = places.find(V{2400,0,0},600.f,to);
+    places.led(to);
+    places.since += 5.f;
+    const bool a2 = places.find(V{2400,0,0},600.f,again), a3 = places.find(V{9000,0,0},600.f,none);
+    if(wrong || after<1.5f || after>2.6f || kept<15 || !a1 || !a2 || a3 || to.x<2200.f || again.x>to.x-299.f) {
+      std::fprintf(stderr,"wayback: after %g s, wrongly %d, places %zu, to %g then %g\n",double(after),int(wrong),kept,double(to.x),double(again.x));
+      return 1;
+      }
+    // Fix 1761: a blow along a wall with the whole body: the middle stays as far from it as it was, deeper never
+    movement::WallHit<V> h;
+    const V tri[6] = {{0,0,-300},{0,300,-300},{0,300,300},{0,0,-300},{0,300,300},{0,0,300}};
+    V p{20,0,0};
+    for(int i=0; i<60; ++i) {
+      V step{-4,0,1};
+      h = {};
+      for(int k=0; k<6; k+=3) movement::sweepWallTriangle(p,step,33.f,65.f,165.f,tri[k],tri[k+1],tri[k+2],h);
+      if(h.blocked) step = step-h.normal*(step.x*h.normal.x+step.z*h.normal.z);
+      p = p+step;
+      }
+    if(p.x<19.9f || p.z<50.f) { std::fprintf(stderr,"a blow along the wall: %g %g\n",double(p.x),double(p.z)); return 1; }
   }
   {
     // Fix 1733: the look through the names gives what a look at each of them gives

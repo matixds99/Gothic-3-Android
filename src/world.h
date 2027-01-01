@@ -600,7 +600,19 @@ class World {
       if(i<npcs.size() && !npcs[i].down() && !npcs[i].defender) {
         auto& n = npcs[i];
         n.hostile = true; n.flee = 0; n.ally = false; n.militia = false; n.follow = 0; n.partyWaiting = false;
+        n.heroCall = kHeroCall;
         }
+      }
+    // (Fix 1764) a script sent it to ZS_Attack towards the hero: it takes him on however far he is (Entity.ROI). Kept while it
+    // goes for him, else for so long (ours: one that cannot get into the fight is in its routine again)
+    static constexpr float kHeroCall = 4.f;
+    bool           npcInFight(size_t i) const { return i<npcs.size() && npcs[i].fight!=0; }
+    bool           npcHeroCalled(size_t i) const { return i<npcs.size() && npcs[i].hostile && npcs[i].heroCall>0.f; }
+    // a hostile one in its routine whose AssessActivePerception gave ZS_Attack towards the hero; false: it gave up chasing him just now
+    bool           npcCallHero(size_t i) {
+      if(i>=npcs.size() || !npcs[i].hostile || npcs[i].giveUpT>0.f) return false;
+      npcs[i].heroCall = kHeroCall;
+      return true;
       }
     void           npcPursueGateIntruder(size_t i) {
       npcAttackHero(i);
@@ -674,6 +686,7 @@ class World {
       };
     // one frame of the fight: the hero's feet and yaw in and out (a blow carries him, the focus turns him)
     void           fightUpdate(float dt, Float3& heroPos, float& heroYaw, HeroFight& hf);
+    void           heroResourcesOut(HeroFight& hf);      // (Fix 1765) his life and stamina after the projectiles, too
     float          heroSwingT = 0;   // (Fix 1192) the hero swung his weapon this long ago (people before him may be struck)
     void           heroFightInput(combat::Action a);
     void           heroFightAttackHeld(bool held);
@@ -1240,6 +1253,12 @@ class World {
     bool   floorHolds(const Float3& feet) const;
     // (Fix 1737) the way the hero has to go to have radius cm between his middle and every wall (flat; 0: he has)
     Float3 outOfWalls(const Float3& feet, float low, float high, float radius) const;
+    // (Fix 1761) a body of this radius on its flat step against the steep surfaces between low and high cm over its feet (a capsule,
+    // as npcWall): true and the normal of the first one; out of a wall it stands in it may go, never deeper
+    bool   bodyWall(const Float3& from, const Float3& step, float radius, float low, float high, Float3& normal, Float3* point = nullptr) const;
+    bool   walkableFloor(const Float3& feet) const;                              // (Fix 1762) CanWalkOnFloor (0x100ea420)
+    bool   standingPlace(const Float3& at, float reach, Float3& out) const;      // (Fix 1763)
+    float  heroSteepMax = 0.f;                                                   // SteepGroundAngleMax of the hero's template (0: not read)
     // the highest water surface over (x,z) below yMax (the water parts of the models near the hero); false: none
     bool   waterHeight(float x, float z, float yMax, float& y) const;
     // Height of the highest surface at (x,z) not above yMax; false: none (or collision not built there yet)
@@ -1979,6 +1998,7 @@ class World {
       // 0 alive, 5 dying (falling), 6 dead (killed by the scripts of the game: Kill; the fight itself is out)
       bool                                  asleep = false;     // (Fix 1076) out of the processing range: not ticked
       bool                                  hostile = false;
+      float                                 heroCall = 0;      // (Fix 1764) ZS_Attack towards the hero by a script: seconds left
       bool                                  nonlethal = false;    // first hit on a peaceful person keeps hero combat nonlethal
       // Fix 1216: turned against the hero by his blow (AssessAgressor 0x10024490 -> AssessTarget reason 9): its foe
       // is the hero alone; in the sides of the port's fight it stays among the bystanders (cleared once calm again)
