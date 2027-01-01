@@ -756,6 +756,7 @@ void Viewer::drawSky(Encoder<CommandBuffer>& enc, float aspect) {
 Viewer::~Viewer() {
 #if defined(__ANDROID__)
   Tempest::AndroidApi::setWindowLostHandler(nullptr,nullptr);
+  Tempest::AndroidApi::setInputHandler(nullptr,nullptr);
 #endif
   device.waitIdle();
   }
@@ -791,9 +792,11 @@ static bool keepInBackground(bool keep) {
 
 void Viewer::applyBackground() {
 #if defined(__ANDROID__)
-  const bool host = keepInBackground<Tempest::AndroidApi>(settings.background!=0);
+  // (Fix 1770) always on there, "nie" too: windowLost then ends the game itself, the swapchain gone before its surface and the settings
+  // saved. Left to that Tempest the surface went first and the closing crashed (signal 11 in the exit reasons of Android)
+  const bool host = keepInBackground<Tempest::AndroidApi>(true);
   dbg::log(std::string("background: option Minimalizowanie gry = ") + (settings.background!=0 ? "tak, the game waits" : "nie, the game closes") +
-           (host ? " (told to the Tempest of OpenGothic-Android, setKeepInBackground)" : " (our own Tempest)") + " (Fix 1767)");
+           (host ? " (told to the Tempest of OpenGothic-Android, setKeepInBackground)" : " (our own Tempest)") + " (Fix 1767, 1770)");
 #endif
   }
 

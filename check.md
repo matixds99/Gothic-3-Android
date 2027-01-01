@@ -11,11 +11,14 @@ Zasady:
 
 ## Postacie i walka
 
-- Fix 1768 (test z prawdziwą strzałą przechodzi, w grze nie sprawdzone): trafić strzałą, a potem mieczem spokojnego buntownika w Reddock i orka w obozie – pyta „co robisz?”, nikt nie atakuje;
-  drugie trafienie w ciągu 10 s – walka. Log: `react: … struck by the hero for the first time (attitude 2, …): a warning`, bez `AssessAgressor - fights back` po pierwszym trafieniu.
-- Fix 1767 (kompiluje się z Tempestem portu i z kopią nagłówka z OpenGothic-Android, na telefonie nie sprawdzone): w OpenGothic-Android „Minimalizowanie gry” = tak, potem ekran główny,
+- Fix 1769 (kompiluje się, w grze nie sprawdzone): trafić raz strzałą spokojnego buntownika i poczekać ok. 10 s: wraca do swojego zajęcia. Log: `react: … ZS_ReactToDamage_End (TaskTime over 10 s)`, potem
+  `ends ZS_ReactToDamage… (nobody fights the hero), ContinueRoutine`; `fights the hero - ZS_WatchFight` tylko przy prawdziwej walce obok.
+- Fix 1770 (kompiluje się, na telefonie nie sprawdzone): „Minimalizowanie gry” = nie, wyjść do ekranu głównego, uruchomić ponownie: w logu `last run: the system: … EXIT_SELF`, nie `SIGNALED (2), status 11`.
+- ~~Fix 1768 (test z prawdziwą strzałą przechodzi, w grze nie sprawdzone): trafić strzałą, a potem mieczem spokojnego buntownika w Reddock i orka w obozie – pyta „co robisz?”, nikt nie atakuje;
+  drugie trafienie w ciągu 10 s – walka. Log: `react: … struck by the hero for the first time (attitude 2, …): a warning`, bez `AssessAgressor - fights back` po pierwszym trafieniu.~~ – użytkownik i log: ostrzeżenie działa, ale ostrzeżony nie wracał do rutyny – Fix 1769.
+- ~~Fix 1767 (kompiluje się z Tempestem portu i z kopią nagłówka z OpenGothic-Android, na telefonie nie sprawdzone): w OpenGothic-Android „Minimalizowanie gry” = tak, potem ekran główny,
   lista aplikacji, gest „wstecz”, zgaszony ekran – powrót do gry w tym samym miejscu, z dźwiękiem. Przy „nie” gra się zamyka. Log: `background: option Minimalizowanie gry = tak … (told to the Tempest
-  of OpenGothic-Android …)`, `the window goes away - the game waits`, `the window is back`. Gdy po dłuższym czasie w tle gra zaczyna się od nowa: `last run: the system: … LOW_MEMORY` – zabrał ją Android.
+  of OpenGothic-Android …)`, `the window goes away - the game waits`, `the window is back`. Gdy po dłuższym czasie w tle gra zaczyna się od nowa: `last run: the system: … LOW_MEMORY` – zabrał ją Android.~~ – użytkownik i log: działa (`the window goes away - the game waits`, `the window is back`).
 - ~~Fix 1766 (kompiluje się, w grze nie sprawdzone): trafić strzałą, bełtem i mieczem spokojnego buntownika w Reddock: pyta „co robisz?”, nikt nie atakuje; drugie trafienie w 10 s – walka. Trafić kogoś, kto bije
   dzika: walczy dalej z dzikiem. Log: `react: … struck by the hero for the first time (attitude …, AIMode …): a warning`, potem `struck again after its warning`. Porównanie z PC: czy neutralny buntownik
   (reputacja poniżej 75) naprawdę atakuje po pierwszym ciosie, jak mówi `AssessAgressor`.~~ – log użytkownika: ostrzeżenie nigdy się nie włączało (trafiony miał już bohatera za cel), poprawione w Fix 1768.

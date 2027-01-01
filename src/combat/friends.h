@@ -84,6 +84,9 @@ enum class FirstBlow {
 // (Fix 1768) the fight gives one without a target the one who strikes it as its target before anybody is asked (CombatSystem::strike):
 // that is no foe of its own. Fix 1766 took it for one and never warned
 inline bool hasOwnFoe(FighterId target, FighterId striker) { return target!=kNone && target!=striker; }
+// (Fix 1769) FUN_10001880: who fights somebody - CombatState 1 (in the fight of the port), AIMode 3, its current target him. An enemy by
+// its kind alone does not: a golem at the other end of the world is hostile (AIMode 3 for the port) and fights nobody
+inline bool fightsHim(bool inFight, int aiMode, bool targetIsHim) { return inFight && aiMode==3 && targetIsHim; }
 // foe: hasOwnFoe; warned: struck by him within the 10 s of ZS_ReactToDamage (0x10107780)
 inline FirstBlow firstBlow(int attitude, int aiMode, bool foe, bool warned) {
   if(warned || (attitude!=1 && attitude!=2)) return FirstBlow::Script;

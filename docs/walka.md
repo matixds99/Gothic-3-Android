@@ -4737,7 +4737,8 @@ uderzy spokojną postać: gdy wybierze `ZS_ReactToDamage`, nie ma przestępstwa 
 - `_Loop` co 0,1 s (`0x10107470`): dystans ≥ 550 (`0x10107598`) → zwrot; bliżej → `_GoBack` (`_AI_Goto_Ext`, bieg 2, od celu 2).
 - `OnGoBack`: dystans ≤ 300 (`0x10107478`) – dalej się cofa, inaczej `_Loop`.
 - `_End` (0x10021070): CombatState 0; `FUN_10001880` szuka postaci z CombatState 1, AIMode 3 i bohaterem jako celem →
-  `ZS_WatchFight` (cel bohater, druga strona ta postać), inaczej `ContinueRoutine`.
+  `ZS_WatchFight` (cel bohater, druga strona ta postać), inaczej `ContinueRoutine`. Cel jest warunkiem (`combat::fightsHim`, Fix 1769):
+  samo wrogie nastawienie daleko w świecie nie jest walką z bohaterem.
 
 **`ZS_WatchFight` (0x10027950, Fix 809).**
 - `IsBoss` (0x10010bd0) → od razu `ContinueRoutine`.

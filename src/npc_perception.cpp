@@ -352,7 +352,9 @@ bool World::reactStep(Npc& n, float dt, const Float3& hero) {
       // AIMode 3, their target him): the first is the alternative target of ZS_WatchFight; none - the routine
       long fighter = -2;
       for(size_t k=0; k<npcs.size() && fighter==-2; ++k)
-        if(k!=self && npcs[k].hostile && !npcs[k].down() && !npcs[k].knocked && npcAiMode(k)==3) fighter = long(k);
+        // (Fix 1769) its target must be the hero: the first hostile one of the whole world was taken, and everyone warned watched a fight
+        // that was not there, backing off from the hero, and never went back to its routine
+        if(k!=self && npcs[k].hostile && npcs[k].fight!=0 && combat::fightsHim(true,npcAiMode(k),npcFightTarget(k)==-1)) fighter = long(k);
       if(onLog) onLog("react: " + n.e.name + " ZS_ReactToDamage_End (" + (d>lim ? "the hero " + std::to_string(int(d)) + " cm away, over " +
                       std::to_string(int(lim)) : std::string("TaskTime over 10 s")) + ")" + (fighter>=0 ? ": " + npcs[size_t(fighter)].e.name +
                       " fights the hero - ZS_WatchFight" : std::string()));

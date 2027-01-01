@@ -2947,6 +2947,8 @@ int main() {
            "Fix 1766: one fighting a boar goes on against it, one that looks at the hero is warned");
     expect(firstBlow(4,0,false,false)==FirstBlow::Script && firstBlow(3,0,false,false)==FirstBlow::Script && firstBlow(1,0,false,false)==FirstBlow::Script &&
            firstBlow(2,4,false,false)==FirstBlow::Script,"Fix 1766: enemies and the calm friend as AssessAgressor has it");
+    expect(!fightsHim(false,3,false) && !fightsHim(true,3,false) && !fightsHim(true,8,true) && fightsHim(true,3,true),
+           "Fix 1769: a golem far away is hostile and fights nobody: the one warned goes back to its routine");
     // the same with a real arrow: when the one struck is asked, the hero is its target already - Fix 1766 never warned
     Duel d;
     FighterData rebel; rebel.name = "RebNovice_03"; rebel.team = kBystanders; rebel.hpMax = 400; rebel.spMax = 100;
