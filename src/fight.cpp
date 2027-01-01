@@ -3976,9 +3976,9 @@ void World::fightUpdate(float dt, Float3& heroPos, float& heroYaw, HeroFight& hf
       else {
         n.fight = 1;      // its motion of the fight: running (fightNpcMotion by its speed)
         const float speed = n.fwdSpeedMax>50.f ? n.fwdSpeedMax : 450.f;
+        const Float3 from = n.pos;
         moveTo(n,n.attackPt,std::min(speed*dt,ad));
-        float ground = 0.f;
-        if(groundHeight(n.pos.x,n.pos.z,n.pos.y+120.f,ground) && ground>n.pos.y-160.f) n.pos.y = ground;
+        walkFloor(n,from);   // (Fix 1719)
         n.turning = false;
         placeNpc(n);
         }

@@ -3395,6 +3395,72 @@ void World::settleNpc(Npc& n, float dt, bool inRange) {
   if(n.pos.y!=was) placeNpc(n);
   }
 
+// (Fix 1719) The height after a step of its walk (from: where it stood): FindFloorWaterCeiling (Game.dll 0x100eb030) looks
+// down from the feet + StepHeight + 2 cm. Before, the walks of the port took any surface up to 120-160 cm over the feet, looked
+// for from the height of the goal too: an orc of Geldern stood on the roof of a wood shed. Nothing at all under it: the last
+// ray of the game, from 400 cm over the feet (0x10308098)
+void World::walkFloor(Npc& n, const Float3& from) {
+  constexpr float stepHeight = 65.f;
+  const float moved = std::hypot(n.pos.x-from.x,n.pos.z-from.z);
+  float gy = 0;
+  if(!groundHeight(n.pos.x,n.pos.z,movement::floorRayTop(n.pos.y,movement::walkReach(stepHeight,moved)),gy)) {
+    if(!n.settled || !groundHeight(n.pos.x,n.pos.z,n.pos.y+400.f,gy)) return;
+    if(onLog && walkFloorLogged<20) {
+      ++walkFloorLogged;
+      onLog("ground: " + n.e.name + " had no floor under it at " + std::to_string(int(n.pos.x)) + "," + std::to_string(int(n.pos.z)) + ": up " +
+            std::to_string(int(gy-n.pos.y)) + " cm (the ray from 400 cm, 0x100eb030; Fix 1719)");
+      }
+    n.pos.y = gy;
+    return;
+    }
+  if(movement::takesFloor(n.pos.y,gy,stepHeight,moved,n.settled)) n.pos.y = gy;
+  }
+
+// (Fix 1720, ours) One who stands on a thing with no way off it (stepNpc takes no step down over 80 cm): the roof of a shed, a
+// pile of wood - put there by the port before Fix 1719, a saved game keeps it. The ground about it looked through in squares of
+// 40 cm: less than 16 m2 to walk on, all its ends an edge or a wall, and an edge not deeper than 400 cm - it walks over the edge
+// nearest to its goal and falls (settleNpc: movement mode 13). Larger than that, or no such edge: false (a balcony has its door)
+bool World::offThing(Npc& n, const Float3& goal) {
+  constexpr float cell = 40.f, deepest = 400.f;
+  constexpr size_t most = 100;
+  if(!col.valid || collisionDirty || !n.settled || n.fallV>0.f || n.dropT>0.f) return false;
+  float g0 = 0;
+  if(!groundHeight(n.pos.x,n.pos.z,n.pos.y+40.f,g0) || n.pos.y-g0>=80.f) return false;
+  struct Cell { int x, z; float y; };
+  std::vector<Cell> open{{0,0,g0}};
+  std::unordered_set<int> seen{0};
+  float best = 1e18f, drop = 0;
+  Float3 to;
+  for(size_t i=0; i<open.size(); ++i) {
+    if(open.size()>most) return false;
+    const Cell c = open[i];
+    const Float3 at{n.pos.x+float(c.x)*cell,c.y,n.pos.z+float(c.z)*cell};
+    if(std::hypot(at.x-goal.x,at.z-goal.z)<60.f && std::fabs(at.y-goal.y)<100.f) return false;   // its goal is on the thing
+    for(auto [dx,dz]:{std::pair{1,0},std::pair{-1,0},std::pair{0,1},std::pair{0,-1}}) {
+      const Float3 dir{float(dx),0,float(dz)};
+      const int key = (c.x+dx)*1024+(c.z+dz);
+      if(seen.count(key)) continue;
+      float gy = 0;
+      if(!groundHeight(at.x+dir.x*cell,at.z+dir.z*cell,at.y+170.f,gy)) continue;
+      const float up = gy-at.y;
+      if(up>45.f) continue;
+      Float3 wall;
+      if(npcWall(n,at,dir*cell,wall)) continue;
+      if(up>=-80.f) { seen.insert(key); open.push_back({c.x+dx,c.z+dz,gy}); continue; }
+      if(up<-deepest || npcWall(n,at,dir*(2.f*cell),wall)) continue;
+      const Float3 p = at+dir*(2.f*cell);
+      const float gx = goal.x-p.x, gz = goal.z-p.z, d = gx*gx+gz*gz;
+      if(d<best) { best = d; to = p; drop = -up; }
+      }
+    }
+  if(best>=1e18f) return false;
+  n.dropT = 4.f; n.dropTo = to; n.dropFrom = n.pos.y;
+  n.detourT = 0; n.path.clear(); n.pathT = 0;
+  if(onLog) onLog("npc: " + n.e.name + " stands on a thing with no way off it at " + std::to_string(int(n.pos.x)) + "," + std::to_string(int(n.pos.z)) +
+                  " (" + std::to_string(open.size()) + " squares of 40 cm): over its edge, " + std::to_string(int(drop)) + " cm down (ours, Fix 1720)");
+  return true;
+  }
+
 // (Fix 1648, ours) the plants give way to the hero and to the ten bodies nearest to him (within 10 m, on the ground)
 void World::grassBend(SceneUbo& s, float dt, const Float3& hero, bool on) {
   s.bendInfo[0] = 0.f;
@@ -7143,7 +7209,7 @@ bool World::stepNpc(Npc& n, float dx, float dz, float step) {
       const float nx2 = n.pos.x+dir.x*ahead, nz2 = n.pos.z+dir.z*ahead;
       float gy = 0;
       const bool nextFloor = groundHeight(nx2,nz2,n.pos.y+170.f,gy);
-      if((nextFloor && gy-n.pos.y>45.f) || !movement::canStepFromFloor(onFloor,nextFloor,n.pos.y,gy)) shut = true;
+      if((nextFloor && gy-n.pos.y>45.f) || (!movement::canStepFromFloor(onFloor,nextFloor,n.pos.y,gy) && !(n.dropT>0.f && nextFloor))) shut = true;
       }
     if(!shut) {
       // nor into the hero (the orcs walked into him and the pushing apart shook them)
@@ -8175,6 +8241,7 @@ std::vector<float> dng(roads.pts.size(),0.f);
 void World::startDetour(Npc& n, const Float3& goal) {
   const float gx = goal.x-n.pos.x, gz = goal.z-n.pos.z, gl = std::sqrt(gx*gx+gz*gz);
   if(gl<1.f) return;
+  if(offThing(n,goal)) return;       // (Fix 1720)
   const float ux = gx/gl, uz = gz/gl;
   // the two sides (and a little back), the free one; both free: by turns
   const Float3 side[2] = {Float3{-uz*0.8f-ux*0.6f,0,ux*0.8f-uz*0.6f}, Float3{uz*0.8f-ux*0.6f,0,-ux*0.8f-uz*0.6f}};
@@ -8204,6 +8271,14 @@ void World::startDetour(Npc& n, const Float3& goal) {
 
 void World::moveTo(Npc& n, const Float3& goal, float step, bool useNav) {
   if(n.ghostT>0) n.ghostT -= frameDt;   // (Fix 1305)
+  if(n.dropT>0) {                       // (Fix 1720) over the edge of the thing it stands on, then a new way
+    n.dropT -= frameDt;
+    const float ex = n.dropTo.x-n.pos.x, ez = n.dropTo.z-n.pos.z, e = std::sqrt(ex*ex+ez*ez);
+    if(e<10.f || n.pos.y<n.dropFrom-60.f) n.dropT = 0;
+    else { stepNpc(n,ex,ez,std::min(step,e)); n.yawTarget = std::atan2(ex,ez); }
+    if(n.dropT<=0) { n.dropT = 0; n.path.clear(); n.pathT = 0; }
+    return;
+    }
   if(n.detourT>0) {
     n.detourT -= frameDt;
     stepNpc(n,n.detourDir.x,n.detourDir.z,step);
@@ -8428,7 +8503,7 @@ bool World::shove(Npc& n, float dx, float dz) {
   float gy = 0, currentGround = 0;
   const bool onFloor = groundHeight(n.pos.x,n.pos.z,n.pos.y+40.f,currentGround) && n.pos.y-currentGround<80.f;
   const bool nextFloor = groundHeight(to.x,to.z,n.pos.y+120.f,gy);
-  if((nextFloor && gy-n.pos.y>75.f) || !movement::canStepFromFloor(onFloor,nextFloor,n.pos.y,gy)) return false;
+  if((nextFloor && gy-n.pos.y>65.f) || !movement::canStepFromFloor(onFloor,nextFloor,n.pos.y,gy)) return false;
   n.pos.x = to.x; n.pos.z = to.z;
   return true;
   }
@@ -9161,6 +9236,7 @@ void World::updateNpcs(const Float3& hero, float dt, uint8_t frame) {
   for(auto& n:npcs) {
     if(n.off)
       continue;
+    dbg::who(n.e.name.c_str());      // (Fix 1718) for a crash here: before, the name was of the last one posed in the frame before
     // a time bubble over it (ZS_Timebubble: gCTimeZone_PS TimeScale, src/magic.cpp): its own time runs at that pace
     float dt = dtWorld*n.timeScale;
     const float dx = n.pos.x-hero.x, dz = n.pos.z-hero.z, d = std::sqrt(dx*dx+dz*dz);
@@ -9436,6 +9512,18 @@ void World::updateNpcs(const Float3& hero, float dt, uint8_t frame) {
     c.gaitWas = c.gait; c.gait = false; c.mixClip = -1; c.mixW = 0.f;     // (Fix 1653) set anew by gaitMotion
     auto rnd = [&]() { c.rng = c.rng*1664525u+1013904223u; return float(c.rng>>8)/float(1u<<24); };
     const auto& motions = *c.motions;
+    // (Fix 1718) a motion out of the list of its kind is never played: it stands, the log names what asked for it
+    auto ownMotion = [&](int& m, const char* what) {
+      if(m>=0 && size_t(m)<motions.size()) return;
+      if(m<0) { m = 0; return; }        // none
+      if(onLog && motionBadLogged.insert(n.e.name + what).second)
+        onLog("motion: " + n.e.name + (n.e.kind.empty() ? "" : " (" + n.e.kind + ")") + " " + what + " " + std::to_string(m) + " is not of its " +
+              std::to_string(motions.size()) + " motions: stands (" + n.task + ", " + (n.rtnSub.empty() ? "no part" : n.rtnSub) + ", fight " +
+              std::to_string(n.fight) + "; Fix 1718)");
+      m = 0;
+      };
+    ownMotion(n.action,"action");
+    ownMotion(c.cur,"motion");
     c.t += dt;
     c.talkLeft = std::max(0.f,c.talkLeft-dt);
     c.gestureLeft = std::max(0.f,c.gestureLeft-dt);
@@ -9749,6 +9837,7 @@ void World::updateNpcs(const Float3& hero, float dt, uint8_t frame) {
       c.cur = 0;
       c.t   = 0;
       }
+    ownMotion(c.cur,"new motion");      // (Fix 1718)
     // a new motion: the last pose of the one before fades into it
     if(c.cur!=c.shown && c.gait && c.gaitWas && c.cur==c.mixShown)
       c.shown = c.cur;       // (Fix 1653) the other one of the two mixed leads now: the same mix, no fade
@@ -14703,7 +14792,7 @@ void World::startPlaces() {
     if(dx*dx+dz*dz>1.f) ++moved;
     n.pos = n.home = n.start;
     n.yaw = n.yawTarget = n.homeYaw = n.startYaw;
-    n.walk = 0; n.phase = -1; n.path.clear(); n.turning = false; n.ghostT = 0;
+    n.walk = 0; n.phase = -1; n.path.clear(); n.turning = false; n.ghostT = n.dropT = 0;
     n.deathRagdoll = n.deathPierced = n.ragReady = n.deathHitKnown = n.musclesOn = false;
     n.fallDir = {}; n.fallPush = {}; n.fallT = n.fallU = 0; n.fallLogged = 0;
     n.nonlethal = false; n.heroFoeOnly = false;       // (Fix 1527) what the hero's blows of the game before left

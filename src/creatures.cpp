@@ -65,10 +65,9 @@ int World::creatureMotion(const Npc& n, const char* act) const {
 void World::creatureMove(Npc& n, const Float3& goal, float dt, bool run) {
   const float dx = goal.x-n.pos.x, dz = goal.z-n.pos.z, d = std::sqrt(dx*dx+dz*dz);
   n.walk = run ? 3 : 1;
+  const Float3 from = n.pos;
   moveTo(n,goal,std::min(npcGotoSpeed(n,run ? 2 : 1,nullptr)*dt,d));     // (Fix 1653) of its template (before 450 / 150)
-  float gy = 0;
-  const float yMax = std::max(n.pos.y,goal.y)+120.f;
-  if(groundHeight(n.pos.x,n.pos.z,yMax,gy) && gy-n.pos.y<160.f && n.pos.y-gy<2000.f) n.pos.y = gy;
+  walkFloor(n,from);         // (Fix 1719)
   n.turning = true;
   // not getting on (a rock, a tree): as good as there - the game's goto ends too when it cannot go on
   if(n.moveSpd<10.f) n.lifeT += dt; else if(n.life==1 || n.life==3 || n.life==5) n.lifeT = 0;

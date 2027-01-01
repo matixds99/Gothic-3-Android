@@ -2333,6 +2333,11 @@ class World {
       float                                 ghostT = 0;
       Float3                                detourFrom;
       int                                   detourSameN = 0;
+      // (Fix 1720) stepping down from a thing it stands on and cannot walk off: the time left for it, the point past its edge,
+      // the height it stood at
+      float                                 dropT = 0;
+      Float3                                dropTo;
+      float                                 dropFrom = 0;
       // Fix 1144: the person it walks round (gCNavigationMap::DetectEvades with the DCC circles), and on which side
       long                                  evadeWho = -1;
       int                                   evadeSide = 0;
@@ -3794,6 +3799,10 @@ class World {
                                                 std::string& who) const;
   private:
     void                              settleNpc(Npc& n, float dt, bool inRange);   // (Fix 1646) PutToGround / falling of Game.dll
+    void                              walkFloor(Npc& n, const Float3& from);        // (Fix 1719) the floor after a step of its walk
+    bool                              offThing(Npc& n, const Float3& goal);         // (Fix 1720) caught on a roof, a pile: over its edge
+    int                               walkFloorLogged = 0;
+    std::unordered_set<std::string>   motionBadLogged;                              // (Fix 1718)
     int                               settleLogged = 0;
     // (Fix 1648, ours) the bodies that press the grass: the hero (visible) and those near him, into the scene of the shaders
     grassbend::Field                  grassField;

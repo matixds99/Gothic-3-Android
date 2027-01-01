@@ -306,8 +306,7 @@ bool World::reactStep(Npc& n, float dt, const Float3& hero) {
     n.walk = walk>=2 ? 3 : 1;
     const Float3 before = n.pos;
     moveTo(n,g,std::min((walk>=2 ? 400.f : 150.f)*dt,dg));
-    float gy = 0;
-    if(groundHeight(n.pos.x,n.pos.z,n.pos.y+120.f,gy) && movement::canFollowGround(n.pos.y,gy)) n.pos.y = gy;
+    walkFloor(n,before);     // (Fix 1719)
     if(n.pos.y-before.y>120.f || before.y-n.pos.y>250.f) n.pos = before;
     if(away) { n.yawTarget = std::atan2(goal.x-n.pos.x,goal.z-n.pos.z); n.turning = true; }   // backing off, it faces the one
     placeNpc(n);
@@ -616,9 +615,9 @@ bool World::zoneStep(Npc& n, float dt, const Float3& hero, bool near) {
   if(d>zoneTimes.near) {
     const Float3 goal{hero.x-dx/d*zoneTimes.near*0.8f,hero.y,hero.z-dz/d*zoneTimes.near*0.8f};
     n.walk = 1;
+    const Float3 from = n.pos;
     moveTo(n,goal,std::min(npcGotoSpeed(n,1,nullptr)*dt,d-zoneTimes.near*0.8f));
-    float gy = 0;
-    if(groundHeight(n.pos.x,n.pos.z,std::max(n.pos.y,goal.y)+120.f,gy) && gy-n.pos.y<160.f) n.pos.y = gy;
+    walkFloor(n,from);       // (Fix 1719)
     placeNpc(n);
     }
   else n.walk = 2;

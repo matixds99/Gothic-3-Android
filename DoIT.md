@@ -13,6 +13,10 @@ Spis sekcji: Walka: śmierć, ogłuszenie, ciosy, wartości · Statusy i ochrony
 
 ## Walka: śmierć, ogłuszenie, ciosy, wartości
 
+- **[nasze]** (Fix 1720) Zejście z rzeczy bez wyjścia (daszek, stos drewna): powierzchnia poniżej 16 m², krawędź do 400 cm. Gra nie ma takiego kodu – tam nikt na
+  daszek nie wejdzie. Wybór krawędzi: najbliższa celu.
+- **[brak]** (Fix 1718) Orkowie przy pracy (stół alchemiczny, pulpit) nie mają ruchów wejścia i wyjścia; port gra je tylko ludziom.
+
 - **[nasze]** (Fix 1442) Ślad ciosu dla broni bez `eCStrip_PS` w szablonie (gra rysuje go tylko dla broni, które go mają: według logu 22.12 miecze 1H/2H i strzała, 48 szablonów; topory, maczugi, broń orków i bełt – bez): wartości z tych szablonów i kolor z OpenGothic touch-ui (150, 160, 175). `src/weapon_trails.cpp`, `oursStrip`. Zostaje na życzenie użytkownika (22.12), także wstęga bełtów.
 - **[zgad]** (Fix 1442) `SegmentLifeTime` > 0 skraca ślad o odcinek co `life / MaxSegmentCount` (w grze 0x10275b70 skraca o drogę; znane szablony mają 0). `FinalBlend` inny niż 6 rysowany jako mieszanie. Ślad trwa w stanach Windup/Strike/Recover ciosu (w grze: od początku do końca komendy `_AI_*Attack`).
 - **[nasze]** (Fix 1251-1252) Bohatera zawsze można zabić: żaden potwór go nie oszczędza, na żadnym poziomie trudności

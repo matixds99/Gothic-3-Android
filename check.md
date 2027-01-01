@@ -14,8 +14,13 @@ Zasady:
 - Fix 1713 (kompiluje się, w grze nie sprawdzone): ognik w domu, na podwórku i w Reddock niczego nie bierze; poza osadą, siarkę w kopalni i rośliny na
   dworze bierze dalej. Log: `wisp: leaves <rzecz>, someone's: in the room … / where <kto> sleeps (… cm)`. Czy nie zostawia za dużo (podwórka miast).
 - ~~Fix 1714: skrobanie pióra przy ukończonym zadaniu~~ – odrzucone przez użytkownika, usunięte w Fix 1715.
+- Fix 1718 (kompiluje się, w grze nie sprawdzone): podejść do szamana orków w Geldern przy księdze albo stole alchemicznym i zagadać – bez awarii. Log:
+  nie powinno być `motion: … is not of its … motions`; jeśli jest, wskazuje następne takie miejsce.
+- Fix 1719–1720 (kompiluje się, w grze nie sprawdzone): ork przy szopie w Geldern nie wchodzi na daszek, a stojący tam z zapisu schodzi. Log: `npc: … stands on a
+  thing with no way off it … over its edge, … cm down`, potem `ground: … fell …`. Przy okazji: schody, mosty i pomosty u NPC, drużyna za bohaterem, odwrót
+  orków z Ardei (ta sama reguła podłogi).
 - ~~Fix 1715: dżingiel przy ukończonym zadaniu~~ – zastąpiony na życzenie użytkownika w Fix 1716.
-- Fix 1716 (kompiluje się, w grze nie sprawdzone): ukończone zadanie = dźwięk awansu o połowę ciszej; awans jak dotąd. Log: `quest sound: playing
+- Fix 1716 (w logu z 1.01.2027 zagrał: `volume 0.65 x 0.50`; ocena głośności czeka na użytkownika): ukończone zadanie = dźwięk awansu o połowę ciszej; awans jak dotąd. Log: `quest sound: playing
   eff_event_levelup_01: … at volume … x 0.50`, przy awansie z zadania `quest sound: not played: the level up sounds now`.
 - Fix 1717 (kompiluje się, w grze nie sprawdzone): ukąszenie krwiopijcy bez dźwięku i zielonego efektu na bohaterze, trucizna dalej odbiera życie. Log:
   `the hero poisoned by … no effect started, Fix 1717`; w logu brak `fx: eff_inv_poison_01 … (poisoned hero)`.

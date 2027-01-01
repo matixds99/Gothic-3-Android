@@ -913,8 +913,8 @@ int main() {
     expect(!movement::canStepFromFloor(true,true,0.f,-200.f) &&
            !movement::canStepFromFloor(true,false,0.f,0.f),"a supported body does not walk off a floor");
     expect(movement::canStepFromFloor(false,false,0.f,0.f),"unloaded collision does not trap distant NPCs");
-    expect(movement::canFollowGround(0.f,120.f) && movement::canFollowGround(0.f,-250.f) &&
-           !movement::canFollowGround(0.f,207.f) && !movement::canFollowGround(0.f,-251.f),
+    // (Fix 1719: canFollowGround, 120 cm up and 250 down, gone - StepHeight for the followers too, a deeper floor is fallen to)
+    expect(!movement::takesFloor(0.f,207.f,65.f,7.f,true) && !movement::takesFloor(0.f,-251.f,65.f,7.f,true),
            "followers do not snap to a high roof or a distant floor");
     expect(movement::canAlignRaidSpawn(0.f,250.f,false,true,250.f),
            "an unrendered raid fighter below the hero's floor can be aligned");
@@ -935,6 +935,13 @@ int main() {
       expect(down(500.f,0.f,2.f,&fall)==0.f && fall>900.f && fall<=1500.f,"higher than StepHeight: it falls and lands");
       expect(down(3000.f,0.f,2.f)==3000.f,"no floor of the collision near: left where it is");
     }
+    // (Fix 1719) an orc of Geldern on the roof of a wood shed: the walk took any surface up to 160 cm over the feet
+    expect(!movement::takesFloor(0.f,130.f,65.f,3.f,true) && !movement::takesFloor(0.f,100.f,65.f,3.f,false),
+           "a roof or a pile over the feet is not the floor of a step");
+    expect(movement::takesFloor(0.f,40.f,65.f,3.f,true) && movement::takesFloor(0.f,-60.f,65.f,3.f,true),"a stair up and down is");
+    expect(!movement::takesFloor(200.f,0.f,65.f,3.f,true) && movement::takesFloor(200.f,0.f,65.f,3.f,false),
+           "off an edge it falls where the height is looked after, elsewhere it is put down");
+    expect(movement::takesFloor(0.f,150.f,65.f,300.f,false),"the long step of one far away may climb a slope");
     const auto recovery = movement::embeddedOrcRecoveryOffset(0.7f);
     expect(movement::shouldRecoverEmbeddedOrc(true,true,true,false,1200.f,true,0.f,95.f) &&
            !movement::shouldRecoverEmbeddedOrc(false,true,true,false,1200.f,true,0.f,95.f) &&

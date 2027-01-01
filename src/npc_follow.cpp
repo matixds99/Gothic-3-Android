@@ -147,11 +147,8 @@ void World::controlledReturnHome(Npc& n, const char* where) {
 
 void World::followHero(Npc& n, const Float3& hero, float dt, bool near) {
   const float hx = hero.x-n.pos.x, hz = hero.z-n.pos.z, dh = std::sqrt(hx*hx+hz*hz);
-  auto ground = [&]() {
-    float gy = 0;
-    if(groundHeight(n.pos.x,n.pos.z,n.pos.y+120.f,gy) && movement::canFollowGround(n.pos.y,gy))
-      n.pos.y = gy;
-    };
+  const Float3 from = n.pos;
+  auto ground = [&]() { walkFloor(n,from); };      // (Fix 1719)
   auto stand = [&]() {
     n.walk = 2; n.action = 0;
     if(dh>1.f) {
@@ -477,8 +474,8 @@ bool World::unseenByHero(const Float3& p) const {
 void World::setFollowPose(size_t i, const char* act, float yaw) {
   if(i>=npcs.size()) return;
   const bool stand = act!=nullptr && std::string(act)=="stand";   // (Fix 1310) ZS_HangAround_Stand: standing there
-  int m = stand ? 0 : taskMotion(act);
-  if(m<=0 && !stand) m = npcSitGround>0 ? npcSitGround : 0;   // a motion not in the files: on the ground
+  int m = stand ? 0 : std::max(0,taskMotion(npcs[i],act));   // (Fix 1718) of its own kind
+  if(m<=0 && !stand && npcs[i].e.kind.empty()) m = npcSitGround>0 ? npcSitGround : 0;   // a motion not in the files: on the ground
   npcs[i].followAct = m;
   npcs[i].followYaw = yaw;
   npcs[i].followHold = true;

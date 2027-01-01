@@ -249,9 +249,9 @@ void World::npcFetchWeapon(Npc& n, float dt) {
       if(n.fight!=0) return;
       if(n.fetchT-dt<=0.f && onLog) onLog("ZS_FetchWeapon: " + n.e.name + " walks " + std::to_string(int(dist)) + " cm to its weapon");
       n.walk = 1; n.action = 0;
+      const Float3 from = n.pos;
       moveTo(n,Float3{where->x,n.pos.y,where->z},std::min(150.f*dt,dist));
-      float gy = 0;
-      if(groundHeight(n.pos.x,n.pos.z,n.pos.y+120.f,gy) && movement::canFollowGround(n.pos.y,gy)) n.pos.y = gy;
+      walkFloor(n,from);     // (Fix 1719)
       n.turning = true;
       placeNpc(n);
       return;

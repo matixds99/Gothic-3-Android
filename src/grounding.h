@@ -14,10 +14,6 @@ inline bool canStepFromFloor(bool onFloor, bool nextFloor, float feetY, float ne
   return !onFloor || (nextFloor && nextY>=feetY-80.f);
   }
 
-inline bool canFollowGround(float feetY, float groundY) {
-  return groundY>=feetY-250.f && groundY<=feetY+120.f;
-  }
-
 // Guessed safeguard: only align an unrendered raid participant with a nearby surface at the hero's level.
 inline bool canAlignRaidSpawn(float feet, float heroFeet, bool nearBelow, bool foundAbove, float above) {
   return !nearBelow && foundAbove && above>feet+40.f && above<=feet+300.f && above>=heroFeet-120.f &&
@@ -65,6 +61,16 @@ constexpr float kSettleGravity = 981.f, kSettleFallMax = 1500.f;
 constexpr float kSettleDeepest = 2000.f;   // [ours] deeper than this: no floor of the port's collision there - left as it is
 
 inline float floorRayTop(float feet, float stepHeight) { return feet+stepHeight+2.f; }
+
+// (Fix 1719) The floor of one who has just walked `moved` cm: no higher over the feet than StepHeight (the ray of 0x100eb030
+// begins there) - a roof, a table or a pile of wood over its feet is not its floor. [ours] a step longer than that (those far
+// away are moved once in many frames) may rise as much as it is long. A floor deeper than StepHeight is not taken at once
+// where settleOnFloor looks after the height (movement mode 13: it falls); elsewhere as deep as kSettleDeepest
+inline float walkReach(float stepHeight, float moved) { return std::fmax(stepHeight,moved); }
+inline bool  takesFloor(float feet, float floor, float stepHeight, float moved, bool settles) {
+  const float gap = feet-floor, reach = walkReach(stepHeight,moved);
+  return gap>=-(reach+2.f) && gap<=(settles ? reach : kSettleDeepest);
+  }
 
 inline Settle settleOnFloor(float feet, float floor, float fall, float stepHeight, float speedPart, float dt) {
   Settle r{feet,fall,false};

@@ -479,6 +479,7 @@ void World::planDay(Npc& n, float dt, bool near) {
       }
     const float step = std::min(npcGotoSpeed(n,1,nullptr)*dt,d);     // (Fix 1653) _AI_Goto_Ext mode 1 (before 150)
     // round what is in the way (crates, sacks, the corner of a wall): the way of findPath, not a straight step
+    const Float3 from = n.pos;
     moveTo(n,goal,step);
     // not getting on for a while: it goes round - a few steps to the side that is free, then a new way from there
     // (never put somewhere at once while the hero is near: he would see it jump)
@@ -520,9 +521,7 @@ void World::planDay(Npc& n, float dt, bool near) {
       if(onLog) onLog("day: " + n.e.name + " stuck at " + std::to_string(int(n.pos.x)) + "," + std::to_string(int(n.pos.z)) +
                       ", " + std::to_string(int(td)) + " cm from its place, goes round (" + std::to_string(n.dayStuckN) + ")");
       }
-    float gy = 0;
-    const float yMax = std::max(n.pos.y,goal.y)+120.f;      // up stairs: the height of the path ahead
-    if(groundHeight(n.pos.x,n.pos.z,yMax,gy) && gy-n.pos.y<160.f && n.pos.y-gy<2000.f) n.pos.y = gy;
+    walkFloor(n,from);       // (Fix 1719) before: any surface up to 160 cm over its feet - the roof of a wood shed too
     n.turning   = true;      // to the way it goes (moveTo turned it)
     placeNpc(n);
     return;

@@ -126,9 +126,9 @@ bool World::ransackStep(Npc& n, float dt, bool near) {
     if(d>80.f) {
       const Float3 goal{at.x-dx/d*70.f,at.y,at.z-dz/d*70.f};
       n.walk = 1;
+      const Float3 from = n.pos;
       moveTo(n,goal,std::min(npcGotoSpeed(n,1,nullptr)*dt,d-70.f));
-      float gy = 0;
-      if(groundHeight(n.pos.x,n.pos.z,std::max(n.pos.y,goal.y)+120.f,gy) && gy-n.pos.y<160.f) n.pos.y = gy;
+      walkFloor(n,from);     // (Fix 1719)
       n.turning = true;
       placeNpc(n);
       return true;
@@ -1033,8 +1033,7 @@ bool World::fleeStep(Npc& n, float dt, const Float3& hero, bool near) {
     if(n.fleeStuck>1.5f) { n.fleeStuck = 0; startDetour(n,goal); }
     const Float3 before = n.pos;
     moveTo(n,goal,std::min(npcGotoSpeed(n,mode,nullptr)*dt,dg),!n.fleeRetry);
-    float gy = 0;
-    if(groundHeight(n.pos.x,n.pos.z,n.pos.y+120.f,gy) && movement::canFollowGround(n.pos.y,gy)) n.pos.y = gy;
+    walkFloor(n,before);     // (Fix 1719)
     if(n.pos.y-before.y>120.f || before.y-n.pos.y>250.f) n.pos = before;
     n.turning = true;
     placeNpc(n);

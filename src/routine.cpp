@@ -1284,9 +1284,12 @@ bool World::routineStep(Npc& n, float dt, bool near) {
 // or, with no such file (the bookstand), its _Begin played backwards; turned to the thing meanwhile. true: motions to play
 bool World::routineWayOut(Npc& n) {
   std::vector<int> q;
-  if(n.enjoyPut>0 && !n.rtnItemR.empty()) q.push_back(n.enjoyPut);
+  // (Fix 1718) npcTaskMotion holds the motions of the people; an orc has its own, shorter list (as the way in: people only).
+  // The shaman of Geldern at the bookstand, the hero by him: a motion out of its list - the crash in World::updateNpcs
+  const bool person = n.e.kind.empty();
+  if(person && n.enjoyPut>0 && !n.rtnItemR.empty()) q.push_back(n.enjoyPut);
   bool rev = false;
-  if(!n.rtnStance.empty()) {
+  if(person && !n.rtnStance.empty()) {
     if(auto it = npcTaskMotion.find(n.rtnStance+"#end"); it!=npcTaskMotion.end() && it->second>0) q.push_back(it->second);
     else if(auto ib = npcTaskMotion.find(n.rtnStance+"#begin"); ib!=npcTaskMotion.end() && ib->second>0) { q.push_back(ib->second); rev = true; }
     }

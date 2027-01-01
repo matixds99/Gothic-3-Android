@@ -6712,6 +6712,10 @@ ma 60). **[zgad]** B = 10 dla stojącego i 2 w pełnym biegu (w pseudokodzie ko�
 albo przy niedoczytanych komórkach zostaje; siedzący na ławce, stołku, tronie i leżący w łóżku nie są ruszani; przy pozie
 użycia rzeczy tylko w dół.
 
+Chodzenie (Fix 1719, `World::walkFloor`): podłoga po kroku jest szukana tak samo, od stóp + `StepHeight` + 2 (punkt 1), a gdy pod stopami nie ma nic – z 400 cm
+nad nimi. Głębsza niż `StepHeight` nie jest brana od razu: postać spada (punkt 2). **[nasze]** Krok dłuższy niż 65 cm (postacie daleko, ruszane raz na wiele
+klatek) może wznieść się o tyle, ile ma długości. Dotąd port brał powierzchnie do 120–160 cm nad stopami, więc ork wszedł na daszek szopy.
+
 ## Ruch nóg według prędkości, towarzysz, wstawanie (Fix 1653–1655)
 
 **Ruch nóg** (`Game.dll`, `gCCharacterMovement_PS::ProcessMovementAnimation` 0x100e1a50 → 0x100da480):
