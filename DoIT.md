@@ -24,6 +24,7 @@ Spis sekcji: Walka: śmierć, ogłuszenie, ciosy, wartości · Statusy i ochrony
   wolne z obu stron) przepuszczane.
 - **[nasze]** (Fix 1737) Odstęp bohatera od ścian bocznych: promień z szablonu + 2 cm, odsuwanie do 150 cm/s (stojąc 80), ściany w pasie 75–165 cm nad stopami. Gra sprawdza całą kapsułę w PhysX
   na swoich kształtach kolizji, port na siatkach modeli. NPC nie są tak odsuwani.
+- **[nasze]**, życzenie użytkownika (Fix 1766): pierwsze trafienie neutralnej osoby to ostrzeżenie, drugie w ciągu 10 s – walka (`combat::firstBlow`). W grze ostrzega tylko spokojny przyjaciel i widz walki. Trafienia w ciągu 0,5 s to jeden cios (dwa ostrza, czar).
 - **[nasze]** (Fix 1764) Wrogi bez wezwania skryptu bierze bohatera na cel do 1500 cm bez pytania o wzrok (w grze tylko percepcja: 2000 cm, wzrok albo słuch). Wezwanie gaśnie po 4 s, gdy
   postać nie dostała się do walki; cel dużo wyżej lub niżej pomijany.
 - **[nasze]** (Fix 1763) Powrót uwięzionego bohatera: 1,5 s bez wyjścia, 24 miejsca co 1 m, 400 cm/s przez skałę. Łata na brak pełnej kapsuły PhysX; przyczyny wejścia (Fix 1761) ważniejsze.

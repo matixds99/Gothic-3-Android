@@ -1613,6 +1613,7 @@ struct World::FightImpl : combat::ICombatWorldQuery, combat::ICombatEvents {
           }
         }
     // the hero struck someone who was not his enemy: it fights him now (AssessHit)
+    bool warned = false;
     if(e.attacker==hero)
       if(auto* s = slotOf(e.victim); s && !w.npcs[s->npc].defender) {
         auto& n = w.npcs[s->npc];
@@ -1627,7 +1628,13 @@ struct World::FightImpl : combat::ICombatWorldQuery, combat::ICombatEvents {
           if(w.onLog) w.onLog("AssessAgressor (0x10024490): " + n.e.name + " struck by the hero in a fight against " + nameOf(own) + ", gENPCType " +
                               std::to_string(w.npcType(s->npc)) + " (3 Friend)" + (companion(n) ? ", of his party" : "") + ": it goes on against its foe (Fix 1750)");
           }
+        else if(!n.hostile && !companion(n) && !protectedRaidDefender(n) && e.outcome!=combat::Outcome::Killed && !e.knockedOut && own!=hero &&
+                w.heroFirstBlow(s->npc,own!=combat::kNone)) {
+          warned = true;      // (Fix 1766)
+          }
         else if(!n.hostile && !companion(n) && !protectedRaidDefender(n) && w.assessAgressor && w.assessAgressor(s->npc)) {
+          warned = true;
+          n.heroWarnT = 10.f;      // (Fix 1766)
           // Fix 808: AssessAgressor - calm and friendly to him (or watching a fight): ZS_ReactToDamage, no fight yet
           if(w.onLog) w.onLog("fight: " + n.e.name + " struck by the hero: AssessAgressor gives ZS_ReactToDamage (no fight)");
           }
@@ -1662,7 +1669,10 @@ struct World::FightImpl : combat::ICombatWorldQuery, combat::ICombatEvents {
         lastAttacker[s->id] = hero;
         }
     // the reaction of AssessHit as gEAction: 25 QuickStumble, 26 Stumble, 29 SitKnockDown, none 0
-    if(e.outcome!=combat::Outcome::Killed && !e.knockedOut)
+    // (Fix 1766) a warning is heard by nobody: AssessFightSound (0x1002a510) leaves when the one struck is calm (AIMode 0) and friendly to
+    // who struck it, or watching (2) - AssessAgressor comes only with the end of its stumble. The port has it in ZS_ReactToDamage (AIMode
+    // 1) here already, and its friends would have gone for the hero (ours: for the neutral one warned, too)
+    if(e.outcome!=combat::Outcome::Killed && !e.knockedOut && !warned)
       fightSound(e,e.reel==combat::Reel::Quick ? 25 : e.reel==combat::Reel::Stumble ? 26 : e.reel==combat::Reel::SitDown ? 29 : 0);
     }
   // Fix 809: a fighter as the scripts take it: -1 the hero, an index of the people, -2 none
@@ -3402,6 +3412,7 @@ void World::fightUpdate(float dt, Float3& heroPos, float& heroYaw, HeroFight& hf
   const float fx = std::sin(heroYaw), fz = std::cos(heroYaw);
   for(size_t i:loaded) {      // (only the loaded may join: want needs n.ch)
     auto& n = npcs[i];
+    n.heroWarnT = std::max(0.f,n.heroWarnT-dt);      // (Fix 1766)
     if(n.heroCall>0.f) n.heroCall = n.hostile ? std::max(0.f,n.heroCall-dt) : 0.f;      // (Fix 1764)
     const float dx = n.pos.x-heroPos.x, dz = n.pos.z-heroPos.z, d2 = dx*dx+dz*dz;
     const bool ahead = swing && d2<350.f*350.f && d2>1.f && (dx*fx+dz*fz)>0.35f*std::sqrt(d2) && !F.companion(n);

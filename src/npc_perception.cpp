@@ -30,6 +30,7 @@
 #include "g3/rules.h"
 #include "grounding.h"
 #include "bodywall.h"
+#include "combat/friends.h"
 
 using namespace Tempest;
 
@@ -161,6 +162,32 @@ void World::npcReactToDamage(size_t i) {
   if(say) shouts.push_back({n.voice,"whatareyoudoing",n.pos});
   if(onLog) onLog("react: " + n.e.name + " ZS_ReactToDamage (0x10020820): AIMode 1, faces the hero" +
                   (say ? std::string(", says WhatAreYouDoing") : std::string(", WhatAreYouDoing not said (pause of kind 10 or no voice)")));
+  }
+
+// (Fix 1766, ours - the user's wish) the first blow of the hero on one who is not his enemy warns, the second is the fight
+bool World::heroFirstBlow(size_t i, bool foe) {
+  if(i>=npcs.size()) return false;
+  auto& n = npcs[i];
+  if(n.hostile || n.down() || n.off || n.undead || !n.e.kind.empty() || (n.species!=0 && n.species!=5)) return false;
+  if(long fighter = -2; arenaSpectator && arenaSpectator(i,fighter)) return false;      // (Fix 1604) it watches
+  if(n.heroWarnT>9.5f) return true;      // within 0.5 s (ours): the other blade of the same blow, a spell that strikes several times
+  const int  att  = npcAttitudeToHero ? npcAttitudeToHero(i) : 2;
+  const int  mode = npcAiMode(i);
+  const auto what = combat::firstBlow(att,mode,foe,n.zone==6 || n.heroWarnT>0.f);
+  if(what==combat::FirstBlow::Script) {
+    if(onLog && (n.zone==6 || n.heroWarnT>0.f)) onLog("react: " + n.e.name + " struck again after its warning: AssessAgressor decides (Fix 1766)");
+    n.heroWarnT = 0.f;
+    return false;
+    }
+  n.heroWarnT = 10.f;      // TaskTime of ZS_ReactToDamage (0x10107780)
+  if(onLog) onLog("react: " + n.e.name + " struck by the hero for the first time (attitude " + std::to_string(att) + ", AIMode " + std::to_string(mode) +
+                  "): a warning" + (what==combat::FirstBlow::WarnBusy ? ", it goes on against its own foe" : "") + ", no fight (Fix 1766, ours; the game warns only calm friends)");
+  if(what==combat::FirstBlow::WarnBusy || n.knocked) {
+    if(!n.voice.empty() && (!svmPause || svmPause(10))) shouts.push_back({n.voice,"whatareyoudoing",n.pos});
+    return true;
+    }
+  npcReactToDamage(i);
+  return true;
   }
 
 // Fix 809: ZS_WatchFight (0x10027950) towards the fighters target / alt (-1 the hero): IsBoss ends it at once (the

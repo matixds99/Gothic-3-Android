@@ -6901,6 +6901,11 @@ albo jego drużyną; nastawienie 2 i nie jest celem gracza → tak samo. Pocisk 
 **`AssessAgressor` (0x10024490)**, `AIMode` 3, uderzył gracz: `gENPCType` 3 (Friend) albo przywódca drużyny = gracz → `AssessTarget` własnego celu (9).
 Spokojny: `GetAttitude` 1 → `ZS_ReactToDamage`, inaczej `AssessTarget` gracza (9).
 
+**Ostrzeżenie po pierwszym trafieniu (Fix 1766).** W grze `AssessAgressor` woła się dopiero na końcu zachwiania, więc `AssessFightSound` (0x1002a510) widzi trafionego jeszcze w `AIMode` 0 i przy
+`GetAttitude`(trafiony, napastnik) = 1 nic nie robi (tak samo przy `AIMode` 2): świadkowie nie reagują. Port ustawia `ZS_ReactToDamage` od razu, dlatego przy ostrzeżeniu nie wysyła dźwięku walki.
+[nasze], życzenie użytkownika (`combat::firstBlow`, `World::heroFirstBlow`): to samo dla neutralnych (`GetAttitude` 2) i dla przyjaznych poza `AIMode` 0. Zajęty walką z kimś innym tylko woła
+`WhatAreYouDoing` i bije dalej swojego wroga. Drugie trafienie w ciągu 10 s (`TaskTime` `ZS_ReactToDamage`, 0x10107780) idzie do `AssessAgressor`. Nastawienia 3–6, ucieczka i arena: jak w DLL.
+
 **Blokada fokusu (Fix 1751)**, `gCFocus_PS` w `Game.dll`:
 
 - `OnAction` (0x1006e8e0): klawisz `gESessionKey_Lock` (0x27) ustawia `FocusLocked`; szablony: `FocusLocked` = 0, `FocusLockMaxDistance` = 2000;

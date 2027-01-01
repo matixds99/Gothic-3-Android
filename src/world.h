@@ -489,6 +489,8 @@ class World {
     // friendly to the one who struck it (here the hero): "WhatAreYouDoing", AIMode 1, facing him, stepping back
     // nearer than 550 cm; the end farther than 700 cm (3000 against a bow or a spell) or after 10 s
     void           npcReactToDamage(size_t i);
+    // (Fix 1766) the hero struck it: true - this one is a warning (combat::firstBlow), no fight and no crime. foe: it fights someone else
+    bool           heroFirstBlow(size_t i, bool foe);
     // Fix 809: ZS_WatchFight (0x10027950) towards two fighters (-1 the hero), arena: the spectators' part
     void           npcWatchFight(size_t i, long target, long alt, bool arena);
     // ZS_GotoPlayerZone (0x10030280) and ZS_ObserveZonePlayer (0x1001f460), Fix 706
@@ -1097,6 +1099,7 @@ class World {
         n.hostile = n.startHostile; n.ally = n.startAlly; n.flee = 0; n.fleePoint = -1; n.militia = n.startMilitia;
         n.ardeaRetreat = n.fleePointReached = n.fleeViaArdeaGate = n.fleeVengard = false;     // (Fix 1692)
         n.talkWalk = 0;
+        n.heroWarnT = n.heroCall = 0.f;
         n.fight = 0; n.hp = n.hpMax = 0; n.looted = false; n.armed = false; n.lootMade = false; n.loot.clear();
         n.knocked = n.knockedInCombat = false; n.knockPhase = 0; n.knockTimer = 0; n.hitReq = 0;
         n.partyWaiting = false;
@@ -1998,6 +2001,7 @@ class World {
       // 0 alive, 5 dying (falling), 6 dead (killed by the scripts of the game: Kill; the fight itself is out)
       bool                                  asleep = false;     // (Fix 1076) out of the processing range: not ticked
       bool                                  hostile = false;
+      float                                 heroWarnT = 0;     // (Fix 1766) warned the hero who struck it: seconds left in which a blow is the second
       float                                 heroCall = 0;      // (Fix 1764) ZS_Attack towards the hero by a script: seconds left
       bool                                  nonlethal = false;    // first hit on a peaceful person keeps hero combat nonlethal
       // Fix 1216: turned against the hero by his blow (AssessAgressor 0x10024490 -> AssessTarget reason 9): its foe

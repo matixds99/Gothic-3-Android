@@ -72,4 +72,24 @@ inline bool keepsOwnFoe(bool fights, bool hasFoe, int npcType, bool party) {
   return fights && hasFoe && (npcType==3 || party);
   }
 
+// (Fix 1766, ours - the user's wish) the first blow, arrow or bolt of the hero on a person who is not his enemy is a warning, the
+// second one the fight. The game warns only a calm friend and one watching a fight (AssessAgressor 0x10024490: AIMode 0 with GetAttitude
+// 1, or AIMode 2 -> ZS_ReactToDamage); a neutral one (the rebels while PlayerFame is under 75) and one busy with a fight of its own or
+// with a reaction attacks at once: an arrow meant for a boar turned a camp on him. Angry (3) and hostile (4) ones: as the game.
+enum class FirstBlow {
+  Script,      // as AssessAgressor has it
+  Warn,        // ZS_ReactToDamage
+  WarnBusy,    // its words only, it goes on against its own foe
+  };
+// foe: it has a target, and that is not the hero; warned: struck by him within the 10 s of ZS_ReactToDamage (0x10107780)
+inline FirstBlow firstBlow(int attitude, int aiMode, bool foe, bool warned) {
+  if(warned || (attitude!=1 && attitude!=2)) return FirstBlow::Script;
+  switch(aiMode) {
+    case 0:  return attitude==1 ? FirstBlow::Script : FirstBlow::Warn;     // (a friend: the script warns him itself)
+    case 1: case 6: case 7: case 11: return FirstBlow::Warn;               // a reaction, a talk, asleep, following someone
+    case 3:  return foe ? FirstBlow::WarnBusy : FirstBlow::Warn;
+    default: return FirstBlow::Script;                                     // 2 watching (warned by the script), 4 fleeing, 5 the arena, 8, 9
+    }
+  }
+
 }

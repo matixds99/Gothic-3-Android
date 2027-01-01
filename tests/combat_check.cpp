@@ -2939,6 +2939,15 @@ int main() {
            combat::hostileAiMode(3,true,false,false,true)==3 && combat::hostileAiMode(3,false,false,false,false)==3 && combat::hostileAiMode(9,true,false,false,false)==9,
            "Fix 1764: a hostile one out of the fight is in its routine for the perceptions");
   }
+  {
+    // the rebels and the boar: an arrow of the hero at a neutral one is a warning, the second the fight
+    using combat::firstBlow; using combat::FirstBlow;
+    expect(firstBlow(2,0,false,false)==FirstBlow::Warn && firstBlow(2,0,false,true)==FirstBlow::Script,"Fix 1766: a neutral one is warned once");
+    expect(firstBlow(2,3,true,false)==FirstBlow::WarnBusy && firstBlow(2,3,true,true)==FirstBlow::Script && firstBlow(1,1,false,false)==FirstBlow::Warn,
+           "Fix 1766: one fighting a boar goes on against it, one that looks at the hero is warned");
+    expect(firstBlow(4,0,false,false)==FirstBlow::Script && firstBlow(3,0,false,false)==FirstBlow::Script && firstBlow(1,0,false,false)==FirstBlow::Script &&
+           firstBlow(2,4,false,false)==FirstBlow::Script,"Fix 1766: enemies and the calm friend as AssessAgressor has it");
+  }
   std::printf(failures ? "%d failed\n" : "all passed\n",failures);
   return failures ? 1 : 0;
   }

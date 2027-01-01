@@ -11,6 +11,9 @@ Zasady:
 
 ## Postacie i walka
 
+- Fix 1766 (kompiluje się, w grze nie sprawdzone): trafić strzałą, bełtem i mieczem spokojnego buntownika w Reddock: pyta „co robisz?”, nikt nie atakuje; drugie trafienie w 10 s – walka. Trafić kogoś, kto bije
+  dzika: walczy dalej z dzikiem. Log: `react: … struck by the hero for the first time (attitude …, AIMode …): a warning`, potem `struck again after its warning`. Porównanie z PC: czy neutralny buntownik
+  (reputacja poniżej 75) naprawdę atakuje po pierwszym ciosie, jak mówi `AssessAgressor`.
 - Fix 1765 (kompiluje się, w grze nie sprawdzone): dać się trafić łucznikowi kilka razy – pasek życia spada i zostaje niżej. Log: kolejne `ranged: arrow of … struck the hero: hit, life A -> B` zaczynają się tam, gdzie poprzednie
   skończyło, i `ranged: the hero's life … kept after the projectiles`. Także: śmierć od strzały, strzała w tarczę (wytrzymałość), trafienie w przemianie, czar maga.
 - Fix 1764 (kompiluje się, w grze nie sprawdzone): w Reddock zaatakować Coppera 15–25 m od ogniska i zabić go: ci do 20 m, którzy słyszą albo widzą, ruszają od razu (dalsi niż 20 m nie muszą – tak jest w DLL).
