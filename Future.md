@@ -16,7 +16,7 @@ Zasady:
 - Stopy na stopniach (Fix 1731): na schodach ciało idzie po pochylni, więc stopa bywa do ok. 20–25 cm nad stopniem albo w nim. Brakuje stawiania stóp (kolano i kostka do wysokości stopnia).
 - Encje wyłączone w pliku świata (`Enabled` = 0, Fix 1676): log z 1.01.2027 ma dwie grupy, przy -75900,3200,38500 i -76600,3600,40500 (wóz, kufle, wiadra, beczki, skrzynie, worki, talerze). Gra ich nie rysuje, dopóki ktoś ich nie włączy: znaleźć w DLL, kto to robi, i dopiero wtedy ukryć.
 - ~~Morze: cienkie jasne kreski (słabsze po Fix 1677) – obejrzeć prawdziwe mapy `G3_Special_Water_01_Normal_01/03/04`.~~ Fix 1679: to fale przyboju z gry, `Normal_04`.
-- Powieszeni w Gocie (`Gotha_Hang`): szubienica i poza powieszonego (port kładzie ich na ziemi, Fix 1369).
+- ~~Powieszeni w Gocie (`Gotha_Hang`): szubienica i poza powieszonego~~ – to nie ludzie, tylko punkty świata (Fix 1739).
 - ~~Oczy NPC jako szare owale bez tęczówki~~ (Fix 1368: głowy z wariantem; zrzuty 21.12 z tęczówkami).
 - ~~Twarz Miltena: obrazek `…_New_S1` z materiału nie pasuje do siatki głowy~~ (Fix 1373: obrazek siatki).
 - ~~NPC atakują dalej po powaleniu bohatera – gra po ogłuszeniu odpuszcza (`Defeat` niżej).~~ (sprawdzone w logach 22–23.12: Fix 882/978 działa, Fix 1482)

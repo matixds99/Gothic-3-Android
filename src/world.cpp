@@ -5194,7 +5194,7 @@ void World::loadNpcs() {
   size_t noNpcPs = 0, byNameKept = 0, byNameLost = 0;     // (Fix 1362, 1363)
   std::string noNpcPsNames, byNameLostNames;
   std::map<std::string,int> offSectors, gothaBodies;
-  size_t undeadN = 0, corpsesN = 0;
+  size_t undeadN = 0;
   std::map<std::string,size_t> notPeople;     // entities read as people by their strings, but effects or objects
   std::map<std::string,int> noBodyWords;
   std::string noBodyNames;
@@ -5302,18 +5302,31 @@ void World::loadNpcs() {
       // (Fix 1362) no gCNPC_PS in its record (no Species): not a character but a point or a thing that got the
       // strings of a neighbour - the routine points Pace and Boss of Silden, Anchor_Roam_* of the herds, Guard, Forge,
       // arrows and bolts stood in the world as people (they smoked and drank in the log). a comparison with the game files (Fix 1355-1365): 9963 of
-      // the 9993 have it. Not the dead laid out by the story (Gotha_Patrol_Down, Gotha_Hang: bodies, kept)
+      // the 9993 have it. (Fix 1739) Gotha_Patrol_Down and Gotha_Hang are such points too, like Vangard_Patrol_City and
+      // Faring_Patrol_Wall: no gCNPC_PS, no template, no part of a person in the record. By their names they were taken for the dead
+      // and the hanged of Gotha (Fix 272, 1369): a man's head on the body of a woman of Nordmar, both from the strings of other
+      // entities, which got up after a game was loaded and attacked. Their two places in the list stay, empty: the dead of the
+      // saved games are kept by their number
+      bool keepNumber = false;
       {
         const std::string ln = g3::lowerName(e.name);
-        if(!e.species && ln.find("_down")==std::string::npos && ln.find("hang")==std::string::npos) {
+        if(!e.species) {
           ++noNpcPs;
           if(noNpcPsNames.size()<1200) noNpcPsNames += " " + e.name;
-          continue;
+          keepNumber = ln.find("_down")!=std::string::npos || ln.find("hang")!=std::string::npos;
+          if(!keepNumber) continue;
           }
       }
       // kept out of the world (templates, the dead of other chapters): far below or outside
       if(e.m[13]<-30000.f || e.m[13]>60000.f || std::fabs(e.m[12])>400000.f || std::fabs(e.m[14])>400000.f)
         continue;
+      if(keepNumber) {
+        Npc none;
+        none.e.name = e.name;
+        none.off = none.gone = true;
+        npcs.push_back(std::move(none));
+        continue;
+        }
       if(sys) ++fromSys;
       // (Fix 1368) the parts of the people of the story, by their world matrix (g3::loadNpcEntities)
       if(sys && e.body.size()>0 && e.kind.empty()) {
@@ -5406,9 +5419,7 @@ void World::loadNpcs() {
         if(!n.ally && (sector.find("ardea")!=std::string::npos || n.defender)) { n.militia = true; n.ally = true; }
         // the undead on the human skeleton (zombies, skeletons, mummies, undead priests of Gotha and the tombs):
         // enemies of everyone (Script_Game.dll IsUndead; their templates have no party of the hero)
-        // (not the dead put there: Gotha_Patrol_Down in a mummy's body, the hanged Gotha_Hang - by the name, a guess)
         const std::string lb = g3::lowerName(e.body);
-        const bool corpse = ln.find("_down")!=std::string::npos || ln.find("hang")!=std::string::npos;
         const bool mummy  = lb.find("_body_mummy")!=std::string::npos;
         const bool whole  = lb.find("_body_slavezombie")!=std::string::npos || lb.find("_body_skeleton")!=std::string::npos;
         // their heads: the game has one head of the undead, G3_Head_Hero_AncientMummy_01 (that of the mummies); the
@@ -5423,25 +5434,11 @@ void World::loadNpcs() {
                   " -> " + (h.empty() ? std::string("none") : h));
           n.e.head = h; n.e.headAnim.clear(); n.e.hair.clear(); n.e.beard.clear(); n.e.headVariant.clear(); n.e.headFromPart = false; n.e.headSwitch = -1;
           }
-        if(!corpse && (whole || mummy || lb.find("_body_undeadpriest")!=std::string::npos)) {
+        if((whole || mummy || lb.find("_body_undeadpriest")!=std::string::npos)) {
           n.ally = n.militia = false;
           n.hostile = true;
           n.undead = true;
           ++undeadN;
-          }
-        // the dead put in the world (Gotha_Patrol_Down, the hanged Gotha_Hang without their gallows, whose model
-        // is not read yet): lying dead from the start, not standing about (by the name, a guess)
-        // (Fix 1369) whatever file they come from: only the 2 of sysdyn lay dead, the hanged of the files of Gotha's
-        // sector stood about, ate, drank and attacked the hero (logs of 21.12, a screenshot of Gotha)
-        if(corpse) {
-          if(onLog && corpseLogged.size()<40 && corpseLogged.insert(e.name+"|"+sector).second)
-            onLog("dead from the start: " + e.name + " (" + (sys ? std::string("sysdyn") : sector) + ", body " + e.body + ", head " +
-                  (n.e.head.empty() ? std::string("none") : n.e.head) + (n.e.headFromPart ? " from its part" : "") + ") (Fix 1369)");
-          n.ally = n.militia = false;
-          n.hostile = true;       // (an enemy lying: it does not get up again)
-          n.hp = 0; n.hpMax = 1;
-          n.fight = 6;
-          ++corpsesN;
           }
         }
       // enemies: the creatures, but of the orcs only the raiders of Ardea at the beginning (the others are at peace)
@@ -5795,7 +5792,7 @@ void World::loadNpcs() {
           std::to_string(storyNoParts) + " without, " + std::to_string(storyPartsFar) + " ranges ended by an entity standing elsewhere:" +
           storyPartsNames + " (Fix 1368)");
   if(onLog)
-    onLog("undead on the human skeleton (enemies): " + std::to_string(undeadN) + ", the dead lying from the start: " + std::to_string(corpsesN));
+    onLog("undead on the human skeleton (enemies): " + std::to_string(undeadN));
   if(onLog && !notPeople.empty()) {
     std::string l;
     for(auto& [k,c]:notPeople) l += " " + k + "_ " + std::to_string(c);

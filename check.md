@@ -21,11 +21,11 @@ Zasady:
 - ~~Fix 1726–1730: schody i ostrze przy ścianie~~ – nie zadziałały (log i nagranie 1.01): wygładzona wysokość ciała była nadpisywana przed rysowaniem (Fix 1731), nowe dźwięki zacinały
   obraz na ok. 30 ms (Fix 1733), a obrócone ostrze wchodziło w trofeum i w głowę (Fix 1735).
 - ~~Fix 1731–1734: kamera na schodach~~ – potwierdzone przez użytkownika („Kamera po schodach już naprawiona!”).
-- Fix 1736 (kompiluje się, w grze nie sprawdzone): zejść z pomostu w Geldern poza krawędź – bohater ma spaść. Wczytany zapis, w którym stał w powietrzu, zaczyna się upadkiem.
+- ~~Fix 1736~~ (potwierdzone: „Naprawione!”): zejść z pomostu w Geldern poza krawędź – bohater ma spaść. Wczytany zapis, w którym stał w powietrzu, zaczyna się upadkiem.
 - Fix 1737 (kompiluje się, w grze nie sprawdzone): chodzić wzdłuż ścian, przez drzwi i wąskie przejścia, stać przy ścianie i w kącie. Log: `walk: his middle N cm too near to a wall`.
   Sprawdzić, czy nigdzie nie blokuje przejścia i nie drży między dwiema ścianami.
 - Fix 1727: po awarii log nadal kończy się liniami sprzed niej i `CRASH: …` (zapis z osobnego wątku).
-- Fix 1738 (kompiluje się, w grze nie sprawdzone): to samo miejsce co niżej, dociśnięty do ściany; `blade room: no free place mostly; the walls round his middle …` mówi, gdzie miejsca nadal brak.
+- ~~Fix 1738~~ (potwierdzone: „Naprawione!”, log: ostrze w ścianie w 0 klatkach): to samo miejsce co niżej, dociśnięty do ściany; `blade room: no free place mostly; the walls round his middle …` mówi, gdzie miejsca nadal brak.
 - Fix 1735 (kompiluje się, w grze nie sprawdzone): to samo miejsce przy trofeum w Geldern, obrót przy ścianie, cios w ścianę (iskry i dźwięk), broń dwuręczna i dwie bronie. Log
   `blade room: … drawn beside something for N frames: in it in 0, through himself in 0, no free place in 0`. Nadgarstek może być mocno wygięty (`turned by at most`).
 - Fix 1718 (kompiluje się, w grze nie sprawdzone): podejść do szamana orków w Geldern przy księdze albo stole alchemicznym i zagadać – bez awarii. Log:
@@ -250,8 +250,8 @@ Zasady:
   w logu `head material G3_Animation_Head_Special_Milten_01: … kept (Fix 1373)`.
 - ~~Fix 1368, części postaci fabularnych~~ (log 21.12: 553 postacie z częściami, Hamlar i bohater dobrze na zrzutach): w logu `people of the story (sysdyn): N with their parts …` – Lares, Marius, Hamlar,
   Harek… z `head`/`hair`/`beard`; zrzut ich twarzy z bliska; czy nikt nie dostał cudzych włosów (tak było w Fix 104).
-- Fix 1369, Gotha: `Gotha_Hang` / `Gotha_Patrol_Down` leżą martwi; w logu linie `dead from the start: …`. Do wyjaśnienia
-  ze zrzutu: kobiece ciało `Gotha_Hang` z męską głową – które pliki ciała i głowy podaje ta linia.
+- ~~Fix 1369, Gotha: `Gotha_Hang` / `Gotha_Patrol_Down` leżą martwi; kobiece ciało z męską głową~~ – wyjaśnione (log 1.01.2027): to punkty, nie ludzie. Usunięte w Fix 1739.
+- Fix 1739 (kompiluje się, w grze nie sprawdzone): w Gocie nie ma tej postaci; w logu obie nazwy na liście `entities without gCNPC_PS`. Stary zapis wczytuje się z tymi samymi poległymi.
 - ~~Szare oczy (Fix 1370)~~ (zrzuty 21.12: oczy dobre; materiał oczu bez odczytanych źródeł, 0,55 zostaje): obrazek oczu ciemny (biel 0,41) × nasze 0,55 – w linii `head pixels … eyes` źródła `Diffuse` /
   `SelfIllumination` / `Specular` materiału `G3_Animation_Head_Eyes_01`; potem zdecydować o 0,55.
 - ~~Szare oczy bez tęczówki: linie `head pixels … eyes: … iris …` i `head pixels … transparent texels …, BlendMode …` z logu,

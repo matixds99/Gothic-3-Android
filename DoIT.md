@@ -377,7 +377,6 @@ Spis sekcji: Walka: śmierć, ogłuszenie, ciosy, wartości · Statusy i ochrony
 - [zgad] (Fix 1363) Postacie z `gCNPC_PS` bez plików ciała w rekordzie dostają ciało rodzaju po nazwie
   (`G3_<Słowo>_Body_01`). Jak gra składa ich wygląd (szablon `.lrtpl`?), nie jest odczytane. Do sprawdzenia
   w logu: linia `(Fix 1363)` z listą pominiętych.
-- [zgad] (Fix 1362) Wyjątek dla ciał ułożonych przez fabułę (`Gotha_Patrol_Down`, `Gotha_Hang`) wybrany po nazwie.
 
 - **[zgad]** (Fix 1321) Ogniska mają kolizję: ścianę o promieniu 100 cm wokół środka, od −40 do +140 cm. Siatki ognisk nie mają
   części stałej, a jakiego kształtu używa gra, nie odczytano. Bohater piecze z odległości 203 cm (gCNavOffset_PS).

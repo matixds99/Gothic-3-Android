@@ -12,6 +12,7 @@
 9. Ogień i światła nocą, dźwięki świata, kroki bohatera
 
 ## Historia
+- Fix 1739: z Gothy znika postać, której w grze nie ma (męska głowa na kobiecym ciele z Nordmaru). `Gotha_Hang` i `Gotha_Patrol_Down` to nie powieszony i poległy (Fix 272, 1369), tylko punkty świata: nie mają `gCNPC_PS`, szablonu ani części ciała, a ciało i głowę dostały z napisów sąsiednich encji. Po wczytaniu zapisu „trup” wstawał i atakował. Ich numery na liście postaci zostają puste, żeby starsze zapisy działały;
 - Fix 1738: ostrze przy samej ścianie: gdy bohater jest do niej dociśnięty, obok ciała nie ma wolnego miejsca (Fix 1735 nie znajdował go bliżej niż ok. 30 cm i zostawiał miecz w ścianie). Ręka z bronią idzie wtedy przed tułów (nasze). Log podaje odległości ścian, gdy miejsca nadal brak;
 - Fix 1737: bohater nie wchodzi bokiem w ściany. Zatrzymywało go tylko to, co miał przed sobą, więc idąc wzdłuż ściany zbliżał się do niej środkiem ciała na kilka centymetrów, a ramię i broń były w niej. W grze ciało to kapsuła o promieniu 33 cm (`humans_master_pc_hero.tple`) i tyle odstępu trzyma teraz port, także stojąc;
 - Fix 1736: koniec chodzenia w powietrzu (Geldern). Od Fix 1728 za krawędzią pomostu albo dachu kod brał pustkę za szparę między deskami i bohater szedł dalej na tej samej wysokości aż do skoku. Szpara trzyma go teraz tylko wtedy, gdy ma deski z obu stron i do 30 cm szerokości;

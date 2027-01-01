@@ -555,8 +555,8 @@ Gotha na początku gry (próbki sektorów): `G3_Myrtana_01_Gotha_NPC_01` (włąc
 uwolnionych niewolników (Gotha po odbiciu). Nieumarli też są w `Gotha_NPC_01` (37: `Gotha_SlaveZombie_01/02`, `Gotha_Skeleton_01/02`; `encja.py`): ciało na
 szkielecie człowieka (`G3_Hero_Body_SlaveZombie.fxa`, `G3_Hero_Body_Skeleton.fxa`) za blokiem
 `eCVisualAnimation_PS`, bez gniazd osoby (`G3_Hero_Skeleton.fxa`) i bez głowy, ruchy `Hero_*` (np.
-`Hero_Sneak_1H_…`), broń z `TS_Weaponry_Zombie_Club` / `TS_Weaponry_Skeleton_Sword/Shield`. Demon `Gotha_Demon_01` i zwłoki
-(`Gotha_Patrol_Down` z ciałem `G3_Hero_Body_Mummy`, powieszony `Gotha_Hang`) są w SysDyn.
+`Hero_Sneak_1H_…`), broń z `TS_Weaponry_Zombie_Club` / `TS_Weaponry_Skeleton_Sword/Shield`. Demon `Gotha_Demon_01` jest w SysDyn.
+`Gotha_Patrol_Down` i `Gotha_Hang` (też SysDyn) to punkty bez `gCNPC_PS`, nie zwłoki (Fix 1739).
 
 Zestaw łupów (`gCTreasureSet_PS`): `TreasureDistribution` (`gETreasureDistribution`: Plunder, Unique, Trophy,
 Weaponry, Trade_Generate, Trade_Refresh, Mining, Pickpocket, Trade_NotRandom), `MinTransferStacks`,
