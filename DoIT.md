@@ -488,7 +488,7 @@ Spis sekcji: Walka: śmierć, ogłuszenie, ciosy, wartości · Statusy i ochrony
 - **[do sprawdzenia]** Ucieczka orków z Ardei (Fix 1221–1225, 1686): na PC biegną za wioskę na NE między punktami ok. (96430, −7620) i
   (92720, −5920) (`docs/walka.md`) bez przerwy, od nikogo. Port bierze te same dwa punkty gry (Fix 1686) – do sprawdzenia w
   logu, czy do nich dobiega. **[nasze]**: punkt nieosiągalny dla portu pomijany (gra tego nie ma), droga z `navRoute` / `roadRoute`,
-  ochrona ludzi Ardei do pierwszego punktu uciekającego.
+  wyjście najpierw jedną z dwóch bram (życzenie użytkownika, Fix 1688 – nie usuwać), ochrona ludzi Ardei, aż ork wyjdzie ze wsi.
 - **[zgad]** (Fix 1314) Reddock nie ma w plikach stref z właścicielem. Obserwowanie (`ZS_ObserveSuspect`) przy cudzej skrzyni robią
   ci, którzy widzieliby kradzież (zasięg i widoczność jak przy kradzieży), gdy bohater celuje w skrzynię z 3 m albo przy niej klęczy.
   Na PC tak było (Marlo, Sebastian), ale co to uruchamia w silniku, nie wiadomo. Atakujący czekają, aż bohater odejdzie
@@ -536,7 +536,7 @@ Spis sekcji: Walka: śmierć, ogłuszenie, ciosy, wartości · Statusy i ochrony
   `StartFacialAni` silnika (mimika poza ustami) pomijane.
 - **[zgad]** Powód ataku w walce, którą port zaczyna sam: 9 `ReactToDamage`, gdy cel atakuje tę postać (albo
   bohater ją uderzył), inaczej 12 `Enemy` (gra ustawia go w `AssessHit` / `AssessTarget` – tych port nie woła).
-  Okrzyk raz na 3 s na postać (nasze), dalej przerwa 0x1000bc20 z DLL.
+  Okrzyk raz na 3 s na postać (nasze), dalej przerwa 0x1000bc20 z DLL. Same okrzyki walki milczą (Fix 1690, życzenie użytkownika).
 - **[zgad]** Powód ataku postaci znany tylko, gdy ustawiły go skrypty z DLL; wrogowie portu (bandyci, potwory) mają
   0 None. Fokus bohatera dla `AssessMurder`: postać, z którą może mówić / ciało do przeszukania.
 - **[zgad]** `InfoWait`: `ID1` w milisekundach (licznik jednostki skryptu rośnie o czas klatki × stałą Game.dll

@@ -250,12 +250,19 @@ Zasady:
 - Najazd na Ardeę: w logu `-> Ardea [own ID …]`, `NotifyEnclave … reason 2 … = 1`, `IsDeadlyDamage PC_Hero -> Orc_GameStartRaider_* = 1`.
 - ~~Ucieczka orków z Ardei (Fix 1221–1225): cele `ZS_Flee_GotoFleePoint` w porównaniu z pozycjami z PC~~ – zrzut 1.01: dwaj
   stali 20 m od wsi; przyczyna w porcie (własne „bramy Ardei”), poprawione w Fix 1686, test niżej.
-- Fix 1686: po śmierci bossa ocalali orkowie biegają bez przerwy między dwoma miejscami za wsią (ok. 92537, −5895 i 96640,
-  −7578), nikt nie staje w oddali. Log: `flee: … ZS_Flee from nobody`, `no attacker: the nearest at 1000 cm or more`, `at the flee
-  point`. Po zapisie i wczytaniu przy żywych orkach: `ContinueRoutine (0x100a5ea0) of freed Ardea …` i znowu biegną, nie atakują.
+- ~~Fix 1686: po śmierci bossa ocalali orkowie biegają między dwoma miejscami za wsią~~ – zrzut 1.01: jeden krążył po wsi i nie
+  szukał bramy; poprawione w Fix 1688.
+- Fix 1688: każdy ocalały ork wybiega ze wsi bramą, a za nią biega między punktami i nie staje. Log: `ZS_Flee_GotoFleePoint to
+  Ardea west/east gate`, `its way: N points …`, `is out of Ardea (Fix 1688)`, potem `no attacker: the nearest …`. Gdy któryś
+  krąży: linie `stalled` i `cannot reach`. Po zapisie i wczytaniu: `ContinueRoutine (0x100a5ea0) of freed Ardea …`.
 - Fix 1687: zapis wczytany w trakcie walki – muzyka walki gra na ekranie ładowania i jeszcze chwilę po nim, potem ścisza się i
   przechodzi w spokojną. Log: `music: loaded - the sequencer goes on from … fight …`, potem `trigger explore` i `transition …`.
   To samo po śmierci bohatera i przy nowej grze z menu.
+- Fix 1689: nowa gra – muzyka najazdu na Ardeę od pierwszych sekund; walka z każdym przeciwnikiem od razu. Log: `the title goes on in
+  the sequencer from …`, `fragment myrtana_revolution_day_00 … from 9212 ms` (nie 0 ms); `nothing playing - …` tylko wyjątkowo.
+- Fix 1691: po uwolnieniu Ardei bez przycięcia (log: brak `slow part zonesUpdate` powyżej 300 ms; przy ładowaniu `places of the infos and
+  quests: N of M`). Rozmowy zależne od bohatera w pobliżu: log `info: GetDistOwnerToEntity … to PC_Hero`.
+- Fix 1690: w walce słychać ciosy i jęki, bez zawołań; log `svm: the cry of a fight … silent`. Złodziej / intruz i widzowie areny dalej mówią.
 - „Lewy miecz zwisa” przy dwóch broniach 1H – log: linia `hero two 1H in …` (Fix 1175).
 - Strzał w kogoś: kto to `self` i `other` w skrypcie trafienia pociskiem (`docs/walka.md`, wiązanie zgadywane).
 - Nagroda za zadanie z `It_Gold 300`, `GiveXP 50` (Fix 618/620) – sprawdzić w grze.

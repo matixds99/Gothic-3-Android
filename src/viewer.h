@@ -1110,6 +1110,8 @@ class Viewer final : public Tempest::Window {
     std::unordered_map<std::string,std::unique_ptr<Tempest::Sound>> sfxCache;   // the short sounds, decoded once
     Tempest::SoundEffect     deathMusic;
     // who: the person whose mouth moves with the .xlip of the line (-1 the hero, -2 nobody; Fix 663)
+    bool                     fightCrySilent(const std::string& key) const;   // (Fix 1690)
+    std::set<std::string>    fightCryLogged;
     float                    playShout(const std::string& voice, const std::string& key, const Float3& at, long who = -2,
                                        std::string* fileOut = nullptr);   // s of the lips (0 none); fileOut: the sample played
     std::set<std::string>    svmLipLogged;

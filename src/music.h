@@ -61,6 +61,8 @@ class MusicSequencer {
     void  process(float volume, const float listener[3]);
     // what it plays and its state, for the log
     std::string stateText() const;
+    // (Fix 1689) the title of the menu, until now played by the port from its file, goes on here from the same place
+    bool  takeOverTitle(uint32_t ms);
 
     bool  hasLocation(const std::string& location) const;
     const std::string& location()  const { return stateLocation; }

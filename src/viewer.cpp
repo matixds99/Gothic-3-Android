@@ -16103,6 +16103,17 @@ void Viewer::updateSounds(float dt) {
       return;
       }
     }
+  // (Fix 1689) the title goes over from its file to the sequencer, so that the first world has a piece to cross from
+  if(musicSeq && musicPlaying && !music.isEmpty() && !music.isFinished() && settings.music!=0) {
+    const uint64_t at = music.currentTime();
+    if(musicSeq->takeOverTitle(uint32_t(at))) {
+      music = SoundEffect();
+      musicPlaying = false;
+      titleMusicDone = true;
+      menuMusicSeq = true;
+      if(world->onLog) world->onLog("music: the title goes on in the sequencer from " + std::to_string(at) + " ms (Fix 1689)");
+      }
+    }
   updateLevelUpSound();
   const Float3 f   = forward();
   const float  lis[3] = {camPos.x,camPos.y,camPos.z};
@@ -16660,10 +16671,29 @@ void Viewer::updateBookSpeech(float dt) {
 // speaker moves its mouth with the .xlip beside the .ogg (SVM_<voice>_<key>_NN_<Language>.xlip, as the lines of the
 // talks), as StartSaySVM / _AI_SaySVM of the game play the facial animation of the sample (gCSVMManager::
 // FormatSampleName gives the name of the sample, the same for the sound and the lips)
+// (Fix 1690, ours: the player's wish) the cries of a fight are not heard: what one calls out as it attacks or is struck
+// (StartSayAttackReason 0x100512d0: DieEnemy, DieMonster, YouDareHitMe, IGetYouStill), StandStill, FinishingMove, and of
+// the onlookers ThereIsAFight, Cheer, Ooh. The whole raid on Ardea on the PC (g3logger) has one DieEnemy, two StandStill
+// and no Cheer; the port says the reason each time one of its fighters finds a foe. Still heard: the groans (AARGH, DOWN,
+// DEAD: 184 AARGH on the PC), the reasons of a crime (DirtyThief, Intruder...), and in an arena fight of the hero the
+// cheers of its crowd
+bool Viewer::fightCrySilent(const std::string& key) const {
+  for(const char* k:{"dieenemy","diemonster","diebigmonster","youdarehitme","igetyoustill","standstill","finishingmove","thereisafight"})
+    if(key.starts_with(k)) return true;
+  if(key.starts_with("cheer") || key.starts_with("ooh"))
+    return !(world->arenaFightOn && world->arenaFightOn());
+  return false;
+  }
+
 float Viewer::playShout(const std::string& voice, const std::string& keyIn, const Float3& at, long who, std::string* fileOut) {
   if(world==nullptr)
     return 0.f;
   const std::string key = g3::lowerName(keyIn);    // the names of the files are matched in lower case
+  if(fightCrySilent(key)) {
+    if(world->onLog && fightCryLogged.insert(key).second)
+      world->onLog("svm: the cry of a fight " + key + " silent on the player's wish (Fix 1690, logged once)");
+    return 0.f;
+    }
   const std::string pre = "svm_" + g3::lowerName(voice) + "_", tail = "_" + g3::lowerName(world->gameLanguage()) + ".ogg";
   std::string file;
   // StartSayAargh names AARGH_00..02; a voice without those files says any of its AARGH ones (ours)

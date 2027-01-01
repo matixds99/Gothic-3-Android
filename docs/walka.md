@@ -757,10 +757,12 @@ z ruchu sprintu w plikach animacji). Punkty to współrzędne z ruchu, nie z dan
   (`AssessFightSound`, `AssessDefeat`, `AssessMurder` wychodzą, `AssessAgressor` 0x10024490 daje `ZS_Flee` bez nowego celu).
   `GetDistanceTo(None)` (Script.dll 0x10015540) to odległość do początku świata, więc `GoBack` bez celu od razu przechodzi w
   `ObserveFollower`, z którego nikt go już nie wywoła.
-  Port miał przed wyborem gry własne „dwie bramy Ardei”, po których orkowie cofali się od bohatera i stawali 20 m dalej –
-  usunięte. Ocalały, który wchodzi w zasięg przetwarzania (także po wczytaniu zapisu) albo wstaje z powalenia, dostaje
+  **Nasze, życzenie użytkownika (Fix 1688):** zanim port użyje wyboru gry, ork wychodzi ze wsi jedną z dwóch bram (za każdą jest
+  punkt ucieczki gry: (85070, −9745) i (96640, −7578)), do 180 cm od niego. Bez tego najbliższy punkt jest w linii prostej za
+  palisadą i chód portu krąży po wsi. Za bramą nie staje już w oddali (to był błąd sprzed Fix 1686), tylko bierze punkty gry;
+  od zachodu będą to punkty zachodnie, nie te z logu PC. Punkty do 9000 cm, gdy wszystkie zawiodą – od nowa od bram. Ocalały, który wchodzi w zasięg przetwarzania (także po wczytaniu zapisu) albo wstaje z powalenia, dostaje
   `ZS_Flee` z tego samego `ContinueRoutine`. **Nasze:** punkt, do którego port nie umie dojść, jest pomijany, a gdy
-  zabraknie innych – wszystkie wracają; ochrona ludzi Ardei (`raidFightGoesOn`) trwa do pierwszego punktu uciekającego.
+  zabraknie innych – wszystkie wracają; ochrona ludzi Ardei (`raidFightGoesOn`) trwa, aż uciekający wyjdzie ze wsi.
   Log: `flee: … ZS_Flee from nobody`, `… no attacker: the nearest at 1000 cm or more`.
 - Prędkość (Fix 1224): tryb `_AI_Goto_Ext` 0–3 → tryb ruchu 2–5; `SetSpeedByMode` (0x100e9390): 3 `SlowModifier`,
   4 → 1, 5 `FastModifier`, mnożone przez `ForwardSpeedMax` szablonu (`gCCharacterMovement_PS`). `GotoFleePoint` (tryb 3)
@@ -786,6 +788,11 @@ woła `SendPerceptionUseInteractObject` (0x10032a90; self = gracz, other = skrzy
 Port: `World::lockpickWatched` → `Viewer::lockpickPerception` (skrzynia jako przedmiot `UseType` 106). Log:
 `theft: SendPerceptionUseInteractObject <model> (Script_Game.dll): returned N; did: […]` i `chest …:
 PS_Interact_Chest: SendPerceptionUseInteractObject - seen, PS_Interact_End (no lockpick used)`.
+
+**Okrzyki walki wyłączone (Fix 1690, nasze – życzenie użytkownika):** `Viewer::fightCrySilent`: `DieEnemy`, `DieMonster`,
+`DieBigMonster`, `YouDareHitMe`, `IGetYouStill`, `StandStill`, `FinishingMove`, `ThereIsAFight`, a poza areną także `Cheer` i `Ooh`.
+Log PC z najazdu na Ardeę: `AARGH` 184, `DEAD` 19, `DOWN` 5, `StandStill` 2, `FriendWon` 2, `DieEnemy` 1, `Cheer` 0. Przyczyna nadmiaru w
+porcie: `attackStarted` przy każdym nowym celu; w grze tylko przy wejściu w `ZS_Attack` (`AIMode` ≠ 3) i za zgodą 0x1000bc20.
 
 **Okrzyk powodu ataku (Fix 578):** `ZS_Attack` (0x10014480), gdy `AIMode` ≠ 3 i 0x1000bc20 pozwala, woła polecenie AI
 `StartSayAttackReason` (0x100512d0; self = atakujący, other = cel): 0x100115d0 → `IGetYouStill`; dalej według

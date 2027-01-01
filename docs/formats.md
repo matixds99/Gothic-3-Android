@@ -1326,6 +1326,12 @@ przejścia, +0x2c stop, +0x2d czekanie na początek. Konstruktor domyślny FUN_1
   nie walczy z bohaterem: tryb 1, czas 1 (najbliższe wyjście) – muzyka walki dogrywa do wyjścia i ścisza się według
   `FadeOutBegin`–`FadeOutEnd` przejścia. Port: bez `reset()` i bez zapętlania jednego utworu na ekranie ładowania;
   log `music: loaded - the sequencer goes on from …`.
+- **Start z ciszy (Fix 1689).** Gdy główny kanał nie gra, `ExecuteTrigger` (0x100fec60) kolejkuje fragment od 0 ms, a nie od
+  wejścia; pierwsze wejścia utworów leżą ok. 10 s w pliku. W grze sekwencer gra od menu, więc walka zawsze trafia na
+  `E − T` (wejście minus punkt zgrania przejścia). Port przejmuje muzykę tytułową z pliku do sekwencera
+  (`takeOverTitle`, log `the title goes on in the sequencer from …`); **nasze**: wyzwalacz „od razu” (czas 0) z ciszy też zaczyna od `E − T`.
+- Po zwycięstwie (`WaitBegin`, +0x45/+0x46) gra nie przyjmuje wyzwalaczy do startu utworu, a następny wykonuje na jego ostatnim
+  wyjściu – walka zaraz po uwolnieniu miasta zmienia muzykę dopiero, gdy utwór zwycięstwa się skończy (odczyt 0x100febd0).
 - Pozycja stref pogody: `eCWeatherAdmin::SetPlayerPosition` 0x1028c390 z `gCCameraAI_PS::OnProcess` (pozycja
   bohatera), inaczej kamera aplikacji. Udział strefy do progu 0,5 liczony po przycięciu do 1 − suma (Fix 1178).
 
@@ -1528,7 +1534,7 @@ z indeksu, 3/3 funkcji pomocniczych, 46/46 stałych pod adresami z 1.75.
 
 ### Warunek `ConditionOwnerNearEntity` (Fix 1529)
 
-`gCInfo_PS::AreConditionsFulfilled` (`Game.dll` 0x101c3370): gdy `ConditionOwnerNearEntity` nie jest pusty, a `GetDistOwnerToEntity` (0x101c2f10) > 500.0 (double 0x10308328), rozmowa jest zamknięta. `GetDistOwnerToEntity`: właściciel i encja przez `eCSceneAdmin::GetEntityByName`; odległość `eCEntity::GetDistanceToEntity` × 0,25 (float 0x10308284), gdy encja ma `gCNPC_PS` (typ zestawu 0x1e), inaczej × 1,0; brak którejś encji: 99999.0 (0x10308280).
+`gCInfo_PS::AreConditionsFulfilled` (`Game.dll` 0x101c3370): gdy `ConditionOwnerNearEntity` nie jest pusty, a `GetDistOwnerToEntity` (0x101c2f10) > 500.0 (double 0x10308328), rozmowa jest zamknięta. `GetDistOwnerToEntity`: właściciel i encja przez `eCSceneAdmin::GetEntityByName`; odległość `eCEntity::GetDistanceToEntity` × 0,25 (float 0x10308284), gdy encja ma `gCNPC_PS` (typ zestawu 0x1e), inaczej × 1,0; brak którejś encji: 99999.0 (0x10308280). Encje są szukane po nazwie (`GetEntityByName`); `PC_Hero` to gracz tam, gdzie stoi, a odległość do osoby liczy się × 0,25 (czyli 20 m). Port brał do Fix 1691 `PC_Hero` z pliku świata, czyli miejsce startu gry.
 
 ## Kształt kolizji w szablonie (Fix 1666)
 

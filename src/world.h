@@ -367,6 +367,8 @@ class World {
     mutable std::unordered_map<std::string,std::string> tmplNameGuid;   // the choice made (GUID -> file)
     std::string    templateFileOf(const std::string& guid, std::string* why = nullptr) const;
     mutable std::unordered_map<std::string,std::pair<bool,Float3>> entityPosCache;
+    static bool                                                    isHeroEntity(const std::string& name);   // (Fix 1691)
+    std::set<std::string>                                          heroNearLogged;
     mutable std::vector<g3::SkillTemplate>                         skillTemplates;
     mutable std::unordered_map<std::string,size_t>                 skillGuid;     // GUID -> skillTemplates
     mutable std::unordered_set<std::string>                        skillGuidMiss; // (Fix 1100) GUIDs resolved to no skill
@@ -2202,7 +2204,8 @@ class World {
       int                                   flee = 0;
       int                                   fleeFrom = -1;
       bool                                  ardeaRetreat = false;
-      bool                                  fleePointReached = false;   // (Fix 1686) its first flee point: out of the village
+      bool                                  fleePointReached = false;   // (Fix 1686/1688) out of the village: beyond a gate of Ardea
+      bool                                  fleeViaArdeaGate = false;   // on its way to one of the two gates (ardeaGatePoints)
       int                                   fleePoint = -1;
       std::vector<int>                      blockedFleePoints;
       Float3                                fleeProgressOrigin;
@@ -3423,6 +3426,7 @@ class World {
     struct FleeSpot { Float3 pos; std::string name, file; int net = -1; bool netKnown = false; };
     std::vector<FleeSpot>             fleePoints;
     g3::FleePointIndex                fleeIndex;
+    std::array<int,2>                  ardeaGatePoints = {-1,-1};
     bool                              fleeIndexDirty = true;
     bool                              fleeWorldDone = false;
     void                              fleePointsWorld();

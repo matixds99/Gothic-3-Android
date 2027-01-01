@@ -270,6 +270,21 @@ std::string MusicSequencer::stateText() const {
   return r;
   }
 
+// (Fix 1689) In the game the sequencer plays from the menu on (SetSituation title, 0x100905e0), so the first trigger of a
+// world always finds a piece playing and comes in at its entrance. The port plays the title from its file until the
+// sequencer is there: here the sequencer takes the title over at the place the file has reached
+bool MusicSequencer::takeOverTitle(uint32_t ms) {
+  if(mixer==nullptr || !lib || playing(*primary)) return false;
+  Trigger t; t.location = "myrtana"; t.situation = "title"; t.dayTime = "day";
+  g3::MusicFragment* f = findFragment(t);
+  if(f==nullptr || !iequals(f->situation,"title")) return false;
+  events.clear();
+  applyState(t);
+  Event e; e.kind = Event::Fragment; e.trig = t; e.fragment = f; e.offset = ms;
+  execute(e);
+  return playing(*primary);
+  }
+
 bool MusicSequencer::hasLocation(const std::string& location) const {
   if(!lib || location.empty()) return false;
   for(auto& f:lib->fragments) if(iequals(f.location,location)) return true;
@@ -411,6 +426,20 @@ bool MusicSequencer::executeTrigger(const Trigger& t) {
   if(tt.situation.empty()) tt.situation = stateSituation;
   if(!playing(*primary)) {
     Event e; e.kind = Event::Fragment; e.trig = tt; e.fragment = f; e.time = 0; e.offset = 0;
+    // (Fix 1689) OURS: with nothing playing the game starts a piece from 0, before its first entrance (~10 s into the
+    // file, quiet until then: "myrtana_revolution_day_00 from 0 ms" in a log). In the game something always plays when a
+    // fight begins; the port may have nothing, so a trigger "at once" (time 0: fight, revolution, showdown) starts at the
+    // entrance, as far before it as the game's fallback transition would (FUN_100ff1f0)
+    if(t.time==0) {
+      STransition s; s.to = f;
+      findLinks(t,s);
+      if(s.entrance!=nullptr) {
+        const auto* tr = findTransition(t,nullptr,s.entrance);
+        const uint32_t lead = tr!=nullptr ? tr->offset : 0;
+        e.offset = s.entrance->offset>lead ? s.entrance->offset-lead : 0;
+        if(log) log("music: nothing playing - " + f->id() + " from its entrance, " + std::to_string(e.offset) + " ms (Fix 1689, ours)");
+        }
+      }
     queue(e);
     }
   else {

@@ -359,6 +359,20 @@ void World::fleeIndexBuild() {
     p.x = fp.pos.x; p.y = fp.pos.y; p.z = fp.pos.z; p.net = fp.net;
     fleeIndex.add(p);
     }
+  // Existing UseType 115 points beyond the two exits of Ardea: west towards Reddock, and east.
+  constexpr Float3 exits[] = {{85070,4834,-9745}, {96640,5084,-7578}};
+  ardeaGatePoints.fill(-1);
+  for(size_t gate=0; gate<ardeaGatePoints.size(); ++gate) {
+    float closest = 50.f;
+    for(size_t i=0; i<fleePoints.size(); ++i) {
+      const auto& fp = fleePoints[i];
+      if(fp.net<0) continue;
+      const float d = (fp.pos-exits[gate]).length();
+      if(d>=closest) continue;
+      closest = d;
+      ardeaGatePoints[gate] = int(i);
+      }
+    }
   fleeIndex.build();
   fleeIndexDirty = false;
   if(onLog) onLog("flee points: grid of " + std::to_string(fleePoints.size()) + " built (cells " + std::to_string(int(fleeIndex.cell)) +
@@ -419,8 +433,10 @@ void World::fleeEntities(std::vector<FleeEntity>& out) const {
 //     from itself. Of those nearer to it than to the attacker the farthest, else the farthest of all.
 // The attacker is the script's target, GetTargetEntity = the current target. ContinueRoutine (0x100a5ea0) empties it
 // before the ZS_Flee of a freed town (the PC's log: SetCurrentTarget -, SetTask ZS_Flee), so the orcs of Ardea run from
-// nobody: GetNearestFleePoint without an attacker takes the nearest point at 1000 cm or more (Fix 1686; before, the
-// hero was their attacker, and our choice of the two gates of Ardea stood in front of the game's)
+// nobody: GetNearestFleePoint without an attacker takes the nearest point at 1000 cm or more (Fix 1686).
+// OURS, by the user's wish (Fix 1688; taken out by mistake in Fix 1686): first an orc of Ardea leaves the village by one
+// of its two gates, a flee point of the game beyond each. The nearest point by the air lies behind the palisade, and the
+// port's walk does not find the gate by itself: such an orc went round and round inside. Beyond the gate the game's choice
 // With a point SetAlternativeTarget and ZS_Flee_GotoFleePoint (_AI_Goto_Ext sprint 3, type 1 to it), else
 // ZS_Flee_GoBack (_AI_Goto_Ext run 2, type 2 away from the current target). Distances: Entity::GetDistanceTo (3D)
 void World::fleePick(Npc& n, const Float3& hero) {
@@ -432,6 +448,7 @@ void World::fleePick(Npc& n, const Float3& hero) {
   auto dist = [](const Float3& p, const Float3& q) { return (p-q).length(); };
   n.fleeT = 0; n.fleeWatchT = 0; n.fleeStuck = 0;
   n.fleePoint = -1;
+  n.fleeViaArdeaGate = false;
   n.fleeProgressT = n.fleeEscapeT = 0.f;
   n.fleeProgressOrigin = n.pos;
   n.fleeRetry = false;
@@ -452,13 +469,45 @@ void World::fleePick(Npc& n, const Float3& hero) {
     else if(fleeIndexDirty) how = "the flee points wait for the navigation";
     else {
       const std::span<const int> blocked = n.ardeaRetreat ? std::span<const int>(n.blockedFleePoints) : std::span<const int>{};
-      auto r = fleeIndex.nearest(n.pos.x,n.pos.z,net,!nobody,a.x,a.z,1000.f,blocked);
-      // OURS: every other point was given up as not reached by the port's walk - all of them may be tried again
-      if(r.index<0 && !blocked.empty()) {
+      // the gate: a short route, the raiders spread over the two, an exit nearer the hero (the pursuer) counts worse
+      auto pickGate = [&]() {
+        const Float3 pursuer = nobody ? hero : a;
+        float best = std::numeric_limits<float>::infinity();
+        for(int i:ardeaGatePoints) {
+          if(i<0 || std::find(n.blockedFleePoints.begin(),n.blockedFleePoints.end(),i)!=n.blockedFleePoints.end()) continue;
+          const auto& fp = fleePoints[size_t(i)];
+          if(fp.net!=net) continue;
+          const float travel = std::sqrt(flat2(n.pos,fp.pos));
+          const float threat = std::sqrt(flat2(pursuer,fp.pos));
+          if(travel>9000.f) continue;
+          const auto sharing = std::count_if(npcs.begin(),npcs.end(),[&](const Npc& other) {
+            return &other!=&n && other.flee==1 && other.fleeViaArdeaGate && other.fleePoint==i && !other.down() && !other.off;
+            });
+          const float score = travel + std::max(0.f,travel-threat)*0.5f + 700.f*float(sharing);
+          if(score>=best) continue;
+          best = score;
+          n.fleePoint = i;
+          }
+        if(n.fleePoint<0) return false;
+        n.fleeViaArdeaGate = true;
+        n.fleeTo = fleePoints[size_t(n.fleePoint)].pos;
+        n.fleeName = n.fleePoint==ardeaGatePoints[0] ? "Ardea west gate (towards Reddock)" : "Ardea east gate";
+        return true;
+        };
+      const bool inside = n.ardeaRetreat && !n.fleePointReached;
+      if(inside) found = pickGate();
+      // a retreating orc looks only at the points near by (ours: 9000 cm), so that one given up for not being reached does
+      // not send it across the country; with all of them given up it starts again, with the gates while still inside
+      const float limit = n.ardeaRetreat ? 9000.f : std::numeric_limits<float>::infinity();
+      g3::FleePointIndex::Result r;
+      if(!found) r = fleeIndex.nearest(n.pos.x,n.pos.z,net,!nobody,a.x,a.z,1000.f,blocked,limit);
+      if(!found && r.index<0 && n.ardeaRetreat) {
         n.blockedFleePoints.clear();
-        r = fleeIndex.nearest(n.pos.x,n.pos.z,net,!nobody,a.x,a.z,1000.f);
+        if(inside) found = pickGate();
+        if(!found) r = fleeIndex.nearest(n.pos.x,n.pos.z,net,!nobody,a.x,a.z,1000.f);
         }
-      if(r.index>=0 && size_t(r.index)<fleePoints.size()) {
+      if(found) {}                                          // (a gate)
+      else if(r.index>=0 && size_t(r.index)<fleePoints.size()) {
         found = true;
         n.fleePoint = r.index;
         const auto& fp = fleePoints[size_t(r.index)];
@@ -502,16 +551,23 @@ void World::fleePick(Npc& n, const Float3& hero) {
     n.task = "ZS_Flee_GotoFleePoint";
     if(n.ardeaRetreat) {
       // _AI_Goto_Ext walks the navigation (PSNavigation::SetCurrentDestinationPoint): out of the village by its gate and
-      // round the palisade by the nav paths; moveTo still checks the raider's body along each leg
+      // round the palisade by the nav paths (the room graph sees the street and the far side of the palisade as the same
+      // outdoor room); moveTo still checks the raider's body along each leg
       n.route = navRoute(n.pos,n.fleeTo);
       const Float3 entry = n.route.empty() ? n.pos : n.route.back();
       const auto way = roadRoute(entry,n.fleeTo);
-      n.route.insert(n.route.end(),way.begin(),way.end());
       float length = 0.f;
-      Float3 last = n.pos;
+      Float3 last = entry;
+      for(const auto& p:way) { length += std::sqrt(flat2(last,p)); last = p; }
+      length += std::sqrt(flat2(last,n.fleeTo));
+      // (ours) a way by the roads much longer than the straight one (back through the village) is not taken
+      const bool roads = length<=2.f*std::sqrt(flat2(entry,n.fleeTo))+800.f;
+      if(roads) n.route.insert(n.route.end(),way.begin(),way.end());
+      length = 0.f; last = n.pos;
       for(const auto& p:n.route) { length += std::sqrt(flat2(last,p)); last = p; }
       length += std::sqrt(flat2(last,n.fleeTo));
-      if(onLog) onLog("flee: " + n.e.name + " its way: " + std::to_string(n.route.size()) + " points, " + std::to_string(int(length)) + " cm");
+      if(onLog) onLog("flee: " + n.e.name + " its way: " + std::to_string(n.route.size()) + " points, " + std::to_string(int(length)) + " cm" +
+                      (roads ? " by the roads" : ", the roads too long a way round"));
       }
     std::string src;
     const float v = npcGotoSpeed(n,3,&src);
@@ -664,7 +720,10 @@ bool World::fleeStep(Npc& n, float dt, const Float3& hero, bool near) {
   if(n.flee==1) {
     const Float3 p = n.fleeTo;
     // OnFlee_GotoFleePoint (0x1001dff0): within 500 cm of its point (Entity::GetDistanceTo) ZS_Flee again (the next one)
-    if(look && (n.pos-p).length()<=500.f) {
+    // (Fix 1688) ours: on its way out of Ardea 180 cm, so that it is through the gate and not beside the palisade
+    if(look && (n.pos-p).length()<=(n.ardeaRetreat && !n.fleePointReached ? 180.f : 500.f)) {
+      if(onLog && n.ardeaRetreat && !n.fleePointReached)
+        onLog("flee: " + n.e.name + " is out of Ardea (Fix 1688): from now on the game's flee points, to and fro");
       n.fleePointReached = true;
       n.blockedFleePoints.clear();
       if(onLog) onLog("flee: " + n.e.name + " at its flee point " + n.fleeName + ", " +

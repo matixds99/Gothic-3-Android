@@ -3666,6 +3666,8 @@ bool World::entityPos(const std::string& name, const std::string& town, Float3& 
   return ok;
   }
 
+bool World::isHeroEntity(const std::string& name) { return g3::lowerName(name)=="pc_hero"; }
+
 void World::findTalkObjects() {
   const auto t0 = std::chrono::steady_clock::now();
   talkObjects.clear();
@@ -3677,6 +3679,19 @@ void World::findTalkObjects() {
     if(npcByEntity(in.owner)>=0) continue;
     want.insert(o);
     }
+  // (Fix 1691) the places the conditions of the infos and the quests ask for (ConditionOwnerNearEntity, DestinationEntity,
+  // DeliveryEntities), in the same pass: looked for one by one when a condition first asked, the world files were searched
+  // in the middle of the game (766 ms of one frame as Ardea fell: Diego_Snapperhunt_01)
+  std::set<std::string> owners = want, places;
+  auto place = [&](const std::string& name) {
+    const std::string o = g3::lowerName(name);
+    if(o.empty() || isHeroEntity(o) || npcByEntity(name)>=0 || entityPosCache.count(o)) return;
+    places.insert(o); want.insert(o);
+    };
+  for(auto& in:talks.all()) place(in.nearEntity);
+  for(auto& q:talks.questNames())
+    if(const auto* d = talks.quest(q)) { place(d->destination); for(auto& e:d->delivery) place(e); }
+  size_t placesFound = 0;
   // the dynamic entities of the story (sysdyn: Erzofen lies there, the log of 21.12) - not every .lrentdat, at load
   std::vector<std::string> dyn;
   for(auto& f:vfs.find("sysdyn_")) if(f.ends_with(".lrentdat")) dyn.push_back(f);
@@ -3685,7 +3700,9 @@ void World::findTalkObjects() {
     for(auto& e:g3::findNamedAny(vfs.read(f),want)) {
       const std::string lo = g3::lowerName(e.name);
       if(!found.insert(lo).second) continue;
-      talkObjects.push_back({e.name,Float3{e.m[12],e.m[13],e.m[14]}});
+      const Float3 at{e.m[12],e.m[13],e.m[14]};
+      if(places.count(lo)) { entityPosCache[lo] = {true,at}; ++placesFound; }
+      if(owners.count(lo)) talkObjects.push_back({e.name,at});
       }
     }
   if(onLog) {
@@ -3693,9 +3710,11 @@ void World::findTalkObjects() {
     for(size_t k=0; k<talkObjects.size() && k<40; ++k)
       l += " " + talkObjects[k].owner + "@" + std::to_string(int(talkObjects[k].pos.x)) + "," + std::to_string(int(talkObjects[k].pos.y)) + "," +
            std::to_string(int(talkObjects[k].pos.z));
-    onLog("talk objects (Fix 1383): " + std::to_string(talkObjects.size()) + " things with infos of their own, of " + std::to_string(want.size()) +
+    onLog("talk objects (Fix 1383): " + std::to_string(talkObjects.size()) + " things with infos of their own, of " + std::to_string(owners.size()) +
           " owners that are no person, in " + std::to_string(dyn.size()) + " files, " +
           std::to_string(std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now()-t0).count()) + " ms:" + l);
+    onLog("places of the infos and quests: " + std::to_string(placesFound) + " of " + std::to_string(places.size()) +
+          " found in the dynamic entities at the load, the rest when first asked for (Fix 1691)");
     }
   }
 
@@ -5536,13 +5555,21 @@ void World::loadNpcs() {
     // (Fix 1529) GetDistOwnerToEntity (0x101c2f10): owner and entity by name - a person where it stands now (and the
     // distance x 0.25: a person needs to be within 20 m, a place within 5 m), else the place in the world files
     talks.ownerToEntity = [this](const std::string& owner, const std::string& entity) -> float {
+      // (Fix 1691) PC_Hero is the player where he stands (eCSceneAdmin::GetEntityByName; he has the property set 0x1e too:
+      // x 0.25 at 0x10308284), not the PC_Hero of the world files - the place where the game starts, in Ardea
       const long o = npcByEntity(owner);
-      if(o<0) return 99999.f;
-      const Float3 op = npcPos(size_t(o));
+      if(o<0 && !isHeroEntity(owner)) return 99999.f;
+      const Float3 op = o>=0 ? npcPos(size_t(o)) : heroAt;
       const long e = npcByEntity(entity);
       Float3 ep;
       float k = 1.f;
       if(e>=0) { ep = npcPos(size_t(e)); k = 0.25f; }
+      else if(isHeroEntity(entity)) {
+        ep = heroAt; k = 0.25f;
+        if(onLog && heroNearLogged.insert(owner).second)
+          onLog("info: GetDistOwnerToEntity (0x101c2f10) " + owner + " to PC_Hero: the hero where he stands, " +
+                std::to_string(int((op-ep).length())) + " cm, open within 2000 (Fix 1691, logged once a person)");
+        }
       else if(!entityPos(entity,cityAt(op),ep)) return 99999.f;
       return (op-ep).length()*k;
       };
@@ -5551,6 +5578,7 @@ void World::loadNpcs() {
     talks.entityDistance = [this](const std::string& a, const std::string& b) -> float {
       auto where = [this](const std::string& name, const std::string& town, Float3& p) {
         if(const long i = npcByEntity(name); i>=0) { p = npcPos(size_t(i)); return true; }
+        if(isHeroEntity(name)) { p = heroAt; return true; }     // (Fix 1691)
         return entityPos(name,town,p);   // (cached by name, found or not)
         };
       Float3 pa, pb;
