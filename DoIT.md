@@ -1097,15 +1097,9 @@ Spis sekcji: Walka: śmierć, ogłuszenie, ciosy, wartości · Statusy i ochrony
   FogColor ≠ HazeColor). Cząsteczki i ogień bez mgły.
 - **[brak]** Burza piaskowa Varantu i mgła: stany bez cząsteczek (tylko dźwięk wiatru) – gra ma tu pewnie mgłę i
   chmury, których port nie rysuje.
-- **[dane] Bariera magiczna:** raport `skan.py` (Fix 966) pokazał **jedną** encję `gCMagicBarrier_PS` w całej grze: `Shape` 0
-  (`gEMagicBarrierShape`, jedyna wartość), `Thickness` 500, skrypty `OnEnterMagicBarrier` (0x1005ebb0: żywy, nie martwy – `eff_magic_barriere`),
-  `OnLeaveMagicBarrier` (0x1005ec90: `StopRuntimeEffect`), `OnInMagicBarrier` (0x10056a80, pusty) i `OnToucheBarrier` (0x1005ed60: żywy – `FullStop`,
-  `ZS_Stumble`, efekt `eff_touch_magic_barriere`). Leży przy Vangardzie: model `Objects/Misc/Objects_Buildings_G3_Myrtana_Vanguard_Magic_Barrier_01.tple`
-  (`G3_Myrtana_Vanguard_Magic_Barrier_01.xcmsh`, siatka kolizji `.xnvmsh`) w węźle `G3_Myrtana_City_Vangard_Magic_Barrier_01_SpG.node`.
-  `Game.dll`: `gCMagicBarrier_PS::OnTouch` (0x100d3460) wołane przy zetknięciu fizycznym encji z interfejsem 0x1e (postać) – wtedy skrypt
-  `OnToucheBarrier`; `Create` jest ogólne. Port tego nie ma, bo brak w nim zetknięć z siatką kolizji jako zdarzenia i nieznane jest użycie
-  `Thickness` 500 (granice wejścia/wyjścia). Do wdrożenia trzeba: pozycji z węzła (da `g3node.py` / `loadSectorObjects`), ustalenia z `Game.dll`,
-  jak `Thickness` buduje objętość wejścia (`OnEnter/OnLeave`), i wywołania z kolizji bohatera/NPC – bez tego byłoby zgadywanie.
+- **[zgad/nasze] Bariera magiczna Vengardu** (zrobiona: Fix 1696–1699, opis `docs/walka.md`): dotyk liczony z odległości od trójkątów modelu (30 cm,
+  raz na sekundę), nie z fizyki; blokowanie wzroku i kamery bez odczytanych grup kolizji; −10 życia tylko dla bohatera i postaci w walce; bez
+  zerowania `CurrentAttacker`.
 - **[dane]** Właściwości szablonów świateł i efektów dynamicznych pozostają niepotwierdzone bez dostępu do DLL i danych
   `.pak`. Nie wpisano sztucznie `EffectPhase`, `Period`, `SpecularColor`, `CastShadows` ani kolorów i zasięgów
   pochodni: potrzebne są logi szablonów i porównanie z PC.

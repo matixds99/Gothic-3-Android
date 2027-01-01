@@ -675,42 +675,6 @@ bool World::findRetreatEscape(Npc& n, const Float3& attacker) {
 // barrier nobody walks through. From the game's files: the place and the size of the barrier, the roads
 // (NavigationMap.xnav, roadRoute), the spots (points of the roads and flee points), the speed (_AI_Goto_Ext sprint)
 
-// The barrier (gCMagicBarrier_PS, Shape 0: a ball; one in the whole game): its model where its node puts it. OnProcess
-// (Game.dll 0x100d3080) takes the middle and the extent of the entity's box, Thickness 500 to both sides
-bool World::barrierOfVengard(Float3& centre, float& radius, std::string& from) {
-  for(auto& f:vfs.find("magic_barrier")) {
-    if(!g3::lowerName(f).ends_with(".node")) continue;
-    for(auto& o:g3::loadSectorObjects(vfs.read(f))) {
-      std::string key = g3::lowerName(o.mesh);
-      if(key.find("magic_barrier")==std::string::npos) continue;
-      auto data = vfs.read(key);
-      if(!data.empty() && key.ends_with(".xlmsh")) {
-        const auto lods = g3::loadLodList(data);
-        data.clear();
-        for(size_t i=0; i<lods.size() && data.empty(); ++i) data = vfs.read(g3::lowerName(lods[i]));
-        }
-      if(data.empty()) { from += key + " not in the archives; "; continue; }
-      g3::Mesh m;
-      try { m = g3::loadMesh(data); } catch(...) { from += key + " not read; "; continue; }
-      float lo[2] = {1e30f,1e30f}, hi[2] = {-1e30f,-1e30f}, y = 0;
-      for(int c=0; c<8; ++c) {
-        const float x = c&1 ? m.bboxMax[0] : m.bboxMin[0], h = c&2 ? m.bboxMax[1] : m.bboxMin[1], z = c&4 ? m.bboxMax[2] : m.bboxMin[2];
-        const float wx = x*o.m[0]+h*o.m[4]+z*o.m[8]+o.m[12], wz = x*o.m[2]+h*o.m[6]+z*o.m[10]+o.m[14];
-        y += (x*o.m[1]+h*o.m[5]+z*o.m[9]+o.m[13])/8.f;
-        lo[0] = std::min(lo[0],wx); hi[0] = std::max(hi[0],wx);
-        lo[1] = std::min(lo[1],wz); hi[1] = std::max(hi[1],wz);
-        }
-      const float r = 0.5f*std::max(hi[0]-lo[0],hi[1]-lo[1]);
-      if(r<500.f) { from += key + " only " + std::to_string(int(r)) + " cm; "; continue; }
-      centre = Float3{0.5f*(lo[0]+hi[0]),y,0.5f*(lo[1]+hi[1])};
-      radius = r;
-      from = key + " in " + f;
-      return true;
-      }
-    }
-  return false;
-  }
-
 bool World::vengardLook() {
   auto& v = vengardRun;
   if(v.tried) return v.ok;
@@ -724,9 +688,10 @@ bool World::vengardLook() {
   for(const auto& n:npcs) if(n.town=="vangard") r.push_back(std::hypot(n.start.x-town.x,n.start.z-town.z));
   float people = 0;
   if(!r.empty()) { const size_t k = r.size()*9/10; std::nth_element(r.begin(),r.begin()+long(k),r.end()); people = r[k]; }
-  std::string from;
-  const bool barrier = barrierOfVengard(v.centre,v.radius,from);
-  if(!barrier) { v.centre = town; v.radius = people; }                   // (ours: no barrier read - the edge of the town)
+  loadBarrier();
+  const std::string& from = barrier.from;
+  if(barrier.on) { v.centre = barrier.centre; v.radius = barrier.radius; }
+  else           { v.centre = town; v.radius = people; }                   // (ours: no barrier read - the edge of the town)
   v.edge = v.radius+500.f+500.f;                                        // Thickness, and 5 m more (ours)
   auto flat = [](const Float3& a, const Float3& b) { return std::hypot(a.x-b.x,a.z-b.z); };
   for(size_t g=0; g<2; ++g) {
@@ -750,7 +715,7 @@ bool World::vengardLook() {
     };
   for(const auto& fp:fleePoints) if(fp.net>=0 && spot(fp.pos)) ++flee;
   for(const auto& p:roads.pts) spot(p);
-  if(onLog) onLog("flee: Vengard (Fix 1692/1695, ours): " + (barrier ? "its magic barrier " + from : "no barrier read (" + from + "), the edge of its people") +
+  if(onLog) onLog("flee: Vengard (Fix 1692/1695, ours): " + (barrier.on ? "its magic barrier " + from : "no barrier read (" + from + "), the edge of its people") +
                   ", middle " + std::to_string(int(v.centre.x)) + "," + std::to_string(int(v.centre.z)) + ", radius " + std::to_string(int(v.radius)) +
                   " cm (its people round " + std::to_string(int(town.x)) + "," + std::to_string(int(town.z)) + ", nine in ten within " +
                   std::to_string(int(people)) + " cm); by the roads from the west gate of Ardea " +

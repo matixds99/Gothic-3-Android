@@ -10177,6 +10177,13 @@ std::unique_ptr<World::ColBuild> World::collisionSnapshot(const Float3& p) {
       b->copies.push_back(std::move(m));
       }
   }
+  // (Fix 1697) the magic barrier of Vengard: nobody walks through it
+  if(barrier.on && std::hypot(p.x-barrier.centre.x,p.z-barrier.centre.z)<barrier.radius*1.42f+kColHalf*1.42f) {
+    ColSource s;
+    s.model = Mat4(); s.material = 0; s.useMasked = false; s.meshId = &barrier; s.envDamage = kBarrierTri;
+    s.pos = &barrier.pos; s.solid = &barrier.idx; s.masked = &barrier.none; s.water = &barrier.none;
+    b->src.push_back(s);
+    }
   b->snapshotUs = std::chrono::duration_cast<std::chrono::microseconds>(std::chrono::steady_clock::now()-t0).count();
   return b;
   }
@@ -10343,6 +10350,7 @@ bool World::verticalRay(const Float3& o, float dy, float maxT, float& tOut, Floa
   bool     hit = false;
   const bool boxes = col.triBox.size()==col.tris.size()/3;
   for(uint32_t t:col.buckets[size_t(bz*col.n+bx)]) {
+    if(t<col.dmg.size() && col.dmg[t]==kBarrierTri) continue;      // (Fix 1697) the dome of the barrier is no ground
     if(boxes) {
       const auto& b = col.triBox[t];
       if(o.x<b[0] || o.x>b[1] || o.z<b[2] || o.z>b[3]) continue;
@@ -10414,6 +10422,8 @@ bool World::raycast(const Float3& o, const Float3& d, float maxT, float& tOut, F
       const float  dist = dot(e2,qv)*inv;
       if(dist>=0 && dist<best) {
         best = dist; hit = true; bestN = normalize(cross(e1,e2));
+        // (Fix 1697) the magic barrier stops as a wall where it leans, too
+        if(t<col.dmg.size() && col.dmg[t]==kBarrierTri && std::fabs(bestN.x)+std::fabs(bestN.z)>1e-3f) bestN = normalize(Float3{bestN.x,0,bestN.z});
         bestS = t<col.surf.size() ? col.surf[t] : 0;
         }
       }
@@ -11926,9 +11936,16 @@ const World::GpuMesh* World::mesh(const std::string& name) {
                              mk.find("ocean")!=std::string::npos || (mk.find("river")!=std::string::npos && mk.find("riverstone")==std::string::npos);
           const bool fall  = (named || info.water.on) && info.blendMode==7;
           const bool water = (named || info.water.on) && !fall;
+          // (Fix 1696) the magic barrier: BlendMode 7 as the waterfalls - added before the tone curve; with DisableLighting by its
+          // own light
+          const bool barrierMat = mk.find("magic_barrier")!=std::string::npos && info.blendMode==7;
+          if(onLog && barrierMat)
+            onLog("magic barrier material " + mk + ": BlendMode 7, added light, picture " + (info.diffuse.empty() ? std::string("-") : info.diffuse) +
+                  ", layers read " + std::to_string(info.layers) + (info.graph.empty() ? std::string(", no graph") : ", graph " + info.graph) +
+                  (info.lit ? ", lit" : ", DisableLighting: its own light") + " (Fix 1696)");
           mt = materials.emplace(mk,MaterialRef{info.diffuse,info.alphaCutoff,info.uvScale,water,info.diffuse2,info.blendMode,
                                                 water || md.empty() ? nullptr : specularOf(mk,info),
-                                                water ? waterOf(mk,info) : nullptr,fall && info.lit}).first;
+                                                water ? waterOf(mk,info) : nullptr,(fall && info.lit) || barrierMat,barrierMat && !info.lit}).first;
           // (Fix 1676) an eCShaderWater without any source: ge_water.fx has nothing but the vertex colour to draw
           // (G3_Myrtana_Rivermesh_Depth_01_A, the meshes of the special depth pass)
           if(water && info.water.on && info.water.note.empty()) {
@@ -11967,6 +11984,7 @@ const World::GpuMesh* World::mesh(const std::string& name) {
         part.water   = mt->second.water;
         part.waterMat = mt->second.waterMat;
         part.fall    = mt->second.fall;
+        part.selfLit = mt->second.selfLit;
         if(mt->second.noWater) part.count = 0;     // (Fix 1676)
         // (Fix 1675) the water: ge_water.fx takes the normal of the surface from the mesh and its StaticBump by the second
         // texture coordinates - these go in the place of the normal (shader/mesh.vert hands them on as they are, water.frag
@@ -12022,7 +12040,8 @@ const World::GpuMesh* World::mesh(const std::string& name) {
         if((!landscape || part.fall) && !part.water && !plant && (mt->second.blendMode==2 || mt->second.blendMode==7)) {
           part.blend  = mt->second.blendMode==7 ? 2 : 1;
           if(part.fall) {
-            part.blend = 1; part.uvScale = 1.f;       // (Fix 1674) mode 5.3: mesh.frag adds it by the curve of the picture
+            part.blend = 1;
+            if(mk.find("magic_barrier")==std::string::npos || (part.spec!=nullptr && part.spec->graph)) part.uvScale = 1.f;       // (Fix 1674) mode 5.3: mesh.frag adds it by the curve of the picture
             if(part.tex==&white) part.count = 0;      // its picture not read: nothing, not a white wall (the log has "no texture")
             }
           part.cutoff = 0;
@@ -12737,6 +12756,7 @@ void World::init() {
   for(auto& o:g3::loadSectorObjects(data))
     if(!depthOnly(o)) addObject(tmp,o.mesh,o.m);
   horizon = std::move(tmp.instances);
+  loadBarrier();         // (Fix 1696)
   if(onLog) {
     onLog("world: " + std::to_string(cells.size()) + " cells, " + std::to_string(locObjects) + " objects of locations, " +
           std::to_string(horizon.size()) + " pieces of the horizon");
@@ -13829,7 +13849,7 @@ void World::draw(Encoder<CommandBuffer>& enc, const RenderPipeline& pso, const R
   auto partLook = [&](const Part& part) {
     if(part.drawGen!=drawGen) {
       part.drawNormal = &(reliefOn && part.normal!=nullptr ? *part.normal : normalOf(part.tex));
-      part.drawMode = part.water ? 1.f : part.blend ? (part.blend==3 ? 7.f : 4.f+float(part.blend)+(part.fall ? 0.3f : 0.f)) :
+      part.drawMode = part.water ? 1.f : part.blend ? (part.blend==3 ? 7.f : 4.f+float(part.blend)+(part.fall ? (part.selfLit ? 0.35f : 0.3f) : 0.f)) :
                       (part.tex2!=nullptr ? 2.f : (part.sway ? 2.f+float(part.sway) :
                       (reliefOn && part.normal!=nullptr && dxt5Textures.count(part.drawNormal)>0 ? -1.f : 0.f)));
       part.drawGen = drawGen;
@@ -14297,6 +14317,7 @@ void World::draw(Encoder<CommandBuffer>& enc, const RenderPipeline& pso, const R
         enc.setBinding(2,scene);
         enc.setBinding(3,shadowMap,shadowSampler); enc.setBinding(11,envOk ? envTex : white);   // (Fix 1432)
         drawCells(*bp);
+        drawList(barrier.drawn,false);      // (Fix 1696) the magic barrier of Vengard
         }
       blendPass = 0;
       }

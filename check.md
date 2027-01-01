@@ -259,6 +259,9 @@ Zasady:
 - Fix 1692 (kompiluje się, w grze nie sprawdzone): po zwycięstwie w Ardei ocalały ork wychodzi bramą i biegnie do Vengardu. Log:
   `flee: Vengard (Fix 1692…)` z długością drogi od obu bram, `ZS_Flee_GotoFleePoint to Vengard`. Gdy stoi po drodze: linia `held on the
   road to Vengard at X,Z`.
+- Fix 1696–1699 (kompiluje się, w grze nie sprawdzone): bariera Vengardu – wygląd (porównać z PC), nie da się przejść, odrzut i efekt przy
+  dotyku, runa teleportu do środka, czy ludzie w mieście nie stoją w jej ścianie. Log: `magic barrier (Fix 1696): … radius N`, `of N people of
+  Vengard M start within its wall`, `magic barrier material … graph`, `touched it at … ZS_Stumble (StumbleR, carried back)`, `within its wall`.
 - Fix 1695 (kompiluje się, w grze nie sprawdzone): ork biega wokół bariery Vengardu, nie wchodzi do środka. Log: `its magic barrier … radius
   N cm` (albo `no barrier read` – wtedy granica miasta), `N spots round it`, `at Vengard …, N cm outside its barrier: runs about there`.
 - Fix 1694 (kompiluje się, w grze nie sprawdzone): zagadać kogoś smażącego przy ognisku, na ławce, na stołku – nie rusza się z

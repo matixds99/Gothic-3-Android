@@ -100,7 +100,8 @@ void main() {
     // the strongest channel as the alpha (a plain sum came out white)
     vec3  fn = normalize(inNormal);
     if(dot(fn, scene.camera.xyz - inWorld) < 0.0) fn = -fn;
-    vec3  w  = tex.rgb * (hemisphere(fn) + sunColor * (max(dot(fn, sunDir), 0.0) * sunShadow(inWorld, fn)));
+    // (Fix 1696) 5.35: the magic barrier with DisableLighting - the picture is its own light
+    vec3  w  = inWater > 5.325 ? tex.rgb : tex.rgb * (hemisphere(fn) + sunColor * (max(dot(fn, sunDir), 0.0) * sunShadow(inWorld, fn)));
     w = feedbackGray(gammaRamp(toneMapFrag(w * (tex.a * (1.0 - fogAt(inFog))))));
     float m = max(w.r, max(w.g, w.b));
     outColor = vec4(w / max(m, 0.001), m);

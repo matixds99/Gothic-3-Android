@@ -19321,7 +19321,7 @@ void Viewer::runCoverage() {
 // open. With Perk_MasterGladiator: 5 (alternative balancing: HitPointsMax / 80, at most 5, nothing in AIMode 3 Combat);
 // without it only seated - gEAniState 6 SitGround, 7 SitStool, 8 SitBench, 9 SitThrone: HitPointsMax / 100, at most 5
 // (a value of 6 and more is 5); else 0. Then -10 in a magic barrier, -5 poisoned, -5 burning (the burning of the hero
-// is counted by the fight, src/fight.cpp; the port has no barrier and no poison of the hero).
+// is counted by the fight, src/fight.cpp; so are the barrier, World::barrierTick, and the poison).
 // Fix 1086: the mana in the same OnTick: AddManaPoints (0x10036140) of 0x100b0790: only the player with
 // Perk_MasterMage: 5 (alternative balancing: ManaPointsMax / 100, at least 1, at most 5); else nothing. Before: +0.5 a
 // second always (ours)

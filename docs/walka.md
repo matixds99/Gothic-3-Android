@@ -5226,6 +5226,13 @@ Kiedy silnik woła zdarzenia (`Game.dll`):
 
 **Bariera:** kula = środek i największy wymiar granic encji ± `Thickness`; postać „w ścianie” między promieniem − grubość a promieniem + grubość → `UpdateStatus` (0x100d2f70): pierwszy raz `OnEnterScript` (`OnEnterMagicBarrier`: efekt `eff_magic_barriere` na żywej postaci), co klatkę `OnInScript`, po wyjściu `OnLeaveScript` (`StopRuntimeEffect`). Dotyk: `OnToucheBarrier` (0x1005ed60: `FullStop`, ostatni napastnik, `ZS_Stumble`, efekt `eff_touch_magic_barriere`).
 
+**Port (Fix 1696–1699, `src/barrier.cpp`, `World::barrierTick`):**
+- `GetMaxExtend` to **połowa** najdłuższego boku: `eCAOTreeNode::Build` (`Engine.dll` 0x100f973e) dzieli nim pudełko na dwie części. Promień = połowa najdłuższego boku pudełka modelu w świecie.
+- Rysowanie: BlendMode 7 jak wodospady (dodawane przed krzywą tonów), przy `DisableLighting` własnym światłem. Graf materiału – w logu.
+- Kolizja: trójkąty modelu (siatki `.xnvmsh` port nie czyta). Zatrzymuje też pociski, kamerę i wzrok; które grupy fizyki gra tu liczy – nieodczytane. Kopuła nie jest podłożem.
+- Dotyk: `ZS_Stumble` bez napastnika = `StumbleR`, cofa od kierunku patrzenia na odległość z ruchu (bez połowienia z Fix 1519), efekt na dotykającym. Nasze: 30 cm zapasu, najwyżej raz na sekundę. Nieprzeniesione: zerowanie napastnika.
+- Strefa `UpdateStatus` = status 0x100: efekt `eff_magic_barriere`, w `OnTick` −10 życia/s. `OnTick` zabija tylko zatrutych i płonących, więc bariera nie (port: nie niżej niż 1). Życie tracą bohater i postacie w walce portu.
+
 **Skrypty:**
 - `OnInit` (0x100ad820): zeruje zmienne skryptów (przełączniki 0x10118aac…, kolejkę poleceń gracza 0x10118d54, tablice 0x1011957c…). `OnPlayerChanged` (0x10061580): pamiętany gracz None, `GUI2::UpdatePlayer`. `OnPlayerScriptFinished` (0x100af9c0): `IsConsumingItem` false. `OnResetPlayer` (0x100aff20): życie, wytrzymałość i mana do pełna, AIMode 0, `ForceGroundAlignment` false, `ContinueRoutine`.
 - `OnEnterProcessingRange` (0x100ab6c0): `FullStop`; martwy (AIMode 9) → `Respawn`; inaczej (poza celem: `ForceNextPose`, AniState 2) `RefreshHitPoints` (0x100ab840: NPC – wytrzymałość i życie do maksimum), `RefreshWeaponry`, `ContinueRoutine`.
@@ -5443,7 +5450,7 @@ Kiedy silnik woła zdarzenia (`Game.dll`):
 - **0x100b0790 (mana):** tylko gracz z `Perk_MasterMage`: 5; przy alt. `ManaPointsMax / 100`, < 1 → 1, ≥ 6 → 5. Bez
   perku 0 – mana bohatera sama się nie odnawia.
 - **Port:** `Viewer::heroRegenTick` obok `heroStaminaTick`; siedzenie = `heroUse.type` 80/83/84 (tron, stołek, ława),
-  85/88 (fajka wodna, ognisko: `SitGround`). Ogień bohatera liczy walka (−5/s), bariery i trucizny bohatera port nie ma.
+  85/88 (fajka wodna, ognisko: `SitGround`). Ogień bohatera liczy walka (−5/s), bariera: Fix 1699 niżej.
 
 ### `ZS_HealSelf` po walce (Fix 1087)
 

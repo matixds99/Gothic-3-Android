@@ -1498,6 +1498,7 @@ class World {
       bool                     water   = false;  // drawn translucent, after everything else
       const WaterMat*          waterMat = nullptr; // (Fix 1672) its eCShaderWater
       bool                     fall    = false;  // (Fix 1671) a waterfall: added light, lit as the rest
+      bool                     selfLit = false;  // (Fix 1696) the magic barrier with DisableLighting: added as a waterfall, its light its own
       uint8_t                  sway    = 0;      // wind: 1 small plants, 2 leaves of trees
       uint8_t                  blend   = 0;      // BlendMode of its material: 1 alpha blended, 2 added light,
                                                  // 3 blended by the brightness of a picture without alpha;
@@ -1962,6 +1963,10 @@ class World {
       float                                 timeScale = 1.f;
       bool                                  frozenStatus = false, diseasedStatus = false;   // PSNpc status effects set by scripts                   // eff_magic_icespell_*_0N of its size (ZS_Freeze)
       std::vector<uint32_t>                 burnFx, freezeFx;                 // emitters of its runtime effects (stopped at the end)
+      std::vector<uint32_t>                 barrierFx;                        // (Fix 1698) eff_magic_barriere on it
+      std::vector<int16_t>                  barrierFxCap;
+      bool                                  barrierOn = false;                // within the wall of the magic barrier (status 0x100)
+      float                                 barrierTickT = 0, barrierWait = 0;
       std::vector<int16_t>                  burnFxCap, freezeFxCap;           // (Fix 1273) the bone capsule (hitCaps) each emitter follows, -1 the body's point
       std::vector<uint32_t>                 smokeFx;  std::vector<int16_t> smokeFxCap;   // (Fix 1444) the smoke after the burning
       float                                 smokeLeft = 0;                    // (Fix 1444) its emitters run so long yet (s)
@@ -3154,7 +3159,7 @@ class World {
     std::map<std::string,size_t>          notVisualKinds;      // files of blocks not drawn, by their extension
     size_t                                censusCells = 0;
     struct MaterialRef { std::string texture; float cutoff = 0; float uvScale = 1; bool water = false; std::string texture2;
-                         uint32_t blendMode = 0; const SpecMat* spec = nullptr; const WaterMat* waterMat = nullptr; bool fall = false;
+                         uint32_t blendMode = 0; const SpecMat* spec = nullptr; const WaterMat* waterMat = nullptr; bool fall = false; bool selfLit = false;
                          bool noWater = false; };   // (Fix 1676)
     const WaterMat* waterOf(const std::string& key, const g3::MaterialInfo& info);   // (Fix 1672)
     std::unordered_map<std::string,std::unique_ptr<WaterMat>> waterMats;
@@ -3438,6 +3443,28 @@ class World {
     // (Fix 1692/1695, ours - the user's wish) where the orcs driven out of Ardea run: the country round Vengard, outside its
     // magic barrier (the place and the size of its model), the way by the roads from each gate of Ardea and its length, and
     // the spots round the barrier they run between
+    // (Fix 1696) the magic barrier of Vengard (src/barrier.cpp): its ball, its triangles (world space, for the collision),
+    // its model; idx and pos never change once read (the thread of the collision reads them)
+    struct MagicBarrier {
+      bool                                tried = false, on = false;
+      Float3                              centre;
+      float                               radius = 0;
+      float                               thickness = 500.f;      // Thickness of its gCMagicBarrier_PS (tools/skan.py)
+      std::string                         from;
+      std::vector<Float3>                 pos;
+      std::vector<uint32_t>               idx, none;
+      std::vector<Instance>               drawn;
+      };
+    MagicBarrier                       barrier;
+    static constexpr uint16_t          kBarrierTri = 0xffff;       // Collision::dmg of its triangles
+    void                               loadBarrier();
+    bool                               inBarrierWall(const Float3& p) const;
+    bool                               touchesBarrier(const Float3& feet, float reach) const;
+    std::vector<uint32_t>              heroBarrierFx;              // eff_magic_barriere on the hero
+    bool                               barrierNpcs = false;        // someone else within its wall
+    bool                               heroBarrierOn = false;      // within its wall (status effect 0x100)
+    float                              heroBarrierTick = 0, heroBarrierWait = 0;
+    void                               barrierTick(float dt, const Float3& heroPos, float heroYaw, bool god);
     struct VengardRun {
       bool                                tried = false, ok = false;
       Float3                              centre;
@@ -3451,7 +3478,6 @@ class World {
     bool                               vengardLook();
     bool                               vengardPick(Npc& n);
     bool                               beyondArdeaGate(const Float3& p) const;
-    bool                               barrierOfVengard(Float3& centre, float& radius, std::string& from);
     bool                               vengardRoam(Npc& n, const char* why);
     bool                               vengardStep(Npc& n, float dt, const Float3& hero, bool near);
     bool                              fleeIndexDirty = true;

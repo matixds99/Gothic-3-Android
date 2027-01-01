@@ -268,6 +268,13 @@ int main() {
     dodge.cs.input(dodge.orc,Action::Dodge); dodge.cs.update(1.f/60.f);
     expect(std::fabs(dodge.oa.lastRate-0.9375f)<0.001f,"dodge uses NPC modifiers");
     expect(stumble.cs.stumble(stumble.orc),"stumble starts");
+    // (Fix 1697) OnToucheBarrier 0x1005ed60: ZS_Stumble off the magic barrier - back the way it came, and no blow in it
+    Duel bar(5000,300.f,false,reactions);
+    const Vec3 was = bar.ob.p;
+    expect(bar.cs.stumble(bar.orc,{0,0,1},'R'),"Fix 1697: the barrier throws it back");
+    bar.run(1.f);
+    std::printf("  Fix 1697: carried %.0f cm back\n",bar.ob.p.z-was.z);
+    expect(bar.ob.p.z-was.z>20.f && bar.cs.resources(bar.orc)->hp()==bar.cs.resources(bar.orc)->hpMax(),"Fix 1697: carried back, no life lost by the touch");
     expect(std::fabs(stumble.oa.lastRate-1.3f*0.9375f)<0.001f,"stumble uses NPC modifiers");
   }
   std::printf("-- player attacks peaceful characters\n");

@@ -1063,10 +1063,13 @@ void CombatSystem::idleFor(FighterId id, float seconds) {
   f->freeze = std::max(0.f,seconds);
   }
 
-bool CombatSystem::stumble(FighterId id) {
+bool CombatSystem::stumble(FighterId id, const Vec3& dir, char side) {
   Fighter* f = find(id);
   if(f==nullptr || f->state==State::Dead || f->state==State::KnockDown) return false;
-  stagger(*f,Reel::Stumble,{},'L');
+  stagger(*f,Reel::Stumble,dir,side);
+  // (Fix 1697) no blow: as far as the motion says, without the halving of the blows on the people (Fix 1519)
+  if(f->state==State::Stagger && dot(dir,dir)>0.f)
+    f->carryTotal = (f->move && f->move->moveLength>0 ? f->move->moveLength : 40.f)*tuning_.reelCarryScale;
   return f->state==State::Stagger;
   }
 

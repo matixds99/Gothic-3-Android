@@ -138,6 +138,7 @@ bool World::spawnDecal(const g3::DecalTemplate& d, int tex, const Float3& at, fl
       for(uint32_t t:col.buckets[size_t(z*col.n+x)]) {
         if(rayStamp[t]==rayStampNow) continue;
         rayStamp[t] = rayStampNow;
+        if(t<col.dmg.size() && col.dmg[t]==kBarrierTri) continue;      // (Fix 1697) no marks on the magic barrier
         const Float3& a = col.tris[t*3]; const Float3& b = col.tris[t*3+1]; const Float3& c = col.tris[t*3+2];
         const Float3 n = norm3(cross3(b-a,c-a));
         const float facing = dot3(n,Y);

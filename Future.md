@@ -40,8 +40,8 @@ Zasady:
 
 - Lód z czarów-pocisków; ogień z czarów na bohatera (`Perk_ResistHeat` / `ResistCold`). ~~Ogień i lód z broni NPC~~ (Fix 1399).
 - Choroba (status 8): stan i skutki (regeneracja, prędkość); jakość 0x2 pięści zombie/rozpruwacza/warana/trolla już jest (Fix 1405).
-- Bariera magiczna Vengardu: rysowanie, kolizja i odrzut (`OnToucheBarrier`); położenie i promień port już czyta (Fix 1695, `barrierOfVengard`).
-- Bariera magiczna (−10) w odnawianiu życia; ~~zatrucie bohatera (−5)~~ (Fix 1406–1407); temperatura miejsca i choroba w `OnTick`.
+- ~~Bariera magiczna Vengardu: rysowanie, kolizja i odrzut (`OnToucheBarrier`)~~ (Fix 1696–1698).
+- ~~Bariera magiczna (−10) w odnawianiu życia~~ (Fix 1699); ~~zatrucie bohatera (−5)~~ (Fix 1406–1407); temperatura miejsca i choroba w `OnTick`.
 - Znak trucizny bohatera na HUD jak w oryginale (`Game.dll`); na razie nasz (Fix 1409).
 - ~~`Wth_Hailstorm` także dla burzy rzuconej przez NPC.~~ – Fix 1471
 - `Smn_Light` / `Smn_Mist` / `Smn_Timebubble` przy teleporcie.

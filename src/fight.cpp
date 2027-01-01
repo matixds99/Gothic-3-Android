@@ -2125,6 +2125,87 @@ void World::moveBodyEffect(size_t npc, const Float3& at, const std::vector<uint3
     }
   }
 
+// (Fix 1697-1699) the hero and the people at the magic barrier of Vengard (src/barrier.cpp):
+// - touched (gCMagicBarrier_PS::OnTouch, Game.dll 0x100d3460 -> OnToucheBarrier, Script_Game.dll 0x1005ed60), who is not
+//   dead: FullStop, ZS_Stumble, eff_touch_magic_barriere on him. _AI_Stumble (0x1004aaf0) without an attacker: StumbleR, whose
+//   own way (back from where he faces) carries him off. Not taken over: LastAttacker = CurrentAttacker, CurrentAttacker = None
+// - within its wall (OnProcess 0x100d3080, UpdateStatus 0x100d2f70: status effect 0x100): eff_magic_barriere on him till he
+//   is out, and OnTick (0x100b0360) 10 life less a second. OnTick kills only the poisoned and the burning: the barrier takes
+//   the life down to 1, no lower [ours: the game may leave him standing at 0]
+// [ours] how near counts as a touch (30 cm more than the room of the body), at most one a second (the engine: each contact);
+// of the people only those with a body, the life only of those in the fight of the port
+void World::barrierTick(float dt, const Float3& heroPos, float heroYaw, bool god) {
+  if(!barrier.on || !fightImpl || fightImpl->hero==combat::kNone) return;
+  auto& F = *fightImpl;
+  auto& cs = *F.cs;
+  const float reach = barrier.radius+barrier.thickness;
+  if(!heroBarrierOn && !barrierNpcs && std::fabs((heroPos-barrier.centre).length()-reach)>2.f*barrier.thickness+roi+3000.f) return;      // far from it
+  auto drain = [&](combat::FighterId id, const std::string& who) {
+    const auto* r = cs.resources(id);
+    if(r==nullptr || r->hp()<=1.f) return;
+    const float left = std::max(1.f,r->hp()-10.f);
+    cs.setResources(id,left,r->hpMax(),r->sp(),r->spMax());
+    if(onLog) onLog("magic barrier: " + who + " within its wall, 10 life less: " + std::to_string(int(left)) + " (OnTick 0x100b0360, Fix 1699)");
+    };
+  auto touched = [&](combat::FighterId id, const Float3& at, float yaw, const std::string& who) {
+    const bool reels = id!=combat::kNone && cs.stumble(id,combat::Vec3{-std::sin(yaw),0,-std::cos(yaw)},'R');
+    const bool fx = startEffect("eff_touch_magic_barriere",at,"OnToucheBarrier " + who,false);
+    if(onLog) onLog("magic barrier: " + who + " touched it at " + std::to_string(int(at.x)) + "," + std::to_string(int(at.y)) + "," + std::to_string(int(at.z)) +
+                    ": FullStop, ZS_Stumble " + (reels ? "(StumbleR, carried back)" : "NOT played") + ", eff_touch_magic_barriere " + (fx ? "started" : "not found") +
+                    " (OnToucheBarrier 0x1005ed60, Fix 1697)");
+    };
+  auto busy = [](combat::State s) { return s==combat::State::Stagger || s==combat::State::KnockDown; };
+  // the hero (in the shape of an animal: its fighter)
+  {
+    const auto id = F.puppet!=combat::kNone ? F.puppet : F.hero;
+    const auto v = cs.view(id);
+    const bool dead = F.heroDead || v.state==combat::State::Dead;
+    const bool in = inBarrierWall(heroPos);
+    if(in!=heroBarrierOn) {
+      heroBarrierOn = in; heroBarrierTick = 0;
+      if(in && !dead) startEffect("eff_magic_barriere",heroPos,"OnEnterMagicBarrier 0x1005ebb0: the hero",true,&heroBarrierFx);
+      if(!in) { for(uint32_t fx:heroBarrierFx) particles.stop(fx); heroBarrierFx.clear(); }
+      if(onLog) onLog(std::string("magic barrier: the hero ") + (in ? "within" : "out of") + " its wall, " + std::to_string(int((heroPos-barrier.centre).length())) +
+                      " cm from its middle, radius " + std::to_string(int(barrier.radius)) + " +- " + std::to_string(int(barrier.thickness)) + " (UpdateStatus 0x100d2f70, Fix 1698)");
+      }
+    if(in) {
+      for(uint32_t fx:heroBarrierFx) particles.moveTo(fx,fx::V3{heroPos.x,heroPos.y,heroPos.z});
+      if(!dead && !god && (heroBarrierTick+=dt)>=1.f) { heroBarrierTick -= 1.f; drain(F.hero,"the hero"); }
+      }
+    heroBarrierWait = busy(v.state) ? 1.f : std::max(0.f,heroBarrierWait-dt);
+    if(!dead && heroBarrierWait<=0.f && touchesBarrier(heroPos,std::max(35.f,heroRadius())+30.f)) {
+      heroBarrierWait = 1.f;
+      touched(id,heroPos,heroYaw,"the hero");
+      }
+  }
+  // the people and the creatures
+  barrierNpcs = false;
+  for(size_t i=0; i<npcs.size(); ++i) {
+    auto& n = npcs[i];
+    const float d = (n.pos-barrier.centre).length();
+    if(!n.barrierOn && d>reach+500.f) continue;
+    const bool there = n.ch && !n.off && !n.asleep && !n.flk.on && std::hypot(n.pos.x-heroPos.x,n.pos.z-heroPos.z)<roi;
+    const bool in = there && inBarrierWall(n.pos);
+    if(in!=n.barrierOn) {
+      n.barrierOn = in; n.barrierTickT = 0;
+      if(in && !n.down()) startBodyEffect("eff_magic_barriere",i,n.pos,"OnEnterMagicBarrier 0x1005ebb0: " + n.e.name,n.barrierFx,n.barrierFxCap);
+      if(!in) { for(uint32_t fx:n.barrierFx) particles.stop(fx); n.barrierFx.clear(); }
+      }
+    barrierNpcs |= in;
+    if(!there || n.down()) continue;
+    if(in) {
+      moveBodyEffect(i,n.pos,n.barrierFx,n.barrierFxCap);
+      if(n.fid!=combat::kNone && (n.barrierTickT+=dt)>=1.f) { n.barrierTickT -= 1.f; drain(n.fid,n.e.name); }
+      }
+    n.barrierWait = n.fid!=combat::kNone && busy(cs.view(n.fid).state) ? 1.f : std::max(0.f,n.barrierWait-dt);
+    if(n.barrierWait>0.f || !touchesBarrier(n.pos,std::min(personRadius(n),guessedRadius(n))+30.f)) continue;
+    n.barrierWait = 1.f;
+    // (one out of the fight of the port: in it for the stumble only, as before a blow of the hero - Fix 1192)
+    if(n.fid==combat::kNone && !n.knocked && n.hitReq!=2) { n.shotKeep = std::max(n.shotKeep,3.f); F.enlist(i); }
+    touched(n.fid,n.pos,n.yaw,n.e.name);
+    }
+  }
+
 void World::fightReset() {
   heroKillPending = heroKnockPending = false;
   heroWet = Wet{};      // (Fix 1656)
@@ -2141,6 +2222,8 @@ void World::fightReset() {
     for(uint32_t id:n.freezeFx) particles.stop(id);
     for(uint32_t id:n.smokeFx) particles.stop(id);
     n.smokeFx.clear(); n.smokeLeft = 0;
+    for(uint32_t id:n.barrierFx) particles.stop(id);       // (Fix 1698)
+    n.barrierFx.clear(); n.barrierOn = false; n.barrierTickT = n.barrierWait = 0;
     n.burnFx.clear(); n.freezeFx.clear();
     n.burnLeft = n.freezeLeft = 0; n.burnTick = 0;
     }
@@ -2148,6 +2231,8 @@ void World::fightReset() {
   for(uint32_t id:heroBurnFx) particles.stop(id);
   for(uint32_t id:heroFreezeFx) particles.stop(id);
   heroBurnFx.clear(); heroFreezeFx.clear();
+  for(uint32_t id:heroBarrierFx) particles.stop(id);       // (Fix 1698)
+  heroBarrierFx.clear(); heroBarrierOn = false; heroBarrierTick = heroBarrierWait = 0;
   for(uint32_t id:heroSmokeFx) particles.stop(id);
   heroSmokeFx.clear(); heroSmokeLeft = 0;
   heroBurnLeft = heroBurnTick = heroFreezeLeft = 0;
@@ -4305,6 +4390,7 @@ void World::fightUpdate(float dt, Float3& heroPos, float& heroYaw, HeroFight& hf
       if(heroFreezeLeft<=0.f || hv.state==combat::State::Dead) heroSetStatus("frozen",false,"its time is up (ZS_Freeze_Loop 0x10059160)");
       }
     }
+  barrierTick(dt,heroPos,heroYaw,hf.invulnerable);      // (Fix 1697-1699)
   // (Fix 1400) gCDamage_PS of what the feet stand on (the lava of the furnace in Nordmar, no gCTouchDamage_PS of its own):
   // DoLogicalDamage (0x100b4f50) with no inflictor -> AssessHit (0x1002b580): DamageAmount x DamageHitMultiplier, x2 by
   // FUN_10007250, less the protection against its type (rules::envBlow); a Fire damager that is no item sets the one
