@@ -11,9 +11,14 @@ Zasady:
 
 ## Postacie i walka
 
-- Fix 1766 (kompiluje się, w grze nie sprawdzone): trafić strzałą, bełtem i mieczem spokojnego buntownika w Reddock: pyta „co robisz?”, nikt nie atakuje; drugie trafienie w 10 s – walka. Trafić kogoś, kto bije
+- Fix 1768 (test z prawdziwą strzałą przechodzi, w grze nie sprawdzone): trafić strzałą, a potem mieczem spokojnego buntownika w Reddock i orka w obozie – pyta „co robisz?”, nikt nie atakuje;
+  drugie trafienie w ciągu 10 s – walka. Log: `react: … struck by the hero for the first time (attitude 2, …): a warning`, bez `AssessAgressor - fights back` po pierwszym trafieniu.
+- Fix 1767 (kompiluje się z Tempestem portu i z kopią nagłówka z OpenGothic-Android, na telefonie nie sprawdzone): w OpenGothic-Android „Minimalizowanie gry” = tak, potem ekran główny,
+  lista aplikacji, gest „wstecz”, zgaszony ekran – powrót do gry w tym samym miejscu, z dźwiękiem. Przy „nie” gra się zamyka. Log: `background: option Minimalizowanie gry = tak … (told to the Tempest
+  of OpenGothic-Android …)`, `the window goes away - the game waits`, `the window is back`. Gdy po dłuższym czasie w tle gra zaczyna się od nowa: `last run: the system: … LOW_MEMORY` – zabrał ją Android.
+- ~~Fix 1766 (kompiluje się, w grze nie sprawdzone): trafić strzałą, bełtem i mieczem spokojnego buntownika w Reddock: pyta „co robisz?”, nikt nie atakuje; drugie trafienie w 10 s – walka. Trafić kogoś, kto bije
   dzika: walczy dalej z dzikiem. Log: `react: … struck by the hero for the first time (attitude …, AIMode …): a warning`, potem `struck again after its warning`. Porównanie z PC: czy neutralny buntownik
-  (reputacja poniżej 75) naprawdę atakuje po pierwszym ciosie, jak mówi `AssessAgressor`.
+  (reputacja poniżej 75) naprawdę atakuje po pierwszym ciosie, jak mówi `AssessAgressor`.~~ – log użytkownika: ostrzeżenie nigdy się nie włączało (trafiony miał już bohatera za cel), poprawione w Fix 1768.
 - Fix 1765 (kompiluje się, w grze nie sprawdzone): dać się trafić łucznikowi kilka razy – pasek życia spada i zostaje niżej. Log: kolejne `ranged: arrow of … struck the hero: hit, life A -> B` zaczynają się tam, gdzie poprzednie
   skończyło, i `ranged: the hero's life … kept after the projectiles`. Także: śmierć od strzały, strzała w tarczę (wytrzymałość), trafienie w przemianie, czar maga.
 - Fix 1764 (kompiluje się, w grze nie sprawdzone): w Reddock zaatakować Coppera 15–25 m od ogniska i zabić go: ci do 20 m, którzy słyszą albo widzą, ruszają od razu (dalsi niż 20 m nie muszą – tak jest w DLL).
@@ -320,14 +325,14 @@ Zasady:
 - ~~Fix 1692~~ – użytkownik i log: orkowie biegną do Vengardu. Było: po zwycięstwie w Ardei ocalały ork wychodzi bramą i biegnie do Vengardu. Log:
   `flee: Vengard (Fix 1692…)` z długością drogi od obu bram, `ZS_Flee_GotoFleePoint to Vengard`. Gdy stoi po drodze: linia `held on the
   road to Vengard at X,Z`.
-- Fix 1756 (na telefonie nie sprawdzone): „Minimalizowanie gry” = tak, potem gest „wstecz”, ekran główny, lista aplikacji, wiadomość, zgaszony ekran – po
+- ~~Fix 1756 (na telefonie nie sprawdzone): „Minimalizowanie gry” = tak, potem gest „wstecz”, ekran główny, lista aplikacji, wiadomość, zgaszony ekran – po
   każdym powrót do gry. Przy „nie” gra ma się zamknąć. Gdyby nadal się zamykała: uruchomić ją jeszcze raz i przysłać log – linie `last run: …` mówią,
   kto ją zamknął (`LOW_MEMORY` – brak pamięci, `CRASH_NATIVE` – błąd, `USER_REQUESTED` – zamknięta z listy aplikacji, `onPause, finishing true` – „wstecz”),
-  i `Gothic3-log-poprzedni.txt`.
-- Fix 1755 (test użytkownika: gra nadal się zamykała, druga część w Fix 1756): wyjść do ekranu głównego i wrócić, otworzyć wiadomość, zgasić i zapalić ekran – w menu,
+  i `Gothic3-log-poprzedni.txt`.~~ – użytkownik: nadal się zamykała. Ta poprawka działa tylko w samodzielnym APK portu (`build-g3.sh`); dla OpenGothic-Android Fix 1767.
+- ~~Fix 1755 (test użytkownika: gra nadal się zamykała, druga część w Fix 1756): wyjść do ekranu głównego i wrócić, otworzyć wiadomość, zgasić i zapalić ekran – w menu,
   w grze, podczas wczytywania i filmu; gra wraca z obrazem i dźwiękiem w tym samym miejscu. Log: `background: the window goes away - the game waits`,
   `the window is back, the swapchain made anew WxH`. Opcja „nie” zamyka ją. Gdy brakuje obu linii, a gra zniknęła po długim czasie w tle –
-  zamknął ją Android z braku pamięci (tego port nie zatrzyma). Jeśli gra zamyka się bez minimalizowania: log i `settings.ini.crashed` od testera.
+  zamknął ją Android z braku pamięci (tego port nie zatrzyma). Jeśli gra zamyka się bez minimalizowania: log i `settings.ini.crashed` od testera.~~ – grę zamykał Tempest OpenGothic-Android, zanim ten kod ruszył; dalej Fix 1767.
 - Fix 1754 (kompiluje się, test bez gry przechodzi, w grze nie sprawdzone): po zwycięstwie w Ardei każdy ocalały ork wybiega jedną z bram; nikt nie
   stoi pod palisadą ani na sianie. Log: `exits of Ardea: squares … to the west gate N, to the east gate M … ms` – gdy N albo M to 0, kolizja
   zamyka tę bramę (podać log); ile ms trwa na telefonie i czy gra wtedy nie przycina; `flee: … its way on foot to the gate: N points, M cm`,

@@ -1,13 +1,13 @@
 // (Fix 1120) from OpenGothic-Android common/utils/tts.cpp (NB fix 320, the same author; OpenGothic, MIT): the class of the
 // bridge is org.gothic3.android.Tts; JNI_OnLoad here (GameActivity loads the library with System.loadLibrary first)
 #include "tts.h"
+#include "androidhost.h"
 
 #include <algorithm>
 #include <string>
 
 #ifdef __ANDROID__
 #include <jni.h>
-#include <dlfcn.h>
 namespace {
 // the line is read as the player sees it: no stage directions or double spaces
 std::string clean(std::string_view s) {
@@ -96,15 +96,8 @@ static void find() {
   if(cls!=nullptr || tried) return;
   tried = true;
   if(vm==nullptr) {
-    using GetVMs = jint(*)(JavaVM**,jsize,jsize*);
-    GetVMs fn = nullptr;
-    for(const char* lib : {"libnativehelper.so","libart.so"}) {
-      if(void* h = dlopen(lib,RTLD_NOW|RTLD_NOLOAD)) fn = reinterpret_cast<GetVMs>(dlsym(h,"JNI_GetCreatedJavaVMs"));
-      if(fn==nullptr) if(void* h = dlopen(lib,RTLD_NOW)) fn = reinterpret_cast<GetVMs>(dlsym(h,"JNI_GetCreatedJavaVMs"));
-      if(fn!=nullptr) break;
-      }
-    jsize n = 0;
-    if(fn==nullptr || fn(&vm,1,&n)!=JNI_OK || n<1) { vm = nullptr; why = "no Java VM (JNI_GetCreatedJavaVMs not found)"; return; }
+    vm = static_cast<JavaVM*>(AndroidHost::javaVm());       // (Fix 1767) the search moved there
+    if(vm==nullptr) { why = "no Java VM (JNI_GetCreatedJavaVMs not found)"; return; }
     }
   Env e(false);
   JNIEnv* env = e.env;

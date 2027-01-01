@@ -41,6 +41,10 @@ struct Line {
 Level classify(const std::string& text);
 void  log(const std::string& text);                 // classified by its words
 void  log(const std::string& text, Level level);
+// (Fix 1767) where log() also takes its lines: the writer of Gothic3-log.txt (main.cpp). Before, a line of dbg::log was only in
+// the panel and never in the file (the lines "settings:", "background:"). keep(): the panel only, for main.cpp's own lines
+void  setSink(void (*sink)(const std::string& text));
+void  keep(const std::string& text);
 // the lines held (the last 4000), under the lock
 void  withLog(const std::function<void(const std::deque<Line>&)>& fn);
 uint64_t logSeq();                                   // the number of the last line

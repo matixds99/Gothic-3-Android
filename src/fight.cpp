@@ -1622,19 +1622,21 @@ struct World::FightImpl : combat::ICombatWorldQuery, combat::ICombatEvents {
           // AssessAgressor would turn it on him - the user's wish: not)
           if(w.onLog) w.onLog("fight: " + n.e.name + " struck by the hero during the raid on Ardea: no AssessAgressor, it does not turn on him (Fix 1489, ours)");
           }
-        else if(const auto own = cs->target(s->id); combat::keepsOwnFoe(w.npcAiMode(s->npc)==3,own!=combat::kNone && own!=hero,w.npcType(s->npc),companion(n))) {
+        else if(const auto own = cs->target(s->id); combat::keepsOwnFoe(w.npcAiMode(s->npc)==3,combat::hasOwnFoe(own,hero),w.npcType(s->npc),companion(n))) {
           // (Fix 1750) AssessAgressor (0x10024490), AIMode 3, struck by the player: a Friend (gENPCType 3: Gorn, Milten...)
           // or one of his party goes on against its own target (AssessTarget of it, reason 9)
           if(w.onLog) w.onLog("AssessAgressor (0x10024490): " + n.e.name + " struck by the hero in a fight against " + nameOf(own) + ", gENPCType " +
                               std::to_string(w.npcType(s->npc)) + " (3 Friend)" + (companion(n) ? ", of his party" : "") + ": it goes on against its foe (Fix 1750)");
           }
-        else if(!n.hostile && !companion(n) && !protectedRaidDefender(n) && e.outcome!=combat::Outcome::Killed && !e.knockedOut && own!=hero &&
-                w.heroFirstBlow(s->npc,own!=combat::kNone)) {
+        else if(!n.hostile && !companion(n) && !protectedRaidDefender(n) && e.outcome!=combat::Outcome::Killed && !e.knockedOut &&
+                w.heroFirstBlow(s->npc,combat::hasOwnFoe(own,hero))) {
           warned = true;      // (Fix 1766)
+          if(own==hero) cs->setTarget(s->id,combat::kNone);      // (Fix 1768) the blow itself made him its target
           }
         else if(!n.hostile && !companion(n) && !protectedRaidDefender(n) && w.assessAgressor && w.assessAgressor(s->npc)) {
           warned = true;
           n.heroWarnT = 10.f;      // (Fix 1766)
+          if(own==hero) cs->setTarget(s->id,combat::kNone);      // (Fix 1768)
           // Fix 808: AssessAgressor - calm and friendly to him (or watching a fight): ZS_ReactToDamage, no fight yet
           if(w.onLog) w.onLog("fight: " + n.e.name + " struck by the hero: AssessAgressor gives ZS_ReactToDamage (no fight)");
           }

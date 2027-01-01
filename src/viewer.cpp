@@ -6,6 +6,7 @@
 #include <sstream>
 #include <tuple>
 #include "tts.h"
+#include "androidhost.h"
 #include "viewer.h"
 #include "g3/guires.h"
 #include "debuglog.h"
@@ -35,6 +36,8 @@
 #include <Tempest/Pixmap>
 #if defined(__ANDROID__)
 #include <Tempest/AndroidApi>
+#include <android/input.h>
+#include <android/keycodes.h>
 #include <dlfcn.h>
 #include <unistd.h>
 #endif
@@ -129,6 +132,8 @@ Viewer::Viewer(Device& device, World* world, const Float3& start, float startYaw
 #if defined(__ANDROID__)
   windowGen = Tempest::AndroidApi::nativeWindowGeneration();       // (Fix 1755)
   Tempest::AndroidApi::setWindowLostHandler([](void* self) { static_cast<Viewer*>(self)->windowLost(); },this);
+  Tempest::AndroidApi::setInputHandler([](AInputEvent* e, void* self) { return static_cast<Viewer*>(self)->androidKey(e); },this);
+  applyBackground();
 #endif
   yaw       = startYaw;
   heroYaw   = startYaw;
@@ -770,6 +775,45 @@ void Viewer::windowLost() {
   dbg::log(std::string("background: the window goes away - ") + (settings.background!=0 ? "the game waits" : "the game closes") +
            " (option Minimalizowanie gry, Fix 1755)");
   if(settings.background==0) SystemApi::exit();
+#endif
+  }
+
+// (Fix 1767) The Tempest of OpenGothic-Android (its patches/tempest-opengothic.patch) has a switch of its own, off by default:
+// with it off Tempest itself ends the game when the window goes away, before windowLost is asked - whatever our option said.
+// Our copy of the patch has no such switch (the game always stays there), hence the question whether the method exists
+#if defined(__ANDROID__)
+template<class Api>
+static bool keepInBackground(bool keep) {
+  if constexpr(requires{ Api::setKeepInBackground(keep); }) { Api::setKeepInBackground(keep); return true; }
+  return false;
+  }
+#endif
+
+void Viewer::applyBackground() {
+#if defined(__ANDROID__)
+  const bool host = keepInBackground<Tempest::AndroidApi>(settings.background!=0);
+  dbg::log(std::string("background: option Minimalizowanie gry = ") + (settings.background!=0 ? "tak, the game waits" : "nie, the game closes") +
+           (host ? " (told to the Tempest of OpenGothic-Android, setKeepInBackground)" : " (our own Tempest)") + " (Fix 1767)");
+#endif
+  }
+
+// (Fix 1767) The back button or gesture: a key that nobody takes ends the activity (Android's own answer), so the game closed.
+// With the option on it leaves to the home screen and waits, like onBackPressed of our GameActivity (Fix 1756), in any host.
+// The same key comes from the right or the side button of a mouse on some systems: that is no wish to leave
+int Viewer::androidKey(AInputEvent* e) {
+#if defined(__ANDROID__)
+  if(AInputEvent_getType(e)!=AINPUT_EVENT_TYPE_KEY || AKeyEvent_getKeyCode(e)!=AKEYCODE_BACK) return 0;
+  const int32_t source = AInputEvent_getSource(e);
+  if((source & AINPUT_SOURCE_MOUSE)==AINPUT_SOURCE_MOUSE || (source & AINPUT_SOURCE_MOUSE_RELATIVE)==AINPUT_SOURCE_MOUSE_RELATIVE) return 1;
+  if(settings.background==0) return 0;
+  if(AKeyEvent_getAction(e)==AKEY_EVENT_ACTION_UP && (AKeyEvent_getFlags(e) & AKEY_EVENT_FLAG_CANCELED)==0) {
+    const bool ok = AndroidHost::goHome();
+    dbg::log(std::string("background: back - ") + (ok ? "to the home screen, the game waits" : "the home screen could not be opened") + " (Fix 1767)");
+    }
+  return 1;
+#else
+  (void)e;
+  return 0;
 #endif
   }
 
@@ -3854,6 +3898,7 @@ void Viewer::setSettingsFile(const std::string& file) {
   dbg::log(std::string("settings: ") + (found ? "read " : "not found (the defaults) ") + file + " - 3D resolution " +
            std::to_string(100-15*std::clamp(settings.renderScale,0,3)) + "%, view distance " + std::to_string(settings.distance) +
            ", shadows " + std::to_string(settings.shadows) + " (Fix 1257)");
+  applyBackground();
   if(settings.renderScale!=0) { device.waitIdle(); resizeBuffers(); }   // (Fix 1047) the 3D picture's size
   // (Fix 1064, ours) the trial of the skinning on the graphics card: the mark is made when the first person skinned
   // there is drawn and taken away after 300 good frames - a mark left means the last start crashed with it: back to
@@ -4886,7 +4931,7 @@ void Viewer::menuAction(int a) {
       }
     case ActAltBalance: settings.altBalance = 1-settings.altBalance; saveSettings(); break;
     case ActFocusLock: settings.focusLock = 1-settings.focusLock; saveSettings(); break;
-    case ActBackground: settings.background = 1-settings.background; saveSettings(); break;
+    case ActBackground: settings.background = 1-settings.background; saveSettings(); applyBackground(); break;
     case ActPartyTeleport: settings.partyTeleport = 1-settings.partyTeleport; saveSettings(); break;
     case ActWisp: settings.wisp = 1-settings.wisp; saveSettings(); break;
     case ActDifficulty: settings.difficulty = (settings.difficulty+1)%3; saveSettings(); break;

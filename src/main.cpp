@@ -29,6 +29,7 @@
 #include <vector>
 
 #include "g3/pak.h"
+#include "androidhost.h"
 #include "debuglog.h"
 #include "viewer.h"
 #include "world.h"
@@ -96,7 +97,7 @@ void log(const A&... a) {
   Log::i(a...);
   std::string s;
   ((s += [&]{ if constexpr(std::is_arithmetic_v<A>) return std::to_string(a); else return std::string(a); }()), ...);
-  dbg::log(s);       // the Log tab of the debug panel of the console
+  dbg::keep(s);      // the Log tab of the debug panel of the console
   if(logFile!=nullptr && dbg::logToFile(s))
     logWriter.put(s);
   }
@@ -246,6 +247,11 @@ int main(int argc, char** argv) {
   // (log.txt); the whole log then goes on in <Gothic 3>/Gothic3Android/Gothic3-log.txt as before. Only when that
   // folder cannot be used does the log move to Download/Gothic3-log.txt (moveLogToDownload)
   installCrashLog();
+  // (Fix 1767) the lines written with dbg::log elsewhere (the viewer: settings, the background) into the file too
+  dbg::setSink([](const std::string& s) {
+    Log::i(s);
+    if(logFile!=nullptr && dbg::logToFile(s)) logWriter.put(s);
+    });
   log("Gothic-3-Android viewer, app folder: ",appDir.string());
   log("port: up to Fix ",G3_LAST_FIX);      // (Fix 1724) which build a log comes from
 
@@ -314,6 +320,9 @@ int main(int argc, char** argv) {
         moveLogToDownload("the folder of the game cannot be made");
         }
     }
+    // (Fix 1767) why this process ended the last times, in the words of Android - also inside OpenGothic-Android, where our
+    // LifecycleLog.java is not
+    for(const std::string& e:AndroidHost::lastExits(3)) log("last run: the system: ",e," (Fix 1767)");
     // (Fix 1756) how the last run ended, as Android saw it (LifecycleLog.java)
     {
       std::ifstream in(appDir/"lifecycle-last.txt");

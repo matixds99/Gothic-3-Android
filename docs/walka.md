@@ -6904,7 +6904,7 @@ Spokojny: `GetAttitude` 1 → `ZS_ReactToDamage`, inaczej `AssessTarget` gracza 
 **Ostrzeżenie po pierwszym trafieniu (Fix 1766).** W grze `AssessAgressor` woła się dopiero na końcu zachwiania, więc `AssessFightSound` (0x1002a510) widzi trafionego jeszcze w `AIMode` 0 i przy
 `GetAttitude`(trafiony, napastnik) = 1 nic nie robi (tak samo przy `AIMode` 2): świadkowie nie reagują. Port ustawia `ZS_ReactToDamage` od razu, dlatego przy ostrzeżeniu nie wysyła dźwięku walki.
 [nasze], życzenie użytkownika (`combat::firstBlow`, `World::heroFirstBlow`): to samo dla neutralnych (`GetAttitude` 2) i dla przyjaznych poza `AIMode` 0. Zajęty walką z kimś innym tylko woła
-`WhatAreYouDoing` i bije dalej swojego wroga. Drugie trafienie w ciągu 10 s (`TaskTime` `ZS_ReactToDamage`, 0x10107780) idzie do `AssessAgressor`. Nastawienia 3–6, ucieczka i arena: jak w DLL.
+`WhatAreYouDoing` i bije dalej swojego wroga (cel, który dał mu dopiero sam cios bohatera, nie jest jego własnym wrogiem – `combat::hasOwnFoe`, Fix 1768). Drugie trafienie w ciągu 10 s (`TaskTime` `ZS_ReactToDamage`, 0x10107780) idzie do `AssessAgressor`. Nastawienia 3–6, ucieczka i arena: jak w DLL.
 
 **Blokada fokusu (Fix 1751)**, `gCFocus_PS` w `Game.dll`:
 

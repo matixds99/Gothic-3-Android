@@ -2947,6 +2947,19 @@ int main() {
            "Fix 1766: one fighting a boar goes on against it, one that looks at the hero is warned");
     expect(firstBlow(4,0,false,false)==FirstBlow::Script && firstBlow(3,0,false,false)==FirstBlow::Script && firstBlow(1,0,false,false)==FirstBlow::Script &&
            firstBlow(2,4,false,false)==FirstBlow::Script,"Fix 1766: enemies and the calm friend as AssessAgressor has it");
+    // the same with a real arrow: when the one struck is asked, the hero is its target already - Fix 1766 never warned
+    Duel d;
+    FighterData rebel; rebel.name = "RebNovice_03"; rebel.team = kBystanders; rebel.hpMax = 400; rebel.spMax = 100;
+    Body rb; rb.p = {400,0,0};
+    Anim ra;
+    const FighterId reb = d.cs.add(rebel,WeaponData{},MoveSet{},&rb,&ra);
+    expect(d.cs.target(reb)==kNone,"Fix 1768: the rebel has no target before the arrow");
+    WeaponData arrow; arrow.damage = 45; arrow.damageType = 3;
+    d.cs.missileHit(d.hero,reb,arrow,0.55f,false,{400,100,0},{1,0,0});
+    expect(d.cs.target(reb)==d.hero && !hasOwnFoe(d.cs.target(reb),d.hero) && firstBlow(2,3,hasOwnFoe(d.cs.target(reb),d.hero),false)==FirstBlow::Warn,
+           "Fix 1768: the arrow makes the hero its target, and that is no foe of its own: a warning");
+    d.cs.setTarget(reb,kNone);
+    expect(d.cs.target(reb)==kNone && hasOwnFoe(d.orc,d.hero),"Fix 1768: warned it has no target, a boar it fights is its own foe");
   }
   std::printf(failures ? "%d failed\n" : "all passed\n",failures);
   return failures ? 1 : 0;

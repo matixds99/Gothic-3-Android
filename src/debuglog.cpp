@@ -59,11 +59,22 @@ Level classify(const std::string& text) {
   return Level::Info;
   }
 
+namespace { std::atomic<void(*)(const std::string&)> gSink{nullptr}; }
+void setSink(void (*sink)(const std::string& text)) { gSink = sink; }
+
 void log(const std::string& text) {
   log(text,classify(text));
   }
 
+static void hold(const std::string& text, Level level);
+void keep(const std::string& text) { hold(text,classify(text)); }
+
 void log(const std::string& text, Level level) {
+  hold(text,level);
+  if(auto sink = gSink.load()) sink(text);
+  }
+
+static void hold(const std::string& text, Level level) {
   std::lock_guard<std::mutex> g(lock);
   Line l;
   l.seq   = ++lineSeq;

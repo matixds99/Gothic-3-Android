@@ -19,6 +19,8 @@
 #include <Tempest/SoundEffect>
 #include <Tempest/Sound>
 
+struct AInputEvent;      // Android (<android/input.h>)
+
 #include "walkview.h"
 #include "wayback.h"
 #include "ambience.h"
@@ -123,6 +125,8 @@ class Viewer final : public Tempest::Window {
     // (Fix 1755) the game minimized (Android takes its surface) and back again
     void                     windowLost();
     bool                     windowCheck();             // false: no window, nothing is drawn
+    void                     applyBackground();         // (Fix 1767) the option told to the Tempest of the host
+    int                      androidKey(struct ::AInputEvent* e);   // (Fix 1767) the back key; 1: taken
     uint64_t                 windowGen = 0;
     bool                     windowAway = false;
     // (Fix 1621) the post effects of eCPostProcessingEffectMain (shader/post.frag): the 3D picture in sceneRT (also at

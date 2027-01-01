@@ -81,7 +81,10 @@ enum class FirstBlow {
   Warn,        // ZS_ReactToDamage
   WarnBusy,    // its words only, it goes on against its own foe
   };
-// foe: it has a target, and that is not the hero; warned: struck by him within the 10 s of ZS_ReactToDamage (0x10107780)
+// (Fix 1768) the fight gives one without a target the one who strikes it as its target before anybody is asked (CombatSystem::strike):
+// that is no foe of its own. Fix 1766 took it for one and never warned
+inline bool hasOwnFoe(FighterId target, FighterId striker) { return target!=kNone && target!=striker; }
+// foe: hasOwnFoe; warned: struck by him within the 10 s of ZS_ReactToDamage (0x10107780)
 inline FirstBlow firstBlow(int attitude, int aiMode, bool foe, bool warned) {
   if(warned || (attitude!=1 && attitude!=2)) return FirstBlow::Script;
   switch(aiMode) {
