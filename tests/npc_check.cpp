@@ -541,27 +541,38 @@ int main() {
       }
     if(std::fabs(y+155.f)>1.f) { std::fprintf(stderr,"putToGround stopped at %g\n",y); return 1; }
     }
-  // Fix 1723: up stairs (20 cm every 50 cm) the camera rises evenly: no frame more than 1.3 of the middle one (walking 3.8 times
-  // before, as on the recording), not farther behind than 80 cm, and there soon after he stands
-  for(float speed:{160.f,400.f}) {
-    float y = 0, x = 0, body = 0, most = 0, old = 0, oldMost = 0;
-    const float dt = 1.f/45.f;
-    for(int i=0; i<135; ++i) {
-      x += speed*dt;
-      const float feet = std::floor(x/50.f)*20.f;
-      const float was = y, oldWas = old;
-      body = g3::rules::putToGround(body,feet,speed,400.f,dt);
-      y = g3::rules::cameraHeight(y,body,dt);
-      old += (feet-old)*std::min(1.f,dt*12.f);
-      if(i>=45) { most = std::max(most,y-was); oldMost = std::max(oldMost,old-oldWas); }
-      if(feet-y>80.f) { std::fprintf(stderr,"cameraHeight %g cm behind\n",feet-y); return 1; }
+  // Fix 1725: on stairs the body and the camera rise evenly and the hero keeps his place on the screen (before: the camera of Fix
+  // 1723 was calm, his body jumped by a whole step)
+  for(float speed:{160.f,400.f,-400.f,600.f})
+    for(float tread:{28.f,40.f,55.f}) {
+      const float rise = tread*0.55f, dt = 1.f/45.f;
+      auto floorOf = [&](float x) { return std::floor(x/tread)*rise; };
+      float x = 0, body = 0, cam = 0, most = 0, least = 1e9f, swing = 0, off = 0;
+      for(int i=0; i<135; ++i) {
+        x += speed*dt;
+        const float line = g3::rules::stairLine(floorOf(x),[&](float along, float, float& y) { y = floorOf(x+along); return true; });
+        const float b = body, c = cam;
+        body += (line-body)*std::min(1.f,dt*30.f);
+        cam  += (body-cam)*std::min(1.f,dt*12.f);
+        if(i<60) continue;
+        most  = std::max(most,std::fabs(cam-c)); least = std::min(least,std::fabs(cam-c));
+        swing = std::max(swing,std::fabs((body-cam)-(b-c)));
+        off   = std::max(off,std::fabs(body-floorOf(x)));
+        }
+      const float even = std::fabs(speed)*0.55f*dt;
+      if(most>even*1.1f+0.5f || least<even*0.9f-0.5f || swing>1.1f || off>rise) {      // half a centimetre is less than a point of the screen
+        std::fprintf(stderr,"stairs %g at %g cm/s: camera %g..%g cm a frame (evenly %g), hero on the screen %g, feet off %g\n",
+                     double(tread),double(speed),double(least),double(most),double(even),double(swing),double(off));
+        return 1;
+        }
       }
-    const float even = speed*0.4f*dt;
-    std::printf("camera on stairs: evenly %.1f cm a frame, at most %.1f (before %.1f)\n",double(even),double(most),double(oldMost));
-    if(most>even*1.3f) { std::fprintf(stderr,"cameraHeight %g cm in a frame\n",most); return 1; }
-    const float top = std::floor(x/50.f)*20.f;
-    for(int i=0; i<90; ++i) y = g3::rules::cameraHeight(y,top,dt);
-    if(std::fabs(top-y)>10.f) { std::fprintf(stderr,"cameraHeight stays %g cm away\n",top-y); return 1; }
+  {
+    // the edge of a platform, a wall: no slope of it, he stays at his height
+    auto edge = [](float along, float, float& y) { y = along>10.f ? -120.f : along<-20.f ? 300.f : 0.f; return true; };
+    if(std::fabs(g3::rules::stairLine(0.f,edge))>0.01f) { std::fprintf(stderr,"stairLine bends at an edge\n"); return 1; }
+    // a plain slope is itself
+    const float s = g3::rules::stairLine(0.f,[](float along, float, float& y) { y = along*0.5f; return true; });
+    if(std::fabs(s)>0.01f) { std::fprintf(stderr,"stairLine %g off a slope\n",double(s)); return 1; }
     }
   // Fix 1640: a blow at a wall without a material crashed the game (a null name); None and the gaps are "earth"
   for(int m=-1; m<=32; ++m) {

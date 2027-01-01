@@ -1434,44 +1434,55 @@ void Viewer::tickWalk(float dt, float mx, float mz, bool run) {
     // the hero's steps come from his motions as the game's (heroSteps: 0x100dc5d0, at 0.1 and 0.6 of the cycle) - the two
     // sounded together, each step twice. Without an effect of the material the game plays nothing (0x10060850)
   }
-  // his body over a step: PutToGround (0x100e94f0), along a slope at once (the game moves him along the floor)
+  // (Fix 1725, ours) his body goes up stairs as up a ramp (g3::rules::stairLine), on the step itself where he stands still. The
+  // camera follows the same height: with Fix 1723 (the formulas of the game for the camera's height only) the picture was calm,
+  // but his body went up at once by each step - on the recording 16 points of the screen five times a second - and going down he
+  // was 60 cm under the middle of it, behind the quick slots: the game turns its camera after the head, ours keeps its turn
+  const float bodyWas = heroBodyY;
   {
-    const float moved = std::hypot(heroPos.x-before.x,heroPos.z-before.z), left = heroPos.y-heroBodyY;
-    if(!placed || !onGround || sliding || heroWater==2 || sleepBedOn || std::fabs(left)>65.f || std::fabs(left)<0.05f) heroBodyY = heroPos.y;
+    const float mx = heroPos.x-before.x, mz = heroPos.z-before.z, moved = std::hypot(mx,mz);
+    if(moved>0.5f) { stairDirX = mx/moved; stairDirZ = mz/moved; }
+    if(!placed || sliding || heroWater==2 || sleepBedOn || std::fabs(heroPos.y-heroBodyY)>100.f) heroBodyY = heroPos.y;
+    else if(!onGround) {
+      // in the air: his own height, what was left of the ramp at the jump given back at 12/s
+      const float off = bodyWas-before.y;
+      heroBodyY = heroPos.y+(std::fabs(off)<40.f ? off*std::max(0.f,1.f-dt*12.f) : 0.f);
+      }
     else {
-      const float along = moved*std::tan(std::min(groundSlope(),70.f)*0.0174532925f);
-      heroBodyY = g3::rules::putToGround(heroBodyY+std::clamp(left,-along,along),heroPos.y,heroSpeed,heroMove.fwdMax,dt);
+      const float going = std::clamp(heroSpeed/150.f,0.f,1.f);
+      float want = heroPos.y;
+      if(going>0.03f && (stairDirX!=0.f || stairDirZ!=0.f)) {
+        const float line = g3::rules::stairLine(heroPos.y,[&](float along, float near, float& y) {
+          return world->groundHeight(heroPos.x+stairDirX*along,heroPos.z+stairDirZ*along,near+65.f,y);
+          });
+        want += (line-want)*going;
+        }
+      heroBodyY += (want-heroBodyY)*std::min(1.f,dt*30.f);
       }
     }
   // camera behind the hero, pulled in front of walls and rocks
-  // (Fix 1723) the height of his body (after PutToGround, as the head bone the game takes) followed as the game's camera
-  // (g3::rules::cameraHeight, 0x10025410); far at once (a teleport).
-  // Before, 12/s of the way left (ours): 20 % of a step in one frame - on the recording of the stairs of Geldern the picture
-  // went up 1-2 points a frame and 5-10 at each step, six times a second
+  // the height of his body followed, 12/s of the way left (ours); far at once (a teleport)
   // swimming: the eye over the surface (the feet hang deep under it; our camera, not read from the game)
   const float eyeFeet = heroWater==2 ? std::max(heroPos.y,heroWaterY+30.f-kEyeHeight) : heroBodyY;
   const float eyeWas = camEyeY;
-  if(std::fabs(eyeFeet-camEyeY)>400.f || !placed) camEyeY = eyeFeet;
-  else camEyeY = g3::rules::cameraHeight(camEyeY,eyeFeet,dt);
-  // going down the camera looks over his head for a moment: not into a ceiling [ours]
-  if(const float over = camEyeY-eyeFeet; over>1.f && placed) {
-    float t = 0;
-    if(world->raycast(Float3{heroPos.x,eyeFeet+kEyeHeight,heroPos.z},Float3{0,1,0},over+20.f,t)) camEyeY = eyeFeet+std::max(0.f,std::min(over,t-20.f));
-    }
+  if(std::fabs(eyeFeet-camEyeY)>150.f || !placed) camEyeY = eyeFeet;
+  else camEyeY += (eyeFeet-camEyeY)*std::min(1.f,dt*12.f);
   // for the log: a climb of 150 cm within 3 s and the most the camera rose in one frame of it
   stairT += dt;
   stairMax = std::max(stairMax,std::fabs(camEyeY-eyeWas));
+  stairSwing = std::max(stairSwing,std::fabs((heroBodyY-camEyeY)-(bodyWas-eyeWas)));
   if(std::fabs(camEyeY-stairLow)>150.f || stairT>3.f) {
     static int told = 0;
-    if(stairT<=3.f && onGround && std::fabs(camEyeY-stairLow)<250.f && told<12 && world->onLog) {
+    if(stairT<=3.f && onGround && std::fabs(camEyeY-stairLow)<250.f && told<16 && world->onLog) {
       ++told;
-      char b[200];
-      std::snprintf(b,sizeof(b),"camera: %.0f cm %s in %.1f s, at most %.1f cm in a frame (evenly %.1f), %.0f cm behind the hero (UpdatePlayerPosition 0x10025410, Fix 1723)",
+      char b[320];
+      std::snprintf(b,sizeof(b),"camera: %.0f cm %s in %.1f s, at most %.1f cm in a frame (evenly %.1f), the hero on the screen at most %.1f cm in a frame, "
+                    "the camera nearer by at most %.0f cm at once, %.0f cm behind the hero (Fix 1725)",
                     double(std::fabs(camEyeY-stairLow)),camEyeY>stairLow ? "up" : "down",double(stairT),double(stairMax),
-                    double(std::fabs(camEyeY-stairLow)/std::max(1.f,stairT/std::max(dt,1e-3f))),double(std::fabs(eyeFeet-camEyeY)));
+                    double(std::fabs(camEyeY-stairLow)/std::max(1.f,stairT/std::max(dt,1e-3f))),double(stairSwing),double(stairNear),double(std::fabs(eyeFeet-camEyeY)));
       world->onLog(b);
       }
-    stairLow = camEyeY; stairT = 0; stairMax = 0;
+    stairLow = camEyeY; stairT = 0; stairMax = stairSwing = stairNear = 0;
     }
   // PSCamera::SetMode(2) of PS_Ghost (0x100673f0) and PS_DuskToDawn (0x10066fc0): the camera mode 2 = CamModeRanged of
   // PC_Camera (Camera_PC_Camera.tple): the distance BestRange, the point looked at raised by TargetOffsetY and the field of
@@ -1509,10 +1520,11 @@ void Viewer::tickWalk(float dt, float mx, float mz, bool run) {
   const float dist = std::max(40.f,cameraClearance(*world,target,f*-1.f,camDistWanted));
   // in before a wall at once, out again slowly (on stairs the ray behind him touched the steps every other frame:
   // the camera jumped in and out)
+  if(camDistS>dist) stairNear = std::max(stairNear,camDistS-dist);      // (Fix 1725) for the log
   if(camDistS<0 || dist<camDistS) camDistS = dist;
   else camDistS += (dist-camDistS)*std::min(1.f,dt*3.f);
   camPos = target - f*camDistS;
-  world->setHero(true,Float3{heroPos.x,heroBodyY,heroPos.z},heroYaw);      // (Fix 1723)
+  world->setHero(true,Float3{heroPos.x,heroBodyY,heroPos.z},heroYaw);      // (Fix 1725)
   if(takeWhat.valid && world->heroGrabs()!=takeGrab) {
     takeItem(takeWhat);
     takeWhat = World::Focus{};

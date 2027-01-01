@@ -17,9 +17,11 @@ Spis sekcji: Walka: śmierć, ogłuszenie, ciosy, wartości · Statusy i ochrony
   daszek nie wejdzie. Wybór krawędzi: najbliższa celu.
 - **[nasze]** (Fix 1722) `CanFallDown`: liczona tylko dolna kula kapsuły ludzi (promień 35, środek 32,5 cm nad stopami) i tylko powierzchnie, na których da się stać;
   gra sprawdza cały kształt z każdą kolizją. Wyciąganie z podłogi: 17 promieni, min. 12 trafień 20–150 cm nad stopami na jednej wysokości.
-- **[brak]** (Fix 1723) Reszta kamery gry (`gCCameraAI_PS`): pozycja kamery goniona stałą 20 (`UpdateCameraPosition` 0x10026350), odległość stałą 75 (0x10026860), obrót
-  10 i 5, zapas od ścian 17,5 cm (`MaintainWallDistance` 0x1002aa10). Port bierze tylko wysokość punktu, na który patrzy; obrót i odległość zostają jego.
-  **[zgad]** stałe z konstruktora (0x10030a78–0x10030aca); czy szablon `PC_Camera` ich nie zmienia – nieodczytane.
+- **[nasze]** (Fix 1725) Schody jako pochylnia dla ciała bohatera i kamery: średnia podłogi na 50 cm w przód i w tył, kamera 12/s, ciało 30/s. Gra: ciało po stopniu
+  `PutToGround` (0x100e94f0).
+- **[brak]** (Fix 1723) Kamera gry (`gCCameraAI_PS`): punkt patrzenia (0x10025410), pozycja kamery goniona stałą 20 (`UpdateCameraPosition` 0x10026350), odległość stałą
+  75 (0x10026860), obrót 10 i 5, zapas od ścian 17,5 cm (`MaintainWallDistance` 0x1002aa10). Działa tylko w całości, bo gra obraca kamerę za głową bohatera; sama
+  wysokość z tych wzorów wygląda źle (Fix 1725). **[zgad]** stałe z konstruktora (0x10030a78–0x10030aca); szablon `PC_Camera` nie sprawdzony.
 - **[brak]** (Fix 1718) Orkowie przy pracy (stół alchemiczny, pulpit) nie mają ruchów wejścia i wyjścia; port gra je tylko ludziom.
 
 - **[nasze]** (Fix 1442) Ślad ciosu dla broni bez `eCStrip_PS` w szablonie (gra rysuje go tylko dla broni, które go mają: według logu 22.12 miecze 1H/2H i strzała, 48 szablonów; topory, maczugi, broń orków i bełt – bez): wartości z tych szablonów i kolor z OpenGothic touch-ui (150, 160, 175). `src/weapon_trails.cpp`, `oursStrip`. Zostaje na życzenie użytkownika (22.12), także wstęga bełtów.

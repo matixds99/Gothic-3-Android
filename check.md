@@ -14,11 +14,12 @@ Zasady:
 - Fix 1713 (kompiluje się, w grze nie sprawdzone): ognik w domu, na podwórku i w Reddock niczego nie bierze; poza osadą, siarkę w kopalni i rośliny na
   dworze bierze dalej. Log: `wisp: leaves <rzecz>, someone's: in the room … / where <kto> sleeps (… cm)`. Czy nie zostawia za dużo (podwórka miast).
 - ~~Fix 1714: skrobanie pióra przy ukończonym zadaniu~~ – odrzucone przez użytkownika, usunięte w Fix 1715.
-- Fix 1722 (kompiluje się, w grze nie sprawdzone): Jared w Geldern stoi na deskach podestu i chodzi między swoimi miejscami. Log po wczytaniu:
-  `ground: Jared stood in a floor … put on it`; dalej `… over a gap … cannot fall down`. Bohater na schodach z prześwitami: `hero over a gap …`.
-- Fix 1723 (kompiluje się, w grze nie sprawdzone): kamera na tych samych schodach w Geldern i w Ardei, w górę i w dół, marsz i bieg. Log: `camera: … cm up in … s,
-  at most … cm in a frame (evenly …)` – obie liczby powinny być bliskie. Czy opóźnienie kamery w pionie nie przeszkadza przy skoku.
-- Fix 1724: pierwsze linie logu mają `port: up to Fix N`.
+- ~~Fix 1722: Jared w deskach podestu~~ – naprawione według użytkownika (1.01.2027). W logu wyciągnięty z podłogi też `Orc_Scout_01` (81 cm) – nieobejrzane.
+- ~~Fix 1723: kamera na schodach~~ – gorzej: bohater skacze na ekranie i zostaje 60 cm niżej. Zastąpione przez Fix 1725.
+- ~~Fix 1724: numer wersji w logu~~ – jest (`port: up to Fix 1724`).
+- Fix 1725 (kompiluje się, w grze nie sprawdzone): te same schody w Geldern i schody w Ardei, w górę i w dół, marsz, bieg, sprint: obraz i bohater jadą równo, stopy
+  najwyżej trochę w stopniu. Log: `camera: … the hero on the screen at most … cm in a frame` – ma być ok. 1–2; `the camera nearer by at most … cm at once` – duża
+  liczba oznacza, że zostało skakanie od przybliżania kamery do przeszkód za plecami.
 - Fix 1718 (kompiluje się, w grze nie sprawdzone): podejść do szamana orków w Geldern przy księdze albo stole alchemicznym i zagadać – bez awarii. Log:
   nie powinno być `motion: … is not of its … motions`; jeśli jest, wskazuje następne takie miejsce.
 - Fix 1719–1720 (kompiluje się, w grze nie sprawdzone): ork przy szopie w Geldern nie wchodzi na daszek, a stojący tam z zapisu schodzi. Log: `npc: … stands on a
