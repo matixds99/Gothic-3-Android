@@ -541,6 +541,28 @@ int main() {
       }
     if(std::fabs(y+155.f)>1.f) { std::fprintf(stderr,"putToGround stopped at %g\n",y); return 1; }
     }
+  // Fix 1723: up stairs (20 cm every 50 cm) the camera rises evenly: no frame more than 1.3 of the middle one (walking 3.8 times
+  // before, as on the recording), not farther behind than 80 cm, and there soon after he stands
+  for(float speed:{160.f,400.f}) {
+    float y = 0, x = 0, body = 0, most = 0, old = 0, oldMost = 0;
+    const float dt = 1.f/45.f;
+    for(int i=0; i<135; ++i) {
+      x += speed*dt;
+      const float feet = std::floor(x/50.f)*20.f;
+      const float was = y, oldWas = old;
+      body = g3::rules::putToGround(body,feet,speed,400.f,dt);
+      y = g3::rules::cameraHeight(y,body,dt);
+      old += (feet-old)*std::min(1.f,dt*12.f);
+      if(i>=45) { most = std::max(most,y-was); oldMost = std::max(oldMost,old-oldWas); }
+      if(feet-y>80.f) { std::fprintf(stderr,"cameraHeight %g cm behind\n",feet-y); return 1; }
+      }
+    const float even = speed*0.4f*dt;
+    std::printf("camera on stairs: evenly %.1f cm a frame, at most %.1f (before %.1f)\n",double(even),double(most),double(oldMost));
+    if(most>even*1.3f) { std::fprintf(stderr,"cameraHeight %g cm in a frame\n",most); return 1; }
+    const float top = std::floor(x/50.f)*20.f;
+    for(int i=0; i<90; ++i) y = g3::rules::cameraHeight(y,top,dt);
+    if(std::fabs(top-y)>10.f) { std::fprintf(stderr,"cameraHeight stays %g cm away\n",top-y); return 1; }
+    }
   // Fix 1640: a blow at a wall without a material crashed the game (a null name); None and the gaps are "earth"
   for(int m=-1; m<=32; ++m) {
     const char* name = g3::rules::shapeMaterialName(m);

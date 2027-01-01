@@ -1476,6 +1476,9 @@ class Viewer final : public Tempest::Window {
     float    fallSpeed = 0;       // > 0: down
     bool     onGround  = false;
     float    camEyeY   = 0;       // the height the camera follows (smoothed: steps of stairs do not jolt it)
+    float    heroBodyY = 0;       // (Fix 1723) the height his body is drawn at: PutToGround over a step of stairs
+    float    stairLow = 0, stairT = 0, stairMax = 0;      // (Fix 1723) for the log: the height climbed, the time, the most in a frame
+    int      gapHeld = 0;         // (Fix 1722) over a gap between planks (the first ones written to the log)
     float    camDistWanted = -1;  // the distance the camera mode asks for (eased)
     float    camUpS = 0.f;        // the raise of the point looked at (TargetOffsetY of the camera mode), eased
     float    camFov = 1.0f;       // vertical field of view, radians (the port's 1.0; the camera mode's in a ghost / dusk to dawn)

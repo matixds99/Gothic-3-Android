@@ -192,6 +192,7 @@ int main(int argc, char** argv) {
   // folder cannot be used does the log move to Download/Gothic3-log.txt (moveLogToDownload)
   installCrashLog();
   log("Gothic-3-Android viewer, app folder: ",appDir.string());
+  log("port: up to Fix ",G3_LAST_FIX);      // (Fix 1724) which build a log comes from
 
   step = "Vulkan device";
   VulkanApi api;
@@ -223,8 +224,8 @@ int main(int argc, char** argv) {
       const fs::path probe = user/"Gothic3-log.txt";
       if(!ec) {
         if(FILE* f = std::fopen(probe.string().c_str(),"w")) {
-          std::fprintf(f,"Gothic-3-Android viewer, app folder: %s\nlog and saves: %s\ndata: %s\n",
-                       appDir.string().c_str(),user.string().c_str(),data.string().c_str());
+          std::fprintf(f,"Gothic-3-Android viewer, app folder: %s\nport: up to Fix %d\nlog and saves: %s\ndata: %s\n",
+                       appDir.string().c_str(),G3_LAST_FIX,user.string().c_str(),data.string().c_str());
           if(logFile!=nullptr) {
             std::fprintf(logFile,"the log goes on in %s\n",probe.string().c_str());
             std::fclose(logFile);

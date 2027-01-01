@@ -66,6 +66,18 @@ inline float putToGround(float y, float floor, float speed, float forwardMax, fl
   return (y+f*floor)/(1.f+f);
   }
 
+// (Fix 1723) the height the camera looks at: gCCameraAI_PS::UpdatePlayerPosition (Game.dll 0x10025410) follows the head across
+// the line of sight with e = difference^2 / 10000, f = (e + 0.1) / (e + 2) * dt / (T * 0.025), T = 2 (+0x370, set by the
+// constructor at 0x10030ab6), y = (y + f * head) / (1 + f): soft for a little way, quick for a long one. A step of stairs moves
+// it by a centimetre or two a frame, where it came at once before.
+// [ours] only for the height (the port's camera turns and goes along with the hero at once); in the game the way left sideways
+// counts in e too, so it is a little quicker there
+inline float cameraHeight(float y, float head, float dt) {
+  const float d = head-y, e = d*d/10000.f;
+  const float f = (e+0.1f)/(e+2.f)*dt/(2.f*0.025f);
+  return (y+f*head)/(1.f+f);
+  }
+
 inline constexpr bool canPassTownGate(int reputation) { return reputation>=75; }
 
 // Prefer subjects near the reticle; distance breaks ties and limits the lock to practical range.

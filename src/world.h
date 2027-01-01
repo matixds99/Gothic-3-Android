@@ -1225,6 +1225,8 @@ class World {
     int      heroStepGait() const { return heroAnim ? heroAnim->stepGait : 0; }
     bool     heroStepRight() const { return heroAnim && heroAnim->stepRight; }
     size_t collisionTriangles() const { return col.tris.size()/3; }
+    // (Fix 1722) CanFallDown (Game.dll 0x100ea650) the other way round: a floor holds the body standing there
+    bool   floorHolds(const Float3& feet) const;
     // the highest water surface over (x,z) below yMax (the water parts of the models near the hero); false: none
     bool   waterHeight(float x, float z, float yMax, float& y) const;
     // Height of the highest surface at (x,z) not above yMax; false: none (or collision not built there yet)
@@ -2338,6 +2340,8 @@ class World {
       float                                 dropT = 0;
       Float3                                dropTo;
       float                                 dropFrom = 0;
+      float                                 liftTo = 0;         // (Fix 1722) caught in a floor: up onto it (its height, 0: no)
+      bool                                  gapTold = false;    // (Fix 1722) "lost ground but can't fall down" written once
       // Fix 1144: the person it walks round (gCNavigationMap::DetectEvades with the DCC circles), and on which side
       long                                  evadeWho = -1;
       int                                   evadeSide = 0;
@@ -3801,6 +3805,8 @@ class World {
     void                              settleNpc(Npc& n, float dt, bool inRange);   // (Fix 1646) PutToGround / falling of Game.dll
     void                              walkFloor(Npc& n, const Float3& from);        // (Fix 1719) the floor after a step of its walk
     bool                              offThing(Npc& n, const Float3& goal);         // (Fix 1720) caught on a roof, a pile: over its edge
+    bool                              sunkInFloor(const Float3& feet, float& floor) const;   // (Fix 1722) a wide floor through its body
+    int                               gapLogged = 0;
     int                               walkFloorLogged = 0;
     std::unordered_set<std::string>   motionBadLogged;                              // (Fix 1718)
     int                               settleLogged = 0;

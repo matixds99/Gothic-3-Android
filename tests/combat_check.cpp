@@ -942,6 +942,22 @@ int main() {
     expect(!movement::takesFloor(200.f,0.f,65.f,3.f,true) && movement::takesFloor(200.f,0.f,65.f,3.f,false),
            "off an edge it falls where the height is looked after, elsewhere it is put down");
     expect(movement::takesFloor(0.f,150.f,65.f,300.f,false),"the long step of one far away may climb a slope");
+    // (Fix 1722) Jared of Geldern fell 116 cm between the planks of his platform: CanFallDown (0x100ea650)
+    {
+      // two planks along x, the gap between them from z = -4 to 4
+      auto planks = [](Vec3 feet, float half) {
+        bool held = false;
+        for(float s:{1.f,-1.f}) {
+          const Vec3 a{-500,0,half*s}, b{500,0,half*s}, c{500,0,(half+20.f)*s}, d{-500,0,(half+20.f)*s};
+          held = held || movement::ballTouchesFloor(feet,a,b,c) || movement::ballTouchesFloor(feet,a,c,d);
+          }
+        return held;
+        };
+      expect(planks({0,0,0},4.f) && planks({0,0,0},10.f),"a gap between two planks does not let a body through");
+      expect(!planks({0,0,0},30.f) && !planks({0,0,40},4.f-0.f) && !planks({0,90,0},4.f),"a hole as wide as the body, past the edge, in the air: it falls");
+      const Vec3 a{-500,-100,20}, b{500,-100,20}, c{0,300,20};
+      expect(!movement::ballTouchesFloor(Vec3{0,0,0},a,b,c),"a wall beside it does not hold it");
+    }
     const auto recovery = movement::embeddedOrcRecoveryOffset(0.7f);
     expect(movement::shouldRecoverEmbeddedOrc(true,true,true,false,1200.f,true,0.f,95.f) &&
            !movement::shouldRecoverEmbeddedOrc(false,true,true,false,1200.f,true,0.f,95.f) &&

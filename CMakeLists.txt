@@ -79,6 +79,15 @@ if(TARGET minivorbis)
   target_compile_definitions(gothic3 PRIVATE G3_HAVE_VORBIS=1)
 endif()
 
+# (Fix 1724) the number of the last fix, for the first lines of the log: from the top of the history in CHANGELOG.md
+file(STRINGS CHANGELOG.md G3_FIX_LINE REGEX "^- Fix [0-9]+" LIMIT_COUNT 1)
+string(REGEX MATCH "[0-9]+" G3_LAST_FIX "${G3_FIX_LINE}")
+if(NOT G3_LAST_FIX)
+  set(G3_LAST_FIX 0)
+endif()
+set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS CHANGELOG.md)
+set_source_files_properties(src/main.cpp PROPERTIES COMPILE_DEFINITIONS "G3_LAST_FIX=${G3_LAST_FIX}")
+
 # command line test of the readers (desktop): g3check <Data folder>
 if(NOT ANDROID)
   add_executable(g3check tests/g3check.cpp)

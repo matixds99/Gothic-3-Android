@@ -72,6 +72,47 @@ inline bool  takesFloor(float feet, float floor, float stepHeight, float moved, 
   return gap>=-(reach+2.f) && gap<=(settles ? reach : kSettleDeepest);
   }
 
+// (Fix 1722) The point of a triangle nearest to p (Ericson, Real-Time Collision Detection, 5.1.5)
+template<class V>
+V nearestOfTriangle(const V& p, const V& a, const V& b, const V& c) {
+  auto dot = [](const V& u, const V& v) { return u.x*v.x+u.y*v.y+u.z*v.z; };
+  const V ab = b-a, ac = c-a, ap = p-a;
+  const float d1 = dot(ab,ap), d2 = dot(ac,ap);
+  if(d1<=0.f && d2<=0.f) return a;
+  const V bp = p-b;
+  const float d3 = dot(ab,bp), d4 = dot(ac,bp);
+  if(d3>=0.f && d4<=d3) return b;
+  const float vc = d1*d4-d3*d2;
+  if(vc<=0.f && d1>=0.f && d3<=0.f) return a+ab*(d1/(d1-d3));
+  const V cp = p-c;
+  const float d5 = dot(ab,cp), d6 = dot(ac,cp);
+  if(d6>=0.f && d5<=d6) return c;
+  const float vb = d5*d2-d1*d6;
+  if(vb<=0.f && d2>=0.f && d6<=0.f) return a+ac*(d2/(d2-d6));
+  const float va = d3*d6-d5*d4;
+  if(va<=0.f && d4-d3>=0.f && d5-d6>=0.f) return b+(c-b)*((d4-d3)/((d4-d3)+(d5-d6)));
+  const float sum = va+vb+vc;
+  if(std::fabs(sum)<1e-12f) return a;
+  return a+ab*(vb/sum)+ac*(vc/sum);
+  }
+
+// (Fix 1722) gCCharacterMovement_PS::CanFallDown (Game.dll 0x100ea650): one who has no floor under the ray falls only where its
+// shape has free place (eCPhysicsScene::HasShapeFreePlace, scale 1); else CheckChangedMovementStates (0x100e5cd0) leaves it as
+// it is ("lost ground but can't fall down") and PutToGround does nothing. So a gap between two planks does not let anyone
+// through. The shape of the people: a capsule of radius 35, its lower ball's middle at 97 - 129/2 = 32.5 cm over the feet.
+// [ours] only its lower ball, and only against surfaces one can stand on: the port lets a body nearer to the walls than the game
+constexpr float kBodyBall = 35.f, kBodyBallUp = 32.5f;
+template<class V>
+bool ballTouchesFloor(const V& feet, const V& a, const V& b, const V& c) {
+  const V u = b-a, v = c-a;
+  const V n{u.y*v.z-u.z*v.y,u.z*v.x-u.x*v.z,u.x*v.y-u.y*v.x};
+  const float len = std::sqrt(n.x*n.x+n.y*n.y+n.z*n.z);
+  if(len<1e-6f || std::fabs(n.y)<0.5f*len) return false;
+  const V ball{feet.x,feet.y+kBodyBallUp,feet.z};
+  const V d = nearestOfTriangle(ball,a,b,c)-ball;
+  return d.x*d.x+d.y*d.y+d.z*d.z<kBodyBall*kBodyBall;
+  }
+
 inline Settle settleOnFloor(float feet, float floor, float fall, float stepHeight, float speedPart, float dt) {
   Settle r{feet,fall,false};
   const float gap = feet-floor;

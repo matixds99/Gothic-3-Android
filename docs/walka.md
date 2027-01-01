@@ -6712,6 +6712,14 @@ ma 60). **[zgad]** B = 10 dla stojącego i 2 w pełnym biegu (w pseudokodzie ko�
 albo przy niedoczytanych komórkach zostaje; siedzący na ławce, stołku, tronie i leżący w łóżku nie są ruszani; przy pozie
 użycia rzeczy tylko w dół.
 
+Szpara w podłodze (Fix 1722): gdy podłogi nie ma w zasięgu `StepHeight`, `CheckChangedMovementStates` (0x100e5cd0) pyta `CanFallDown` (0x100ea650): czy każdy kształt
+postaci ma wolne miejsce (`HasShapeFreePlace`, skala 1). Nie ma – gra zapisuje „lost ground but can't fall down”, ustawia +0x260 i `PutToGround` nic nie robi: postać
+zostaje na swojej wysokości. Port: `World::floorHolds` (dolna kula kapsuły: 35 cm, środek 32,5 cm nad stopami; szpara do ok. 26 cm trzyma).
+
+Kamera (Fix 1723, `g3::rules::cameraHeight`): `UpdatePlayerPosition` (0x10025410) dzieli drogę głowy na część wzdłuż wzroku i w poprzek. Z e = różnica² / 10000 i
+k = dt / (T · 0,025), T = 2 (+0x370): wzdłuż f = k · (3e₂ + 1) / (e₂ + 1) (e₂ z samej części w poprzek), w poprzek f = k · (e + 0,1) / (e + 2); gdy cel idzie ku kamerze,
+e zmniejszone o 0,1 · droga wzdłuż wzroku. Nowa wartość = (stara + f · cel) / (1 + f). Port bierze wzór „w poprzek” tylko dla wysokości.
+
 Chodzenie (Fix 1719, `World::walkFloor`): podłoga po kroku jest szukana tak samo, od stóp + `StepHeight` + 2 (punkt 1), a gdy pod stopami nie ma nic – z 400 cm
 nad nimi. Głębsza niż `StepHeight` nie jest brana od razu: postać spada (punkt 2). **[nasze]** Krok dłuższy niż 65 cm (postacie daleko, ruszane raz na wiele
 klatek) może wznieść się o tyle, ile ma długości. Dotąd port brał powierzchnie do 120–160 cm nad stopami, więc ork wszedł na daszek szopy.

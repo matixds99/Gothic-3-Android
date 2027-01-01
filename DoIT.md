@@ -15,6 +15,11 @@ Spis sekcji: Walka: śmierć, ogłuszenie, ciosy, wartości · Statusy i ochrony
 
 - **[nasze]** (Fix 1720) Zejście z rzeczy bez wyjścia (daszek, stos drewna): powierzchnia poniżej 16 m², krawędź do 400 cm. Gra nie ma takiego kodu – tam nikt na
   daszek nie wejdzie. Wybór krawędzi: najbliższa celu.
+- **[nasze]** (Fix 1722) `CanFallDown`: liczona tylko dolna kula kapsuły ludzi (promień 35, środek 32,5 cm nad stopami) i tylko powierzchnie, na których da się stać;
+  gra sprawdza cały kształt z każdą kolizją. Wyciąganie z podłogi: 17 promieni, min. 12 trafień 20–150 cm nad stopami na jednej wysokości.
+- **[brak]** (Fix 1723) Reszta kamery gry (`gCCameraAI_PS`): pozycja kamery goniona stałą 20 (`UpdateCameraPosition` 0x10026350), odległość stałą 75 (0x10026860), obrót
+  10 i 5, zapas od ścian 17,5 cm (`MaintainWallDistance` 0x1002aa10). Port bierze tylko wysokość punktu, na który patrzy; obrót i odległość zostają jego.
+  **[zgad]** stałe z konstruktora (0x10030a78–0x10030aca); czy szablon `PC_Camera` ich nie zmienia – nieodczytane.
 - **[brak]** (Fix 1718) Orkowie przy pracy (stół alchemiczny, pulpit) nie mają ruchów wejścia i wyjścia; port gra je tylko ludziom.
 
 - **[nasze]** (Fix 1442) Ślad ciosu dla broni bez `eCStrip_PS` w szablonie (gra rysuje go tylko dla broni, które go mają: według logu 22.12 miecze 1H/2H i strzała, 48 szablonów; topory, maczugi, broń orków i bełt – bez): wartości z tych szablonów i kolor z OpenGothic touch-ui (150, 160, 175). `src/weapon_trails.cpp`, `oursStrip`. Zostaje na życzenie użytkownika (22.12), także wstęga bełtów.
@@ -871,7 +876,7 @@ Spis sekcji: Walka: śmierć, ogłuszenie, ciosy, wartości · Statusy i ochrony
   Bez nich: znak namalowany rozpoznawany po kolorach (próg 0,08 zgadnięty), a nienamalowany stoi w środku ludzi miasta.
   Pozycje okienka miejsca z reputacją pod zegarem (Y 532 / 566) wzięte z nagrania.
 - **[nasze]** (Fix 1229, 1234) Złota ramka wokół znaku wybranego miejsca.
-- **[nasze]** (Fix 1235, 1716) Dźwięk przy ukończonym zadaniu – życzenie użytkownika: dźwięk awansu ściszony o połowę albo plik gracza
+- **[nasze]** (Fix 1235, 1716, 1721) Dźwięk przy ukończonym zadaniu – życzenie użytkownika: dźwięk awansu ściszony do 25% albo plik gracza
   `Gothic3Android/zadanie.wav`. Gra przy zmianie stanu zadania nie odtwarza dźwięku.
 - **[nasze]** Fix 1189: przy powalonym (nieprzytomnym) albo martwym bohaterze wszystkie przyciski i pasek szybkiego wyboru są
   zablokowane i wyszarzone, działa tylko pauza (reguła użytkownika; na PC klawisze po prostu nic nie robią w

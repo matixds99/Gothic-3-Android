@@ -1319,7 +1319,19 @@ void Viewer::tickWalk(float dt, float mx, float mz, bool run) {
       fallSpeed = 0;
       fallTime  = 0;
       jumpArc   = false;
-      } else {
+      }
+    else if(onGround && !heroJumped && !sliding && fallSpeed<=0.f && (!hasGround || g<heroPos.y-65.f) && world->floorHolds(heroPos)) {
+      // (Fix 1722) over a gap between two planks, between the treads of wooden stairs: CanFallDown (Game.dll 0x100ea650) - his
+      // body does not fit through, he stays at his height. Before, each such gap was the beginning of a fall: he dropped for
+      // a frame or two and was put back, and the camera with him
+      fallTime = 0;
+      if(world->onLog && gapHeld<10) {
+        ++gapHeld;
+        world->onLog("hero over a gap at " + std::to_string(int(heroPos.x)) + "," + std::to_string(int(heroPos.z)) + ", the floor " +
+                     (hasGround ? std::to_string(int(heroPos.y-g)) + " cm below" : std::string("not found")) + ": cannot fall down (CanFallDown 0x100ea650, Fix 1722)");
+        }
+      }
+    else {
       if(jumpArc && heroPos.y<jumpY-50.f) jumpArc = false;
       fallSpeed += (jumpArc ? kGravity : kFallGravity)*dt;
       if(fallSpeed>0) {
@@ -1422,13 +1434,45 @@ void Viewer::tickWalk(float dt, float mx, float mz, bool run) {
     // the hero's steps come from his motions as the game's (heroSteps: 0x100dc5d0, at 0.1 and 0.6 of the cycle) - the two
     // sounded together, each step twice. Without an effect of the material the game plays nothing (0x10060850)
   }
+  // his body over a step: PutToGround (0x100e94f0), along a slope at once (the game moves him along the floor)
+  {
+    const float moved = std::hypot(heroPos.x-before.x,heroPos.z-before.z), left = heroPos.y-heroBodyY;
+    if(!placed || !onGround || sliding || heroWater==2 || sleepBedOn || std::fabs(left)>65.f || std::fabs(left)<0.05f) heroBodyY = heroPos.y;
+    else {
+      const float along = moved*std::tan(std::min(groundSlope(),70.f)*0.0174532925f);
+      heroBodyY = g3::rules::putToGround(heroBodyY+std::clamp(left,-along,along),heroPos.y,heroSpeed,heroMove.fwdMax,dt);
+      }
+    }
   // camera behind the hero, pulled in front of walls and rocks
-  // the height followed smoothly (a step of stairs is 30-60 cm at once: the picture jolted at every one); a fall or
-  // a jump far at once
+  // (Fix 1723) the height of his body (after PutToGround, as the head bone the game takes) followed as the game's camera
+  // (g3::rules::cameraHeight, 0x10025410); far at once (a teleport).
+  // Before, 12/s of the way left (ours): 20 % of a step in one frame - on the recording of the stairs of Geldern the picture
+  // went up 1-2 points a frame and 5-10 at each step, six times a second
   // swimming: the eye over the surface (the feet hang deep under it; our camera, not read from the game)
-  const float eyeFeet = heroWater==2 ? std::max(heroPos.y,heroWaterY+30.f-kEyeHeight) : heroPos.y;
-  if(std::fabs(eyeFeet-camEyeY)>150.f || !placed) camEyeY = eyeFeet;
-  else camEyeY += (eyeFeet-camEyeY)*std::min(1.f,dt*12.f);
+  const float eyeFeet = heroWater==2 ? std::max(heroPos.y,heroWaterY+30.f-kEyeHeight) : heroBodyY;
+  const float eyeWas = camEyeY;
+  if(std::fabs(eyeFeet-camEyeY)>400.f || !placed) camEyeY = eyeFeet;
+  else camEyeY = g3::rules::cameraHeight(camEyeY,eyeFeet,dt);
+  // going down the camera looks over his head for a moment: not into a ceiling [ours]
+  if(const float over = camEyeY-eyeFeet; over>1.f && placed) {
+    float t = 0;
+    if(world->raycast(Float3{heroPos.x,eyeFeet+kEyeHeight,heroPos.z},Float3{0,1,0},over+20.f,t)) camEyeY = eyeFeet+std::max(0.f,std::min(over,t-20.f));
+    }
+  // for the log: a climb of 150 cm within 3 s and the most the camera rose in one frame of it
+  stairT += dt;
+  stairMax = std::max(stairMax,std::fabs(camEyeY-eyeWas));
+  if(std::fabs(camEyeY-stairLow)>150.f || stairT>3.f) {
+    static int told = 0;
+    if(stairT<=3.f && onGround && std::fabs(camEyeY-stairLow)<250.f && told<12 && world->onLog) {
+      ++told;
+      char b[200];
+      std::snprintf(b,sizeof(b),"camera: %.0f cm %s in %.1f s, at most %.1f cm in a frame (evenly %.1f), %.0f cm behind the hero (UpdatePlayerPosition 0x10025410, Fix 1723)",
+                    double(std::fabs(camEyeY-stairLow)),camEyeY>stairLow ? "up" : "down",double(stairT),double(stairMax),
+                    double(std::fabs(camEyeY-stairLow)/std::max(1.f,stairT/std::max(dt,1e-3f))),double(std::fabs(eyeFeet-camEyeY)));
+      world->onLog(b);
+      }
+    stairLow = camEyeY; stairT = 0; stairMax = 0;
+    }
   // PSCamera::SetMode(2) of PS_Ghost (0x100673f0) and PS_DuskToDawn (0x10066fc0): the camera mode 2 = CamModeRanged of
   // PC_Camera (Camera_PC_Camera.tple): the distance BestRange, the point looked at raised by TargetOffsetY and the field of
   // view FOV, the two of those lerped from the range's place between MinRange and MaxRange. Eased in and out (our 3/s)
@@ -1468,7 +1512,7 @@ void Viewer::tickWalk(float dt, float mx, float mz, bool run) {
   if(camDistS<0 || dist<camDistS) camDistS = dist;
   else camDistS += (dist-camDistS)*std::min(1.f,dt*3.f);
   camPos = target - f*camDistS;
-  world->setHero(true,heroPos,heroYaw);
+  world->setHero(true,Float3{heroPos.x,heroBodyY,heroPos.z},heroYaw);      // (Fix 1723)
   if(takeWhat.valid && world->heroGrabs()!=takeGrab) {
     takeItem(takeWhat);
     takeWhat = World::Focus{};
@@ -11215,7 +11259,7 @@ bool Viewer::questStatus(const std::string& quest, int to, const std::string& wh
     printGameMessage(text("GO_QuestSuccess","Zadanie wypełnione") + ": " + questTitle(quest),1);
     // (Fix 1235) [nasze] a sound for a quest done (then the one of the level up): the game plays no sound here
     // (gCQuest_PS::SetStatus / PrintGameMessage have none) - the user's wish
-    // (Fix 1716) the one of the level up, half as loud (updateQuestSound)
+    // (Fix 1716, 1721) the one of the level up, a quarter as loud (updateQuestSound)
     questSoundPending = true;
     if(d!=nullptr) {
       // PoliticalSuccess + Amount (the fame of the side up, to 100 at most; GO_PoliticalFame_<side>, message 11),
@@ -16501,16 +16545,16 @@ void Viewer::drawEffects(bool draw) {
     playSfx(draw ? "sfx_ani_fight_draw_sword_" : "sfx_ani_fight_undraw_sword_",heroPos);
   }
 
-// (Fix 1716, ours: the player's wish) the sound of a quest done: the one of the level up (eff_event_levelup_01 of the game), half
-// as loud - or the player's own file beside the log (Gothic3Android/zadanie.wav or .ogg; the LogEntry.wav of his own Gothic 2 under
+// (Fix 1716, ours: the player's wish) the sound of a quest done: the one of the level up (eff_event_levelup_01 of the game), a
+// quarter as loud (Fix 1721; half in Fix 1716) - or the player's own file beside the log (Gothic3Android/zadanie.wav or .ogg; the LogEntry.wav of his own Gothic 2 under
 // its own name too). A quest whose experience gave a level: that sound alone, not both at once
 void Viewer::updateQuestSound() {
   if(!questSoundPending || !sound || world==nullptr)
     return;
   constexpr const char* effect = "eff_event_levelup_01";
   constexpr const char* file   = "sfx_event_levelup_01.ogg";
-  constexpr float       kPart  = 0.5f;
-  auto log = [this](const std::string& s) { if(world->onLog) world->onLog("quest sound: " + s + " (Fix 1716)"); };
+  constexpr float       kPart  = 0.25f;
+  auto log = [this](const std::string& s) { if(world->onLog) world->onLog("quest sound: " + s + " (Fix 1716, 1721)"); };
   if(levelUpPending || (levelUpAt!=0 && Application::tickCount()-levelUpAt<1500)) {
     questSoundPending = false;
     log("not played: the level up sounds now");
@@ -16534,7 +16578,7 @@ void Viewer::updateQuestSound() {
         const std::string what = world->startEffectSounds(effect,heroPos,kPart);
         if(!what.empty()) { log("playing " + std::string(effect) + ": " + what); return; }
         playEffectSound(World::FightSound{file,heroPos,{},kPart,0,0,false,true});   // without the map of the effects
-        log(std::string("playing ") + file + " at volume 0.50, no " + effect + " in the map");
+        log(std::string("playing ") + file + " at volume 0.25, no " + effect + " in the map");
         return;
         }
       questSoundJob = decodeLater(std::move(data));

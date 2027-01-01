@@ -3332,6 +3332,41 @@ float World::bodyReach(const std::string& kind) const {
 // the air. Left out: the seated on a bench, a stool, a bed or a throne (their pose belongs to the thing), a bird of a
 // flock, the body of a hero form, a ragdoll, the dead of the world files (the hanged). [ours] StepHeight 65 for all (65 in
 // 1240 of 1255 templates, 60 in the 15 others); deeper than 20 m, or while the cells round it still load: left as it is
+// (Fix 1722) Does a floor hold the body that stands there, though no floor is under its middle (a gap between two planks)?
+bool World::floorHolds(const Float3& feet) const {
+  if(!col.valid || col.n<=0) return false;
+  auto bucket = [](float x, float origin) { return int(std::floor((x-origin)/kColBucket)); };
+  constexpr float r = movement::kBodyBall;
+  for(int z=std::max(0,bucket(feet.z-r,col.z0)), ze=std::min(col.n-1,bucket(feet.z+r,col.z0)); z<=ze; ++z)
+    for(int x=std::max(0,bucket(feet.x-r,col.x0)), xe=std::min(col.n-1,bucket(feet.x+r,col.x0)); x<=xe; ++x)
+      for(uint32_t t:col.buckets[size_t(z*col.n+x)]) {
+        const auto& box = col.triBox[t];
+        if(box[1]<feet.x-r || box[0]>feet.x+r || box[3]<feet.z-r || box[2]>feet.z+r) continue;
+        if(movement::ballTouchesFloor(feet,col.tris[t*3],col.tris[t*3+1],col.tris[t*3+2])) return true;
+        }
+  return false;
+  }
+
+// (Fix 1722, ours) One whose body a wide floor goes through: fallen between the planks of a platform before this fix (a saved
+// game keeps it) - Jared of Geldern stood in the boards up to his knees and could not take a step. 17 looks down (the middle, 30
+// and 60 cm round it): at least 12 meet a surface 20 to 150 cm over the feet, all at one height, and there is room to stand on it
+bool World::sunkInFloor(const Float3& feet, float& floor) const {
+  std::vector<float> ys;
+  for(int k=0; k<17; ++k) {
+    const float r = k==0 ? 0.f : k<9 ? 30.f : 60.f, a = float(k)*0.785398163f;
+    float y = 0;
+    if(groundHeight(feet.x+std::sin(a)*r,feet.z+std::cos(a)*r,feet.y+150.f,y) && y>feet.y+20.f) ys.push_back(y);
+    }
+  if(ys.size()<12) return false;
+  std::sort(ys.begin(),ys.end());
+  const float mid = ys[ys.size()/2];
+  if(std::count_if(ys.begin(),ys.end(),[&](float y) { return std::fabs(y-mid)<12.f; })<12) return false;
+  float t = 0;
+  if(raycast(Float3{feet.x,mid+30.f,feet.z},Float3{0,1,0},130.f,t)) return false;
+  floor = mid;
+  return true;
+  }
+
 void World::settleNpc(Npc& n, float dt, bool inRange) {
   if(!inRange) { n.settled = false; n.fallV = 0.f; return; }
   if(dt<=0.f || !col.valid || collisionDirty || n.off || n.puppet || n.flk.on) return;
@@ -3347,6 +3382,12 @@ void World::settleNpc(Npc& n, float dt, bool inRange) {
         if(auto it = kind->second.task.find(a); it!=kind->second.task.end() && it->second==n.action) ground = true;
     if(!ground) { n.fallV = 0.f; return; }
     }
+  if(n.liftTo>0.f) {                 // (Fix 1722) out of the floor it was caught in, over half a second
+    n.pos.y = std::min(n.liftTo,n.pos.y+250.f*dt); n.fallV = 0.f;
+    if(n.pos.y>=n.liftTo) n.liftTo = 0.f;
+    placeNpc(n);
+    return;
+    }
   n.settleT -= dt;
   if(n.fallV<=0.f && n.settled && n.settleT>0.f && n.moveSpd<20.f) return;    // standing: a look now and then is enough
   for(float ox:{-600.f,600.f})
@@ -3357,8 +3398,26 @@ void World::settleNpc(Npc& n, float dt, bool inRange) {
   const bool posed = n.rtnPosed && n.rtnStage==2 && n.walk==2;
   const float top = posed ? n.pos.y+5.f : movement::floorRayTop(n.pos.y,stepHeight);
   float floor = 0.f;
+  if(float up = 0.f; !n.settled && !posed && !n.down() && sunkInFloor(n.pos,up)) {
+    // (Fix 1722) come into the range (a game loaded) inside a floor: on it at once
+    if(onLog) onLog("ground: " + n.e.name + " stood in a floor at " + std::to_string(int(n.pos.x)) + "," + std::to_string(int(n.pos.z)) + ", " +
+                    std::to_string(int(up-n.pos.y)) + " cm under its top: put on it (ours, Fix 1722)");
+    n.pos.y = up; n.settled = true; n.fallV = 0.f; n.settleT = 0.25f;
+    placeNpc(n);
+    return;
+    }
   if(!groundHeight(n.pos.x,n.pos.z,top,floor)) { n.settleT = 1.f; return; }
   const float gap = n.pos.y-floor;
+  if(gap>stepHeight && n.fallV<=0.f && floorHolds(n.pos)) {
+    // (Fix 1722) "lost ground but can't fall down": a gap between the planks, the edge of a step - it stays at its height
+    n.settled = true; n.settleT = 0.f;
+    if(!n.gapTold && onLog && gapLogged<40) {
+      n.gapTold = true; ++gapLogged;
+      onLog("ground: " + n.e.name + " over a gap at " + std::to_string(int(n.pos.x)) + "," + std::to_string(int(n.pos.z)) + ", the floor " +
+            std::to_string(int(gap)) + " cm below: cannot fall down, its body does not fit (CanFallDown 0x100ea650, Fix 1722)");
+      }
+    return;
+    }
   if(gap>movement::kSettleDeepest) {
     n.settleT = 5.f; n.fallV = 0.f;
     if(!n.settled && onLog && settleLogged<60) {
@@ -3413,6 +3472,7 @@ void World::walkFloor(Npc& n, const Float3& from) {
     n.pos.y = gy;
     return;
     }
+  if(n.pos.y-gy>stepHeight && floorHolds(n.pos)) return;      // (Fix 1722) a gap between planks
   if(movement::takesFloor(n.pos.y,gy,stepHeight,moved,n.settled)) n.pos.y = gy;
   }
 
@@ -7209,7 +7269,8 @@ bool World::stepNpc(Npc& n, float dx, float dz, float step) {
       const float nx2 = n.pos.x+dir.x*ahead, nz2 = n.pos.z+dir.z*ahead;
       float gy = 0;
       const bool nextFloor = groundHeight(nx2,nz2,n.pos.y+170.f,gy);
-      if((nextFloor && gy-n.pos.y>45.f) || (!movement::canStepFromFloor(onFloor,nextFloor,n.pos.y,gy) && !(n.dropT>0.f && nextFloor))) shut = true;
+      if((nextFloor && gy-n.pos.y>45.f) || (!movement::canStepFromFloor(onFloor,nextFloor,n.pos.y,gy) && !(n.dropT>0.f && nextFloor) &&
+                                             !floorHolds(Float3{nx2,n.pos.y,nz2}))) shut = true;      // (Fix 1722) a gap between planks is no edge
       }
     if(!shut) {
       // nor into the hero (the orcs walked into him and the pushing apart shook them)
@@ -8255,6 +8316,12 @@ void World::startDetour(Npc& n, const Float3& goal) {
     const float sx = n.pos.x-n.detourFrom.x, sz = n.pos.z-n.detourFrom.z;
     n.detourSameN = sx*sx+sz*sz<30.f*30.f ? n.detourSameN+1 : 0;
     n.detourFrom = n.pos;
+    if(float up = 0.f; n.detourSameN>=2 && n.liftTo<=0.f && n.settled && !n.down() && sunkInFloor(n.pos,up)) {
+      n.liftTo = up; n.detourSameN = 0; n.path.clear(); n.pathT = 0;
+      if(onLog) onLog("npc: " + n.e.name + " caught in a floor at " + std::to_string(int(n.pos.x)) + "," + std::to_string(int(n.pos.z)) + ", " +
+                      std::to_string(int(up-n.pos.y)) + " cm under its top: steps up onto it (ours, Fix 1722)");
+      return;
+      }
     if(n.detourSameN>=3 && n.ghostT<=0) {
       n.ghostT = 2.5f; n.detourSameN = 0;
       if(onLog) onLog("npc: " + n.e.name + " caught inside a thing at " + std::to_string(int(n.pos.x)) + "," + std::to_string(int(n.pos.z)) +
@@ -8503,7 +8570,7 @@ bool World::shove(Npc& n, float dx, float dz) {
   float gy = 0, currentGround = 0;
   const bool onFloor = groundHeight(n.pos.x,n.pos.z,n.pos.y+40.f,currentGround) && n.pos.y-currentGround<80.f;
   const bool nextFloor = groundHeight(to.x,to.z,n.pos.y+120.f,gy);
-  if((nextFloor && gy-n.pos.y>65.f) || !movement::canStepFromFloor(onFloor,nextFloor,n.pos.y,gy)) return false;
+  if((nextFloor && gy-n.pos.y>65.f) || (!movement::canStepFromFloor(onFloor,nextFloor,n.pos.y,gy) && !floorHolds(to))) return false;
   n.pos.x = to.x; n.pos.z = to.z;
   return true;
   }
@@ -14792,7 +14859,7 @@ void World::startPlaces() {
     if(dx*dx+dz*dz>1.f) ++moved;
     n.pos = n.home = n.start;
     n.yaw = n.yawTarget = n.homeYaw = n.startYaw;
-    n.walk = 0; n.phase = -1; n.path.clear(); n.turning = false; n.ghostT = n.dropT = 0;
+    n.walk = 0; n.phase = -1; n.path.clear(); n.turning = false; n.ghostT = n.dropT = n.liftTo = 0; n.settled = false;
     n.deathRagdoll = n.deathPierced = n.ragReady = n.deathHitKnown = n.musclesOn = false;
     n.fallDir = {}; n.fallPush = {}; n.fallT = n.fallU = 0; n.fallLogged = 0;
     n.nonlethal = false; n.heroFoeOnly = false;       // (Fix 1527) what the hero's blows of the game before left
