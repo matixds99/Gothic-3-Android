@@ -488,7 +488,8 @@ Spis sekcji: Walka: śmierć, ogłuszenie, ciosy, wartości · Statusy i ochrony
 - **[do sprawdzenia]** Ucieczka orków z Ardei (Fix 1221–1225, 1686): na PC biegną za wioskę na NE między punktami ok. (96430, −7620) i
   (92720, −5920) (`docs/walka.md`) bez przerwy, od nikogo. Port bierze te same dwa punkty gry (Fix 1686) – do sprawdzenia w
   logu, czy do nich dobiega. **[nasze]**: punkt nieosiągalny dla portu pomijany (gra tego nie ma), droga z `navRoute` / `roadRoute`,
-  wyjście najpierw jedną z dwóch bram (życzenie użytkownika, Fix 1688 – nie usuwać), ochrona ludzi Ardei, aż ork wyjdzie ze wsi.
+  wyjście najpierw jedną z dwóch bram (życzenie użytkownika, Fix 1688 – nie usuwać), a za bramą bieg do Vengardu i postój tam
+  zamiast biegania między punktami (życzenie użytkownika, Fix 1692 – nie usuwać), ochrona ludzi Ardei, aż ork wyjdzie ze wsi.
 - **[zgad]** (Fix 1314) Reddock nie ma w plikach stref z właścicielem. Obserwowanie (`ZS_ObserveSuspect`) przy cudzej skrzyni robią
   ci, którzy widzieliby kradzież (zasięg i widoczność jak przy kradzieży), gdy bohater celuje w skrzynię z 3 m albo przy niej klęczy.
   Na PC tak było (Marlo, Sebastian), ale co to uruchamia w silniku, nie wiadomo. Atakujący czekają, aż bohater odejdzie
@@ -737,9 +738,8 @@ Spis sekcji: Walka: śmierć, ogłuszenie, ciosy, wartości · Statusy i ochrony
 - **[nasze]** (Fix 1453) Pochodnia bez broni w prawej ręce (gra: zawsze lewa, FUN_10002550 case 0x18) – życzenie użytkownika; trzymana pionowo w gnieździe dłoni (ruchy `Torch` nieużywane). **[zgad]** chowana przy pływaniu. Nie zapisuje się w zapisie gry.
 
 - **[nasze]** Fix 1169: okno smażenia zamyka się samo bez surowego mięsa (gra zostawia pustą stronę `OpenFry`).
-- **[brak]** Ruchy czynności (Fix 641): żyła rudy, kłoda, bęben, ruszt, beczka, tablica – bohater tylko się obraca,
-  efekt (ruda, zdarzenie gry) od razu; nazwy ruchów akcji nieodczytane. Klucze nazw `FO_PickOre`, `FO_SawLog` … –
-  zgadnięte (inaczej polskie). `UsedByPlayer` żyły zapamiętane jako `G3A_Used_<id>` w zapisie.
+- **[zgad]** Kamienna tablica (Fix 1693): `Begin` i jedna pętla, który plik daje `GetAni(97)` – nieodczytane; stany z
+  `UseFunc` tablicy nieobsłużone (zawsze `BS_NothingNew`). Klucze nazw `FO_PickOre`, `FO_SawLog` … – zgadnięte (inaczej polskie). `UsedByPlayer` żyły zapamiętane jako `G3A_Used_<id>` w zapisie.
 - **[brak]** Kuźnia (58) i posłanie (75) nie mają gałęzi gracza w `PS_Interact` – port nadal kładzie bohatera na
   posłaniu (75) – do sprawdzenia na PC.
 - **Ognisko (Fix 834, 1157, 1158):**
@@ -1385,7 +1385,8 @@ podniesione przedmioty, sektory historii). Zgadywane: `QuickSlot` 1..9 → miejs
 - **[zgad]** Fix 1418: miejsce efektu pracy (iskry, wióry) = najniższe położenie narzędzia w pętli ruchu; w grze efekt przypięty do zdarzenia ruchu, nieodczytane.
 - **[zgad]** Fix 1422: miejsce iskier/wiórów = wierzch modelu kowadła / kozła z kłodą; w grze efekt przypięty do zdarzenia ruchu (kość?), nieodczytane.
 - **[zgad]** Fix 1423: kiedy w pętli ruchu startuje efekt pracy – nadal stały rytm (zdarzenia klatek ruchu `.xmot`, tablica pod +0x4c zasobu ruchu, nieczytane); przy szablonie bez przesunięcia miejsce z Fix 1422; czy w rozmowie gra przerywa pracę – nieodczytane (port: praca trwa, bez obrotu).
-- **[zgad]** Fix 1424: przerwanie czynności przy rozmowie (ruch wyjścia, potem ta sama część od nowa) – na podstawie opisu użytkownika z PC; stan `ZS_Talk` z DLL w tym miejscu nieodczytany.
+- **[zgad]** Fix 1424: przerwanie czynności przy rozmowie (ruch wyjścia, potem ta sama część od nowa) – na podstawie opisu użytkownika z PC; `ZS_Talk` (odczytany w Fix 1694) każe stojącemu tylko obrócić się do bohatera.
+- **[nasze]**, życzenie użytkownika (Fix 1694): siedzący nie zmienia pozy w rozmowie także z bohaterem za plecami (gra: poza `IsInFOV` wstaje) i trzyma dalej swoją rzecz (gra: odkłada).
 - **[zgad]** Fix 1425: wyjście z pulpitu = `_Begin` od tyłu (brak `_End` w plikach; jak gra kończy pulpit u NPC – nieodczytane).
 - **[zgad]** Fix 1429: odbicie `eCColorSrcCubeSampler` rysowane światłem nieba (hemisfera) zamiast sześciennej tekstury gry.
 - **[zgad]** Fix 1432: układ ścian tekstury sześciennej w `.ximg` (wybierany gładszy z dwóch) i orientacja ścian D3D w osiach świata portu.

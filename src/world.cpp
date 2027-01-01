@@ -1226,7 +1226,8 @@ void World::loadHeroMotions() {
         return e==std::string::npos ? f : f.substr(0,e+1);
         };
       static const char* words[] = {"opendoor","sitthrone","sitstool","sitbench","sitground","waterpipe","fry","anvil",
-                                    "cauldron","alchemy","bookstand","digground","sawlog","forge","drinkwaterbarrel"};   // (Fix 1461) the last two
+                                    "cauldron","alchemy","bookstand","digground","sawlog","forge","drinkwaterbarrel",   // (Fix 1461) the last two
+                                    "pickore","barbecue","stoneplate","orcdrum"};                                       // (Fix 1693)
       std::string all;
       for(const char* w:words) {
         const std::string word = w, p0 = "_p0_" + word + "_", in = "hero_" + word + "_";
@@ -3302,7 +3303,8 @@ void World::settleNpc(Npc& n, float dt, bool inRange) {
   if(std::fabs(n.pos.x-col.center.x)>kColHalf-100.f || std::fabs(n.pos.z-col.center.z)>kColHalf-100.f) return;
   const bool seated = n.walk==2 && !n.down() && !n.knocked && n.fight!=1 && seatedAction(n);
   if(seated) {
-    bool ground = n.e.kind.empty() && (n.action==npcSitGround || n.action==npcSleepGround);
+    bool ground = n.e.kind.empty() && (n.action==npcSitGround || n.action==npcSleepGround || n.action==taskMotion("fry") ||
+                                       n.action==taskMotion("waterpipe"));      // (Fix 1694)
     if(auto kind = kindMotions.find(n.e.kind); !ground && kind!=kindMotions.end())
       for(const char* a:{"sitground","sleepground"})
         if(auto it = kind->second.task.find(a); it!=kind->second.task.end() && it->second==n.action) ground = true;
@@ -5509,6 +5511,8 @@ void World::loadNpcs() {
         const int mb = b.empty() ? -1 : day(b), me = e.empty() ? -1 : day(e);
         if(mb>=0) npcTaskMotion[w+"#begin"] = mb;
         if(me>=0) npcTaskMotion[w+"#end"] = me;
+        if(w=="fry" || w=="waterpipe")                         // (Fix 1694) sitting on the ground too (_AI_AniStateAction 79)
+          if(auto it = npcTaskMotion.find(w); it!=npcTaskMotion.end() && it->second>0) npcSeatedExtra.insert(it->second);
         if(w.rfind("sit",0)==0 || w=="kneel") { if(mb>=0) npcSeatedExtra.insert(mb); if(me>=0) npcSeatedExtra.insert(me); }
         got2 += " " + w + "[" + (b.empty() ? "-" : b) + " | " + (e.empty() ? "-" : e) + "]";
         }
@@ -9292,6 +9296,21 @@ void World::updateNpcs(const Float3& hero, float dt, uint8_t frame) {
       else n.yaw += diff>0 ? step : -step;
       placeNpc(n);
       }
+    // (Fix 1694) the talk over: one stopped on its way goes on to where it was going. Before, it took the spot of the talk for
+    // its destination: it sat down there beside its place, or stood till its next one ("cannot reach")
+    if(n.talkWalk!=0 && int(&n-npcs.data())!=talkNpc && dt>0) {
+      const int   w  = n.talkWalk;
+      const float tx = n.target.x-n.pos.x, tz = n.target.z-n.pos.z;
+      n.talkWalk = 0;
+      if(n.walk==2 && n.fight==0 && n.flee==0 && n.zone==0 && n.follow==0 && !n.hostile && !n.down() && !n.knocked && !n.partyWaiting &&
+         !n.stayed && !n.puppet && (n.phase>=0 || n.e.kind=="orc") && tx*tx+tz*tz>40.f*40.f) {
+        n.walk = w;
+        n.path.clear(); n.pathT = n.detourT = n.dayStuck = 0; n.dayStuckN = 0;
+        n.route = navRoute(n.pos,n.target); n.routeAt = 0;
+        if(onLog) onLog("talk: " + n.e.name + " goes on to its place, " + std::to_string(int(std::hypot(tx,tz))) + " cm away (Fix 1694)");
+        }
+      }
+    if(int(&n-npcs.data())!=talkNpc) n.talkPoseLogged = false;
     if(n.puppet) {}      // a hero form's body: no day, no flight, no fight - its pose is World::transformUpdate's
     else if(n.flee!=0 && !n.knocked && n.fight==0 && !n.down() && int(&n-npcs.data())!=talkNpc && dt>0)
       fleeStep(n,dt,hero,n.ch && d<=roi);
@@ -9354,6 +9373,7 @@ void World::updateNpcs(const Float3& hero, float dt, uint8_t frame) {
     const MotionSet* fs = c.person ? (n.down() && (personFight.fall>=0 || personFight.dead>=0) ? &personFight : nullptr) : setOf(c);
     // (the one the hero talks to does not walk on the spot: its walk stopped where the talk began)
     if(int(&n-npcs.data())==talkNpc && (n.walk==1 || n.walk==3)) {
+      if(n.follow==0 && n.flee==0 && n.zone==0 && !n.defender) n.talkWalk = n.walk;       // (Fix 1694)
       n.walk = 2; n.action = 0; n.path.clear();
       if(n.defender) n.phase = -1;
       }
@@ -9946,7 +9966,9 @@ void World::updateNpcs(const Float3& hero, float dt, uint8_t frame) {
         }
       }
     // (Fix 1330) the meat of the roasting where the motion holds it, in the space of the person (sampled over its loop)
-    if(n.fryFit && n.toolL && c.leftSlot>=0 && n.action>0 && n.fryFitN<240 &&
+    // (Fix 1694) only in the loop of the roasting: while it still sat down the meat was measured where it is not held
+    if(n.fryFit && n.toolL && c.leftSlot>=0 && n.action>0 && n.fryFitN<240 && c.cur==n.action && c.fade>=1.f && !n.turning &&
+       n.rtnQueue.empty() &&
        ((n.stayed && n.followHold && n.followSub=="FryMeat") || (n.rtnStage==2 && n.walk==2 && n.rtnSub=="ZS_HangAround_FryMeat"))) {   // Fix 1416: the routine's too
       const Float3 cc = n.toolL->center;
       const float* m = n.toolLLocal.m;

@@ -757,6 +757,11 @@ z ruchu sprintu w plikach animacji). Punkty to współrzędne z ruchu, nie z dan
   (`AssessFightSound`, `AssessDefeat`, `AssessMurder` wychodzą, `AssessAgressor` 0x10024490 daje `ZS_Flee` bez nowego celu).
   `GetDistanceTo(None)` (Script.dll 0x10015540) to odległość do początku świata, więc `GoBack` bez celu od razu przechodzi w
   `ObserveFollower`, z którego nikt go już nie wywoła.
+  **Nasze, życzenie użytkownika (Fix 1692, nie usuwać):** za bramą ork nie biega między punktami gry, tylko biegnie do
+  Vengardu: `roadRoute` od bramy do środka miasta (`vangard`, środek ludzi z plików świata), sprint `_AI_Goto_Ext`. Z bram
+  brana jest ta na trasie (dłuższa droga liczy się na minus). Staje przed miastem: w odległości, w której mieszka 9 na 10
+  jego ludzi, każdy następny 150 cm dalej. Poza zasięgiem bohatera (ROI) idzie po drodze z tą samą prędkością bez kolizji.
+  Na miejscu koniec ucieczki (`ZS_HangAround` Stand); po wczytaniu rozpoznawany po miejscu. Bez drogi: wybór gry jak niżej.
   **Nasze, życzenie użytkownika (Fix 1688):** zanim port użyje wyboru gry, ork wychodzi ze wsi jedną z dwóch bram (za każdą jest
   punkt ucieczki gry: (85070, −9745) i (96640, −7578)), do 180 cm od niego. Bez tego najbliższy punkt jest w linii prostej za
   palisadą i chód portu krąży po wsi. Za bramą nie staje już w oddali (to był błąd sprzed Fix 1686), tylko bierze punkty gry;
@@ -2540,7 +2545,15 @@ tego ruchu – nazwy nieodczytane). `ZS_Slide` (0x100aee00): `ResetAll`, `ResetI
 `GeneratePickOreInventory` (0x10072d60) dla `TreasureSet1..5` żyły: zestaw o `gETreasureDistribution` 6 (Mining;
 kolejność: Plunder, Unique, Trophy, Weaponry, Trade_Generate, Trade_Refresh, Mining, Pickpocket, Trade_NotRandom) –
 każdy stos, ilość ×2 z `Perk_Mining`, `GO_Mining` (`$(value)`, `$(name)`, ton 3), `CreateItems`; potem
-`UsedByPlayer = true`. `PS_Interact_Campfire` (0x10075760): `_AI_HoldInventoryItems -1 -1`, `_AI_AniStateAction`
+`UsedByPlayer = true`.
+
+Ruchy tych stanów (Fix 1693): PickOre – `_AI_HoldItems("It_Pickaxe", "")` (lewa ręka), `_AI_Action(98, 10)`: 10 s czasu
+stanu, potem ruda; Barbecue (0x10071db0) – puste ręce, akcja 94; SawLog (0x100736b0) – piła, akcja 106; OrcDrum
+(0x10073ac0) – dwa `It_DrumStick`, akcja 85; Stoneplate (0x10073440) – akcja 97, `GetAni` zagrany raz, potem stan z
+`UseFunc`, a przy pustym `BS_NothingNew`. Port: kilof wypada z rąk po przerwaniu i żyła zostaje cała; dźwięk i iskry z
+klatek ruchu (Fix 1617). **[zgad]** tablica: `Begin` i jedna pętla; stany z `UseFunc` tablicy nieobsłużone.
+
+`PS_Interact_Campfire` (0x10075760): `_AI_HoldInventoryItems -1 -1`, `_AI_AniStateAction`
 SitGround (79), `AssureItems` `It_Stick` i `It_Meat` (po 1), `HoldStacks(It_Meat, It_Stick)` (mięso w lewej, kij w
 prawej), `_AI_ChangeAction` Fry (73), `UseFunc`, `GUI2::OpenFry`, `PS_Interact_Loop`. `PS_Interact_PirateTreasure`
 (0x100742a0): `AssureItems It_Shovel`, `HoldStacks(It_Shovel, -1)` (łopata w lewej), `GeneratePlunderInvFromTreasureSets`.
@@ -6704,3 +6717,17 @@ wstawania. W porcie zostaje na liście walczących (`knockedInCombat`), aż `Sta
   `ZS_WatchFight` (część `_Spectator`) zamiast do walki – zgodnie z tym, że widzowie walk z powodem 17/18 w grze tylko
   komentują; odstępstwo od gry: cios w widza nie daje `AssessAgressor`. Koniec walki: widzowie `ZS_Applaud`, potem
   rutyna (gra: `ZS_ObserveSuspect`, który kończy się `ContinueRoutine` po oddaleniu bohatera na 700 cm).
+
+## Rozmowa z kimś zajętym – `ZS_Talk` (Fix 1694)
+
+`ZS_Talk` (0x10024ff0), osoba zagadana: `AIMode` 6, `StopMovement`, `_AI_HoldInventoryItems -1 -1` (nie przy rodzaju
+trzymania 2 ani 3 z `UseType` 0x2f w ręce), potem:
+
+- `AniState` 6–9 (SitGround, SitStool, SitBench, SitThrone) **i** rozmówca w polu widzenia (`IsInFOV`) → bez `_AI_StandUp`;
+  w innym razie `_AI_StandUp` (po `ZS_Sleep` najpierw `YouDisturbedMySlumber`);
+- nadal `AniState` 6–9 → `SetLookAtTarget` (sama głowa); inaczej `SetAlignmentTarget` (obrót) i `IsOnDestination` = false;
+- `AmbientAction` 1, `ZS_Talk_Loop` (0x10025870) do końca rozmowy, potem `ContinueRoutine`.
+
+`ZS_HangAround_FryMeat` (0x10095490) to `_AI_AniStateAction` 79 i akcja 73, a fajka wodna 79 i 86, czyli stan SitGround: port
+uznawał je za stojące. Port (Fix 1694): siedząca część rutyny zostaje w pozie, ruch trwa. **[nasze]** także z bohaterem za
+plecami i z rzeczą w ręce (życzenie użytkownika); głowa się nie obraca (port nie ma patrzenia postaci).

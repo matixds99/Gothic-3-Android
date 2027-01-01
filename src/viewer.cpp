@@ -10190,8 +10190,8 @@ bool Viewer::interactAllowed(int useType, const std::string& title) {
 void Viewer::useThing(const World::Focus& f) {
   // Script_Game.dll, the states PS_Interact sets by the UseType of the thing (0x1006f30b...). Each holds its tool
   // (_AI_HoldItems), plays the action (_AI_ChangeAction / _AI_Action) and, when the thing has a UseFunc, sets it as
-  // a game event of the player (PSPlayerMemory::SetGameEvent); the motions of these actions are not played by the
-  // port (their names not read) - he turns to the thing and the use is done at once
+  // a game event of the player (PSPlayerMemory::SetGameEvent). (Fix 1693) all of them with the hero's motions now
+  // (useArrive); before, the vein, the saw horse, the barbecue, the stone plate and the orcs' drum were done at once
   const std::string usedKey = "G3A_Used_" + f.useId;
   const bool used = f.usedByPlayer || talkState.known.count(usedKey)>0;
   std::string what;
@@ -10209,7 +10209,8 @@ void Viewer::useThing(const World::Focus& f) {
     return;
     }
   if(f.useType==80 || f.useType==83 || f.useType==84 || f.useType==85 || f.useType==87 || f.useType==88 || f.useType==101 ||
-     f.useType==58 || f.useType==86) {      // (Fix 1461) the forge and the water barrel with their motions
+     f.useType==58 || f.useType==86 ||        // (Fix 1461) the forge and the water barrel with their motions
+     f.useType==61 || f.useType==67 || f.useType==72 || f.useType==99 || f.useType==100) {   // (Fix 1693) barbecue, vein, saw, stone plate, drum
     // Fix 832-835: the states with the hero's own motions (useArrive), after the checks of PS_Interact
     if(f.useType==101) {
       std::string msg;
@@ -10259,45 +10260,34 @@ void Viewer::useThing(const World::Focus& f) {
     }
   if(!interactAllowed(f.useType,f.title))
     return;
-  if(f.useType==67) {
-    // PS_Interact_PickOre (0x10072830) -> GeneratePickOreInventory (0x10072d60) for TreasureSet1..5 of the vein: of
-    // a set of gETreasureDistribution Mining (6) every stack, its amount twice with Perk_Mining, the message
-    // GO_Mining ($(value) $(name), tone 3) and CreateItems; then UsedByPlayer = true
-    const bool perk = itemCount("Perk_Mining")>0 || talkState.known.count("G3A_Skill_perk_mining")>0;
-    const auto stacks = world->miningStacks(f);
-    for(auto& [name,amount]:stacks) {
-      const int n = perk ? amount*2 : amount;
-      giveItem(name,n);
-      std::string m = text("GO_Mining","$(value) x $(name)");
-      std::string title = name;
-      if(const auto* t = world->findItemTemplate(name)) title = world->itemTitle(*t);
-      if(auto at = m.find("$(value)"); at!=std::string::npos) m.replace(at,8,std::to_string(n));
-      if(auto at = m.find("$(name)"); at!=std::string::npos) m.replace(at,7,title);
-      printGameMessage(m,3);
-      what += " " + name + " x" + std::to_string(n);
-      }
-    talkState.known.insert(usedKey);
-    what = (stacks.empty() ? std::string(" nothing (no set of TreasureDistribution Mining)") : what) +
-           (perk ? " (Perk_Mining: x2)" : "");
-    }
-  else if(f.useType==99) {
-    // PS_Interact_Stoneplate (0x10073440): the action, then BS_NothingNew (the stone plates teach nothing more)
-    talkState.known.insert(usedKey);
-    shoutPick = shoutPick*1664525u+1013904223u;
-    startBookSpeech({"nothingnew_0"+std::to_string((shoutPick>>8)%3)});
-    what = " BS_NothingNew";
-    }
   if(f.useFunc && !f.useFunc->empty()) {
     talkState.known.insert(*f.useFunc);
     what += ", game event " + *f.useFunc;
     }
-  static const std::pair<int,const char*> states[] = {{61,"PS_Interact_Barbecue"},{67,"PS_Interact_PickOre"},{72,"PS_Interact_SawLog"},
-                                                      {86,"PS_Interact_DrinkWaterBarrel"},{99,"PS_Interact_Stoneplate"},
-                                                      {100,"PS_Interact_OrcDrum"}};
-  const char* st = "PS_Interact";
-  for(auto& [u,n]:states) if(u==f.useType) st = n;
-  if(world->onLog) world->onLog(std::string(st) + " " + f.owner + " (UseType " + std::to_string(f.useType) + "):" +
-                                (what.empty() ? std::string(" done") : what) + " (motions not played)");
+  if(world->onLog) world->onLog("PS_Interact " + f.owner + " (UseType " + std::to_string(f.useType) + "):" +
+                                (what.empty() ? std::string(" done") : what) + " (no state of the port for it)");
+  }
+
+// PS_Interact_PickOre (0x10072830) -> GeneratePickOreInventory (0x10072d60) for TreasureSet1..5 of the vein: of a set of
+// gETreasureDistribution Mining (6) every stack, its amount twice with Perk_Mining, the message GO_Mining
+// ($(value) $(name), tone 3) and CreateItems; then UsedByPlayer = true
+std::string Viewer::pickOreItems(const World::Focus& f) {
+  std::string what;
+  const bool perk = itemCount("Perk_Mining")>0 || talkState.known.count("G3A_Skill_perk_mining")>0;
+  const auto stacks = world->miningStacks(f);
+  for(auto& [name,amount]:stacks) {
+    const int n = perk ? amount*2 : amount;
+    giveItem(name,n);
+    std::string m = text("GO_Mining","$(value) x $(name)");
+    std::string title = name;
+    if(const auto* t = world->findItemTemplate(name)) title = world->itemTitle(*t);
+    if(auto at = m.find("$(value)"); at!=std::string::npos) m.replace(at,8,std::to_string(n));
+    if(auto at = m.find("$(name)"); at!=std::string::npos) m.replace(at,7,title);
+    printGameMessage(m,3);
+    what += " " + name + " x" + std::to_string(n);
+    }
+  talkState.known.insert("G3A_Used_" + f.useId);
+  return (stacks.empty() ? std::string(" nothing (no set of TreasureDistribution Mining)") : what) + (perk ? " (Perk_Mining: x2)" : "");
   }
 
 void Viewer::useBoulder(const World::Focus& f) {
@@ -10508,19 +10498,59 @@ void Viewer::useArrive(const World::Focus& f) {
       return;
       }
     case 72: {
-      // (Fix 1334) PS_Interact_SawLog (the name of its state: Script_Game.dll; its body not read in this session): as
-      // the other works of PS_Interact - hands emptied, the saw (It_Saw, asked by canUse) in the right hand (the hand of
+      // (Fix 1334, reached only since Fix 1693) PS_Interact_SawLog (0x100736b0): hands emptied, the saw (It_Saw, asked by canUse) in the right hand (the hand of
       // ZS_Woodwork_SawLog: _AI_HoldItems("", It_Saw)), GetAni SawLog (106) Begin / Loop, the UseFunc event, the loop
       // until ExitInteract (the action button). Before, the use was done at once with no motion
       u.state = "PS_Interact_SawLog";
       emptyHands();
       const std::string held = world->setHeroHeld(nullptr,"It_Saw");
       u.anim = world->startHeroInteract("sawlog",8,&why);
-      u.sfxT = world->heroActLen("sawlog",0);
       heroUse = u;
       log(u.state + " " + f.owner + ": It_Saw in the right hand:" + held + ", SawLog 106 (" + why + ")" + event() +
           ", PS_Interact_Loop (the action button: ExitInteract) (Fix 1334)");
       if(!u.anim) interactEnd("PS_Interact_SawLog: no motions of sawing");
+      return;
+      }
+    case 67: {
+      // (Fix 1693) PS_Interact_PickOre (0x10072830): _AI_HoldItems(It_Pickaxe, "") - the left hand, as ZS_Digger_PickOre -,
+      // _AI_Action(PickOre 98, 10): the action for 10 s of the state (StateTime), then GeneratePickOreInventory,
+      // UsedByPlayer, the UseFunc event, PS_Interact_End. The blows' sounds and sparks are frame effects of the motion
+      // (Fix 1617). Broken off (the action button, a blow) the vein stays whole
+      u.state = "PS_Interact_PickOre";
+      emptyHands();
+      const std::string held = world->setHeroHeld("It_Pickaxe",nullptr);
+      u.anim = world->startHeroInteract("pickore",8,&why);
+      heroUse = u;
+      log(u.state + " (0x10072830) " + f.owner + ": _AI_HoldItems left:" + held + ", _AI_Action PickOre 98 for 10 s (" + why + ") (Fix 1693)" +
+          (u.anim ? std::string() : " - not played, the ore at once"));
+      return;
+      }
+    case 61: case 100: {
+      // (Fix 1693) PS_Interact_Barbecue (0x10071db0): _AI_HoldInventoryItems -1 -1, _AI_ChangeAction Barbecue 94;
+      // PS_Interact_OrcDrum (0x10073ac0): _AI_HoldItems(It_DrumStick, It_DrumStick), _AI_ChangeAction OrcDrum 85; both the
+      // UseFunc event, then PS_Interact_Loop until ExitInteract. The drum has only its Loop in the files
+      const bool drum = f.useType==100;
+      u.state = drum ? "PS_Interact_OrcDrum" : "PS_Interact_Barbecue";
+      emptyHands();
+      const std::string held = drum ? world->setHeroHeld("It_DrumStick","It_DrumStick") : std::string(" nothing");
+      u.anim = world->startHeroInteract(drum ? "orcdrum" : "barbecue",8,&why);
+      heroUse = u;
+      log(u.state + (drum ? " (0x10073ac0) " : " (0x10071db0) ") + f.owner + ": in the hands" + held + ", _AI_ChangeAction " +
+          (drum ? "OrcDrum 85" : "Barbecue 94") + " (" + why + ")" + event() + ", PS_Interact_Loop (the action button: ExitInteract) (Fix 1693)");
+      if(!u.anim) interactEnd(u.state + ": no motions of it");
+      return;
+      }
+    case 99: {
+      // (Fix 1693) PS_Interact_Stoneplate (0x10073440): _AI_ChangeAction Stoneplate 97, GetAni of it played once
+      // (StartPlayAni), then the state named by UseFunc, BS_NothingNew when it is empty. The port: Begin and one Loop
+      // (which of the files the GetAni gives is not read), then BS_NothingNew (the states of UseFunc: not in the port)
+      u.state = "PS_Interact_Stoneplate";
+      emptyHands();
+      u.anim = world->startHeroInteract("stoneplate",8,&why);
+      u.sfxT = world->heroActLen("stoneplate",0)+world->heroActLen("stoneplate",1);
+      heroUse = u;
+      log(u.state + " (0x10073440) " + f.owner + ": _AI_ChangeAction Stoneplate 97 (" + why + "), " + std::to_string(u.sfxT).substr(0,4) +
+          " s, then " + (f.useFunc && !f.useFunc->empty() ? *f.useFunc : std::string("BS_NothingNew")) + " (Fix 1693)");
       return;
       }
     default:
@@ -10599,15 +10629,27 @@ void Viewer::interactUpdate(float dt) {
     interactEnd("PS_Interact_DrinkWaterBarrel done");
     return;
     }
-  // (Fix 1334) sawing: the saw pushed and pulled (eff_ani_saw_push_01 / _pull_01 of g3.efm) twice in each loop, after
-  // the Begin (the game: the frame effects of the motion - when in the loop is GUESSED)
-  if(heroUse.type==72 && heroUse.anim && kind==8) {
-    heroUse.sfxT -= dt;
-    if(heroUse.sfxT<=0.f) {
-      heroUse.sfxT = std::max(0.25f,world->heroActLen("sawlog",1)*0.5f);
-      { const Float3 fb = heroPos+Float3{0,100.f,0}; world->workEffect("saw",heroUse.sfxStep++,heroPos,"the hero",heroYaw,&fb); }   // (Fix 1423) on the hero, in his frame
-      }
+  // (Fix 1693) the vein: 10 s of PickOre, then its ore; out of the state before (a blow, a fall) nothing - below
+  if(heroUse.type==67 && (!heroUse.anim || (kind==8 && heroUse.t>=10.f))) {
+    const World::Focus f = heroUse.f;
+    std::string what = pickOreItems(f);
+    if(f.useFunc && !f.useFunc->empty()) { talkState.known.insert(*f.useFunc); what += ", game event " + *f.useFunc; }
+    log("PS_Interact_PickOre " + f.owner + ": dug " + std::to_string(int(heroUse.t)) + " s, GeneratePickOreInventory (0x10072d60):" + what + ", UsedByPlayer");
+    interactEnd("PS_Interact_PickOre done");
+    return;
     }
+  // (Fix 1693) the stone plate read: Begin and one Loop, then its state
+  if(heroUse.type==99 && (!heroUse.anim || (kind==8 && heroUse.t>=heroUse.sfxT))) {
+    const World::Focus f = heroUse.f;
+    talkState.known.insert("G3A_Used_" + f.useId);
+    if(f.useFunc && !f.useFunc->empty()) talkState.known.insert(*f.useFunc);
+    interactEnd("PS_Interact_Stoneplate read, UsedByPlayer, BS_NothingNew");
+    shoutPick = shoutPick*1664525u+1013904223u;
+    startBookSpeech({"nothingnew_0"+std::to_string((shoutPick>>8)%3)});
+    return;
+    }
+  // (the saw: eff_ani_saw_push_01 / _pull_01 are frame effects of its motion, World::motionFrameEffects, Fix 1617 - the guessed
+  // times of Fix 1334 are gone, they would sound twice)
   // out of the state by something else (a blow, a fall): the use ends as well
   if(heroUse.anim && kind<0 && !heroUse.window) interactEnd("the hero is out of " + heroUse.state);
   }

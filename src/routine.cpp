@@ -421,6 +421,32 @@ float World::heroActLen(const std::string& word, int k) const {
   return m>=0 && size_t(m)<heroAnim->motions.size() && heroAnim->motions[size_t(m)] ? heroAnim->motions[size_t(m)]->duration : 0.f;
   }
 
+// (Fix 1694) in a part whose _AI_AniStateAction sits it down: SitGround 79, SitStool 80, SitBench 81, SitThrone 82 (gEAniState
+// 6..9). Roasting (ZS_HangAround_FryMeat: 79, then the action Fry 73) and the waterpipe are such parts - their loops have
+// other motions than sitting, so the port took them for standing ones
+bool World::satAtPart(const Npc& n) const {
+  if(n.walk!=2 || n.rtnStage!=2 || n.rtnSub.empty() || n.rtnTalk) return false;
+  const RtnPart* p = partOf(n.rtnSub);
+  return p!=nullptr && p->ani>=79 && p->ani<=82;
+  }
+
+// (Fix 1332) the way in / out one motion after another, then its loop; false: nothing in the queue
+bool World::routineQueueStep(Npc& n, float dt) {
+  if(n.rtnQueue.empty()) return false;
+  n.rtnQueueT -= dt;
+  if(n.rtnQueueT>0.f) return true;
+  const int done = n.rtnQueue.front();
+  n.rtnQueue.erase(n.rtnQueue.begin());
+  if(n.rtnOutro && done==n.enjoyPut) n.rtnItemsHidden = true;          // put away
+  if(!n.rtnQueue.empty()) {
+    n.action = n.rtnQueue.front();
+    n.rtnQueueT = motionLen(n.action);
+    if(n.action==n.enjoyTake) n.rtnItemsHidden = false;                // taken out
+    }
+  else n.action = n.rtnLoop;
+  return true;
+  }
+
 void World::routineHold(Npc& n, const char* left, const char* right) {
   n.rtnItemL = left ? left : "";
   n.rtnItemR = right ? right : "";
@@ -905,6 +931,22 @@ bool World::routineStep(Npc& n, float dt, bool near) {
   // once / turned and hammered the air): the way out of its part (put away, _End / standing up, as when its time is
   // over, Fix 1332), the talk standing, and after it the same part begun again at its point (its way in, Fix 1332)
   const bool talked = int(&n-npcs.data())==talkNpc;
+  // (Fix 1694) ZS_Talk (0x10024ff0): one seated (AniState 6..9: the ground, a stool, a bench, a throne) who sees the other
+  // does not stand up (no _AI_StandUp) and is not turned (no SetAlignmentTarget), it only looks at him (SetLookAtTarget).
+  // The user: one roasting at the fire got up, turned to the hero and after the talk roasted the air - the way out and in
+  // again, and the place of the meat measured anew while it was sitting down. So it stays as it is, its motion going on.
+  // [nasze] by the user's wish also with the hero behind it (the game: outside IsInFOV it stands up); the thing stays in
+  // the hand (the game: _AI_HoldInventoryItems -1 -1); the head is not turned (the port has no look-at for people)
+  if(talked && satAtPart(n) && n.rtnOutro==0 && n.fight==0 && !n.hostile) {
+    if(!routineQueueStep(n,dt) && n.enjoyPhase>0) { n.enjoyPhase = 0; n.enjoyT = 2.f; n.action = n.rtnLoop; }   // (not chewing on and on)
+    if(!n.talkPoseLogged && onLog) {
+      n.talkPoseLogged = true;
+      onLog("talk: " + n.e.name + " " + n.rtnSub + " seated (AniState 6..9): stays in its pose at " + std::to_string(int(n.pos.x)) + "," +
+            std::to_string(int(n.pos.z)) + ", yaw " + std::to_string(int(n.yaw*57.2958f)) + " deg, motion " + std::to_string(n.action) +
+            " (ZS_Talk 0x10024ff0: no _AI_StandUp, no SetAlignmentTarget, Fix 1694)");
+      }
+    return true;
+    }
   if(talked && !n.rtnTalk && n.rtnStage==2 && !n.rtnSub.empty() && n.walk==2 && n.fight==0 && !n.hostile) {
     n.rtnTalk = true; n.rtnTalkSub = n.rtnSub; n.rtnTalkPoint = n.rtnPoint;
     const size_t outN = routineWayOut(n) ? n.rtnQueue.size() : 0;
@@ -1055,21 +1097,7 @@ bool World::routineStep(Npc& n, float dt, bool near) {
   const RtnPart* part = partOf(n.rtnSub);
   if(part==nullptr) { n.rtnStage = 0; return true; }
   // (Fix 1332) the way in / out one motion after another, then its loop; meanwhile no eating
-  if(!n.rtnQueue.empty()) {
-    n.rtnQueueT -= dt;
-    if(n.rtnQueueT<=0.f) {
-      const int done = n.rtnQueue.front();
-      n.rtnQueue.erase(n.rtnQueue.begin());
-      if(n.rtnOutro && done==n.enjoyPut) n.rtnItemsHidden = true;          // put away
-      if(!n.rtnQueue.empty()) {
-        n.action = n.rtnQueue.front();
-        n.rtnQueueT = motionLen(n.action);
-        if(n.action==n.enjoyTake) n.rtnItemsHidden = false;                // taken out
-        }
-      else n.action = n.rtnLoop;
-      }
-    }
-  else if(n.rtnOutro==0) enjoyStep(n,dt);
+  if(!routineQueueStep(n,dt) && n.rtnOutro==0) enjoyStep(n,dt);
   // (Fix 1334) the smith's hammer on the anvil, the saw in the log: their effects of g3.efm in the loop of the motion,
   // near the hero (within 25 m; see workEffect - when in the loop is GUESSED)
   if(n.rtnQueue.empty() && n.rtnOutro==0 && n.action>0 && n.action==n.rtnLoop && (n.rtnSub=="ZS_Smith_Anvil" || n.rtnSub=="ZS_Woodwork_SawLog")) {

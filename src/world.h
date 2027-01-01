@@ -1060,6 +1060,8 @@ class World {
       for(auto& [t,v]:attackSpots) for(auto& sp:v) sp.taken = -1;   // (Fix 1491)
       for(auto& n:npcs) {
         n.hostile = n.startHostile; n.ally = n.startAlly; n.flee = 0; n.fleePoint = -1; n.militia = n.startMilitia;
+        n.ardeaRetreat = n.fleePointReached = n.fleeViaArdeaGate = n.fleeVengard = false;     // (Fix 1692)
+        n.talkWalk = 0;
         n.fight = 0; n.hp = n.hpMax = 0; n.looted = false; n.armed = false; n.lootMade = false; n.loot.clear();
         n.knocked = n.knockedInCombat = false; n.knockPhase = 0; n.knockTimer = 0; n.hitReq = 0;
         n.partyWaiting = false;
@@ -2206,6 +2208,9 @@ class World {
       bool                                  ardeaRetreat = false;
       bool                                  fleePointReached = false;   // (Fix 1686/1688) out of the village: beyond a gate of Ardea
       bool                                  fleeViaArdeaGate = false;   // on its way to one of the two gates (ardeaGatePoints)
+      bool                                  fleeVengard = false;        // (Fix 1692) beyond the gate: on the road to Vengard (route)
+      int                                   talkWalk = 0;               // (Fix 1694) its walk when the hero began to talk to it (taken up again after)
+      bool                                  talkPoseLogged = false;     // (Fix 1694)
       int                                   fleePoint = -1;
       std::vector<int>                      blockedFleePoints;
       Float3                                fleeProgressOrigin;
@@ -3404,6 +3409,8 @@ class World {
     std::unordered_map<std::string,const GpuMesh*> toolMeshes;
     int                               taskMotion(const Npc& n, const char* act) const;
     bool                              seatedMotion(int m) const;
+    bool                              satAtPart(const Npc& n) const;      // (Fix 1694) in a seated part of its routine (gEAniState 6..9)
+    bool                              routineQueueStep(Npc& n, float dt); // (Fix 1332/1694) the way in, motion after motion
     bool                              seatedAction(const Npc& n) const;   // (Fix 1004) a person's or a kind's   // sitting, lying, kneeling (not a work at a point)
     bool                              zoneStep(Npc& n, float dt, const Float3& hero, bool near);
     bool                              reactStep(Npc& n, float dt, const Float3& hero);   // Fix 808-811: zone 6..8
@@ -3427,6 +3434,22 @@ class World {
     std::vector<FleeSpot>             fleePoints;
     g3::FleePointIndex                fleeIndex;
     std::array<int,2>                  ardeaGatePoints = {-1,-1};
+    // (Fix 1692, ours - the user's wish) where the orcs driven out of Ardea run: Vengard - its middle and its edge (from the
+    // people of its world files), the way by the roads from each gate of Ardea and its length
+    struct VengardRun {
+      bool                                tried = false, ok = false;
+      Float3                              centre;
+      float                               radius = 0;
+      std::array<std::vector<Float3>,2>   way;
+      std::array<float,2>                 len = {-1.f,-1.f};
+      };
+    VengardRun                         vengardRun;
+    bool                               vengardLook();
+    bool                               vengardPick(Npc& n);
+    bool                               beyondArdeaGate(const Float3& p) const;
+    bool                               atVengard(const Npc& n);
+    void                               settleAtVengard(Npc& n, const char* why);
+    bool                               vengardStep(Npc& n, float dt, const Float3& hero, bool near, bool look);
     bool                              fleeIndexDirty = true;
     bool                              fleeWorldDone = false;
     void                              fleePointsWorld();

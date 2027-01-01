@@ -11,6 +11,9 @@ Zasady:
 
 ## Postacie i walka
 
+- Fix 1693 (kompiluje się, w grze nie sprawdzone): żyła siarki / rudy z kilofem – ok. 10 s kopania i dopiero wtedy bryły; przycisk akcji
+  przerywa bez rudy. Także piła przy kłodzie, ruszt, bęben orków, tablica. Log: `PS_Interact_PickOre (0x10072830)` z numerami ruchów
+  `begin / loop`, potem `dug 10 s`. Czy kilof leży w dłoni dobrze, czy słychać uderzenia (`frame effect … pickore`).
 - Fix 1684 (kradzież, log 1.01): kompiluje się, w grze nie sprawdzone. Podnieść bryłę siarki w kopalni pod Geldern przy niewolnikach –
   nikt nie atakuje; w logu `theft: SendPerceptionTakeItem it_sulfurnugget … nobody minds` i `no indoor room with an owner here`, bez
   `theft indoors`. W domu w Geldern przy świadku kradzież nadal działa (`room … SecurityLevel 1; did: […]`). Konsola `theft` w obu
@@ -252,17 +255,18 @@ Zasady:
   stali 20 m od wsi; przyczyna w porcie (własne „bramy Ardei”), poprawione w Fix 1686, test niżej.
 - ~~Fix 1686: po śmierci bossa ocalali orkowie biegają między dwoma miejscami za wsią~~ – zrzut 1.01: jeden krążył po wsi i nie
   szukał bramy; poprawione w Fix 1688.
-- Fix 1688: każdy ocalały ork wybiega ze wsi bramą, a za nią biega między punktami i nie staje. Log: `ZS_Flee_GotoFleePoint to
-  Ardea west/east gate`, `its way: N points …`, `is out of Ardea (Fix 1688)`, potem `no attacker: the nearest …`. Gdy któryś
-  krąży: linie `stalled` i `cannot reach`. Po zapisie i wczytaniu: `ContinueRoutine (0x100a5ea0) of freed Ardea …`.
+- ~~Fix 1688: każdy ocalały ork wybiega ze wsi bramą, a za nią biega między punktami i nie staje. Log: `ZS_Flee_GotoFleePoint to Ardea west/east gate`, `its way: N points …`, `is out of Ardea (Fix 1688)`, potem `no attacker: the nearest …`. Gdy któryś krąży: linie `stalled` i `cannot reach`. Po zapisie i wczytaniu: `ContinueRoutine (0x100a5ea0) of freed Ardea …`.~~ – log 1.01 i użytkownik: naprawione (dalej cel Vengard, Fix 1692).
+- Fix 1692 (kompiluje się, w grze nie sprawdzone): po zwycięstwie w Ardei ocalały ork wychodzi bramą i biegnie do Vengardu. Log:
+  `flee: Vengard (Fix 1692…)` z długością drogi od obu bram, `ZS_Flee_GotoFleePoint to Vengard`, na końcu `at Vengard … its flight is
+  over`. Gdy stoi po drodze: linia `held on the road to Vengard at X,Z`. Jak przyjmą go paladyni z Vengardu – do zobaczenia.
+- Fix 1694 (kompiluje się, w grze nie sprawdzone): zagadać kogoś smażącego przy ognisku, na ławce, na stołku – nie rusza się z
+  miejsca, po rozmowie mięso nadal nad ogniem. Log: `talk: … seated (AniState 6..9): stays in its pose`, `roasting: the meat …`.
 - Fix 1687: zapis wczytany w trakcie walki – muzyka walki gra na ekranie ładowania i jeszcze chwilę po nim, potem ścisza się i
   przechodzi w spokojną. Log: `music: loaded - the sequencer goes on from … fight …`, potem `trigger explore` i `transition …`.
   To samo po śmierci bohatera i przy nowej grze z menu.
-- Fix 1689: nowa gra – muzyka najazdu na Ardeę od pierwszych sekund; walka z każdym przeciwnikiem od razu. Log: `the title goes on in
-  the sequencer from …`, `fragment myrtana_revolution_day_00 … from 9212 ms` (nie 0 ms); `nothing playing - …` tylko wyjątkowo.
-- Fix 1691: po uwolnieniu Ardei bez przycięcia (log: brak `slow part zonesUpdate` powyżej 300 ms; przy ładowaniu `places of the infos and
-  quests: N of M`). Rozmowy zależne od bohatera w pobliżu: log `info: GetDistOwnerToEntity … to PC_Hero`.
-- Fix 1690: w walce słychać ciosy i jęki, bez zawołań; log `svm: the cry of a fight … silent`. Złodziej / intruz i widzowie areny dalej mówią.
+- ~~Fix 1689: nowa gra – muzyka najazdu na Ardeę od pierwszych sekund; walka z każdym przeciwnikiem od razu. Log: `the title goes on in the sequencer from …`, `fragment myrtana_revolution_day_00 … from 9212 ms` (nie 0 ms); `nothing playing - …` tylko wyjątkowo.~~ – log 1.01 i użytkownik: naprawione.
+- ~~Fix 1691: po uwolnieniu Ardei bez przycięcia (log: brak `slow part zonesUpdate` powyżej 300 ms; przy ładowaniu `places of the infos and quests: N of M`). Rozmowy zależne od bohatera w pobliżu: log `info: GetDistOwnerToEntity … to PC_Hero`.~~ – log 1.01 i użytkownik: naprawione.
+- ~~Fix 1690: w walce słychać ciosy i jęki, bez zawołań; log `svm: the cry of a fight … silent`. Złodziej / intruz i widzowie areny dalej mówią.~~ – log 1.01 i użytkownik: naprawione.
 - „Lewy miecz zwisa” przy dwóch broniach 1H – log: linia `hero two 1H in …` (Fix 1175).
 - Strzał w kogoś: kto to `self` i `other` w skrypcie trafienia pociskiem (`docs/walka.md`, wiązanie zgadywane).
 - Nagroda za zadanie z `It_Gold 300`, `GiveXP 50` (Fix 618/620) – sprawdzić w grze.

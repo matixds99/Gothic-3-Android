@@ -87,7 +87,11 @@ Zasady:
 
 - ~~Pochodnia (Fix 1453): ruchy gry z pochodnią (`Hero_Stand_Torch_None_P0_HoldLeft_Begin/End`, `Hero_Stand_Torch_1H_P0..P3_*`, `Hero_Sneak_Torch_None`)~~ – Fix 1454.
 - Pochodnia: picie mikstury z pochodnią (`Hero_Stand_Torch_Potion_*`), pochodnia u NPC w nocy, zapis pochodni w ręce w zapisie gry.
-- Ruchy czynności: żyła rudy, kłoda, bęben, ruszt, beczka, tablica (dziś tylko obrót i efekt od razu).
+- ~~Ruchy czynności: żyła rudy, kłoda, bęben, ruszt, beczka, tablica (dziś tylko obrót i efekt od razu)~~ – beczka Fix 1461, reszta Fix 1693.
+- Kamienna tablica: stany podane w `UseFunc` (port zna tylko `BS_NothingNew`).
+- Patrzenie postaci (`SetLookAtTarget`): siedzący rozmówca w grze obraca głowę do bohatera, port nie.
+- Interpreter DLL: brak importu `PSInteraction::PropertyUseType` (odczyt), woła go `AssessTalk` (log 1.01, `Orc_Scout_06`).
+- Ocalały ork z Ardei zapisany w połowie drogi do Vengardu rusza dalej dopiero, gdy bohater się do niego zbliży.
 - ~~Perki spoza złodziejskich nieobsługiwane w porcie: `Perk_Hunter_1/2`, `Perk_OrcHunter`, `Perk_ImmuneToDisease`~~ – Fix 1467 (łowca: typ pocisku w `GetPlayerSkillDamageBonus`), Fix 1468 (choroba bohatera). ~~Ruch `ZS_PiercedDead` (Fix 1464)~~ – Fix 1465.
 - Rzemiosło: ruchy z bronią w ręku, `End` po zamknięciu okna, dźwięk stołu alchemicznego, jakość poza ostrzeniem.
 - Skrypt przedmiotu (`gCItem_PS::ExecuteScript`: `SetGameEvent`, `RunQuest`, `AddQuestLog` przy użyciu).

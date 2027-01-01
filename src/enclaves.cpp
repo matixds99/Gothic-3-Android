@@ -526,6 +526,8 @@ bool World::fleeFreedArdea(size_t i, const char* why) {
   if(i>=npcs.size() || !(freed || freedKnown)) return false;
   auto& n = npcs[i];
   if(!n.raider || n.e.kind!="orc" || g3::lowerName(n.town)!="ardea" || n.flee!=0 || n.down() || n.knocked || n.off || n.gone) return false;
+  if(n.stayed && !n.followHold) return false;
+  if(atVengard(n)) { settleAtVengard(n,why); return false; }        // (Fix 1692) its flight ended there before the save
   if(onLog) onLog("flee: " + n.e.name + " ContinueRoutine (0x100a5ea0) of freed Ardea, EnclaveStatus 2 -> ZS_Flee (" + why + ", Fix 1686)");
   npcFlee(i,kFleeFromNone,true);
   return n.flee!=0;

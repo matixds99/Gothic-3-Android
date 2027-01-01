@@ -1173,6 +1173,7 @@ class Viewer final : public Tempest::Window {
     void                     useArrive(const World::Focus& f);
     void                     interactUpdate(float dt);
     void                     interactEnd(const std::string& why);
+    std::string              pickOreItems(const World::Focus& f);   // (Fix 1693) GeneratePickOreInventory 0x10072d60
     void                     theftCount(int amount, const std::string& what, long npc = -1, bool looseItem = false);
     void                     itemReceived(const std::string& name);
     std::vector<std::pair<std::string,int>> fryList() const;

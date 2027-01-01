@@ -679,6 +679,7 @@ void World::idleLife(Npc& n, float dt, bool near) {
 // (Fix 1004) of a person or of an orc: the indices of the motions of a kind are of its own list
 bool World::seatedAction(const Npc& n) const {
   if(n.action<=0) return false;
+  if(satAtPart(n)) return true;               // (Fix 1694) roasting and the waterpipe too
   if(n.e.kind.empty()) return seatedMotion(n.action);
   auto kind = kindMotions.find(n.e.kind);
   if(kind==kindMotions.end()) return false;
