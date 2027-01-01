@@ -472,7 +472,7 @@ Spis sekcji: Walka: śmierć, ogłuszenie, ciosy, wartości · Statusy i ochrony
   portu. Od Fix 1140 bez drugiego liczenia, gdy strefy startu i celu leżą w różnych sieciach (status 9).
 
 ## Prawo i porządek: przestępstwa, kradzież, pokoje, miasta
-- **[nasze]** (Fix 904–905, 1314) Skrzynia bez strefy SI z właścicielem nadal ma naszą regułę zastępczą: kto ją widzi z 10 m, atakuje (powód 5). Skrypt gry (`IsBotheredByPlayerTheftOf` 0x10030840) tam nikogo nie wzywa. Taka sama reguła dla przedmiotów (Fix 1349) usunięta w Fix 1684.
+- **[nasze]** (Fix 904–905, 1314) Skrzynia bez strefy SI z właścicielem nadal ma naszą regułę zastępczą: kto ją widzi z 10 m, atakuje (powód 5). Skrypt gry (`IsBotheredByPlayerTheftOf` 0x10030840) tam nikogo nie wzywa. Zostaje na życzenie użytkownika (1.01) – nie usuwać. Taka sama reguła dla przedmiotów (Fix 1349) usunięta w Fix 1684.
 - **[nasze]** (Fix 1348) Podpowiedzi wymagań po odpowiedziach na wieści strażnika (przekupstwo/tłumaczenie/prowokacja) i brak „Koniec” w tej chwili rozmowy (odczyt `ChildMode` – zgadywany).
 - **[zgad]** (Fix 1347) Odpowiedzi bohatera na wieści strażnika (`DIA_BRIBE`/`DIA_EXCUSE`/`DIA_PROVOKE`) pokazywane tylko w rozmowie ze strażnikiem albo szefem (`NpcType` 1/2).
 - **[zgad]** (Fix 1346) Z ważnych rozmów bohatera (`PC_Hero`, typ 1) do każdej postaci dołączane są tylko te z warunkiem 31/32 (wieści o przestępstwach). Co dokładnie `GetInfoList` dołącza – nieodczytane.
