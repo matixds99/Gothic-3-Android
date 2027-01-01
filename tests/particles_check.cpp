@@ -2,7 +2,9 @@
 // blood and sparks of the fight (the kind of values those templates hold, written here by hand), thrown, falling,
 // dying on the ground, their quads and batches. Prints what happened; exit 1 on failure.
 #include "particles.h"
+#include "splash.h"
 
+#include <algorithm>
 #include <cmath>
 #include <cstdio>
 
@@ -141,5 +143,27 @@ int main() {
     expect(c.at(0.25f,0)>0.99f && std::fabs(c.at(0.75f,0)-0.5f)<1e-3f,"curve linear between keys");
   }
   std::printf(failed ? "%d failed\n" : "all passed\n",failed);
+  // (Fix 1681) the splash of the water: its emitters start (one without a texture name does not), the drops go up about as
+  // high as meant and are back in the water, all of it is gone after a few seconds; a dive is more than a step
+  {
+    size_t most[3] = {};
+    for(int k=0; k<3; ++k) {
+      const auto set = fx::makeSplash(fx::Splash(k));
+      fx::Particles sp;
+      const uint32_t ids[3] = {sp.start(set.drops,0,{0,0,0},7),sp.start(set.spray,1,{0,0,0},8),sp.start(set.foam,1,{0,0,0},9)};
+      expect(ids[0]!=0 && ids[1]!=0 && ids[2]!=0,"Fix 1681: the emitters of a splash start");
+      float high = 0, last = 0;
+      for(int i=0; i<60*6; ++i) {
+        sp.update(1.f/60.f,nullptr);
+        most[k] = std::max(most[k],sp.size());
+        for(auto& e:sp.emitters())
+          if(e.id==ids[0]) for(auto& q:e.slots) if(!q.dead) { high = std::max(high,q.pos.y); if(q.pos.y>0.f) last = float(i)/60.f; }
+        }
+      const float meant[3] = {50,110,210};
+      expect(high>meant[k]*0.7f && high<meant[k]*1.1f,"Fix 1681: the drops go as high as meant");
+      expect(last<1.6f && sp.size()==0 && sp.emitterCount()==0,"Fix 1681: the splash is over");
+      }
+    expect(most[0]<most[1] && most[1]<most[2] && most[2]<160,"Fix 1681: a step, a body, a dive");
+  }
   return failed ? 1 : 0;
   }

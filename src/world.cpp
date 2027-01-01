@@ -2803,7 +2803,12 @@ void World::updatePrecipitation(float dt, const Float3& cam) {
   }
 
 void World::drawParticles(Encoder<CommandBuffer>& enc, const RenderPipeline (&pso)[2][2],
-                          const Mat4& viewProj, const Float3& camPos, uint8_t frame) {
+                          const Mat4& viewProj, const Float3& camPos, uint8_t frame, int part, const ZBuffer* sceneDepth) {
+  auto& buf = partVbo[frame%partVbo.size()];
+  if(part!=2) {                 // (Fix 1680) the second part of the frame: built with the first (one buffer a frame)
+  partVerts.clear();
+  partBatches.clear();
+  partMarks = 0;
   const bool rain = precipTex>=0 && precip.alive()>0;
   const bool ribbons = trailRibbonSlot>=0 && std::any_of(projectiles.begin(),projectiles.end(),
                                                          [](const Projectile& p) { return p.trailCount>0 && !p.stuck; });
@@ -2821,6 +2826,7 @@ void World::drawParticles(Encoder<CommandBuffer>& enc, const RenderPipeline (&ps
       for(auto& b:partBatches) b.first += dv.size();
       partVerts.insert(partVerts.begin(),dv.begin(),dv.end());
       partBatches.insert(partBatches.begin(),db.begin(),db.end());
+      partMarks = db.size();
       }
     }
   if(rain) {
@@ -2835,20 +2841,25 @@ void World::drawParticles(Encoder<CommandBuffer>& enc, const RenderPipeline (&ps
   if(blades) appendWeaponTrails();
   if(partVerts.empty())
     return;
-  auto& buf = partVbo[frame%partVbo.size()];
   // One buffer per frame in flight, sized for the effects, rain and projectile ribbons.
   const size_t most = (fx::Particles::kMax+kTrailQuads+kWeaponTrailQuads+size_t(std::max(0,precip.setupOf().maxParticles)))*6+kDecalVerts+kPrintVerts;
   if(buf.size()<most)
     buf = device.vbo(Tempest::BufferHeap::Upload,std::vector<g3::Vertex>(most));
+  buf.update(partVerts.data(),0,std::min(partVerts.size(),buf.size())*sizeof(g3::Vertex));
+  }
   const size_t n = std::min(partVerts.size(),buf.size());
-  buf.update(partVerts.data(),0,n*sizeof(g3::Vertex));
+  const size_t from = part==2 ? partMarks : 0, to = part==1 ? partMarks : partBatches.size();
+  if(n==0 || from>=to)
+    return;
   struct { float vp[16]; } push = {};
   std::memcpy(push.vp,viewProj.m,64);
-  for(auto& b:partBatches) {
+  for(size_t i=from; i<to; ++i) {
+    const auto& b = partBatches[i];
     if(b.first>=n) break;
     const size_t count = std::min(b.count,n-b.first);
     enc.setPipeline(pso[b.added ? 1 : 0][b.depthTest ? 0 : 1]);
     enc.setBinding(0,*partTextures[size_t(b.texture)]);
+    if(sceneDepth!=nullptr) enc.setBinding(1,*sceneDepth,Tempest::Sampler::nearest(Tempest::ClampMode::ClampToEdge));
     enc.setPushData(push);
     enc.draw(buf,b.first,count);
     }
@@ -11621,6 +11632,10 @@ bool World::stepEffect(const char* kind, int gait, bool right, const Float3& fee
     if(hero && onLog && !heroInWaterLogged) onLog("hero steps in water: " + std::to_string(int(wy-feet.y)) + " cm deep (floor material Water)");
     if(hero) heroInWaterLogged = true;
     m = 3;
+    // (Fix 1681, ours) a foot that runs throws the water up (the game: the sound of the step alone); not where it is under
+    // more than a metre of it, nor far from the hero
+    if((gait==1 || gait==2) && wy-feet.y<100.f && (feet-heroAt).length()<3500.f)
+      waterSplash(Float3{feet.x,wy,feet.z},0,std::string(hero ? "the hero" : "a person") + (gait==2 ? " sprints" : " runs") + " in water");
     }
   else if(hero) heroInWaterLogged = false;
   const char* mat = m<21 ? names[m] : nullptr;

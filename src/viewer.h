@@ -143,6 +143,7 @@ class Viewer final : public Tempest::Window {
     Tempest::RenderPipeline  psoSkin, psoShadowSkin;   // (Fix 1063) the people skinned on the graphics card
     Tempest::RenderPipeline  psoOpaque, psoOpaqueInst, psoOpaqueSkin;   // (Fix 1241) mesh.frag without discard
     Tempest::RenderPipeline  psoFire;
+    Tempest::RenderPipeline  psoParticleOver[2][2]; // (Fix 1680) the same in the pass of the water, over it
     Tempest::RenderPipeline  psoParticle[2][2];     // the particles of the effects: [blended, added][depth test, none]
     Tempest::RenderPipeline  psoSky;
     Tempest::RenderPipeline  psoUi;
@@ -1398,6 +1399,8 @@ class Viewer final : public Tempest::Window {
     // 2 swimming (7); the surface over him (valid while heroWater > 0)
     int      heroWater  = 0;
     float    heroWaterY = 0;
+    uint64_t splashAt = 0;        // (Fix 1681) when he last came into the water with a splash
+    float    waveHeight() const;  // (Fix 1680) where the emitters of his waves are
     // (Fix 1618) gCCharacterMovement_PS::SetEffectsByMode (Game.dll 0x100e7c50): the runtime effect of swimming (7:
     // eff_ani_swim_waves_01) / wading (10: eff_ani_wade_waves_01) on him, the one before stopped at each change of the mode
     std::vector<uint32_t> waveFx;

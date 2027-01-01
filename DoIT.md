@@ -1174,8 +1174,8 @@ Spis sekcji: Walka: śmierć, ogłuszenie, ciosy, wartości · Statusy i ochrony
   **[brak]** ruch `Entity1` przy `SaySound`.
 - ~~**[brak]** Dźwięk pływania `eff_ani_swim_sound_01` (wyzwalacz w DLL nieodczytany; nie dodano zgadywanego czasu).~~
   – Fix 1617: efekt klatek ruchu (jeśli ruch pływania go ma – log `frame effect`); fale `SetEffectsByMode` – Fix 1618.
-- **[zgad]** (Fix 1618) Fale przy pływaniu/brodzeniu: emitery na powierzchni wody pod bohaterem (gra: przesunięcie
-  −128 / 113 cm od początku encji); dźwięki efektu czasu trwania (runtime) nieodtwarzane; u NPC brak (port nie każe im pływać).
+- **[zgad]** (Fix 1618) Fale przy pływaniu/brodzeniu: brodzenie – emitery na powierzchni wody pod bohaterem (gra: przesunięcie
+  113 cm od początku encji, 0x103084c8); pływanie jak w grze od Fix 1680 (−128 cm od stóp + 285 cm z szablonu = 2 cm nad taflą); dźwięki efektu czasu trwania (runtime) nieodtwarzane; u NPC brak (port nie każe im pływać).
 - ~~**[brak]** Kto uruchamia `eff_voi_fight_stumble_01..03` (stęknięcia przy zachwianiu) i `eff_ani_eat_*`/`drink_*`:
   tych nazw nie ma w `Script_Game.dll` ani `Game.dll` – pewnie zdarzenia ruchów `.xmot`, nieczytane.~~ – Fix 1617
   (efekty klatek z nagłówka `.xmot`, `UpdateFrameEffects` 0x1002eff0).
@@ -1446,6 +1446,9 @@ podniesione przedmioty, sektory historii). Zgadywane: `QuickSlot` 1..9 → miejs
 - **[nasze]** Fix 1525: szybki łup skrzyni bez animacji klęczenia, wieka i klucza; broń przy ciele w promieniu 100 cm.
 - **[brak]** Fix 1526: nowa gra przywraca stan portu, ale nie wczytuje świata od nowa jak `gCWorld::RestartWorld`. Coś, co trzymamy na postaciach poza listami z Fix 1518/1526/1527, mogłoby zostać z poprzedniej gry. Przy następnym takim zgłoszeniu szukać w `World::startPlaces` / `Viewer::resetMemories`.
 - Fix 1673 **[nasze]** (prośba użytkownika): fale morza (8 długości 1–29 m, do 130 cm, ostre grzbiety), piana, prześwit grzbietów, iskry słońca, kolory głębi (światło na dnie i zmarszczki jezior usunięte w Fix 1675). Powierzchnia modelu jest najwyższym miejscem fal; linia horyzontu i gra (pływanie, głębokość) zostają przy płaskiej tafli. Morze rozpoznawane po `ocean` albo `water_sea` w nazwie materiału.
+- Fix 1682 **[nasze]**: piana morza (czoło fali przy głębokości 1,5–25 cm, okres ok. 8 s, rwane płaty na grzbietach); gra nie ma piany na morzu.
+- Fix 1681 **[nasze]** (prośba użytkownika): plusk wody – krople, mgiełka, piana (`src/splash.h`: 50 / 110 / 210 cm w górę; próg biegu 280 cm/s, upadku 200 cm/s, od 15 cm głębokości), dźwięk `eff_ani_dropinwater_01` przy upadku do płytkiej wody, liczba kręgów. Gra ma dźwięki kroków i `ZS_DiveIn` oraz fale `SetEffectsByMode`.
+- Fix 1680 **[nasze]**: cząsteczki za taflą (pod wodą, za wodospadem) są przez nią zasłonięte w całości, bo rysują się po wodzie.
 - Fix 1675 **[zgad]** / **[nasze]**: jednostki z Fix 1672 są już odczytane. Zostało: znak kąta obrotu map fal; dno przechodzi przez jedną przezroczystość (średnia z trzech barw), liczoną dla przeciętnego gruntu, bo obraz pod wodą jest już po krzywych; niebo w odbiciu to gradient portu, nie kopuła gry; mapy fal rzeki na materiałach `eCShaderDefault` z wodą w nazwie (`River_02`…`26`, `Oasis`, `Water`); zielonkawy kolor głębi jezior i granat morza.
 - Fix 1676 **[brak]**: głębia siatek `…depth…` nie bierze udziału w liczeniu brzegu wody; encje z `Enabled` / `RenderingEnabled` 0 w pliku są rysowane (log `entity … RenderingEnabled 0`).
 - Biel fal przyboju na morzu (Fix 1679) **[zgad]**: jasność to `Specular` × `DirLight.colSpecular`; `Engine.dll` 0x10241e80 tylko przepisuje kolor z opisu światła, a miejsce, gdzie ten opis powstaje (czy z `Intensity`), nie jest znalezione. Port mnoży przez `Intensity`.

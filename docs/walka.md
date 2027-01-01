@@ -2351,6 +2351,10 @@ kategorii (czasy z `.rdata`, kategorie nieodczytane – port ich nie stosuje).
 - `SetEffectsByMode` (0x100e7c50): tryb 12 `eff_ani_slide_<materiał>` (zapasowo `_earth_01`), 7
   `eff_ani_swim_waves_01` (przesunięcie y −128), 10 `eff_ani_wade_waves_01` (y 113 albo `max(SwimDepth − 50, 85)`).
   Te efekty są tylko wizualne (w `g3.efm` bez dźwięku).
+- Wysokość fal pływania (Fix 1680): przesunięcie (0, −128, 0) (0x103084cc) + `StartLocationOffset` szablonu (0, 285, 0) = 157 cm
+  nad stopami; przy `SwimDepth` 155 to 2 cm nad taflą, czyli początkiem encji są stopy. Brodzenie: 113 (0x103084c8; NPC
+  `SwimDepth` − 50, nie mniej niż 85, 0x103084c0 / 0x10308278) + 5 cm z szablonu; `SetOffset` nie jest wołany
+  nigdzie indziej niż przy zmianie trybu, więc jak fale trafiają na taflę płytszej wody, nie wiadomo.
 - `gCAmbientSequencer::UpdateWaterSounds` (Game.dll 0x101bab90): odległość od oceanu to
   `max(0, odległość XZ od środka − promień)`; dla rzek stosunek odległości 3D do `1,25 × promień`. Gdy aktywne:
   `water_coast_01.ogg` przy odległości < 10000 cm, głośność `(1 − d/10000) × 0,3`;

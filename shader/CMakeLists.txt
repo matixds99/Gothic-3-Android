@@ -36,6 +36,14 @@ foreach(VAR GRASS GRASS_DEPTH)
     COMMAND ${GLSLANGVALIDATOR} -V -DG3_${VAR} "${CMAKE_CURRENT_SOURCE_DIR}/mesh.frag" -o ${OUT})
   list(APPEND SPRV ${OUT})
 endforeach()
+# (Fix 1680) the particles drawn in the pass of the water, over it: tested against the depth of the solid world too
+set(OUT "${CMAKE_CURRENT_BINARY_DIR}/sprv/particle_over.frag.sprv")
+add_custom_command(
+  OUTPUT  ${OUT}
+  DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/particle.frag"
+  COMMAND ${CMAKE_COMMAND} -E make_directory "${CMAKE_CURRENT_BINARY_DIR}/sprv/"
+  COMMAND ${GLSLANGVALIDATOR} -V -DG3_OVER_WATER "${CMAKE_CURRENT_SOURCE_DIR}/particle.frag" -o ${OUT})
+list(APPEND SPRV ${OUT})
 
 add_custom_command(
   OUTPUT  ${HEADER} ${CPP}

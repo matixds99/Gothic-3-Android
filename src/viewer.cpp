@@ -224,6 +224,7 @@ Viewer::Viewer(Device& device, World* world, const Float3& start, float startYaw
   {
     auto pvs = device.shader(AppShader::particle_vert_sprv.data,AppShader::particle_vert_sprv.len);
     auto pfs = device.shader(AppShader::particle_frag_sprv.data,AppShader::particle_frag_sprv.len);
+    auto pos = device.shader(AppShader::particle_over_frag_sprv.data,AppShader::particle_over_frag_sprv.len);
     for(int added=0; added<2; ++added)
       for(int depth=0; depth<2; ++depth) {
         RenderState sp = sf;
@@ -231,6 +232,7 @@ Viewer::Viewer(Device& device, World* world, const Float3& start, float startYaw
         if(!added) sp.setBlendDest(RenderState::BlendMode::OneMinusSrcAlpha);
         if(depth) sp.setZTestMode(RenderState::ZTestMode::Always);
         psoParticle[added][depth] = device.pipeline(Topology::Triangles,sp,pvs,pfs);
+        psoParticleOver[added][depth] = device.pipeline(Topology::Triangles,sp,pvs,pos);
         }
   }
 
@@ -1237,13 +1239,21 @@ void Viewer::tickWalk(float dt, float mx, float mz, bool run) {
           if(world->onLog) world->onLog(std::string("PS_Swim: HoldStacks(-1,-1)") + (emptied ? ", the weapon put back" : ", hands already empty"));
           }
         endSlide("into the water");
+        // (Fix 1681, ours) he runs into it: the water he pushes up
+        if(heroWater==0 && onGround && dt>1e-5f) {
+          const float speed = Float3{heroPos.x-before.x,0,heroPos.z-before.z}.length()/dt;
+          if(speed>280.f && Application::tickCount()-splashAt>1500) {
+            splashAt = Application::tickCount();
+            world->waterSplash(Float3{heroPos.x,wy,heroPos.z},1,"the hero runs into the water, " + std::to_string(int(speed)) + " cm/s");
+            }
+          }
         heroWater = w;
         }
       if(inWater) heroWaterY = wy;
       if(heroWater!=waveFxMode) heroWaveEffect(heroWater);
       // (Fix 1618) the waves go along with him, on the surface of the water [zgad: the place - see heroWaveEffect]
       if(!waveFx.empty())
-        for(uint32_t id:waveFx) world->moveParticles(id,Float3{heroPos.x,heroWaterY,heroPos.z});
+        for(uint32_t id:waveFx) world->moveParticles(id,Float3{heroPos.x,waveHeight(),heroPos.z});
     }
     heroJumped = false;
     if(heroWater==2) {
@@ -1315,8 +1325,19 @@ void Viewer::tickWalk(float dt, float mx, float mz, bool run) {
       // (200: the gCCharacterMovement_PS of nearly all templates; the hero's own not read): the splash where the feet
       // go through the surface, then he swims (heroWater, the next frame)
       float wy = 0;
-      if(fallSpeed>0 && world->waterHeight(heroPos.x,heroPos.z,heroPos.y,wy) && y<=wy && heroPos.y>wy &&
-         (!hasGround || wy-g>=swimDepth)) {
+      const bool meets = fallSpeed>0 && world->waterHeight(heroPos.x,heroPos.z,heroPos.y,wy) && y<=wy && heroPos.y>wy;
+      // (Fix 1681, ours) the water he falls into splashes, deep or not (from 15 cm): his feet go through the surface here
+      if(meets && (!hasGround || wy-g>=15.f) && fallSpeed>200.f) {
+        const bool deep = !hasGround || wy-g>=swimDepth;
+        splashAt = Application::tickCount();
+        world->waterSplash(Float3{heroPos.x,wy,heroPos.z},deep || fallSpeed>900.f ? 2 : 1,
+                           "the hero falls into water " + (hasGround ? std::to_string(int(wy-g)) + " cm deep" : std::string("without a floor")) +
+                           " at " + std::to_string(int(fallSpeed)) + " cm/s");
+        // the sound of ZS_DiveIn in shallow water too, where g3.efm has no landing in water [ours: the game has it only for deep]
+        if(!deep && wy-g>=40.f && !world->hasEffect("eff_step_human_land_water_01"))
+          world->startEffect("eff_ani_dropinwater_01",Float3{heroPos.x,wy,heroPos.z},"ours: the hero fell into shallow water (Fix 1681)");
+        }
+      if(meets && (!hasGround || wy-g>=swimDepth)) {
         const bool fx = world->startEffect("eff_ani_dropinwater_01",Float3{heroPos.x,wy,heroPos.z},"ZS_DiveIn: the hero fell into deep water");
         if(world->onLog) world->onLog("hero dives in: water " + (hasGround ? std::to_string(int(wy-g)) + " cm deep" : std::string("without a floor")) +
                                       (fx ? "" : ", no eff_ani_dropinwater_01"));
@@ -1506,6 +1527,17 @@ void Viewer::drawShadows(Encoder<CommandBuffer>& enc, SceneUbo& s) {
     }
   s.hdr2[1] = 1.f/float(sceneW); s.hdr2[2] = 1.f/float(sceneH);   // (Fix 1047) of the 3D picture
   s.horizon[3] = L.day;
+  // (Fix 1681) white water in this light, as shader/water.frag has the foam and common.glsl toneMap brings it on the screen
+  if(world!=nullptr) {
+    const float c = sun.y*1.7320508f, d = std::clamp(sun.y*1.6f,0.f,1.f);
+    float rgb[3];
+    for(int i=0; i<3; ++i) {
+      const float e = L.ambient[i]+L.backLight[i]*(1.f-c)+L.sunLight[i]*(1.f+c)+L.sunColor[i]*d;
+      rgb[i] = 0.66f*std::max(e,0.f);
+      if(s.hdr2[3]>0.5f) rgb[i] = std::pow(std::max(1.f-std::exp(-s.hdr[0]*rgb[i]),1e-5f),s.hdr[1]);
+      }
+    world->setSplashLight(rgb);
+    }
   s.camera[0] = camPos.x; s.camera[1] = camPos.y; s.camera[2] = camPos.z;
   s.params[0] = clock;
   s.params[1] = (world!=nullptr && settings.shadows>0) ? 1.f : 0.f;
@@ -2176,7 +2208,10 @@ void Viewer::render() {
     if(world!=nullptr && !film) {
       const Float3 fw = forward();
       world->drawFires(enc,psoFire,vp,camPos,normalize(cross(Float3{0,1,0},fw)),clock);
-      world->drawParticles(enc,psoParticle,vp,camPos,frame);
+      // (Fix 1680) with water in sight only the marks here (they lie on the bottom too), the particles after the water: it
+      // is drawn later and they write no depth - the waves round one who wades, the rain and the smoke before a lake or the
+      // sea were painted over by it
+      world->drawParticles(enc,psoParticle,vp,camPos,frame,world->waterSeen ? 1 : 0);
       }
     profSplit.effects += usSince(tD); tD = pclk::now();
     // (Fix 1262) the occlusion grid of this frame from the depth of the solid world (before the water: its own depth)
@@ -2200,6 +2235,7 @@ void Viewer::render() {
       enc.setFramebuffer({{target,Tempest::Preserve,Tempest::Preserve}},
                          {zbufferWater,0.f,Tempest::Discard});
       world->draw(enc,pso,psoWater,vp,camPos,drawDistance(),sceneUbo[frame],shadowMap,&zbuffer);
+      world->drawParticles(enc,psoParticleOver,vp,camPos,frame,2,&zbuffer);     // (Fix 1680)
       }
     else if(world!=nullptr && !film)
       ++world->waterPassesLeftOut;
@@ -10021,6 +10057,14 @@ void Viewer::slideUpdate(float dt, const Float3& dir, float len, bool hasGround)
   else if(slopeAng<10.f)    endSlide("ground flatter than 10 deg");
   }
 
+// (Fix 1680) swimming: the template of eff_ani_swim_waves_01 starts its waves 285 cm over its emitter and the offset of
+// SetEffectsByMode is -128: 157 cm over his feet, which hang SwimDepth (155) under the surface - 2 cm over the water. Put
+// on the surface as before they were 285 cm up in the air. Wading: on the surface (the template: + 5 cm); the game's
+// 113 + 5 cm over the feet would be the surface only in water of that depth - how it follows the depth is not read
+float Viewer::waveHeight() const {
+  return waveFxMode==2 ? heroWaterY-heroMove.swimDepth-128.f : heroWaterY;
+  }
+
 // (Fix 1618) gCCharacterMovement_PS::SetEffectsByMode (Game.dll 0x100e7c50), called when the movement mode changes: the
 // runtime effect started before (its name kept at +0x3d8) is stopped (StopRuntimeEffect); then mode 7 (swimming), only for
 // the player (property set 0x16): StartRuntimeEffect eff_ani_swim_waves_01 with the offset (0, -128, 0) (0x103084cc);
@@ -10037,7 +10081,7 @@ void Viewer::heroWaveEffect(int mode) {
   waveFxMode = mode;
   const char* name = mode==2 ? "eff_ani_swim_waves_01" : mode==1 ? "eff_ani_wade_waves_01" : nullptr;
   bool ok = false;
-  if(name) ok = world->startEffect(name,Float3{heroPos.x,heroWaterY,heroPos.z},
+  if(name) ok = world->startEffect(name,Float3{heroPos.x,waveHeight(),heroPos.z},
                                    std::string("SetEffectsByMode ") + (mode==2 ? "7 (swim)" : "10 (wade)"),false,&waveFx);
   if(world->onLog)
     world->onLog(std::string("SetEffectsByMode (0x100e7c50, Fix 1618): ") + (had ? "the effect before stopped, " : "") +

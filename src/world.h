@@ -38,6 +38,7 @@
 #include "combat/combat_system.h"
 #include "combat/body_shape.h"
 #include "particles.h"
+#include "splash.h"
 #include "precipitation.h"
 #include "g3/navmap.h"
 #include "g3/rules.h"
@@ -1152,7 +1153,13 @@ class World {
     // the particles of the effects (src/particles.h, Fix 494): by batch, each with the texture of its template and
     // the pipeline of its DrawStyle and DepthTest (pso[blended, added][depth test, none]); after the flames
     void drawParticles(Tempest::Encoder<Tempest::CommandBuffer>& enc, const Tempest::RenderPipeline (&pso)[2][2],
-                       const Mat4& viewProj, const Float3& camPos, uint8_t frame);
+                       const Mat4& viewProj, const Float3& camPos, uint8_t frame, int part = 0,
+                       const Tempest::ZBuffer* sceneDepth = nullptr);
+    // (Fix 1680) part: 0 all of them, 1 only the marks on the surfaces (before the water), 2 the rest (in the pass of the
+    // water, after it: sceneDepth and the pipelines of shader/particle.frag with G3_OVER_WATER)
+    // (Fix 1681) the water splashes at a place of its surface (src/splash.cpp): 0 a step, 1 a body, 2 a dive
+    void waterSplash(const Float3& at, int kind, const std::string& why);
+    void setSplashLight(const float* rgb);
     // rain and snow (src/precipitation.h, Fix 511): the world's eCPrecipitation_PS, given the values of the weather
     // state whose blend is over 0.5 (factor (blend-0.5)*2; nullptr: none), moved round the camera
     void setPrecipitation(const g3::WeatherStates* s, float factor, bool clear = false);
@@ -2976,6 +2983,15 @@ class World {
     fx::Particles                     particles;          // of the effects started (g3.efm, eCParticle_PS)
     std::vector<g3::Vertex>           partVerts;
     std::vector<fx::Particles::Batch> partBatches;
+    size_t                            partMarks = 0;      // (Fix 1680) the first batches: the marks on the surfaces
+    // (Fix 1681) src/splash.cpp
+    std::array<fx::SplashSet,3>       splashSet;
+    std::array<g3::ParticleTemplate,3> splashRing;
+    Tempest::Texture2d                splashTex;
+    int                               splashSlot = -1, splashRingSlot = 0;
+    bool                              splashReady = false, splashRings = false;
+    float                             splashLight[3] = {0.8f,0.8f,0.8f};
+    std::set<std::string>             splashLogged;
     std::array<Tempest::VertexBuffer<g3::Vertex>,2> partVbo;   // per frame in flight
     fx::Precipitation                 precip;             // rain and snow (eCPrecipitation_PS)
     Tempest::Texture2d                 trailRibbon, trailDot;

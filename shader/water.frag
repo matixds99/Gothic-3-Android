@@ -83,6 +83,17 @@ vec2 bumpOf(vec4 c, float kind) { return (mod(kind, 2.0) > 0.5 ? c.rg : c.ag) * 
 // the picture as the port has it on the screen (the curves of IP_HDRI.fx and of the options)
 vec3 curve(vec3 c) { return gammaRamp(toneMapFrag(c)); }
 
+// (Fix 1682, ours) the grain of the foam, 0..1: three layers of noise, each turned; those finer than a few pixels left out
+float froth(vec2 p, float foot) {
+  const mat2 r = mat2(1.9, 1.5, -1.5, 1.9);
+  float v = vnoise(p) * 0.44;
+  p = r * p + 5.3;
+  v += mix(0.5, vnoise(p), clamp(1.6 - foot * 6.0, 0.0, 1.0)) * 0.32;
+  p = r * p + 9.1;
+  v += mix(0.5, vnoise(p), clamp(1.6 - foot * 14.0, 0.0, 1.0)) * 0.24;
+  return v;
+  }
+
 void main() {
   // the frame of the surface from its texture coordinates (the game: the normal and the tangents of the mesh); before any
   // branch, for the derivatives
@@ -201,17 +212,32 @@ void main() {
     vec2  fine = vec2(vnoise(P.xz * 0.11 + t * 1.1), vnoise(P.xz * 0.11 - t * 1.3 + 31.0)) - 0.5;
     vec3  rs   = reflect(-v, normalize(n + vec3(fine.x, 0.0, fine.y) * 0.10 * clamp(1.0 - foot / 25.0, 0.0, 1.0)));
     color += sunColor * (pow(max(dot(rs, sunDir), 0.0), 520.0) * 2.2);
+    // (Fix 1682) how much foam a place has (0..1) eats into a cloud of fine noise: full where there is much, torn patches
+    // and single flakes where it goes. Before: lines of noise, a net over the waves
+    vec2  q   = P.xz + nb * 9.0;
+    float fr  = froth(q * 0.021 + t * vec2(0.05, -0.04), foot * 0.021);
+    float big = vnoise(P.xz * 0.0016 + t * vec2(0.035, 0.02));
+    float much = 0.0;
     if(tall > 0.05) {
-      vec2  q  = P.xz * 0.0075 + nb * 0.05;
-      float a1 = 1.0 - abs(vnoise(q * vec2(1.0, 2.3) + t * 0.05) * 2.0 - 1.0);
-      float a2 = 1.0 - abs(vnoise(q * 3.1 - t * 0.09 + 7.0) * 2.0 - 1.0);
-      float web = pow(a1, 5.0) * 0.6 + pow(a1 * a2, 4.0) * 1.1;
-      foam = clamp(smoothstep(0.52, 0.86, top) * web * 1.5 + smoothstep(0.80, 0.98, top) * (0.35 + 0.65 * a2), 0.0, 1.0) * tall;
+      // only some of the crests break, and what they leave lies behind them in streaks along the wind
+      float brk = smoothstep(0.42, 0.72, big);
+      vec2  al  = vec2(dot(q, vec2(0.94, 0.34)), dot(q, vec2(-0.34, 0.94)));
+      float str = vnoise(al * vec2(0.0035, 0.017) + 11.0);
+      much = (smoothstep(0.58, 0.95, top) * (0.26 + 0.36 * brk) + smoothstep(0.30, 0.75, top) * brk * smoothstep(0.40, 0.85, str) * 0.30) * tall;
       }
-    float fn   = vnoise(P.xz * 0.035 + vec2(t * 0.4, -t * 0.25)) * 0.6 + vnoise(P.xz * 0.09 - t * 0.6) * 0.4;
-    float band = 1.0 - smoothstep(0.0, 30.0 * (1.0 + 0.6 * sin(t * 0.8 + P.x * 0.004)), depth);
-    foam = max(foam, band * smoothstep(0.38, 0.78, fn + band * 0.3) * 0.9 * (1.0 - clamp(dist / 6000.0, 0.0, 1.0)));
-    foam *= 0.85;
+    // the shore: the water runs up and back, each stretch of it in its own time; a thicker seam at its front, the foam
+    // left behind it thinning out to the deep. It ends before the sheet of the water does: no straight edge on the sand
+    float near = 1.0 - clamp(dist / 9000.0, 0.0, 1.0);
+    if(depth < 90.0 && near > 0.0) {
+      float w1  = vnoise(P.xz * 0.0042 + 3.0), w2 = vnoise(P.xz * 0.019 - t * 0.05);
+      float run = 0.5 + 0.5 * sin(t * 0.75 + w1 * 9.0);
+      float lim = 1.5 + 15.0 * run + 9.0 * w2;                                             // the front lies this deep now (cm)
+      float in1 = smoothstep(lim * 0.35, lim, depth);
+      float sm  = in1 * (1.0 - smoothstep(lim, lim + 9.0 + 8.0 * w2, depth));
+      float wake = in1 * (1.0 - smoothstep(lim, lim + 42.0, depth));
+      much = max(much, (sm * 0.70 + wake * 0.44 * (1.0 - 0.4 * run)) * near);
+      }
+    foam = smoothstep(0.94 - much, 1.42 - much, fr + 0.10) * min(much * 2.2, 1.0) * (0.62 + 0.38 * fr) * 0.95;
     color   = mix(color, vec3(0.62, 0.66, 0.68) * light, foam);
     through *= 1.0 - foam;
     a = max(a, foam);
