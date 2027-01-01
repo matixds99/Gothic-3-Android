@@ -1,7 +1,6 @@
 #include "g3/effects.h"
 #include "g3/audio_emitter.h"
 #include "g3/animation.h"
-#include "g3/quill_sound.h"
 
 #include <cmath>
 #include <cstdio>
@@ -227,17 +226,5 @@ int main() {
     okSound = okSound && plays==1;
     std::printf("%s eCAudioEmitter_PS of a template, its loudness and repeats (Fix 1708)\n",okSound ? "[ok]  " : "[FAIL]");
   }
-  // the sound of a quest done: a whole .wav (the sizes of its headers), loud enough, silent at its end, the same every time
-  const auto q = g3::quillWav();
-  uint32_t riffSize = 0, dataSize = 0;
-  std::memcpy(&riffSize,q.data()+4,4); std::memcpy(&dataSize,q.data()+40,4);
-  int peak = 0, last = 0;
-  for(size_t i=44; i+1<q.size(); i+=2) {
-    int16_t v = 0; std::memcpy(&v,q.data()+i,2);
-    peak = std::max(peak,std::abs(int(v)));
-    if(i+2*2000>q.size()) last = std::max(last,std::abs(int(v)));
-    }
-  const bool okQuill = riffSize+8==q.size() && dataSize+44==q.size() && q.size()>2*44100 && q.size()<8*44100 && peak>20000 && last==0 && q==g3::quillWav();
-  std::printf("%s the quill of a quest done (Fix 1714)\n",okQuill ? "[ok]  " : "[FAIL]");
-  return ok && okFx && okSound && okQuill ? 0 : 1;
+  return ok && okFx && okSound ? 0 : 1;
   }

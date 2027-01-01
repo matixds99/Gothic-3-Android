@@ -12,7 +12,6 @@
 #include "g3/rules.h"
 #include "g3/pcsave.h"
 #include "g3/bookstand.h"
-#include "g3/quill_sound.h"
 
 #include <Tempest/Application>
 #include <Tempest/Log>
@@ -11215,7 +11214,7 @@ bool Viewer::questStatus(const std::string& quest, int to, const std::string& wh
     printGameMessage(text("GO_QuestSuccess","Zadanie wypełnione") + ": " + questTitle(quest),1);
     // (Fix 1235) [nasze] a sound for a quest done (then the one of the level up): the game plays no sound here
     // (gCQuest_PS::SetStatus / PrintGameMessage have none) - the user's wish
-    // (Fix 1714) now a quill writing, as the entry of the log of Gothic 2 had
+    // (Fix 1715) now the jingle of the game (updateQuestSound)
     questSoundPending = true;
     if(d!=nullptr) {
       // PoliticalSuccess + Amount (the fame of the side up, to 100 at most; GO_PoliticalFame_<side>, message 11),
@@ -16501,45 +16500,53 @@ void Viewer::drawEffects(bool draw) {
     playSfx(draw ? "sfx_ani_fight_draw_sword_" : "sfx_ani_fight_undraw_sword_",heroPos);
   }
 
-// (Fix 1714, ours: the player's wish) the sound of a quest done: a quill writing. Gothic 3 has none among its files and the one of
-// Gothic 2 may not go with the port: computed (g3::quillWav), or the player's own file beside the log (Gothic3Android/zadanie.wav or
-// .ogg; the LogEntry.wav of his own Gothic 2 under its own name too)
+// (Fix 1715, ours: the player's wish) the sound of a quest done: sfx_event_jingle_01.ogg of Gothic 3 (it lies beside the one of the
+// level up and nothing read of the game plays it), or the player's own file beside the log (Gothic3Android/zadanie.wav or .ogg; the
+// LogEntry.wav of his own Gothic 2 under its own name too)
 void Viewer::updateQuestSound() {
   if(!questSoundPending || !sound || world==nullptr)
     return;
-  questSoundPending = false;
-  std::string what;
+  constexpr const char* file = "sfx_event_jingle_01.ogg";
+  auto log = [this](const std::string& s) { if(world->onLog) world->onLog("quest sound: " + s + " (Fix 1715)"); };
   try {
-    if(!questSound) {
-      if(!saveDir.empty())
+    if(!questSound && !questSoundJob.valid()) {
+      std::vector<uint8_t> data;
+      if(!saveDir.empty() && !questSoundOwnBad)
         for(const char* n:{"zadanie.wav","zadanie.ogg","LogEntry.wav","LOGENTRY.WAV","logentry.wav"}) {
           const auto f = std::filesystem::path(saveDir)/n;
           std::error_code ec;
           if(!std::filesystem::is_regular_file(f,ec) || std::filesystem::file_size(f,ec)>8u*1024u*1024u) continue;
           std::ifstream in(f,std::ios::binary);
-          std::vector<uint8_t> d((std::istreambuf_iterator<char>(in)),std::istreambuf_iterator<char>());
-          try {
-            MemReader rd(d.data(),d.size());
-            auto s = std::make_unique<Sound>(rd);
-            if(!s->isEmpty()) { questSound = std::move(s); what = std::string("the player's ") + n; break; }
-            }
-          catch(const std::exception& e) { if(world->onLog) world->onLog(std::string("quest sound: ") + n + ": " + e.what()); }
+          data.assign(std::istreambuf_iterator<char>(in),std::istreambuf_iterator<char>());
+          questSoundName = n;
+          break;
           }
-      if(!questSound) {
-        const auto d = g3::quillWav();
-        MemReader rd(d.data(),d.size());
-        questSound = std::make_unique<Sound>(rd);
-        what = "the port's own quill (no zadanie.wav / .ogg in Gothic3Android)";
-        }
+      if(data.empty()) { data = world->readFile(file); questSoundName = file; }
+      if(data.empty()) { questSoundPending = false; log(std::string("missing ") + file); return; }
+      questSoundJob = decodeLater(std::move(data));
+      return;
       }
-    if(questSound->isEmpty()) return;
+    if(!questSound) {
+      if(!isReady(questSoundJob)) return;
+      std::string err = "cannot decode";
+      try { questSound = questSoundJob.get(); } catch(const std::exception& e) { err = e.what(); }
+      if(!questSound || questSound->isEmpty()) {
+        questSound.reset();
+        log(questSoundName + ": " + err);
+        if(questSoundName==file) questSoundPending = false;
+        else                     questSoundOwnBad = true;      // the one of the game in place of it
+        return;
+        }
+      log("playing " + questSoundName + ", " + std::to_string(questSound->timeLength()) + " ms");
+      }
+    questSoundPending = false;
     questSoundEffect = sound->load(*questSound);
     questSoundEffect.setVolume(volOf(3));
     questSoundEffect.play();
-    if(!what.empty() && world->onLog) world->onLog("quest sound: " + what + ", " + std::to_string(questSound->timeLength()) + " ms (Fix 1714)");
     }
   catch(const std::exception& e) {
-    if(world->onLog) world->onLog(std::string("quest sound: ") + e.what());
+    questSoundPending = false;
+    log(e.what());
     }
   }
 

@@ -13,7 +13,9 @@ Zasady:
 
 - Fix 1713 (kompiluje się, w grze nie sprawdzone): ognik w domu, na podwórku i w Reddock niczego nie bierze; poza osadą, siarkę w kopalni i rośliny na
   dworze bierze dalej. Log: `wisp: leaves <rzecz>, someone's: in the room … / where <kto> sleeps (… cm)`. Czy nie zostawia za dużo (podwórka miast).
-- Fix 1714 (kompiluje się, w grze nie sprawdzone): ukończone zadanie = skrobanie pióra, awans jak dotąd. Log: `quest sound: …, 2075 ms`.
+- ~~Fix 1714: skrobanie pióra przy ukończonym zadaniu~~ – odrzucone przez użytkownika, usunięte w Fix 1715.
+- Fix 1715 (kompiluje się, w grze nie sprawdzone): ukończone zadanie = dżingiel `sfx_event_jingle_01.ogg` (czy pasuje), awans jak dotąd. Log:
+  `quest sound: playing …, … ms`.
 - Fix 1711–1712 (kompiluje się, w grze nie sprawdzone): łuk i kusza bez krzyżyka; z dobytą bronią nad przyciskiem strzału przycisk z obrazkiem
   i liczbą strzał, stuknięcie daje następny rodzaj, także w trakcie naciągania (strzała na cięciwie zmienia się od razu); po schowaniu broni
   znika; wybór wraca po wczytaniu. Log: `ranged: the button of the kinds of ammunition: … -> …; in the bag: …`.

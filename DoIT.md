@@ -867,7 +867,7 @@ Spis sekcji: Walka: śmierć, ogłuszenie, ciosy, wartości · Statusy i ochrony
   Bez nich: znak namalowany rozpoznawany po kolorach (próg 0,08 zgadnięty), a nienamalowany stoi w środku ludzi miasta.
   Pozycje okienka miejsca z reputacją pod zegarem (Y 532 / 566) wzięte z nagrania.
 - **[nasze]** (Fix 1229, 1234) Złota ramka wokół znaku wybranego miejsca.
-- **[nasze]** (Fix 1235, 1714) Dźwięk przy ukończonym zadaniu – życzenie użytkownika: wyliczone skrobanie pióra albo plik gracza
+- **[nasze]** (Fix 1235, 1715) Dźwięk przy ukończonym zadaniu – życzenie użytkownika: `sfx_event_jingle_01.ogg` z gry albo plik gracza
   `Gothic3Android/zadanie.wav`. Gra przy zmianie stanu zadania nie odtwarza dźwięku.
 - **[nasze]** Fix 1189: przy powalonym (nieprzytomnym) albo martwym bohaterze wszystkie przyciski i pasek szybkiego wyboru są
   zablokowane i wyszarzone, działa tylko pauza (reguła użytkownika; na PC klawisze po prostu nic nie robią w

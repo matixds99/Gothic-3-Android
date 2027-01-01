@@ -1196,7 +1196,10 @@ class Viewer final : public Tempest::Window {
     std::unique_ptr<Tempest::Sound> levelUpSound;
     Tempest::SoundEffect     levelUpEffect;
     bool                     levelUpPending = false;
-    std::unique_ptr<Tempest::Sound> questSound;          // (Fix 1714) a quill writing, for a quest done
+    std::unique_ptr<Tempest::Sound> questSound;          // (Fix 1715) for a quest done: the jingle of the game or the player's own file
+    std::future<std::unique_ptr<Tempest::Sound>> questSoundJob;
+    std::string              questSoundName;
+    bool                     questSoundOwnBad = false;   // the player's file could not be read
     Tempest::SoundEffect     questSoundEffect;
     bool                     questSoundPending = false;
     void                     updateQuestSound();
