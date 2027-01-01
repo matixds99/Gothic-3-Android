@@ -278,6 +278,9 @@ int main(int argc, char** argv) {
       fs::create_directories(user/"saves",ec);
       const fs::path probe = user/"Gothic3-log.txt";
       if(!ec) {
+        // (Fix 1756) the log of the last run kept: started again after it closed, the reason was overwritten
+        fs::rename(probe,user/"Gothic3-log-poprzedni.txt",ec);
+        ec.clear();
         if(FILE* f = std::fopen(probe.string().c_str(),"w")) {
           {
           LogHold hold;
@@ -310,6 +313,12 @@ int main(int argc, char** argv) {
         log("cannot make ",user.string(),": ",ec.message());
         moveLogToDownload("the folder of the game cannot be made");
         }
+    }
+    // (Fix 1756) how the last run ended, as Android saw it (LifecycleLog.java)
+    {
+      std::ifstream in(appDir/"lifecycle-last.txt");
+      std::string   line;
+      while(in && std::getline(in,line)) if(!line.empty()) log("last run: ",line);
     }
     try {
       step = "reading the archives";

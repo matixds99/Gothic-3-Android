@@ -72,6 +72,12 @@ public final class LauncherActivity extends Activity {
     @Override
     protected void onCreate(Bundle saved) {
         super.onCreate(saved);
+        // (Fix 1756) an APK opened by "Open" of the installer: the icon of the phone then puts a second launcher over the running game
+        // instead of showing it (Android compares the intents) - this one goes away and the game is seen again
+        if(!isTaskRoot() && Intent.ACTION_MAIN.equals(getIntent().getAction()) && getIntent().hasCategory(Intent.CATEGORY_LAUNCHER)) {
+            finish();
+            return;
+        }
         GameActivity.fullScreen(getWindow());
         installCrashLog();
 
@@ -127,6 +133,8 @@ public final class LauncherActivity extends Activity {
     @Override
     protected void onResume() {
         super.onResume();
+        if (isFinishing())
+            return;             // (Fix 1756)
         starting = false;       // back from the game: the button again
         refresh();
     }

@@ -20,6 +20,7 @@ public class GameActivity extends NativeActivity {
 
   @Override
   protected void onCreate(Bundle state) {
+    LifecycleLog.begin(this);          // (Fix 1756) before super: the engine, started there, reads the file of the last run
     Tts.init(this);
     super.onCreate(state);
     // (Fix 1755) the screen stays on while the game is shown: a talk, a film or the tests (minutes without a touch) let it
@@ -33,6 +34,55 @@ public class GameActivity extends NativeActivity {
     super.onWindowFocusChanged(focus);
     if(focus)
       hideBars(getWindow());
+    }
+
+  /** (Fix 1756) The back gesture or button: Android ended the activity (the launcher lies under it), and the game with it. Now the
+   *  game is minimized, as by the home gesture; whether it waits or closes then is the option Minimalizowanie gry (Viewer::windowLost) */
+  @Override
+  @SuppressWarnings("deprecation")
+  public void onBackPressed() {
+    LifecycleLog.note("back: the game minimized");
+    moveTaskToBack(true);
+    }
+
+  @Override
+  protected void onResume() {
+    super.onResume();
+    LifecycleLog.note("onResume");
+    WaitService.stop(this);
+    }
+
+  @Override
+  protected void onPause() {
+    LifecycleLog.note("onPause, finishing " + isFinishing());
+    if(!isFinishing())
+      WaitService.start(this);
+    super.onPause();
+    }
+
+  @Override
+  protected void onStop() {
+    LifecycleLog.note("onStop");
+    super.onStop();
+    }
+
+  @Override
+  protected void onDestroy() {
+    LifecycleLog.note("onDestroy, finishing " + isFinishing() + ", changing configurations " + isChangingConfigurations());
+    WaitService.stop(this);
+    super.onDestroy();
+    }
+
+  @Override
+  protected void onUserLeaveHint() {
+    LifecycleLog.note("onUserLeaveHint (home, the list of applications or a gesture)");
+    super.onUserLeaveHint();
+    }
+
+  @Override
+  public void onTrimMemory(int level) {
+    LifecycleLog.note("onTrimMemory " + level);
+    super.onTrimMemory(level);
     }
 
   /** Over the whole screen, also under the cut-out of the camera (the launcher uses it too) */

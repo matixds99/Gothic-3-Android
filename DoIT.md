@@ -380,7 +380,7 @@ Spis sekcji: Walka: śmierć, ogłuszenie, ciosy, wartości · Statusy i ochrony
 
 - **[zgad]** (Fix 1321) Ogniska mają kolizję: ścianę o promieniu 100 cm wokół środka, od −40 do +140 cm. Siatki ognisk nie mają
   części stałej, a jakiego kształtu używa gra, nie odczytano. Bohater piecze z odległości 203 cm (gCNavOffset_PS).
-- **[nasze]** (Fix 1755) Opcja „Minimalizowanie gry” i niegasnący ekran – życzenie użytkownika, nie usuwać. W tle port nie robi automatycznego zapisu.
+- **[nasze]** (Fix 1755–1756) Opcja „Minimalizowanie gry”, usługa czekającej gry (`WaitService`) i niegasnący ekran – życzenie użytkownika, nie usuwać. W tle port nie robi automatycznego zapisu.
 - **[nasze]** (Fix 1752–1753) Dwie osoby siedzące nie bliżej niż 130 cm od siebie (punkty gry przy ognisku Hamlara są co najmniej 186 cm od siebie);
   przyjaciele mają miejsca z fabuły portu, nie z rutyny, więc pierwszeństwo mają oni, a mieszkaniec szuka innego punktu. W grze wygrywa ten, kto był pierwszy.
 - **[nasze]** (Fix 1321) Gorn przy ognisku Hamlara siedzi na ziemi, tak jak chciał użytkownik. Na PC stał (`ZS_HangAround_Stand`) i rozmawiał z FreeSlave_05.

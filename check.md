@@ -304,9 +304,13 @@ Zasady:
 - ~~Fix 1692~~ – użytkownik i log: orkowie biegną do Vengardu. Było: po zwycięstwie w Ardei ocalały ork wychodzi bramą i biegnie do Vengardu. Log:
   `flee: Vengard (Fix 1692…)` z długością drogi od obu bram, `ZS_Flee_GotoFleePoint to Vengard`. Gdy stoi po drodze: linia `held on the
   road to Vengard at X,Z`.
-- Fix 1755 (kompiluje się, na telefonie nie sprawdzone): wyjść do ekranu głównego i wrócić, otworzyć wiadomość, zgasić i zapalić ekran – w menu,
+- Fix 1756 (na telefonie nie sprawdzone): „Minimalizowanie gry” = tak, potem gest „wstecz”, ekran główny, lista aplikacji, wiadomość, zgaszony ekran – po
+  każdym powrót do gry. Przy „nie” gra ma się zamknąć. Gdyby nadal się zamykała: uruchomić ją jeszcze raz i przysłać log – linie `last run: …` mówią,
+  kto ją zamknął (`LOW_MEMORY` – brak pamięci, `CRASH_NATIVE` – błąd, `USER_REQUESTED` – zamknięta z listy aplikacji, `onPause, finishing true` – „wstecz”),
+  i `Gothic3-log-poprzedni.txt`.
+- Fix 1755 (test użytkownika: gra nadal się zamykała, druga część w Fix 1756): wyjść do ekranu głównego i wrócić, otworzyć wiadomość, zgasić i zapalić ekran – w menu,
   w grze, podczas wczytywania i filmu; gra wraca z obrazem i dźwiękiem w tym samym miejscu. Log: `background: the window goes away - the game waits`,
-  `the window is back, the swapchain made anew WxH`. Opcja „zamyka grę” zamyka ją. Gdy brakuje obu linii, a gra zniknęła po długim czasie w tle –
+  `the window is back, the swapchain made anew WxH`. Opcja „nie” zamyka ją. Gdy brakuje obu linii, a gra zniknęła po długim czasie w tle –
   zamknął ją Android z braku pamięci (tego port nie zatrzyma). Jeśli gra zamyka się bez minimalizowania: log i `settings.ini.crashed` od testera.
 - Fix 1754 (kompiluje się, test bez gry przechodzi, w grze nie sprawdzone): po zwycięstwie w Ardei każdy ocalały ork wybiega jedną z bram; nikt nie
   stoi pod palisadą ani na sianie. Log: `exits of Ardea: squares … to the west gate N, to the east gate M … ms` – gdy N albo M to 0, kolizja

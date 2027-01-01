@@ -16262,7 +16262,7 @@ void Viewer::paintOptions(Painter& p) {
       add("Wskazówki",onoff,&st.hints,ActHints);
       add("Quickloot",{"nie","tak"},&st.quickLoot,ActQuickLoot);
       add("Blokada celu w walce",onoff,&st.focusLock,ActFocusLock);     // (Fix 1751) ours, asked for
-      add("Minimalizowanie gry",{"zamyka grę","gra czeka w tle"},&st.background,ActBackground);   // (Fix 1755) ours, asked for
+      add("Minimalizowanie gry",{"nie","tak"},&st.background,ActBackground);   // (Fix 1755, 1756) ours, asked for; "nie": it closes
       add("Drużyna przy teleporcie",{"zostaje (jak w grze)","idzie z bohaterem"},&st.partyTeleport,ActPartyTeleport,true);
       break;
     case 6:
