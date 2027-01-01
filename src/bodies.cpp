@@ -6,6 +6,7 @@
 #include "world_local.h"
 #include "combat/body_shape.h"
 #include "debuglog.h"
+#include "grounding.h"
 
 #include <algorithm>
 #include <cmath>
@@ -149,15 +150,27 @@ void World::separateNpcs(const Float3& hero) {
       CVec dir;
       const float push = -bodyGap(outlineOf(p),outlineOf(q),dir);
       if(push<=0.f) continue;
-      const float mp = pushWeight(p), mq = pushWeight(q);
-      if(mp<=0 && mq<=0) continue;
+      float mp = pushWeight(p), mq = pushWeight(q);
+      if(mp<=0 && mq<=0) {
+        // [ours] two standing deep in one another (put there by the port, in the game their bodies never get so far): apart
+        const bool seated = (p.walk==2 && p.action>0) || (q.walk==2 && q.action>0);
+        if(push<25.f || seated || int(closeBodies[a])==talkNpc || int(closeBodies[b])==talkNpc) continue;
+        mp = mq = 0.2f;
+        }
       const float wp = mp/(mp+mq), wq = 1.f-wp;
       // a little a frame (no jump of the whole overlap at once)
       const float pmax = std::min(push,maxPush);
       if(wp>0 && shove(p,-dir.x*pmax*wp,-dir.z*pmax*wp)) placeNpc(p);
       if(wq>0 && shove(q, dir.x*pmax*wq, dir.z*pmax*wq)) placeNpc(q);
       }
-    // the hero: pushed off him
+    // (Fix 1757) one standing against whom the hero runs stays where he is: the hero stops or slides along him (bodyInWay)
+    if(onLog && !soul.active && p.fight!=1 && pushStill.size()<12 && pushWeight(p)<=0.f && std::fabs(p.pos.y-hero.y)<170.f) {
+      CVec dir;
+      if(bodyGap(heroOutline(hero),outlineOf(p),dir)<2.f && pushStill.insert(closeBodies[a]).second)
+        onLog("bodies: the hero against " + (p.title.empty() ? p.e.name : p.title) + ", who " + (p.walk==2 && p.action>0 ? "sits, lies or works" : "stands") +
+              " (" + p.task + "): not pushed - CanBePushedWhileIdle 0, ProcessControledMovements 0x100e2390 (Fix 1757)");
+      }
+    // the hero: one walking is pushed off him
     // (the ghost of a soul travel is in collision group 0x10, MagicSoulTravel: he passes through people)
     if(!soul.active && pushWeight(p)>0 && std::fabs(p.pos.y-hero.y)<170.f) {
       CVec dir;
@@ -175,14 +188,15 @@ void World::separateNpcs(const Float3& hero) {
     }
   }
 
-// the one standing gives way less than the one walking into it: one talking to the hero not at all, one standing
-// still (not fighting) little - the walker goes round (a slave pushed Hamlar a metre away from the hero)
+// one standing does not give way to the one walking into it, the walker goes round (a slave pushed Hamlar a metre away from the
+// hero); nor one talking to the hero, whatever he does
 float World::pushWeight(const Npc& n) const {
   if(n.e.kind.empty() && n.walk==2 && n.action>0) return 0.f;    // sitting, sleeping
   if(talkNpc>=0 && size_t(talkNpc)<npcs.size() && &n==&npcs[size_t(talkNpc)]) return 0.f;
   if(n.defender && n.fight==0 && n.walk==2 && (n.pos-hamlarPost).length()<25.f) return 0.f;
-  if(n.moveSpd<20.f) return 0.2f;
-  return 1.f;
+  // (Fix 1757) before: one standing gave way a fifth, and the shove itself counted as its walking (the speed is measured from
+  // the way made) - the hero moved whoever he ran against, one at a fire off his place beside it
+  return movement::pushShare(n.fight==1,n.stepped && animTick-n.stepTick<=2,n.moveSpd);
   }
 
 bool World::bodyInWay(const Float3& from, const Float3& to, float radius, Float3& away, std::string& who) const {
@@ -319,7 +333,8 @@ void World::partsApart(float dt) {
     Npc& p = npcs[closeBodies[a]];
     if(p.hitCaps.empty() || p.down() || !p.ch) continue;
     const float reachP = 200.f+std::max(p.bodyFront,p.bodyBack)+personRadius(p);
-    if(!heroCaps.empty() && !soul.active && pushWeight(p)>0.f) {
+    // (a creature by the hero also while it stands: its head goes back out of him, Fix 1667; people only on their way or fighting)
+    if(!heroCaps.empty() && !soul.active && (creature(p) || pushWeight(p)>0.f)) {
       const float dx = p.pos.x-heroAt.x, dz = p.pos.z-heroAt.z;
       if(dx*dx+dz*dz<reachP*reachP) {
         const PartsTouch t = partsDepth(p.hitCaps,heroCaps,creature(p),3.f,12.f);

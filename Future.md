@@ -9,6 +9,7 @@ Zasady:
 
 ## Zgłoszenia z gry (otwarte)
 
+- Skóra postaci: światło przenikające (`SubSurface` z `eCShaderSkin`), potrzebny wzór z `ge_default.fx`. Twarze ruszają się tylko w rozmowie (Fix 1062); mruganie nieodczytane.
 - ~~Wygląd NPC: twarze i włosy~~ (Fix 1368: postacie fabularne z `sysdyn` dostają swoje części – wariant twarzy, włosy, brodę; test w `check.md`).
 - ~~Woda: wzór shadera `ge_water.fx`~~ (Fix 1675). Zostało: załamanie dna na falach (`Distortion`, potrzebna kopia obrazu) i kopuła nieba gry w odbiciu (`eCColorSrcSkydomeSampler`). Nasze fale nie podnoszą linii horyzontu, łodzi ani pływających.
 - ~~Plusk (Fix 1681): powalone i martwe ciała, stworzenia, wrzucone przedmioty i strzały (`eff_col_arrow_water_01`) wpadają do wody bez rozbryzgu.~~ Fix 1683. Zostało: kręgi nie załamują odbicia w tafli; pociski czarów i ptaki ze stad bez plusku; strzała leci pod wodą bez hamowania, a broń tonie od razu na dno (czy w grze tafla zatrzymuje pocisk, nieodczytane); pliki `VFX_Env_Watersplashes_01` (kafelki deszczu z gry) nieobejrzane.
@@ -133,7 +134,7 @@ Zasady:
 - Cząstki (Fix 1459, odczytane, nieodgrywane): `BlendBetweenSubdivisions` (płynne przejście klatek), `UseRotationFrom`, `UseRevolution` (+ `RevolutionCenterOffset`, `RevolutionsPerSecond`), `StretchToEmitter`, `VelocityDirectionFrom` – działanie z Engine.dll `eCParticle_PS::Spawn` 0x10150530 / `Update` 0x101509f0.
 - ~~Światło wypalone w wierzchołkach (`vCol1 × 4`) – Fix 1392/1393: kolory `.xlmp` dla każdego postawionego obiektu (GUID encji z komórki).~~
 - Obrazki lightmap typu Mixed (`eCLightmapBitmap`: kawałki tekstury na współrzędnych lightmapy, `CreateLightmapUVGroups`) – w nich większość światła ścian lochów (`…SP01_S01_01`: 4079 obrazków); kierunek padania światła (`vTex7`, połysk ze światła statycznego).
-- ~~Rim light (`XFX_PS_RIMLIGHT`)~~ (Fix 1391; bez koloru skóry); połysk od świateł punktowych.
+- ~~Rim light (`XFX_PS_RIMLIGHT`)~~ (Fix 1391, kolor skóry Fix 1759); połysk od świateł punktowych.
 - ~~Chmury (grubość, kolor) z `WeatherStates.g3ws`~~ – Fix 1620 (kolor i krycie; tekstury chmur encji `eCSkydome_PS` nieczytane). Glow: ~~`Render.HDRGlowIntensity` dalej nieużywany~~ (Fix 1621: `Render.HDRGlow*` to bloom przy HDR); `GlowIntensity` stanów pogody dalej nieużywany.
 - Tekstury chmur nieba (`eCSkydome_PS`: `CloudTexture1/2`, `CloudSize1/2`, `CloudDirection`) – gdzie leży encja nieba (lista `probki.py`).
 - Burza piaskowa Varantu i mgła z cząsteczkami.

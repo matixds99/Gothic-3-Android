@@ -83,6 +83,8 @@ struct MatBlock {
   float       color[3] = {1,1,1};
   float       alpha = 1;
   int         enableSpec = -1;       // EnableSpecular (the shader): -1 not in this block
+  bool        enableRim = false;     // (Fix 1759) eCShaderSkin: EnableRimLighting, RimColor, RimPower
+  float       rim[4] = {0,0,0,0};
   std::string names;                 // its first property names (log)
   };
 
@@ -93,6 +95,9 @@ void notePropName(MatBlock& b, std::string_view n) {
 void notePropValue(MatBlock& b, std::string_view name, const uint8_t* data, uint32_t size) {
   notePropName(b,name);
   if(name=="EnableSpecular" && size>=1)  b.enableSpec = data[0]!=0 ? 1 : 0;
+  else if(name=="EnableRimLighting" && size>=1) b.enableRim = data[0]!=0;
+  else if(name=="RimColor" && size>=12)  std::memcpy(b.rim,data+size-12,12);
+  else if(name=="RimPower" && size==4)   std::memcpy(&b.rim[3],data,4);
   else if(name=="Color" && size>=12)     { std::memcpy(b.color,data+(size>=16 && size!=12 ? size-12 : 0),12); b.hasColor = true; }
   else if(name=="Alpha" && size==4)      { std::memcpy(&b.alpha,data,4); b.hasAlpha = true; }
   }
@@ -112,6 +117,10 @@ void readSpecular(const std::vector<uint8_t>& d, const std::vector<MatBlock>& bl
   if(shader==nullptr) return;
   ret.hasEnableSpecular = true;
   ret.enableSpecular    = shader->enableSpec==1;
+  // (Fix 1759) eCShaderSkin::OnNotifyPropertyValueChangedExitEx (0x10255b60): with EnableRimLighting and a RimColor that is
+  // not black the shader gets bRimLightSkin 1 and (RimColor, RimPower), else the rim light of the options
+  if(ret.shaderClass=="eCShaderSkin" && shader->enableRim && (shader->rim[0]!=0 || shader->rim[1]!=0 || shader->rim[2]!=0))
+    std::memcpy(ret.skinRim,shader->rim,sizeof(ret.skinRim));
   // the proxy indices of Specular and SpecularPower (GetProxyNameAt: eCShaderDefault 0x102437b0 and eCShaderSkin
   // 0x10255690: 3, 4 of 7; eCShaderLeaf 0x102578a0: 1, 2 of 4)
   const bool leaf = ret.shaderClass=="eCShaderLeaf";
@@ -210,6 +219,7 @@ struct GraphElem {
 
 int graphProxies(const std::string& cls, uint16_t ver) {
   if(cls=="eCShaderDefault")       return ver>1 ? 7 : 6;   // Read 0x10243ca0: Distortion from version 2
+  if(cls=="eCShaderSkin")          return 7;               // (Fix 1758) Read 0x10255ce0: as above, the seventh SubSurface
   if(cls=="eCColorSrcCombiner")    return 2;               // Read 0x102653a0
   if(cls=="eCColorSrcBlend")       return 3;               // Color1, Color2, Blend (GetProxyAt 0x10264420)
   if(cls=="eCColorSrcSampler")     return 1;               // the texture coordinates
@@ -220,34 +230,55 @@ int graphProxies(const std::string& cls, uint16_t ver) {
   return 0;
   }
 
+// (Fix 1758) tableAt 0: the other serialization (499 of the 1150 materials) - the same elements, every name written in its
+// place (u16 length, its letters) instead of the u16 of the string table
 std::vector<GraphElem> readGraph(const std::vector<uint8_t>& d, const std::vector<std::string>& S, size_t tableAt) {
   std::vector<GraphElem> out;
+  const bool inl = tableAt==0;
+  if(inl) tableAt = d.size();
   auto u16at = [&](size_t a) { return uint16_t(d[a] | d[a+1]<<8); };
   auto u32at = [&](size_t a) { uint32_t v = 0; std::memcpy(&v,d.data()+a,4); return v; };
+  auto nameAt = [&](size_t& at, std::string& name) {     // the name at 'at', which then stands behind it
+    if(at+2>tableAt) return false;
+    const uint16_t v = u16at(at);
+    at += 2;
+    if(!inl) { if(v>=S.size()) return false; name = S[v]; return true; }
+    if(v>200 || at+v>tableAt) return false;
+    name.assign(reinterpret_cast<const char*>(d.data()+at),v);
+    at += v;
+    return true;
+    };
+  std::string cls;
   for(size_t h=1; h+17<tableAt; ++h) {
-    if(d[h]!=1 || d[h+1]!=1 || d[h+2]!=0 || d[h+3]!=1 || d[h+6]!=1 || d[h+7]!=0 || d[h+8]!=0) continue;
-    const uint16_t ci = u16at(h+4);
-    if(ci>=S.size() || u16at(h+9)!=u16at(h+11)) continue;
-    const std::string& cls = S[ci];
+    if(d[h]!=1 || d[h+1]!=1 || d[h+2]!=0 || d[h+3]!=1) continue;
+    size_t q = h+4;
+    if(!nameAt(q,cls) || q+11>tableAt || d[q]!=1 || d[q+1]!=0 || d[q+2]!=0 || u16at(q+3)!=u16at(q+5)) continue;
     if(!(cls.starts_with("eCColorSrc") || cls.starts_with("eCTexCoordSrc") || cls.starts_with("eCShader"))) continue;
     GraphElem e;
     e.cls  = cls;
-    e.body = h+17;
-    e.end  = e.body+u32at(h+13);
+    e.body = q+11;
+    e.end  = e.body+u32at(q+7);
     if(e.end>tableAt || e.end<e.body+36) continue;
     std::memcpy(e.guid,d.data()+e.end-36,16);
     // its properties
     size_t p = e.body;
+    if(inl) {                              // there the name of the class once more, a GUID and four bytes stand before them
+      std::string again;
+      if(!nameAt(p,again) || again!=cls || p+26>e.end) continue;
+      p += 20;
+      }
     if(u16at(p)==0x1E) {
       const uint32_t n = u32at(p+2);
       p += 6;
       for(uint32_t k=0; k<n && p+10<=e.end; ++k) {
-        const uint16_t ni = u16at(p), ti = u16at(p+2);
-        const uint32_t sz = u32at(p+6);
+        std::string nm, type;
+        size_t x = p;
+        if(!nameAt(x,nm) || !nameAt(x,type) || x+6>e.end) break;
+        const uint32_t sz = u32at(x+2);
+        p = x-4;                             // (so the numbers of the property stand at p+6 and p+10 as with the table)
         const uint8_t* v = d.data()+p+10;
-        if(ni<S.size() && p+10+sz<=e.end) {
-          const std::string& nm = S[ni];
-          if(nm=="ImageFilePath" && sz==2 && u16at(p+10)<S.size()) e.image = S[u16at(p+10)];
+        if(size_t(sz)<=e.end-p-10) {
+          if(nm=="ImageFilePath") { size_t y = p+10; nameAt(y,e.image); }
           else if(nm=="Direction" && sz==8) std::memcpy(e.dir,v,8);
           else if(nm=="Rate" && sz==4) std::memcpy(&e.rate,v,4);
           else if(nm=="CombinerType" && sz==6) std::memcpy(&e.combiner,v+2,4);
@@ -267,12 +298,10 @@ std::vector<GraphElem> readGraph(const std::vector<uint8_t>& d, const std::vecto
             }
           if(cls=="eCColorSrcCubeSampler") {
             e.props += (e.props.empty() ? "" : " ") + nm + "=";
-            if(sz==2 && u16at(p+10)<S.size()) e.props += S[u16at(p+10)];
+            if(sz==2 && !inl && u16at(p+10)<S.size()) e.props += S[u16at(p+10)];
             else if(sz==4) { char b[32]; uint32_t iv; float fv; std::memcpy(&iv,v,4); std::memcpy(&fv,v,4); std::snprintf(b,sizeof(b),"%u/%.3g",iv,double(fv)); e.props += b; }
             else e.props += std::to_string(sz) + "B";
-            if(nm=="ImageFilePath" && sz==2 && u16at(p+10)<S.size()) e.image = S[u16at(p+10)];
             }
-          (void)ti;
           }
         p += 10+sz;
         }
@@ -476,6 +505,59 @@ void readWaterShader(const std::vector<uint8_t>& d, const std::vector<std::strin
       if(k<2 && lower(i).find("normal")!=std::string::npos) { w.tex[k].image = imageStem(i); w.tex[k].worldUv = true; ++k; }
     if(k==2) w.mix[0] = 0.5f;
     }
+  }
+
+// (Fix 1758) the Specular of eCShaderDefault / eCShaderSkin out of a combiner "( a * b )" (CombinerType 2) of pictures and
+// constants - most materials of people, armour, wood and stone. It was "another source" and no gloss was drawn: people and
+// their armour looked matt as clay. The constants go together into one colour, the picture stays the map with its channel;
+// one picture twice (the diffuse x its own alpha) gives the map its second channel. Anything else stays as it was, named
+struct SpecProduct {
+  float       color[3] = {1,1,1};
+  std::string image[2];
+  int         chan[2] = {-1,-1};           // -1 rgb
+  int         pictures = 0;
+  };
+
+bool specFactor(const std::vector<GraphElem>& G, const GraphElem::Proxy& p, SpecProduct& out, int depth) {
+  const GraphElem* e = graphFind(G,p);
+  if(e==nullptr || depth>4) return false;
+  const int ch = p.comp>=2 && p.comp<=5 ? int(p.comp)-2 : -1;
+  if(e->cls=="eCColorSrcConstant") {
+    for(int k=0; k<3; ++k) out.color[k] *= ch==3 ? e->alpha : ch>=0 ? e->color[ch] : e->color[k];
+    return true;
+    }
+  if(e->cls=="eCColorSrcSampler") {
+    if(e->image.empty() || out.pictures>=2) return false;
+    out.image[out.pictures] = imageStem(e->image); out.chan[out.pictures] = ch;
+    ++out.pictures;
+    return true;
+    }
+  if(e->cls=="eCColorSrcCombiner" && e->combiner==2 && e->proxies.size()==2 && ch<0)
+    return specFactor(G,e->proxies[0],out,depth+1) && specFactor(G,e->proxies[1],out,depth+1);
+  return false;
+  }
+
+void readSpecularProduct(const std::vector<uint8_t>& d, const std::vector<std::string>& S, size_t tableAt, MaterialInfo& ret) {
+  if(!ret.enableSpecular || ret.specular.kind!=3) return;
+  const auto G = readGraph(d,S,tableAt);
+  const GraphElem* shader = nullptr;
+  for(auto& e:G) if(e.cls=="eCShaderDefault" || e.cls=="eCShaderSkin") { shader = &e; break; }
+  if(shader==nullptr || shader->proxies.size()<5) { ret.specular.note += "; no proxies"; return; }
+  const auto& sp = shader->proxies[3];
+  ret.specular.note = graphText(G,graphFind(G,sp),0);
+  SpecProduct p;
+  if(!specFactor(G,sp,p,0)) return;
+  auto& out = ret.specular;
+  if(p.pictures==2 && lower(p.image[0])!=lower(p.image[1])) return;      // two different pictures: one map only is drawn
+  if(p.pictures==2 && p.chan[0]>=0 && p.chan[1]>=0) return;
+  std::memcpy(out.color,p.color,sizeof(out.color));
+  out.product = true;
+  if(p.pictures==0) { out.kind = 2; out.comp = 0; return; }
+  out.kind  = 1;
+  out.image = p.image[0];
+  const int a = p.pictures==2 && p.chan[0]>=0 ? p.chan[1] : p.chan[0];   // the colour part, then the second channel
+  out.comp  = a>=0 ? uint32_t(a)+2 : 0;
+  if(p.pictures==2) out.times = p.chan[0]>=0 ? p.chan[0] : p.chan[1]>=0 ? p.chan[1] : -2;    // -2: the picture squared
   }
 
 // (Fix 1387) the diffuse and the SelfIllumination of eCShaderDefault, as far as the port can draw them
@@ -781,6 +863,7 @@ MaterialInfo g3::loadMaterial(const std::vector<uint8_t>& d) {
       ret.mask = b[6];
     ret.alphaCutoff = ret.mask>0 ? float(ret.mask)/255.f : (ret.blendMode!=0 ? 0.5f : 0.f);
     readSpecular(d,inlineBlocks(d),ret);
+    readSpecularProduct(d,S,0,ret);          // (Fix 1758)
     readWaterShader(d,S,0,ret);              // (Fix 1672)
     return ret;
     }
@@ -863,6 +946,7 @@ MaterialInfo g3::loadMaterial(const std::vector<uint8_t>& d) {
   ret.alphaCutoff = mask>0 ? float(mask)/255.f : (blend!=0 ? 0.5f : 0.f);
   ret.uvScale     = scale>0 ? scale : 1.f;
   readSpecular(d,blocks,ret);
+  readSpecularProduct(d,S,end,ret);          // (Fix 1758)
   readColorGraph(d,S,end,ret);
   readWaterShader(d,S,end,ret);              // (Fix 1672)
   return ret;

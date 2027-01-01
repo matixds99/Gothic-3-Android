@@ -11,6 +11,11 @@ Zasady:
 
 ## Postacie i walka
 
+- Fix 1757 (kompiluje się, w grze nie sprawdzone): biegać wokół siedzących przy ognisku w Ardei i wpaść na stojących: nikt się nie przesuwa. Log: `bodies: the hero against … not pushed`; nie
+  powinno być `follow: … cm off the place it took … something moved it`. Czy ktoś nie blokuje bohatera w ciasnym przejściu (drzwi, schody).
+- Fix 1758–1760 (kompiluje się, w grze nie sprawdzone): NPC z bliska przy „Szczegóły postaci” wysokie, średnie i niskie (zrzut z każdego), najlepiej w słońcu i wieczorem. Czy skóra nie świeci za
+  mocno na krawędziach, a drewno, kamień i zbroje nie błyszczą jak plastik. Log: `people detail: …`, `people material …: gloss …; the rim of the skin …`, `specular (Fix 1159): 100 materials, N with gloss`
+  (było 10). Spadek klatek w obozie: linie `profile:`.
 - ~~Fix 1751 (kompiluje się, w grze nie sprawdzone): blokada celu w walce (Ustawienia → Rozgrywka). Walka z 2–3 wrogami: cel nie zmienia się sam, kamera wraca za bohatera,
   obrót kamery palcem na innego przełącza, daleko w bok – puszcza; sprint nie ciągnie kamery. Log: `focus lock on …`, `focus lock off … - powód`. Wyłączona: jak przed 1751.~~ – działa według użytkownika (1.01.2027).
 - ~~Fix 1748–1750: walczyć z orkami obok Gorna, także mierząc w niego. Log: `PC_Hero -> Gorn: the blade passes, no blow - …`,

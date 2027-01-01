@@ -15,6 +15,8 @@ layout(binding = 9, std140) uniform Spec {
   vec4 scroll;  // (Fix 1387) the scroll of the diffuse layers, uv per second: xy the first, zw the second
   vec4 layer;   // x: layers of the diffuse (0: the picture as is), z: 1 with a SelfIllumination
   vec4 illum;   // rgb: the constant of the SelfIllumination, w: the weight of the vertex alpha in it
+  vec4 rim;     // (Fix 1759) the rim light of a skin: RimColor, RimPower (0: the rim light of the options)
+  vec4 look;    // (Fix 1758) x: the gloss map a second time (0 none, 1 rgb, 2..5 a channel); (Fix 1760) y: mip bias of a person
   } spec;
 
 layout(location = 0) in vec3  inNormal;
@@ -71,7 +73,8 @@ void main() {
   float farBias = farK * abs(scene.lightInfo.w);
   // the eyes (cutoff -1): three mip levels sharper. The iris is a few dozen texels of a large picture; from a few
   // metres on the smaller levels melt it into the white of the eye and the picture around it
-  float diffuseBias = inCutoff < 0.0 ? -3.0 : (inCutoff > 2.0 && inCutoff <= 3.0) ? -0.75 : farBias;
+  float diffuseBias = inCutoff < 0.0 ? -3.0 : (inCutoff > 2.0 && inCutoff <= 3.0) ? min(-0.75 + max(spec.look.y, 0.0), 0.5) :
+                      farBias + ((inCutoff > 1.0 && inCutoff <= 2.0) ? 0.0 : spec.look.y);   // (Fix 1760) not the strands of hair
   vec4 tex = texture(diffuse, inUV, diffuseBias);
   // (Fix 1387) the colour graph of the material (Engine.dll): a sampler fed by eCTexCoordSrcScroller reads at
   // "( uv + offset )", offset = Direction x Rate x t (t in seconds, frac of the repeat); eCColorSrcBlend "lerp( Color1,
@@ -204,7 +207,8 @@ void main() {
     vec3  dp1 = dFdx(inWorld), dp2 = dFdy(inWorld);
     vec2  du1 = dFdx(inUV),    du2 = dFdy(inUV);
     if(farK < 1.0) {       // the far zone: no relief (neither the fetch nor the frame of the surface)
-      vec4  nm = textureGrad(normalMap, inUV, du1, du2);
+      float nk = exp2(spec.look.y);            // (Fix 1760) the relief of a person as sharp as its picture
+      vec4  nm = textureGrad(normalMap, inUV, du1 * nk, du2 * nk);
       // Explicit DXT5 actor maps carry X in alpha even where that channel is close to 1.
       vec2  xy = (inWater < -0.5 || nm.a < 0.98 ? vec2(nm.a, nm.g) : nm.rg) * 2.0 - 1.0;
       xy.y = -xy.y;
@@ -244,10 +248,13 @@ void main() {
   if(baked)
     light += inLm.rgb;
   // (Fix 1391) XFX_PS_RIMLIGHT of ge_default.fx, defined for every eCShaderDefault / eCShaderSkin (GetDeclarations
-  // 0x10242cb0, 0x10254b80); bRimLightSkin is 0 but for a skin with EnableRimLighting and its own colour (not done):
+  // 0x10242cb0, 0x10254b80); bRimLightSkin is 0 but for a skin with EnableRimLighting and its own colour (Fix 1759, below):
   // diffuse light += (clamp(light, 0, 0.5) x start + end) x smoothstep(start, end, 1 - N.E) x intensity - after the
   // sun and the point lights, before the light is put on the picture
-  if(scene.rim.w > 0.5)
+  // (Fix 1759) bRimLightSkin 1 (eCShaderSkin with EnableRimLighting, 0x10255b60): light += light x RimColor x (1 - N.E)^RimPower x 5
+  if(spec.rim.w > 0.0)
+    light += light * spec.rim.rgb * (pow(1.0 - min(ne, 1.0), spec.rim.w) * 5.0);
+  else if(scene.rim.w > 0.5)
     light += (clamp(light, 0.0, 0.5) * scene.rim.x + scene.rim.y) * (smoothstep(scene.rim.x, scene.rim.y, 1.0 - ne) * scene.rim.z);
   vec3  color  = tex.rgb * light;
   // (Fix 1387) XFX_PS_SELFILLUMINATION (eCShaderDefault::GetDeclarations 0x10242cb0): the source of the material (the lava:
@@ -286,6 +293,8 @@ void main() {
       vec4 sm = texture(specMap, inUV, farBias);
       if(spec.power.y > -1.5)
         sc *= spec.power.y < -0.5 ? sm.rgb : vec3(sm[int(spec.power.y)]);
+      if(spec.look.x > 0.5)          // (Fix 1758) the picture x itself (its alpha)
+        sc *= spec.look.x < 1.5 ? sm.rgb : vec3(sm[int(spec.look.x) - 2]);
       if(spec.power.z > -0.5)
         pw = max(1.0, sm[int(spec.power.z)] * spec.power.w);
       }

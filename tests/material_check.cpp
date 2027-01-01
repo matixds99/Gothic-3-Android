@@ -159,7 +159,54 @@ std::vector<uint8_t> waterMaterial(bool barrier = false) {
   }
 }
 
+namespace {
+// (Fix 1758) an element of the shader graph in the serialization with the names in their places: its header, the name again with
+// a GUID, its properties, its proxies, its own GUID (here sixteen times 'id') and the rectangle of the editor
+struct Prop { std::string name, type; std::vector<uint8_t> data; };
+template<class T> std::vector<uint8_t> bytes(std::initializer_list<T> v) { std::vector<uint8_t> o; for(T x:v) append(o,x); return o; }
+
+void element(std::vector<uint8_t>& out, const std::string& cls, uint8_t id, const std::vector<Prop>& props, uint16_t ver, const std::vector<std::pair<uint32_t,uint8_t>>& proxies) {
+  std::vector<uint8_t> b;
+  text(b,cls);
+  b.insert(b.end(),20,uint8_t(0xAB));
+  append(b,uint16_t(0x1e)); append(b,uint32_t(props.size()));
+  for(auto& p:props) { text(b,p.name); text(b,p.type); append(b,uint16_t(0x1e)); append(b,uint32_t(p.data.size())); b.insert(b.end(),p.data.begin(),p.data.end()); }
+  append(b,ver);
+  for(auto& [comp,to]:proxies) { append(b,comp); b.insert(b.end(),16,to); append(b,uint32_t(to ? 1 : 0)); }
+  append(b,uint16_t(1)); append(b,uint16_t(1));
+  b.insert(b.end(),16,id); append(b,uint32_t(1)); b.insert(b.end(),16,uint8_t(0));
+  out.insert(out.end(),{1,1,0,1});
+  text(out,cls);
+  out.insert(out.end(),{1,0,0});
+  append(out,uint16_t(1)); append(out,uint16_t(1)); append(out,uint32_t(b.size()));
+  out.insert(out.end(),b.begin(),b.end());
+  }
+
+// the Specular of a skin = its picture x the alpha of the same picture x a constant (combiner), its rim light (Fix 1759)
+bool skinRead(uint32_t combiner) {
+  std::vector<uint8_t> d(4,uint8_t(0)), type = bytes<uint16_t>({1}), picture;
+  append(type,combiner);
+  text(picture,"G3_Body_Diffuse_S1.tga");
+  auto color = [](float r, float g, float b) { auto v = bytes<uint32_t>({0}); append(v,r); append(v,g); append(v,b); return v; };
+  element(d,"eCShaderSkin",9,{{"EnableSpecular","bool",{1}},{"EnableRimLighting","bool",{1}},{"RimColor","bCFloatColor",color(0.5f,0.25f,0.125f)},
+                              {"RimPower","float",bytes<float>({3.f})}},1,{{0,2},{0,0},{0,0},{0,4},{5,3},{0,0},{0,0}});
+  element(d,"eCColorSrcSampler",2,{{"ImageFilePath","bCImageResourceString",picture}},1,{{0,0}});
+  element(d,"eCColorSrcConstant",3,{{"Color","bCFloatColor",color(0.5f,1.f,2.f)},{"Alpha","float",bytes<float>({0.3f})}},1,{});
+  element(d,"eCColorSrcCombiner",4,{{"CombinerType","bTPropertyContainer<enum eEColorSrcCombinerType>",type}},1,{{0,5},{0,3}});
+  element(d,"eCColorSrcCombiner",5,{{"CombinerType","bTPropertyContainer<enum eEColorSrcCombinerType>",bytes<uint16_t>({1,2,0})}},1,{{0,2},{5,2}});
+  const auto m = g3::loadMaterial(d);
+  const auto& sc = m.specular;
+  bool ok = m.shaderClass=="eCShaderSkin" && m.skinRim[0]==0.5f && m.skinRim[2]==0.125f && m.skinRim[3]==3.f;
+  if(combiner==2) ok = ok && sc.kind==1 && sc.product && sc.image=="G3_Body_Diffuse_S1" && sc.color[0]==0.5f && sc.color[2]==2.f && sc.comp==0 && sc.times==3;
+  else            ok = ok && sc.kind==3 && !sc.product;                 // a sum: not drawn
+  if(!ok) std::fprintf(stderr,"Specular of a combiner %u: %s, product %d, times %d, rim %.2f %.2f %.2f %.1f\n",unsigned(combiner),g3::describeSpecular(m).c_str(),
+                       int(sc.product),sc.times,double(m.skinRim[0]),double(m.skinRim[1]),double(m.skinRim[2]),double(m.skinRim[3]));
+  return ok;
+  }
+}
+
 int main() {
+  if(!skinRead(2) || !skinRead(0)) return 1;      // (Fix 1758, 1759)
   g3::ActorMesh mesh;
   mesh.material = "G3_Head_Hero_Special_Diego_01_B";
   mesh.texture = "G3_Human_Diego_Hair_Diffuse_01";

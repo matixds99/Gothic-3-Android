@@ -6747,6 +6747,18 @@ Chodzenie (Fix 1719, `World::walkFloor`): podłoga po kroku jest szukana tak sam
 nad nimi. Głębsza niż `StepHeight` nie jest brana od razu: postać spada (punkt 2). **[nasze]** Krok dłuższy niż 65 cm (postacie daleko, ruszane raz na wiele
 klatek) może wznieść się o tyle, ile ma długości. Dotąd port brał powierzchnie do 120–160 cm nad stopami, więc ork wszedł na daszek szopy.
 
+## Kogo można przesunąć (Fix 1757)
+
+- `gCCharacterMovement_PS` ma `CanBePushedWhileIdle` (+0x90): domyślnie 0 (`PostInitializeProperties` 0x100ed110), 0 we
+  wszystkich szablonach i encjach z `skan.txt`.
+- `ProcessControledMovements` (`Game.dll` 0x100e2390): po ruchu, obrocie i podłodze, gdy prędkość jest 0, a właściwość 0, ciało
+  PhysX dostaje flagę 0xe (zamrożona pozycja X, Y, Z). Nikt go wtedy nie przesunie.
+- Skrypty: początek `_AI_Goto` (`Script_Game.dll` 0x10042220) ustawia 1, koniec (`EndGoto` 0x10042880) 0; także 0 przy śmierci
+  (0x1001b2d0, 0x1001bc30) i `Defeat` (0x10027510). Popchnąć da się więc tylko idącego.
+- Port (`movement::pushShare`, `World::pushWeight`): „idzie” znaczy, że w ostatnich dwóch klatkach zrobił własny krok (`stepNpc`). **[nasze]** W walce
+  jak dotąd: stojący ustępuje mało, idący w pełni (rozsuwanie walczących, Fix 1667). **[nasze]** Dwoje stojących głębiej niż 25 cm w
+  sobie jest rozsuwanych, a łeb stojącego stworzenia nadal cofa się z ciała bohatera.
+
 ## Ruch nóg według prędkości, towarzysz, wstawanie (Fix 1653–1655)
 
 **Ruch nóg** (`Game.dll`, `gCCharacterMovement_PS::ProcessMovementAnimation` 0x100e1a50 → 0x100da480):

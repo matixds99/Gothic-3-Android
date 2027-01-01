@@ -1105,14 +1105,13 @@ Spis sekcji: Walka: śmierć, ogłuszenie, ciosy, wartości · Statusy i ochrony
 - **[brak]** Światło wypalone w wierzchołkach siatek świata (`vCol1.rgb × 4`, `XFX_VERTEXLIGHTMAP`) i światła statyczne
   obiektów z AO wierzchołka – port liczy światła statyczne jak dynamiczne (spadek z `ge_default.fx`, AO = 1).
   Do sprawdzenia, który strumień koloru siatki to `vCol1`.
-- **[brak]** Rim light (`XFX_PS_RIMLIGHT`, zawsze w deklaracjach `eCShaderDefault`) – wzór w `ge_default.fx`
-  nieodczytany. Połysk od świateł punktowych (mają `colSpecular`) nierysowany – tylko od słońca.
+- **[brak]** Połysk od świateł punktowych (mają `colSpecular`) nierysowany – tylko od słońca.
 - **[zgad]** Połysk (Fix 1159): wzór Phonga (R·E)^wykładnik przyjęty z nazwy `CalcPhongSpecular` – tekstu
   `ge_default.fx`/`ge_globals.fx` nie było pod ręką (poprosić o te pliki albo ich fragment ze wzorem). Zgadywane też:
   wykładnik = wartość 0..1 (kanał mapy, stała ≤ 1) × 64, bez źródła `SpecularPower` 16; kolor odbić słońca
   `LightSpecularColor` × `Intensity` × zanik (czy stała `colSpecular` jest mnożona przez `Intensity` – nieodczytane);
   współrzędne mapy połysku = współrzędne mapy koloru (próbnik ma własny `eCTexCoordSrcProxy`); materiał z
-  `EnableSpecular` bez źródła `Specular` lub ze źródłem innym niż próbnik/stała (mieszanie, kombinator) – bez połysku.
+  `EnableSpecular` bez źródła `Specular` lub ze źródłem innym niż próbnik, stała albo ich iloczyn (Fix 1758) – bez połysku.
   Rozmiar `bCGuid` w strumieniu (16 albo 20 B) rozpoznawany z pliku. Opcja „Połysk powierzchni” – nasza.
 - ~~**[brak]** Z `WeatherStates.g3ws` nieużywane: chmury (grubość, kolor), Glow.~~ – Fix 1620: `CloudColor` i
   `CloudThickness` barwią i kryją chmury. **[zgad]** kształt chmur dalej z szumu portu (tekstury `CloudTexture1/2` encji
@@ -1406,7 +1405,9 @@ podniesione przedmioty, sektory historii). Zgadywane: `QuickSlot` 1..9 → miejs
 - **[zgad]** Fix 1380: przejście fabuły wkłada przedmioty zadania „przynieś” do obiektu-celu (nie postaci, np. piec `Erzofen`) przez jego użycie; skrypt gry nieodczytany.
 - **[zgad]** Fix 1383: rozmowa z obiektem z własnymi rozmowami (piec `Erzofen`) otwierana „użyj” jak przy posągu boga, bez animacji; interakcja z `Objects_Interacts_Story_Erzofen.tple` nieodczytana.
 - ~~**[zgad]** Fix 1387: `SelfIllumination` materiału dodawane do koloru po oświetleniu (`kolor × światło + źródło`); jak robi to `ge_default.fx` (`XFX_PS_SELFILLUMINATION`), nieodczytane – poprosić o `ShaderMaterial/Effects/ge_default.fx` (`Materials.pak`). Rysowane z grafu tylko: 1–2 warstwy jednego obrazka z przewijaniem, mieszane alfą wierzchołka; światło własne = kolor × (alfa × w + stała). Inne układy (rotator, oscylator, mapy normalnych z przewijaniem) – nie, log `not drawn`.~~ – Fix 1388: potwierdzone w `ge_default.fx` (SelfIllumination dodawane do koloru po świetle i połysku, przed mgłą, poza dodatkowym przebiegiem świateł)
-- Fix 1391: rim light skóry z własnym kolorem (`eCShaderSkin` `EnableRimLighting`, `bRimLightSkin` 1) – nie zrobione; wszystkie materiały dostają zwykły wzór.
+- **[brak]** Skóra (`eCShaderSkin`): źródło `SubSurface` i `SubSurfaceRollOff` (światło przenikające skórę) nierysowane; wzór `XFX_PS_SUBSURFACE` w `ge_default.fx` nieodczytany.
+- **[nasze]** Fix 1760: „Szczegóły postaci” i wszystkie ich liczby (odległości klatek ruchu, cieni, przesunięcie mipmap −0,5 / +0,5 / +1,25).
+- **[nasze]** Fix 1757: rozsuwanie w walce, dwojga stojących głęboko w sobie i łba stojącego stworzenia z ciała bohatera; w grze stojącego nie przesuwa nic.
 - **[zgad]** Fix 1392/1393: lightmapa typu Mixed – wierzchołek bez własnego światła (czarny w `.xlmp`) zostaje przy świetle portu (światła statyczne obiektu), bo w grze oświetla go obrazek lightmapy, którego port nie rysuje. Pula kolorów lightmap: najwyżej 8 M kolorów (32 MB), potem budowana od nowa z wczytanych komórek **[nasze]**. Obiekty rysowane pojedynczo (duchy) i niższe poziomy szczegółów – bez lightmapy.
 - **[zgad]** Fix 1395: rozmowa typu 3/4 z rodzicem, której pierwsza linia nie jest gracza (ani `Description`), wykonuje się sama po rodzicu zamiast być wyborem – ze wzoru danych (310 rodziców); gałąź `gCInfoManager_PS` w `Game.dll` do odczytu (potrzebny `Game.dll`). Pięć takich rozmów bez rodzica (`FILLER644`, `FILLER675`, `FILLER281`, `SKALVERAM331`, `FanQHumanF162`) zostaje wyborami.
 - **[nasze]** Fix 1412: podnoszenie przedmiotu przerywane po 4 s (zabezpieczenie przed zablokowaniem bohatera).

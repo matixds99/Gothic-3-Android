@@ -796,6 +796,13 @@ int main() {
       return 1;
       }
     }
+  // Fix 1757: the hero moved Diego off his place at the fire - one that stands cannot be pushed (CanBePushedWhileIdle 0), not
+  // even while a shove has given him a speed; one on his way can; in a fight as before
+  if(movement::pushShare(false,false,0.f)!=0.f || movement::pushShare(false,false,120.f)!=0.f || movement::pushShare(false,true,0.f)!=1.f ||
+     movement::pushShare(true,false,0.f)!=0.2f || movement::pushShare(true,false,100.f)!=1.f) {
+    std::fprintf(stderr,"pushShare: who can be pushed is wrong\n");
+    return 1;
+    }
   {
     // (Fix 1666) the shapes of a template: eCCollisionShape::Read - the block, u16 FileVersion, the capsule
     const std::vector<std::string> strings = {"ShapeType","bTPropertyContainer<enum eECollisionShapeType>","Group","bTPropertyContainer<enum eEShapeGroup>"};

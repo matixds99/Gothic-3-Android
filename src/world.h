@@ -110,11 +110,15 @@ struct SpecUbo {
   float scroll[4];
   float layer[4];
   float illum[4];
+  float rim[4] = {0,0,0,0};   // (Fix 1759) the rim light of a skin: RimColor, RimPower (0: that of the options)
+  float look[4] = {0,0,0,0};  // (Fix 1758) x: the gloss map a second time (0 none, 1 rgb, 2..5 a channel); (Fix 1760) y: the
+                              // bias of the mip levels of a person
   };
 struct SpecMat {
   const Tempest::Texture2d*         map = nullptr;
   Tempest::UniformBuffer<SpecUbo>   ubo;
   Tempest::UniformBuffer<SpecUbo>   uboPlain;   // (Fix 1387) the same without the gloss (the option off)
+  Tempest::UniformBuffer<SpecUbo>   uboLow;     // (Fix 1760) people at the low detail: no gloss, no rim of the skin, coarser pictures
   bool                              graph = false;
   bool                              gloss = false;
   // (Fix 1433) a material of the reflection: its name, its mode (SpecUbo layer.w), logged at its first draw
@@ -1524,6 +1528,7 @@ class World {
       const Tempest::Texture2d* tex2  = nullptr;  // second texture of blended terrain, nullptr = none
       const Tempest::Texture2d* normal = nullptr; // explicit actor material map, nullptr = diffuse-based fallback
       const SpecMat*           spec   = nullptr;  // (Fix 1159) the gloss of its material, nullptr = none
+      bool                     people = false;    // (Fix 1760) of an NPC: drawn by the detail of people
       float                    cutoff  = 0;
       float                    uvScale = 1;
       bool                     water   = false;  // drawn translucent, after everything else
@@ -2223,6 +2228,8 @@ class World {
       float                                 moveAccel = 1000, moveDecel = -500, turnMax = 200;
       float                                 goSpd = 0;
       uint32_t                              goTick = 0;
+      uint32_t                              stepTick = 0;       // (Fix 1757) the last frame it took a step of its own (stepNpc)
+      bool                                  stepped = false;    // it has taken one at all
       bool                                  followGo = false;   // (Fix 1654) ZS_FollowPlayer: its _AI_Goto_Ext goes on
       float                                 followT = 0;        // (Fix 1654) StateTime of ZS_FollowPlayer_Loop
       int                                   knockLie = -1;      // (Fix 1655) how it lies out of the fight (FighterView::lieKind)
@@ -3176,8 +3183,10 @@ class World {
     bool                                                     specularOn = true;
     std::map<std::string,int>                                specStats;    // log: materials by what their gloss is
     int                                                      specLogged = 0, specMaterials = 0;
-    const SpecMat*                                           specularOf(const std::string& key, const g3::MaterialInfo& info);
-    const SpecMat*                                           materialSpecular(const std::string& material);
+    int                                                      peopleMatLogged = 0;       // (Fix 1758)
+    bool                                                     peopleDetailSet = false;   // (Fix 1760)
+    const SpecMat*                                           specularOf(const std::string& key, const g3::MaterialInfo& info, bool people = false, int matSwitch = -1);
+    const SpecMat*                                           materialSpecular(const std::string& material, int matSwitch = -1);   // of an actor
     bool reliefOn = true;
     int   farMode = 1;
     float farDist = 4000.f, farFade = 400.f, farBias = 3.f;
@@ -3829,6 +3838,9 @@ class World {
     int                               workerThreads() const { return jobs.workers(); }
     std::vector<int>                  workerTids() { return jobs.tids(); }
     int                               animDetail = 2;   // (Fix 1046) 0 low, 1 medium, 2 high: how often far people are posed
+    // (Fix 1760, ours - asked for) how the NPCs are drawn and posed: 0 low, 1 medium, 2 high (setPeopleDetail)
+    int                               peopleDetail = 2;
+    void                              setPeopleDetail(int level);
     uint64_t                          takePoseUs() { const uint64_t v = poseUs; poseUs = 0; return v; }   // (Fix 1042) the staged pose time
   private:
     uint64_t                          poseUs = 0;
@@ -3940,6 +3952,8 @@ class World {
     combat::BodyOutline               heroOutline(const Float3& at) const;
     bool                              stepInto(const Npc& n, const Float3& step, const combat::BodyOutline& o, Float3* plane = nullptr) const;
     float                             pushWeight(const Npc& n) const;
+    std::set<std::string>             movedOffLogged;
+    std::set<uint32_t>                pushStill;          // (Fix 1757) log: who stood against the hero
     bool                              nearHeroBody(const Npc& n) const;
     void                              partsApart(float dt);
     void                              endsOffWalls(float dt);  // (Fix 1670) the snouts and the tails out of the walls

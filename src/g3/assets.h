@@ -48,11 +48,16 @@ struct MaterialInfo {
     float       color[3] = {1,1,1};
     float       alpha = 1;
     std::string note;              // another source: the names of its first properties (log)
+    // (Fix 1758) a product of a picture and constants (eCColorSrcCombiner "( a * b )"): color x the picture; times: the same
+    // picture a second time, this channel of it (-1 none, -2 all of it)
+    bool        product = false;
+    int         times = -1;
     };
   bool        enableSpecular = false;
   bool        hasEnableSpecular = false;   // the property was found at all
   std::string shaderClass;                 // eCShaderDefault / eCShaderSkin / eCShaderLeaf ("" not found)
   ColorSrc    specular, specularPower;
+  float       skinRim[4] = {0,0,0,0};      // (Fix 1759) eCShaderSkin with EnableRimLighting: RimColor, RimPower (0: none)
   ColorSrc    diffuseSrc, selfIllum;      // (Fix 1370) the sources of the proxies Diffuse and SelfIllumination (log)
   int         proxyStride = 0;             // bytes of a proxy in the file (0: the proxies were not found)
   // (Fix 1387) the colour graph of eCShaderDefault (Engine.dll), read element by element (the lava of the ore furnace of

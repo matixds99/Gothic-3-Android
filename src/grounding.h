@@ -15,6 +15,16 @@ inline bool routineSpotOverlaps(float dx, float dy, float dz, float clearance) {
 constexpr float kSeatGap = 130.f;
 inline bool seatTaken(float dx, float dy, float dz) { return routineSpotOverlaps(dx,dy,dz,kSeatGap); }
 
+// (Fix 1757) Who can be pushed, and how easily (0: not at all). gCCharacterMovement_PS::ProcessControledMovements (Game.dll
+// 0x100e2390): one that does not move itself and has not CanBePushedWhileIdle gets its PhysX body frozen where it stands.
+// The property is 0 in every template; only _AI_Goto sets it (Script_Game.dll 0x10042220) and its end takes it away
+// (0x10042880) - so one on its way can be pushed, one standing, sitting, working or sleeping cannot. In a fight [ours]: as
+// before, the one standing gives way little - the port keeps the fighting bodies apart by it
+inline float pushShare(bool fights, bool walksItself, float speed) {
+  if(fights) return speed<20.f ? 0.2f : 1.f;
+  return walksItself ? 1.f : 0.f;
+  }
+
 // Only reject a drop when the current floor is known; distant collision cells may not be loaded yet.
 inline bool canStepFromFloor(bool onFloor, bool nextFloor, float feetY, float nextY) {
   return !onFloor || (nextFloor && nextY>=feetY-80.f);

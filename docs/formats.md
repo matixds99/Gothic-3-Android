@@ -954,6 +954,13 @@ po `bCVector::Invert` (od słońca), GroundLight z (0, −1, 0). Domyślne pół
   `[Engine.Setup]` (`OnInitializeEngine` 0x1000c3e0). Dla `bRimLightSkin` = 0: światło += (clamp(światło, 0, 0,5) × r + g) ×
   smoothstep(r, g, 1 − N·E) × b. Skóra z `EnableRimLighting` i własnym kolorem (`OnNotifyPropertyValueChangedExitEx`
   0x10255b60): światło += światło × kolor.rgb × (1 − N·E)^kolor.a × 5.
+  Port: Fix 1759 (`MaterialInfo::skinRim`; kolor.a = `RimPower`). `fSubSurfaceRollOff` = 1 − `SubSurfaceRollOff`; wzór
+  `XFX_PS_SUBSURFACE` nieodczytany.
+- Źródło `Specular` jako iloczyn (Fix 1758): `eCColorSrcCombiner` typu 2 z próbnika i stałych. Sprawdzone na próbce
+  `G3_Nature_Plant_WaterLily_01_A`. Port rysuje jeden obrazek × stałe, ewentualnie ten sam obrazek drugi raz (kanał alfa); dwa różne
+  obrazki i suma – bez połysku, graf w logu. Materiał skóry (`eCShaderSkin::Read` 0x10255ce0) ma 7 pośredników.
+- Graf w drugim zapisie (bez `GENOMFLE`): nagłówek elementu jak wyżej, ale klasa jako u16 długość + napis; treść zaczyna się od
+  nazwy klasy, GUID (16 B) i 4 bajtów, potem blok właściwości z nazwami i typami jako napisy; GUID elementu też 36 B przed końcem.
 
 **Graf koloru materiału (Fix 1387, `Engine.dll`):**
 

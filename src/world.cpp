@@ -4950,18 +4950,35 @@ constexpr float kSpecDefault = 16.f;   // GUESS: the exponent when the material 
 float channelOf(uint32_t comp) { return comp>=2 && comp<=5 ? float(comp-2) : -1.f; }   // .r .g .b .a -> 0..3, else rgb
 }
 
-const SpecMat* World::specularOf(const std::string& key, const g3::MaterialInfo& info) {
+const SpecMat* World::specularOf(const std::string& key, const g3::MaterialInfo& info, bool people, int matSwitch) {
   if(auto it = specOfMaterial.find(key); it!=specOfMaterial.end())
     return it->second;
   ++specMaterials;
-  const auto& sc = info.specular;
-  const auto& sp = info.specularPower;
+  auto sc = info.specular;
+  auto sp = info.specularPower;
+  // (Fix 1758) the MaterialSwitch goes for every switch sampler of the material: the gloss of the same face or armour
+  if(matSwitch>=0)
+    for(auto* src:{&sc,&sp}) {
+      if(src->kind!=1) continue;
+      const auto rep = info.switchRepeat.find(g3::lowerName(src->image));
+      const std::string alt = switchTexture(g3::textureStem(src->image),matSwitch,rep==info.switchRepeat.end() ? 0u : rep->second);
+      if(!alt.empty() && textureIfAny(alt)!=&white) src->image = alt;
+      }
+  // (Fix 1759, 1760) what every actor's buffer has besides: the rim of its skin, the bias of its pictures by the detail
+  auto peopleLook = [&](SpecUbo& u, int level) {
+    if(!people) return;
+    if(level>0) std::copy(info.skinRim,info.skinRim+4,u.rim);
+    u.look[1] = level>1 ? -0.5f : level==1 ? 0.5f : 1.25f;       // [ours: the numbers]
+    };
   std::string why;
   if(!info.hasEnableSpecular)   why = "no EnableSpecular";
   else if(!info.enableSpecular) why = "EnableSpecular 0";
   else if(info.proxyStride==0)  why = "EnableSpecular 1, proxies not found";
   else if(sc.kind==0)           why = "EnableSpecular 1, no Specular source";
   else if(sc.kind>=3)           why = sc.kind==3 ? "Specular from another source" : "Specular source not found";
+  // (Fix 1758) one map at binding 8: the mask of a reflection (cauldrons, gold) goes before a gloss newly read from a product
+  if(why.empty() && sc.product && info.envIllum && sc.kind==1 && g3::lowerName(g3::textureStem(sc.image))!=g3::lowerName(g3::textureStem(info.envImage)))
+    why = "its map is not the mask of the reflection";
   const SpecMat* ret = nullptr;
   // (Fix 1387) the colour graph: the scrolled layers of the diffuse and the SelfIllumination (in both buffers)
   auto graphOf = [&](SpecUbo& u) {
@@ -4992,6 +5009,10 @@ const SpecMat* World::specularOf(const std::string& key, const g3::MaterialInfo&
     std::string mapName;
     if(sc.kind==1) { mapName = sc.image; u.power[1] = channelOf(sc.comp); }
     else           { std::memcpy(u.color,sc.color,12); if(sc.comp==5) u.color[0] = u.color[1] = u.color[2] = sc.alpha; }
+    if(sc.kind==1 && sc.product) {       // (Fix 1758) a picture x constants, the picture perhaps twice
+      std::memcpy(u.color,sc.color,12);
+      u.look[0] = sc.times==-2 ? 1.f : sc.times>=0 ? 2.f+float(sc.times) : 0.f;
+      }
     const char* powFrom = "default (guess)";
     if(sp.kind==1 && (mapName.empty() || g3::lowerName(mapName)==g3::lowerName(sp.image))) {
       mapName = sp.image;
@@ -5014,17 +5035,20 @@ const SpecMat* World::specularOf(const std::string& key, const g3::MaterialInfo&
     sm->map = mapName.empty() ? &white : texture(mapName);
     if(!mapName.empty() && sm->map==&white) why = "its map " + mapName + " not found";
     else {
-      sm->ubo = device.ubo(u);
       SpecUbo plain = u;
       plain.color[3] = 0;
+      SpecUbo low = plain;
+      peopleLook(u,2); peopleLook(plain,1); peopleLook(low,0);
+      sm->ubo = device.ubo(u);
       sm->uboPlain = device.ubo(plain);
+      if(people) sm->uboLow = device.ubo(low);
       sm->graph = info.layers>0;
       sm->gloss = true;
       if(info.envIllum) { sm->envKey = key; sm->envMode = u.layer[3]; }
       ret = sm.get();
       specMats[key] = std::move(sm);
       ++specStats[std::string("on: colour ") + (sc.kind==1 ? "map" : "constant") + ", exponent " + powFrom];
-      if(onLog && specLogged<40) {
+      if(onLog && !people && specLogged<40) {
         ++specLogged;
         char b[160];
         std::snprintf(b,sizeof(b)," -> colour %s, exponent %s %.1f (x%.0f of a map channel)",sc.kind==1 ? "map" : "constant",powFrom,
@@ -5033,16 +5057,19 @@ const SpecMat* World::specularOf(const std::string& key, const g3::MaterialInfo&
         }
       }
     }
-  if(ret==nullptr && info.layers>0) {
+  if(ret==nullptr && (info.layers>0 || people)) {
     // (Fix 1387) no gloss, but a colour graph: its own buffer, the gloss off
     SpecUbo u = {};
     graphOf(u);
     auto sm = std::make_unique<SpecMat>();
     sm->map = info.envIllum ? texture(info.envImage) : &white;   // (Fix 1429) the mask of the reflection
     if(sm->map==nullptr) sm->map = &white;
+    SpecUbo plain = u, low = u;
+    peopleLook(u,2); peopleLook(plain,1); peopleLook(low,0);
     sm->ubo = device.ubo(u);
-    sm->uboPlain = device.ubo(u);
-    sm->graph = true;
+    sm->uboPlain = device.ubo(plain);
+    if(people) sm->uboLow = device.ubo(low);
+    sm->graph = info.layers>0;
     if(info.envIllum) { sm->envKey = key; sm->envMode = u.layer[3]; }
     ret = sm.get();
     specMats[key] = std::move(sm);
@@ -5053,12 +5080,20 @@ const SpecMat* World::specularOf(const std::string& key, const g3::MaterialInfo&
     }
   if(ret==nullptr || !ret->gloss) {
     ++specStats["off: " + why];
-    if(onLog && specLogged<40 && info.hasEnableSpecular && info.enableSpecular) {
+    if(onLog && !people && specLogged<40 && info.hasEnableSpecular && info.enableSpecular) {
       ++specLogged;
       onLog("specular material " + key + ": " + g3::describeSpecular(info) + " -> none (" + why + ")");
       }
     }
   specOfMaterial[key] = ret;
+  if(people && onLog && peopleMatLogged<60) {
+    ++peopleMatLogged;
+    char b[200];
+    std::snprintf(b,sizeof(b),"; the rim of the skin %s%.2f %.2f %.2f power %.1f",info.skinRim[3]>0 ? "" : "none ",double(info.skinRim[0]),
+                  double(info.skinRim[1]),double(info.skinRim[2]),double(info.skinRim[3]));
+    onLog("people material " + key + ": gloss " + (why.empty() ? std::string("drawn") + (sc.product ? " (a picture x constants)" : "") : "none - " + why) + b +
+          " | " + g3::describeSpecular(info) + " (Fix 1758, 1759)");
+    }
   if(onLog && (specMaterials==100 || specMaterials==1000 || specMaterials==3000)) {
     std::string l = "specular (Fix 1159): " + std::to_string(specMaterials) + " materials, " + std::to_string(specMats.size()) + " with gloss;";
     for(auto& [k,n]:specStats) l += " [" + k + ": " + std::to_string(n) + "]";
@@ -5143,15 +5178,28 @@ const WaterMat* World::waterOf(const std::string& key, const g3::MaterialInfo& i
   return slot.get();
   }
 
-const SpecMat* World::materialSpecular(const std::string& material) {
-  if(material.empty())
-    return nullptr;
-  const auto key = g3::lowerName(material);
+const SpecMat* World::materialSpecular(const std::string& material, int matSwitch) {
+  // (Fix 1760) every material of an actor has a buffer of its own, with a gloss or not (the detail of people is in it)
+  const auto name = g3::lowerName(material);
+  const auto key  = "people|" + name + (matSwitch>0 ? "|" + std::to_string(matSwitch) : std::string());
   if(auto it = specOfMaterial.find(key); it!=specOfMaterial.end())
     return it->second;
-  const auto data = vfs.read(key+".xshmat");
-  if(data.empty()) { specOfMaterial[key] = nullptr; return nullptr; }
-  return specularOf(key,g3::loadMaterial(data));
+  const auto data = material.empty() ? std::vector<uint8_t>{} : vfs.read(name+".xshmat");
+  return specularOf(key,data.empty() ? g3::MaterialInfo() : g3::loadMaterial(data),true,matSwitch>0 ? matSwitch : -1);
+  }
+
+// (Fix 1760, ours - asked for: "at the high settings the NPCs in high detail, at low and medium less") 2: posed every frame
+// to 30 m, the gloss and the rim of the skin, sharper pictures, shadows to 30 m (Ultra 60 m); 1: no gloss, softer pictures,
+// posed less often past 8 m, shadows to 20 m; 0: no relief and no rim of the skin either, coarse pictures, shadows to 12 m
+void World::setPeopleDetail(int level) {
+  level = std::clamp(level,0,2);
+  if(peopleDetail==level && peopleDetailSet) return;
+  peopleDetail = level; peopleDetailSet = true;
+  ++drawGen;
+  if(onLog)
+    onLog(std::string("people detail: ") + (level==2 ? "high (gloss, rim of the skin, relief, mip bias -0.5, posed every frame to 30 m, shadows to " + std::string(ultra ? "60" : "30") + " m)" :
+          level==1 ? "medium (rim of the skin, relief, no gloss, mip bias +0.5, every 2nd / 3rd / 4th frame from 8 / 15 / 25 m, shadows to 20 m)" :
+                     "low (no gloss, no relief, mip bias +1.25, every 2nd / 3rd / 4th frame from 6 / 12 / 20 m, shadows to 12 m)") + " (Fix 1760, ours)");
   }
 
 void World::setVegetation(int quality, float range) {
@@ -6404,7 +6452,8 @@ std::unique_ptr<World::NpcChar> World::buildNpc(const g3::NpcEntry& e) {
         }
       part.normal = actorNormal(m);
       if(!ownNormal.empty()) part.normal = texture(ownNormal);
-      part.spec   = materialSpecular(m.material);
+      part.spec   = materialSpecular(m.material,head ? headSwitch : e.bodySwitch);
+      part.people = true;
       // (Fix 1015) the normal map of a face goes with its picture: G3_Animation_Head_Main_01_Normal_S1 has the relief of
       // the face of _S1; with the picture of another face (the variant _S18) its nose, brows and mouth were lit beside
       // those of the picture - the doubled faces. The normal map of the same variant when there is one
@@ -7298,6 +7347,7 @@ bool World::npcWall(const Npc& n, const Float3& from, const Float3& step, Float3
   }
 
 bool World::stepNpc(Npc& n, float dx, float dz, float step) {
+  if(step>0.f) { n.stepTick = animTick; n.stepped = true; }      // (Fix 1757) it walks: others may push it
   const float len = std::sqrt(dx*dx+dz*dz);
   if(len<1e-3f || step<=0)
     return false;
@@ -10043,8 +10093,10 @@ void World::updateNpcs(const Float3& hero, float dt, uint8_t frame) {
       const uint32_t slot = animTick+uint32_t(&n-npcs.data());
       // (Fix 1046, ours) by the view distance of the options: medium from 8 / 15 / 25 m every 2nd / 3rd / 4th frame,
       // low from 6 / 12 / 20 m - the low settings lower the work of the processor too, not only of the graphics
-      static const float steps[3][3] = {{600.f,1200.f,2000.f},{800.f,1500.f,2500.f},{1200.f,2000.f,1e9f}};
-      const float* st = steps[std::clamp(animDetail,0,2)];
+      // (Fix 1760, ours) by the detail of people; high: every frame to 30 m (before: every 2nd from 12 m, every 3rd from
+      // 20 m - the steps and the hands went in jerks)
+      static const float steps[3][3] = {{600.f,1200.f,2000.f},{800.f,1500.f,2500.f},{3000.f,5000.f,1e9f}};
+      const float* st = steps[std::min(std::clamp(peopleDetail,0,2),std::clamp(animDetail,0,2)+1)];
       const bool skipFar = d>st[2] ? (slot&3u)!=0 : d>st[1] ? (slot%3u)!=0 : d>st[0] ? (slot&1u)!=0 : false;
       if(!inView || skipFar) {
         ++animSkipped;
@@ -13825,7 +13877,7 @@ void World::drawShadow(Encoder<CommandBuffer>& enc, const RenderPipeline& pso, c
   const bool ortho = lvp.m[3]==0.f && lvp.m[7]==0.f && lvp.m[11]==0.f && sx>0.f && sy>0.f;
   size_t outOfMapN = 0, smallN = 0, peopleFarN = 0;
   constexpr float kShadowSmallR = 50.f;
-  const float kShadowSmallFar = ultra ? 3000.f : 1500.f, kShadowPeopleFar = ultra ? 6000.f : 3000.f;   // (Fix 1261) [ours: the values]; (Fix 1301) Ultra x2
+  const float kShadowSmallFar = ultra ? 3000.f : 1500.f, kShadowPeopleFar = peopleDetail==0 ? 1200.f : peopleDetail==1 ? 2000.f : ultra ? 6000.f : 3000.f;   // (Fix 1261) [ours: the values]; (Fix 1301) Ultra x2
   auto outOfMap = [&](const Float3& c, float r) {
     if(!ortho) return false;
     const Float3 q = lvp.transformPoint(c);
@@ -14149,8 +14201,9 @@ void World::draw(Encoder<CommandBuffer>& enc, const RenderPipeline& pso, const R
   auto bindSpec = [&](const Part& part, bool noRelief) {
     // (Fix 1387) a material with a colour graph keeps its buffer without the gloss when the gloss is off
     const bool gloss = specularOn && !noRelief;
-    const SpecMat* sm = part.spec!=nullptr && (gloss || part.spec->graph) ? part.spec : noSpec.get();
-    const auto* ubo = gloss || sm==noSpec.get() ? &sm->ubo : &sm->uboPlain;
+    const SpecMat* sm = part.spec!=nullptr && (gloss || part.spec->graph || part.people) ? part.spec : noSpec.get();
+    const auto* ubo = part.people && sm!=noSpec.get() && peopleDetail<2 ? (peopleDetail==1 ? &sm->uboPlain : &sm->uboLow) :   // (Fix 1760)
+                      gloss || sm==noSpec.get() ? &sm->ubo : &sm->uboPlain;
     if(!sm->envKey.empty() && !sm->envDrawn) {
       sm->envDrawn = true;
       if(onLog) onLog("draw: " + sm->envKey + " with the reflection (mode " + std::to_string(int(sm->envMode)) + (sm->envMode>9.5f ? ", the cube picture" : ", the sky light") +
@@ -14165,10 +14218,11 @@ void World::draw(Encoder<CommandBuffer>& enc, const RenderPipeline& pso, const R
   // the normal map and the mode of a part (kept in the part: two lookups in maps of every part of every frame before)
   auto partLook = [&](const Part& part) {
     if(part.drawGen!=drawGen) {
-      part.drawNormal = &(reliefOn && part.normal!=nullptr ? *part.normal : normalOf(part.tex));
+      const bool flat = part.people && peopleDetail==0;       // (Fix 1760) the low detail: no relief
+      part.drawNormal = &(flat ? flatNormal : reliefOn && part.normal!=nullptr ? *part.normal : normalOf(part.tex));
       part.drawMode = part.water ? 1.f : part.blend ? (part.blend==3 ? 7.f : 4.f+float(part.blend)+(part.fall ? (part.selfLit ? 0.35f : 0.3f) : 0.f)) :
                       (part.tex2!=nullptr ? 2.f : (part.sway ? 2.f+float(part.sway) :
-                      (reliefOn && part.normal!=nullptr && dxt5Textures.count(part.drawNormal)>0 ? -1.f : 0.f)));
+                      (!flat && reliefOn && part.normal!=nullptr && dxt5Textures.count(part.drawNormal)>0 ? -1.f : 0.f)));
       part.drawGen = drawGen;
       }
     };

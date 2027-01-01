@@ -381,6 +381,10 @@ void World::planDay(Npc& n, float dt, bool near) {
     // that the meat is over the middle of the nearest campfire, on the side where it sits - its yaw and its distance
     // follow from the motion and the model of the meat, not from a guessed angle (Fix 1322 / 1327 / 1329 each left
     // the meat beside the fire). local +z is the way it faces (placeNpc), local x turns to (cos, -sin)
+    // (Fix 1757) the log: whether anything still moves it off that place (the hero did, by pushing)
+    if(onLog && std::hypot(n.pos.x-n.home.x,n.pos.z-n.home.z)>15.f && movedOffLogged.insert(n.e.name).second)
+      onLog("follow: " + n.e.name + " is " + std::to_string(int(std::hypot(n.pos.x-n.home.x,n.pos.z-n.home.z))) + " cm off the place it took at " +
+            std::to_string(int(n.home.x)) + "," + std::to_string(int(n.home.z)) + " - something moved it (Fix 1757)");
     if(n.fryFit && n.fryFitN>=60) {
       Float3 to; float yaw = 0;
       if(fryFitPose(n,to,yaw,"follow")) {
