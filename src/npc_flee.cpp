@@ -453,6 +453,8 @@ void World::fleePick(Npc& n, const Float3& hero) {
   n.fleeProgressT = n.fleeEscapeT = 0.f;
   n.fleeProgressOrigin = n.pos;
   n.fleeRetry = false;
+  n.fleeByExits = false;
+  n.fleeExitsSeen = ardeaExitsVersion;
   if(n.ardeaRetreat) { n.detourT = 0.f; n.route.clear(); n.routeAt = 0; }
   n.path.clear(); n.pathT = 0;
   n.walk = 3;
@@ -468,42 +470,48 @@ void World::fleePick(Npc& n, const Float3& hero) {
     // A few steps off the nav zone should not strand a raider beside a house.
     if(z<0 && n.ardeaRetreat) z = navGetZone(n.home,false);
     const int net = z>=0 && size_t(z)<roads.areas.size() ? roads.areas[size_t(z)].cluster : -1;
-    if(z<0) how = "no zone of its own: no flee point of the navigation";
+    // the gate: a short route, the raiders spread over the two, an exit nearer the hero (the pursuer) counts worse
+    // (Fix 1692) and the one on the way to Vengard: the other leads back through the village
+    const bool toVengard = n.ardeaRetreat && vengardLook();
+    auto pickGate = [&]() {
+      const Float3 pursuer = nobody ? hero : a;
+      float best = std::numeric_limits<float>::infinity();
+      for(int i:ardeaGatePoints) {
+        if(i<0 || std::find(n.blockedFleePoints.begin(),n.blockedFleePoints.end(),i)!=n.blockedFleePoints.end()) continue;
+        const auto& fp = fleePoints[size_t(i)];
+        const size_t gate = i==ardeaGatePoints[0] ? 0 : 1;
+        // (Fix 1754) how far it is on foot; no way to this gate from here but one to the other: not this one
+        bool  made = false, madeOther = false;
+        const float foot = ardeaExitLength(int(gate),n.pos,made);
+        if(foot<0.f && ardeaExitLength(int(1-gate),n.pos,madeOther)>=0.f) continue;
+        const float travel = foot>=0.f ? foot : std::sqrt(flat2(n.pos,fp.pos));
+        const float threat = std::sqrt(flat2(pursuer,fp.pos));
+        if(foot<0.f && (travel>9000.f || fp.net!=net)) continue;
+        const auto sharing = std::count_if(npcs.begin(),npcs.end(),[&](const Npc& other) {
+          return &other!=&n && other.flee==1 && other.fleeViaArdeaGate && other.fleePoint==i && !other.down() && !other.off;
+          });
+        const float  longer = !toVengard || vengardRun.len[gate]<0.f || vengardRun.len[1-gate]<0.f ? 0.f
+                              : std::max(0.f,vengardRun.len[gate]-vengardRun.len[1-gate]);
+        const float score = travel + std::max(0.f,travel-threat)*0.5f + 700.f*float(sharing) + longer;
+        if(score>=best) continue;
+        best = score;
+        n.fleePoint = i;
+        }
+      if(n.fleePoint<0) return false;
+      n.fleeViaArdeaGate = true;
+      n.fleeTo = fleePoints[size_t(n.fleePoint)].pos;
+      n.fleeName = n.fleePoint==ardeaGatePoints[0] ? "Ardea west gate (towards Reddock)" : "Ardea east gate";
+      return true;
+      };
+    const bool inside = n.ardeaRetreat && !n.fleePointReached;
+    if(inside) found = pickGate();
+    // (Fix 1754) both given up, but the ways on foot are known: the gates again, no point behind the palisade
+    if(inside && !found && ardeaExits && !n.blockedFleePoints.empty()) { n.blockedFleePoints.clear(); found = pickGate(); }
+    if(found) {}                                            // (a gate)
+    else if(z<0) how = "no zone of its own: no flee point of the navigation";
     else if(fleeIndexDirty) how = "the flee points wait for the navigation";
     else {
       const std::span<const int> blocked = n.ardeaRetreat ? std::span<const int>(n.blockedFleePoints) : std::span<const int>{};
-      // the gate: a short route, the raiders spread over the two, an exit nearer the hero (the pursuer) counts worse
-      // (Fix 1692) and the one on the way to Vengard: the other leads back through the village
-      const bool toVengard = n.ardeaRetreat && vengardLook();
-      auto pickGate = [&]() {
-        const Float3 pursuer = nobody ? hero : a;
-        float best = std::numeric_limits<float>::infinity();
-        for(int i:ardeaGatePoints) {
-          if(i<0 || std::find(n.blockedFleePoints.begin(),n.blockedFleePoints.end(),i)!=n.blockedFleePoints.end()) continue;
-          const auto& fp = fleePoints[size_t(i)];
-          if(fp.net!=net) continue;
-          const float travel = std::sqrt(flat2(n.pos,fp.pos));
-          const float threat = std::sqrt(flat2(pursuer,fp.pos));
-          if(travel>9000.f) continue;
-          const auto sharing = std::count_if(npcs.begin(),npcs.end(),[&](const Npc& other) {
-            return &other!=&n && other.flee==1 && other.fleeViaArdeaGate && other.fleePoint==i && !other.down() && !other.off;
-            });
-          const size_t gate = i==ardeaGatePoints[0] ? 0 : 1;
-          const float  longer = !toVengard || vengardRun.len[gate]<0.f || vengardRun.len[1-gate]<0.f ? 0.f
-                                : std::max(0.f,vengardRun.len[gate]-vengardRun.len[1-gate]);
-          const float score = travel + std::max(0.f,travel-threat)*0.5f + 700.f*float(sharing) + longer;
-          if(score>=best) continue;
-          best = score;
-          n.fleePoint = i;
-          }
-        if(n.fleePoint<0) return false;
-        n.fleeViaArdeaGate = true;
-        n.fleeTo = fleePoints[size_t(n.fleePoint)].pos;
-        n.fleeName = n.fleePoint==ardeaGatePoints[0] ? "Ardea west gate (towards Reddock)" : "Ardea east gate";
-        return true;
-        };
-      const bool inside = n.ardeaRetreat && !n.fleePointReached;
-      if(inside) found = pickGate();
       // a retreating orc looks only at the points near by (ours: 9000 cm), so that one given up for not being reached does
       // not send it across the country; with all of them given up it starts again, with the gates while still inside
       const float limit = n.ardeaRetreat ? 9000.f : std::numeric_limits<float>::infinity();
@@ -557,7 +565,20 @@ void World::fleePick(Npc& n, const Float3& hero) {
   if(found) {
     n.flee = 1;
     n.task = "ZS_Flee_GotoFleePoint";
-    if(n.ardeaRetreat && !n.fleeVengard) {
+    // (Fix 1754) out of the village: the way on foot to its gate, known from every place of it
+    if(n.fleeViaArdeaGate) {
+      n.route = ardeaExitWay(n.fleePoint==ardeaGatePoints[0] ? 0 : 1,n.pos);
+      n.fleeByExits = !n.route.empty();
+      if(onLog) {
+        float length = 0.f;
+        Float3 last = n.pos;
+        for(const auto& p:n.route) { length += std::sqrt(flat2(last,p)); last = p; }
+        onLog("flee: " + n.e.name + (n.fleeByExits ? " its way on foot to the gate: " + std::to_string(n.route.size()) + " points, " + std::to_string(int(length)) + " cm"
+                                                   : std::string(ardeaExits ? " no way to a gate known from " : " the exits of Ardea are not made yet, at ") +
+                                                     std::to_string(int(n.pos.x)) + "," + std::to_string(int(n.pos.y)) + "," + std::to_string(int(n.pos.z))) + " (Fix 1754)");
+        }
+      }
+    if(n.ardeaRetreat && !n.fleeVengard && !n.fleeByExits) {
       // _AI_Goto_Ext walks the navigation (PSNavigation::SetCurrentDestinationPoint): out of the village by its gate and
       // round the palisade by the nav paths (the room graph sees the street and the far side of the palisade as the same
       // outdoor room); moveTo still checks the raider's body along each leg
@@ -1032,7 +1053,7 @@ bool World::fleeStep(Npc& n, float dt, const Float3& hero, bool near) {
     if(n.moveSpd<20.f && n.detourT<=0) n.fleeStuck += dt; else n.fleeStuck = 0;
     if(n.fleeStuck>1.5f) { n.fleeStuck = 0; startDetour(n,goal); }
     const Float3 before = n.pos;
-    moveTo(n,goal,std::min(npcGotoSpeed(n,mode,nullptr)*dt,dg),!n.fleeRetry);
+    moveTo(n,goal,std::min(npcGotoSpeed(n,mode,nullptr)*dt,dg),(!n.fleeRetry && !n.fleeByExits) || (n.fleeByExits && n.routeAt==0));   // (Fix 1754: the first point, out of a house, by findPath)
     walkFloor(n,before);     // (Fix 1719)
     if(n.pos.y-before.y>120.f || before.y-n.pos.y>250.f) n.pos = before;
     n.turning = true;
@@ -1051,6 +1072,12 @@ bool World::fleeStep(Npc& n, float dt, const Float3& hero, bool near) {
     n.fleeProgressT = 0.f;
     n.fleeProgressOrigin = n.pos;
     n.detourT = n.pathT = 0.f; n.path.clear();
+    }
+  // (Fix 1754) the exits known only now (or more of them): its gate and its way again
+  if(n.ardeaRetreat && !n.fleePointReached && !n.fleeByExits && n.fleeExitsSeen!=ardeaExitsVersion) {
+    n.blockedFleePoints.clear();
+    fleePick(n,hero);
+    return true;
     }
   if(n.flee==1 && n.fleeVengard) {
     if(vengardStep(n,dt,hero,true)) return true;
@@ -1091,7 +1118,13 @@ bool World::fleeStep(Npc& n, float dt, const Float3& hero, bool near) {
       fleePick(n,hero);
       return true;
       }
-    while(n.ardeaRetreat && n.routeAt<n.route.size() && d2(n.pos,n.route[n.routeAt])<35.f) {
+    // the next point of the way; pushed past one (round another orc): not back to it
+    auto passed = [&]() {
+      const float d = d2(n.pos,n.route[n.routeAt]);
+      return d<35.f || (n.fleeByExits && d<150.f && n.routeAt+1<n.route.size() &&
+                        d2(n.pos,n.route[n.routeAt+1])<d2(n.route[n.routeAt],n.route[n.routeAt+1]));
+      };
+    while(n.ardeaRetreat && n.routeAt<n.route.size() && passed()) {
       ++n.routeAt;
       n.path.clear(); n.pathT = 0.f;
       }
@@ -1100,10 +1133,21 @@ bool World::fleeStep(Npc& n, float dt, const Float3& hero, bool near) {
       const bool stuck = d2(n.pos,n.fleeProgressOrigin)<120.f;
       n.fleeProgressOrigin = n.pos;
       n.fleeProgressT = 0.f;
+      if(!stuck && n.fleeByExits) n.fleeRetry = false;
       if(stuck && !n.fleeRetry) {
         // A preferred path can steer the raider back into the same corner on every replan.
         n.fleeRetry = true;
         n.route.clear(); n.routeAt = 0;
+        // (Fix 1754) a few steps aside, then the way from where it is now: never straight at the gate through the palisade
+        if(n.fleeByExits) {
+          const bool aside = findRetreatEscape(n,hero);
+          n.route = ardeaExitWay(n.fleePoint==ardeaGatePoints[0] ? 0 : 1,aside && n.fleeEscapeT>0.f ? n.fleeEscape : n.pos);
+          n.fleeByExits = !n.route.empty();
+          if(onLog) onLog("flee: " + n.e.name + " held on its way to the gate at " + std::to_string(int(n.pos.x)) + "," + std::to_string(int(n.pos.y)) + "," +
+                          std::to_string(int(n.pos.z)) + ": " + (aside ? "a few steps aside" : "no free step aside") + ", a new way of " +
+                          std::to_string(n.route.size()) + " points (Fix 1754)");
+          return true;
+          }
         n.detourT = n.pathT = 0.f;
         n.path.clear();
         if(onLog) onLog("flee: " + n.e.name + " stalled; retrying with local collision routing");

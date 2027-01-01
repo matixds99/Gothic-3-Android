@@ -3,6 +3,7 @@
 #include "g3/animation.h"
 #include "g3/items.h"
 #include "grounding.h"
+#include "exitfield.h"
 #include "walkview.h"
 #include "g3/pak.h"
 #include "bodywall.h"
@@ -438,6 +439,79 @@ int main() {
     std::fprintf(stderr,"a shared routine destination must account for the floor and body clearance\n");
     return 1;
     }
+
+  // (Fix 1752) the slave at the fire of Ardea sat 60 cm from Gorn; the points of the fire lie 186 cm and more apart
+  if(!movement::seatTaken(60,3,0) || movement::seatTaken(186,0,0) || movement::seatTaken(60,250,0)) {
+    std::fprintf(stderr,"a seat of another must be taken, the next point of the same fire must not\n");
+    return 1;
+    }
+  {
+    // (Fix 1754) a village 40 x 40 m in a palisade, a gate in the west wall (z 1000-1400) and one in the east wall (z 2600-3000),
+    // a heap of hay (steps up to 120 cm) at the south wall below the straight line to the west, the flee points 10 m outside
+    using P = movement::ExitField::Point;
+    struct Seg { float x0,z0,x1,z1; };
+    bool eastShut = false;
+    const float lo = 1500.f, hi = 5500.f;
+    auto walls = [&]() {
+      std::vector<Seg> w = {{lo,lo,hi,lo},{lo,hi,hi,hi},{lo,lo,lo,lo+1000},{lo,lo+1400,lo,hi},{hi,lo,hi,lo+2600},{hi,lo+3000,hi,hi},
+                            {lo+800,lo+300,lo+800,lo+3000}};          // and a long house wall inside
+      if(eastShut) w.push_back({hi,lo+2600,hi,lo+3000});
+      return w;
+      };
+    auto segDist = [](const P& p, const Seg& s) {
+      const float ex = s.x1-s.x0, ez = s.z1-s.z0;
+      const float t = std::clamp(((p.x-s.x0)*ex+(p.z-s.z0)*ez)/(ex*ex+ez*ez),0.f,1.f);
+      return std::hypot(p.x-s.x0-ex*t,p.z-s.z0-ez*t);
+      };
+    movement::ExitField::Ground g;
+    g.floor = [&](float x, float z, float top, float& y) {
+      const float d = std::hypot(x-3500.f,z-5300.f);                  // the heap: 120 cm high, 35 cm up in each 50 cm
+      const float h = std::clamp((250.f-d)*0.7f,0.f,120.f);
+      if(h>top) return false;
+      y = h;
+      return true;
+      };
+    g.free = [&](const P& a, const P& b) {
+      for(const auto& w:walls())
+        for(int k=0; k<=4; ++k)
+          if(segDist({a.x+(b.x-a.x)*float(k)/4.f,0,a.z+(b.z-a.z)*float(k)/4.f},w)<62.f) return false;
+      return true;
+      };
+    const std::array<P,2> gates = {P{500.f,0.f,lo+1200.f},P{6500.f,0.f,lo+2800.f}};
+    for(int shut=0; shut<2; ++shut) {
+      eastShut = shut==1;
+      movement::ExitField f;
+      f.build(g,0.f,0.f,140,140,gates);
+      // an orc by the south wall, one on the heap, one behind the house wall
+      for(const P from:{P{3500.f,0.f,4900.f},P{3500.f,120.f,5300.f},P{1900.f,0.f,2500.f}}) {
+        for(int k=0; k<2; ++k) {
+          const auto way = f.way(k,from);
+          const float length = f.length(k,from);
+          if(eastShut && k==1) {
+            // the gate shut: none of the village has a way there (but round through the west one, far longer)
+            if(length>=0.f && length<5000.f) { std::fprintf(stderr,"exits: a way of %.0f cm through a shut gate\n",length); return 1; }
+            continue;
+            }
+          if(length<0.f || way.empty() || std::hypot(way.back().x-gates[size_t(k)].x,way.back().z-gates[size_t(k)].z)>1.f) {
+            std::fprintf(stderr,"exits: no way to the gate %d from %.0f,%.0f\n",k,from.x,from.z);
+            return 1;
+            }
+          // walked in steps of 10 cm it never goes through a wall
+          P at = from;
+          for(const auto& to:way) {
+            const int n = std::max(1,int(std::hypot(to.x-at.x,to.z-at.z)/10.f));
+            for(int s=0; s<=n; ++s)
+              for(const auto& w:walls())
+                if(segDist({at.x+(to.x-at.x)*float(s)/float(n),0,at.z+(to.z-at.z)*float(s)/float(n)},w)<30.f) {
+                  std::fprintf(stderr,"exits: the way to the gate %d from %.0f,%.0f goes through a wall\n",k,from.x,from.z);
+                  return 1;
+                  }
+            at = to;
+            }
+          }
+        }
+      }
+  }
 
   static_assert(g3::Influence::kMax>=17, "actor skinning must keep all 17 bone influences");
   g3::Influence influence;

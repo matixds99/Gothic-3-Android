@@ -119,6 +119,11 @@ class Viewer final : public Tempest::Window {
     Tempest::VectorImage     sceneBlit;
     std::array<Tempest::VectorImage::Mesh,MaxFramesInFlight> sceneBlitMesh;
     void                     resizeBuffers();
+    // (Fix 1755) the game minimized (Android takes its surface) and back again
+    void                     windowLost();
+    bool                     windowCheck();             // false: no window, nothing is drawn
+    uint64_t                 windowGen = 0;
+    bool                     windowAway = false;
     // (Fix 1621) the post effects of eCPostProcessingEffectMain (shader/post.frag): the 3D picture in sceneRT (also at
     // 100 %), the bloom at a quarter of its width and height, a second picture for a stage that reads the neighbours of
     // the one before it; the pictures of the game's _special folder (G3_Noisy_Urban.tga, G3_Color_LUT_HDR / _LDR.tga,
@@ -953,6 +958,8 @@ class Viewer final : public Tempest::Window {
       // (Fix 1751, asked for) 1 - in a melee fight the focus is held on one foe (FocusLocked of the game, there by a key)
       // and the camera comes straight behind the hero; 0 - the focus chosen anew all the time, as the game without the key
       int focusLock = 1;
+      // (Fix 1755, asked for) minimized: 1 - the game waits in the background and goes on where it was, 0 - it closes
+      int background = 1;
       // Fix 976 (ours, after the wisp of Gothic 2 New Balance): a small light following the hero that picks up the items
       // lying around and searches the bodies of enemies and creatures - never what belongs to someone
       int wisp = 0;

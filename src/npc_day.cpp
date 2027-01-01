@@ -315,7 +315,52 @@ bool World::routineSpotOccupied(const Npc& n, const Float3& at) const {
       };
     if(overlaps(other.pos) || (other.walk==1 && other.phase>=0 && overlaps(other.target))) return true;
     }
+  return spotHeld(n,at);
+  }
+
+// (Fix 1752) In the game the friends of the hero sit at the fire of Ardea by their routine (ZS_HangAround), each the user of
+// its interaction point (PSInteraction::SetUser), and a freed slave finds only the points left (IsFreeDestination
+// 0x100a9d00). The port puts the friends there itself (Viewer::storyUpdate) and no point was marked: a slave took the
+// Sit_Campfire point beside Milten and sat in Gorn, its stick through Milten. Their places now count as used
+std::vector<Float3> World::heldSpots(const Npc& n) const {
+  std::vector<Float3> out;
+  for(const auto& o:npcs) {
+    if(&o==&n || !o.followHold || o.off) continue;
+    if(o.follow==4) out.push_back(o.guideTo);
+    else if(o.follow==0 && o.stayed) out.push_back(o.home);
+    }
+  return out;
+  }
+
+bool World::spotHeld(const Npc& n, const Float3& at) const {
+  for(const auto& p:heldSpots(n)) if(movement::seatTaken(at.x-p.x,at.y-p.y,at.z-p.z)) return true;
   return false;
+  }
+
+// (Fix 1752) a place given to n by the story: whoever of the village sits there by its routine, or is on the way there, picks
+// another point (ContinueRoutine) - in the game the first one there has it, but the places of the friends are fixed here
+void World::clearSpot(const Npc& n, const Float3& at) {
+  for(size_t i=0; i<npcs.size(); ++i) {
+    auto& o = npcs[i];
+    if(&o==&n || o.followHold || o.off || o.down() || o.fight!=0 || o.follow!=0 || int(i)==talkNpc || o.rtnPoint<0) continue;
+    const Float3& p = o.rtnStage==1 ? o.target : o.pos;
+    if(!movement::seatTaken(at.x-p.x,at.y-p.y,at.z-p.z)) continue;
+    if(onLog) onLog("routine: " + o.e.name + " " + o.rtnSub + " makes room for " + n.e.name + " at " + std::to_string(int(at.x)) + "," +
+                    std::to_string(int(at.z)) + " (" + std::to_string(int(std::hypot(at.x-p.x,at.z-p.z))) + " cm): another point (Fix 1752)");
+    if(!o.rtnMain.empty()) o.task = o.rtnMain;
+    routineReset(o,true);
+    o.target = o.pos; o.walk = 2; o.action = 0;
+    o.path.clear(); o.route.clear(); o.routeAt = 0;
+    }
+  }
+
+// (Fix 1753) nobody sits, lies or stands so near that two would be in one another, and no place of the story is there
+bool World::seatFree(const Npc& n, const Float3& at) const {
+  for(const auto& o:npcs) {
+    if(&o==&n || o.off || o.puppet || (o.walk!=2 && !o.down())) continue;
+    if(movement::seatTaken(at.x-o.pos.x,at.y-o.pos.y,at.z-o.pos.z)) return false;
+    }
+  return !spotHeld(n,at);
   }
 
 // The plan of the day as the scripts of the game (docs/walka.md, "Rutyna dnia"): 0-6 sleep, 6-20 work, 20-24 rest,
@@ -342,6 +387,7 @@ void World::planDay(Npc& n, float dt, bool near) {
         n.pos = to; n.home = to;
         n.yaw = n.yawTarget = n.followYaw = n.homeYaw = yaw; n.turning = false;
         placeNpc(n);
+        clearSpot(n,n.pos);           // (Fix 1752)
         }
       }
     // (Fix 1328) _AI_EnjoyItems (GetAni Use 63, phases 4 and 6): now and then the thing to the mouth (Use_Begin), the

@@ -185,7 +185,10 @@ void World::followHero(Npc& n, const Float3& hero, float dt, bool near) {
     const float gx = n.guideTo.x-n.pos.x, gz = n.guideTo.z-n.pos.z, dg = std::sqrt(gx*gx+gz*gz);
     // not getting on (the fire behind sacks and benches): near it, it stays where it is
     if(n.moveSpd<20.f && n.detourT<=0) n.dayStuck += dt; else n.dayStuck = 0;
-    if(n.dayStuck>1.5f && (n.dayStuckN<3 || dg>=600.f)) {
+    // (Fix 1752) a given place (setFollowPose) is walked to within 30 cm: 120 cm short of it two sat in one another. Held up
+    // within 150 cm of it: it stays there, as before
+    const float reach = n.followHold ? 30.f : 120.f;
+    if(n.dayStuck>1.5f && (n.dayStuckN<3 || dg>=600.f) && !(n.followHold && dg<150.f)) {
       n.dayStuck = 0; ++n.dayStuckN; startDetour(n,n.guideTo);
       if(onLog) onLog("follow: " + n.e.name + " stuck at " + std::to_string(int(n.pos.x)) + "," + std::to_string(int(n.pos.z)) + ", " +
                       std::to_string(int(dg)) + " cm from its place, goes round (" + std::to_string(n.dayStuckN) + ")");
@@ -193,7 +196,7 @@ void World::followHero(Npc& n, const Float3& hero, float dt, bool near) {
     // (Fix 1304) caught in a thing (Gorn at the palisade of Ardea): after six times round, out of the hero's sight, there
     const bool caught = n.dayStuckN>=6 && unseenByHero(n.pos) && unseenByHero(n.guideTo);
     if(caught && onLog) onLog("follow: " + n.e.name + " caught, out of the hero's sight: at its place (Fix 1304)");
-    if(dg<120.f || !near || caught || (n.dayStuck>1.5f && dg<600.f)) {
+    if(dg<reach || !near || caught || (n.dayStuck>1.5f && dg<600.f)) {
       n.dayStuckN = 0;
       if(!near || caught) {
         // far from the hero: it is there at once, on the ground of that place (the point may be the height of a
@@ -204,12 +207,13 @@ void World::followHero(Npc& n, const Float3& hero, float dt, bool near) {
         }
       if(onLog) onLog("follow: " + n.e.name + " at its place " + std::to_string(int(n.pos.x)) + "," + std::to_string(int(n.pos.y)) + "," +
                       std::to_string(int(n.pos.z)) + (near ? "" : " (out of sight)"));
-      if(near && dg>=120.f && onLog) onLog("follow: " + n.e.name + " stuck " + std::to_string(int(dg)) + " cm from its place, stays");
+      if(near && dg>=reach && onLog) onLog("follow: " + n.e.name + " stuck " + std::to_string(int(dg)) + " cm from its place, stays");
       n.dayStuck = 0;
       const int act = n.followAct;
       const float yaw = n.followYaw;
       const bool hold = n.followHold;
       stayHere(size_t(&n-npcs.data()));
+      if(hold) clearSpot(n,n.pos);           // (Fix 1752)
       if(hold && !n.followSub.empty()) {
         // (Fix 1320) ZS_HangAround with its part: the tools of the part in its hands (npcTools), as the routine's
         n.task = "ZS_HangAround"; n.taskSub = n.followSub; n.rtnOn = false;
@@ -479,6 +483,7 @@ void World::setFollowPose(size_t i, const char* act, float yaw) {
   npcs[i].followAct = m;
   npcs[i].followYaw = yaw;
   npcs[i].followHold = true;
+  clearSpot(npcs[i],npcs[i].follow==4 ? npcs[i].guideTo : npcs[i].pos);   // (Fix 1752)
   // (Fix 1320) the part of ZS_HangAround it does there (the PC: ZS_HangAround_FryMeat / _SitGround / _Stand): its
   // items come with it - roasting: It_Meat in the left hand, It_Stick in the right (workTools, _AI_HoldItems)
   const std::string a = act ? act : "";

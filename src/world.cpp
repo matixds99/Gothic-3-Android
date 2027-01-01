@@ -9306,6 +9306,7 @@ void World::updateNpcs(const Float3& hero, float dt, uint8_t frame) {
     particles.update(dt,[this](float x, float z, float from, float& y) { return groundHeight(x,z,from,y); });
   updatePrints(dt);                                  // (Fix 1658)
   updateDecals(dt);                                  // (Fix 1633)
+  ardeaExitsUpdate(hero,dt);                         // (Fix 1754)
   int built = 0;
   overlapLog  = std::max(0.f,overlapLog-dt);
   partsLog    = std::max(0.f,partsLog-dt);
@@ -10401,14 +10402,14 @@ void World::buildCollision(const Float3& p) {
 
 // the objects of the loaded cells in the square around p, on the main thread: the meshes kept by the world for good are
 // read on the thread in place, the others (baked poses of doors, which a door may free) are copied
-std::unique_ptr<World::ColBuild> World::collisionSnapshot(const Float3& p) {
+std::unique_ptr<World::ColBuild> World::collisionSnapshot(const Float3& p, float half) {
   const auto t0 = std::chrono::steady_clock::now();
   auto b = std::make_unique<ColBuild>();
   auto& c0 = b->col;
   c0.center = p;
-  c0.n      = int(2*kColHalf/kColBucket);
-  c0.x0     = p.x-kColHalf;
-  c0.z0     = p.z-kColHalf;
+  c0.n      = int(2*half/kColBucket);
+  c0.x0     = p.x-half;
+  c0.z0     = p.z-half;
   std::unordered_set<const GpuMesh*> kept;
   kept.reserve(meshes.size());
   for(auto& [name,gm]:meshes) if(gm) kept.insert(gm.get());
@@ -10421,8 +10422,8 @@ std::unique_ptr<World::ColBuild> World::collisionSnapshot(const Float3& p) {
       const bool masked = in.shaped && !in.mesh->maskedIdx.empty();
       if(in.maxDist>0 || (in.mesh->solidIdx.empty() && !masked && in.mesh->waterIdx.empty()))
         continue;
-      if(in.center.x+in.radius<c0.x0 || in.center.x-in.radius>c0.x0+2*kColHalf ||
-         in.center.z+in.radius<c0.z0 || in.center.z-in.radius>c0.z0+2*kColHalf)
+      if(in.center.x+in.radius<c0.x0 || in.center.x-in.radius>c0.x0+2*half ||
+         in.center.z+in.radius<c0.z0 || in.center.z-in.radius>c0.z0+2*half)
         continue;
       ColSource s;
       s.model = in.model; s.material = uint8_t(in.material); s.useMasked = masked; s.meshId = in.mesh; s.envDamage = in.envDamage;
@@ -10452,7 +10453,7 @@ std::unique_ptr<World::ColBuild> World::collisionSnapshot(const Float3& p) {
   {
     std::vector<Float3> fires;
     auto add = [&](const Float3& f) {
-      if(f.x<c0.x0-200.f || f.x>c0.x0+2*kColHalf+200.f || f.z<c0.z0-200.f || f.z>c0.z0+2*kColHalf+200.f) return;
+      if(f.x<c0.x0-200.f || f.x>c0.x0+2*half+200.f || f.z<c0.z0-200.f || f.z>c0.z0+2*half+200.f) return;
       for(auto& o:fires) if(std::fabs(o.x-f.x)<60.f && std::fabs(o.z-f.z)<60.f) return;
       fires.push_back(f);
       };
@@ -10486,7 +10487,7 @@ std::unique_ptr<World::ColBuild> World::collisionSnapshot(const Float3& p) {
       }
   }
   // (Fix 1697) the magic barrier of Vengard: nobody walks through it
-  if(barrier.on && std::hypot(p.x-barrier.centre.x,p.z-barrier.centre.z)<barrier.radius*1.42f+kColHalf*1.42f) {
+  if(barrier.on && std::hypot(p.x-barrier.centre.x,p.z-barrier.centre.z)<barrier.radius*1.42f+half*1.42f) {
     ColSource s;
     s.model = Mat4(); s.material = 0; s.useMasked = false; s.meshId = &barrier; s.envDamage = kBarrierTri;
     s.pos = &barrier.pos; s.solid = &barrier.idx; s.masked = &barrier.none; s.water = &barrier.none;

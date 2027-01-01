@@ -22,6 +22,9 @@ public class GameActivity extends NativeActivity {
   protected void onCreate(Bundle state) {
     Tts.init(this);
     super.onCreate(state);
+    // (Fix 1755) the screen stays on while the game is shown: a talk, a film or the tests (minutes without a touch) let it
+    // go dark, and the game went to the background
+    getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
     fullScreen(getWindow());
     }
 

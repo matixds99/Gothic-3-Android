@@ -12,6 +12,7 @@
 //  - without a point: ZS_Idiot (standing with a carrot - the game's sign of a missing point).
 // The times: FUN_100076b0 (GetRandomNumber(3) + 2) x 60 s, FUN_10007690 GetRandomNumber(31) + 30 s, the breaks
 // GetRandomNumber(11) + 10 s (10 s each in the test mode of the scripts, DAT_10118aaa).
+#include "grounding.h"
 #include "world.h"
 
 #include <algorithm>
@@ -185,12 +186,14 @@ int World::routineNear(const Npc& n, int use) const {
   const Float3 c = n.rtnHasDest ? n.rtnDest : n.home;
   int best = -1;
   float bd = n.rtnAnchor.empty() ? 1000.f*1000.f : 1e30f;
+  const auto held = heldSpots(n);                // (Fix 1752) the friends at the fire use their points too
   for(size_t k=0; k<ipoints.size(); ++k) {
     const auto& p = ipoints[k];
     if(p.use!=use || (p.user>=0 && p.user!=self) || int(k)==n.rtnBad) continue;
     if(!n.rtnAnchor.empty() && p.anchorPoint!=n.rtnAnchor) continue;
     const float dx = p.pos.x-c.x, dz = p.pos.z-c.z, d = dx*dx+dz*dz;
     if(d>bd || (n.rtnAnchor.empty() && std::fabs(p.pos.y-c.y)>300.f)) continue;
+    if(std::any_of(held.begin(),held.end(),[&](const Float3& h) { return movement::seatTaken(p.pos.x-h.x,p.pos.y-h.y,p.pos.z-h.z); })) continue;
     if(heroVisible) {
       // the hero standing on it: GotoStatus 6 - the engine's "occupied" (as a user)
       const float hx = heroAt.x-p.pos.x, hz = heroAt.z-p.pos.z;
@@ -209,11 +212,13 @@ int World::routineNext(const Npc& n, int use, int k) const {
   const Float3 c = ipoints[size_t(n.rtnPoint)].pos;
   const std::string& anchor = ipoints[size_t(n.rtnPoint)].anchorPoint;
   std::vector<std::pair<float,int>> list;
+  const auto held = heldSpots(n);                // (Fix 1752)
   for(size_t i=0; i<ipoints.size(); ++i) {
     const auto& p = ipoints[i];
     if(int(i)==n.rtnPoint || int(i)==n.rtnBad || p.use!=use || (p.user>=0 && p.user!=self)) continue;
     if(!anchor.empty() && p.anchorPoint!=anchor) continue;
     const float dx = p.pos.x-c.x, dz = p.pos.z-c.z, d = dx*dx+dz*dz;
+    if(std::any_of(held.begin(),held.end(),[&](const Float3& h) { return movement::seatTaken(p.pos.x-h.x,p.pos.y-h.y,p.pos.z-h.z); })) continue;
     if(!anchor.empty() || (d<=1000.f*1000.f && std::fabs(p.pos.y-c.y)<=300.f)) list.push_back({d,int(i)});
     }
   std::sort(list.begin(),list.end());
@@ -738,7 +743,7 @@ void World::routineDispatch(Npc& n, bool near) {
     else {
       const int d = destPoint();
       if(d<0) { routineStart(n,"ZS_HangAround_Stand",-1,near); return; }
-      if(ipoints[size_t(d)].user>=0 && ipoints[size_t(d)].user!=long(&n-npcs.data())) { routineStart(n,"ZS_HangAround_DoNothing",-1,near); return; }
+      if((ipoints[size_t(d)].user>=0 && ipoints[size_t(d)].user!=long(&n-npcs.data())) || spotHeld(n,ipoints[size_t(d)].pos)) { routineStart(n,"ZS_HangAround_DoNothing",-1,near); return; }
       point = d;
       }
     const int u = useOf(point);
@@ -1014,7 +1019,16 @@ bool World::routineStep(Npc& n, float dt, bool near) {
   // (Fix 1416) roasting at a campfire point: the meat over the fire (as Milten, Fix 1330)
   if(n.fryFit && n.fryFitN>=60 && n.rtnSub=="ZS_HangAround_FryMeat") {
     Float3 to; float yaw = 0;
-    if(fryFitPose(n,to,yaw,"routine")) {
+    const bool fit = fryFitPose(n,to,yaw,"routine");
+    // (Fix 1753) the fit moves it up to 1.5 m nearer to the fire: never onto one who sits there. No room: it stays on its
+    // point and eats there instead (ZS_HangAround picks the one or the other for a Sit_Campfire point, GetRandomNumber(2))
+    if(fit && !seatFree(n,to)) {
+      if(onLog) onLog("routine: " + n.e.name + " no room to roast at " + std::to_string(int(to.x)) + "," + std::to_string(int(to.z)) +
+                      " (another within " + std::to_string(int(movement::kSeatGap)) + " cm): ZS_HangAround_SitGround on its point (Fix 1753, ours)");
+      routineStart(n,"ZS_HangAround_SitGround",n.rtnPoint,near);
+      return true;
+      }
+    if(fit) {
       n.pos = to; n.target = to; n.targetYaw = yaw;
       n.yaw = n.yawTarget = yaw; n.turning = false;
       placeNpc(n);

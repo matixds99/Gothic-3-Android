@@ -304,6 +304,16 @@ Zasady:
 - ~~Fix 1692~~ – użytkownik i log: orkowie biegną do Vengardu. Było: po zwycięstwie w Ardei ocalały ork wychodzi bramą i biegnie do Vengardu. Log:
   `flee: Vengard (Fix 1692…)` z długością drogi od obu bram, `ZS_Flee_GotoFleePoint to Vengard`. Gdy stoi po drodze: linia `held on the
   road to Vengard at X,Z`.
+- Fix 1755 (kompiluje się, na telefonie nie sprawdzone): wyjść do ekranu głównego i wrócić, otworzyć wiadomość, zgasić i zapalić ekran – w menu,
+  w grze, podczas wczytywania i filmu; gra wraca z obrazem i dźwiękiem w tym samym miejscu. Log: `background: the window goes away - the game waits`,
+  `the window is back, the swapchain made anew WxH`. Opcja „zamyka grę” zamyka ją. Gdy brakuje obu linii, a gra zniknęła po długim czasie w tle –
+  zamknął ją Android z braku pamięci (tego port nie zatrzyma). Jeśli gra zamyka się bez minimalizowania: log i `settings.ini.crashed` od testera.
+- Fix 1754 (kompiluje się, test bez gry przechodzi, w grze nie sprawdzone): po zwycięstwie w Ardei każdy ocalały ork wybiega jedną z bram; nikt nie
+  stoi pod palisadą ani na sianie. Log: `exits of Ardea: squares … to the west gate N, to the east gate M … ms` – gdy N albo M to 0, kolizja
+  zamyka tę bramę (podać log); ile ms trwa na telefonie i czy gra wtedy nie przycina; `flee: … its way on foot to the gate: N points, M cm`,
+  `held on its way to the gate at X,Y,Z` (gdzie się zatrzymał), potem `is out of Ardea`.
+- Fix 1752–1753 (kompiluje się, w grze nie sprawdzone): przy ognisku Hamlara nikt nie siedzi w kimś innym, także po zamianie miejsc (co 240 s)
+  i po wczytaniu zapisu; przyjaciele siadają na miejscach i nie drepczą przy nich. Log: `makes room for`, `no room to roast at`.
 - Fix 1702: gdy w logu `NO way to Vengard: away from Ardea instead`, ork ma uciec tam, a nie krążyć koło bram (kompiluje się, w grze nie sprawdzone).
 - Fix 1708–1710 (kompiluje się, w grze nie sprawdzone): (1) trzask przy ognisku i kominku, w nocy (20:00–6:00) przy pochodniach i z
   pochodnią w ręce; cichnie z odległością; czy głośność jest dobra. Log: `sound emitter: template … has eCAudioEmitter_PS` (które

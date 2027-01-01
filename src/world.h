@@ -42,6 +42,7 @@
 #include "splash.h"
 #include "precipitation.h"
 #include "g3/navmap.h"
+#include "exitfield.h"
 #include "g3/rules.h"
 #include "grassbend.h"
 
@@ -2262,6 +2263,8 @@ class World {
       unsigned                              fleeEscapeAttempts = 0;
       float                                 fleeProgressT = 0.f;
       bool                                  fleeRetry = false;
+      bool                                  fleeByExits = false;        // (Fix 1754) its route is the way of ardeaExits
+      unsigned                              fleeExitsSeen = 0;          // the version of ardeaExits its gate was chosen with
       Float3                                fleeTo;
       std::string                           fleeName;
       float                                 fleeT = 0, fleeWatchT = 0, fleeSayT = 0, fleeStuck = 0;
@@ -2951,7 +2954,7 @@ class World {
       };
     std::future<std::unique_ptr<ColBuild>> colJob;
     uint64_t                  colSeq = 0;           // counted up by every build done at once: an older one from the thread is dropped
-    std::unique_ptr<ColBuild> collisionSnapshot(const Float3& p);
+    std::unique_ptr<ColBuild> collisionSnapshot(const Float3& p, float half = kColHalf);
     static void               collisionFill(ColBuild& b);
     void                      collisionApply(ColBuild& b, bool async);
     static constexpr float    kColHalf   = 3500.f;    // half size of the square around the hero
@@ -3496,6 +3499,17 @@ class World {
     std::vector<FleeSpot>             fleePoints;
     g3::FleePointIndex                fleeIndex;
     std::array<int,2>                  ardeaGatePoints = {-1,-1};
+    // (Fix 1754, ours) the ways on foot from every place of Ardea to its two gates (src/ardea_exits.cpp), the gates in the
+    // order of ardeaGatePoints; version: counted up with each one made, so that those who ran before look again
+    struct ArdeaExits { movement::ExitField field; size_t triangles = 0; float radius = 0; long long ms = 0; };
+    std::unique_ptr<ArdeaExits>        ardeaExits;
+    std::future<std::unique_ptr<ArdeaExits>> ardeaExitJob;
+    unsigned                           ardeaExitsVersion = 0;
+    size_t                             ardeaExitsCells = 0;
+    float                              ardeaExitsT = 0.f;
+    void                               ardeaExitsUpdate(const Float3& hero, float dt);
+    float                              ardeaExitLength(int gate, const Float3& p, bool& made) const;
+    std::vector<Float3>                ardeaExitWay(int gate, const Float3& p) const;
     // (Fix 1692/1695, ours - the user's wish) where the orcs driven out of Ardea run: the country round Vengard, outside its
     // magic barrier (the place and the size of its model), the way by the roads from each gate of Ardea and its length, and
     // the spots round the barrier they run between
@@ -3618,6 +3632,11 @@ class World {
     void                              leaveSeat(Npc& n);
     void                              resolvePlaces(const std::string& city);
     bool                              routineSpotOccupied(const Npc& n, const Float3& at) const;
+    // (Fix 1752) the places given by the story (setFollowPose: the friends at the fire of Ardea), but the one of n
+    std::vector<Float3>               heldSpots(const Npc& n) const;
+    bool                              spotHeld(const Npc& n, const Float3& at) const;
+    void                              clearSpot(const Npc& n, const Float3& at);
+    bool                              seatFree(const Npc& n, const Float3& at) const;
     void                              planDay(Npc& n, float dt, bool near);
     // the navigation of the cities: rooms (zones: the inside of a house, a floor) and the paths between them
     // (doors, stairs); outside the rooms everything is walked straight

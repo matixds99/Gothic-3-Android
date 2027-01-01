@@ -126,6 +126,10 @@ Viewer::Viewer(Device& device, World* world, const Float3& start, float startYaw
     std::memcpy(gPresetPost,world->presetPost,sizeof(gPresetPost));
     for(auto& row:gPresetPost) for(int v:row) if(v>=0) gPresetFromIni = true;
     }
+#if defined(__ANDROID__)
+  windowGen = Tempest::AndroidApi::nativeWindowGeneration();       // (Fix 1755)
+  Tempest::AndroidApi::setWindowLostHandler([](void* self) { static_cast<Viewer*>(self)->windowLost(); },this);
+#endif
   yaw       = startYaw;
   heroYaw   = startYaw;
   startPos  = start;
@@ -745,7 +749,47 @@ void Viewer::drawSky(Encoder<CommandBuffer>& enc, float aspect) {
   }
 
 Viewer::~Viewer() {
+#if defined(__ANDROID__)
+  Tempest::AndroidApi::setWindowLostHandler(nullptr,nullptr);
+#endif
   device.waitIdle();
+  }
+
+// (Fix 1755) Minimized (the home screen, a message, the screen gone dark): Android takes the surface and Tempest calls this
+// before it is gone. The swapchain must leave it now, and after the return one is made on the new surface before the first
+// frame - the window has the same size then, so no resize event comes. Before, nobody did either: the next frame asked an
+// empty or a dead swapchain for a picture and the game closed. As in the author's OpenGothic-Android (nb-branch, NB fix 73/74)
+void Viewer::windowLost() {
+#if defined(__ANDROID__)
+  device.waitIdle();
+  swapchain.reset();                       // no window: the old one goes with its surface, none is made
+  windowGen  = Tempest::AndroidApi::nativeWindowGeneration();
+  windowAway = true;
+  if(sound!=nullptr) sound->setGlobalVolume(0.f);
+  saveSettings();
+  dbg::log(std::string("background: the window goes away - ") + (settings.background!=0 ? "the game waits" : "the game closes") +
+           " (option Minimalizowanie gry, Fix 1755)");
+  if(settings.background==0) SystemApi::exit();
+#endif
+  }
+
+bool Viewer::windowCheck() {
+#if defined(__ANDROID__)
+  const uint64_t gen = Tempest::AndroidApi::nativeWindowGeneration();
+  if(gen==windowGen && swapchain.imageCount()!=0) return true;
+  device.waitIdle();
+  swapchain.reset();
+  windowGen = gen;
+  if(swapchain.imageCount()==0) return false;
+  resizeBuffers();
+  if(windowAway) {
+    windowAway = false;
+    lastTick = 0;                          // the time away is no time of the game
+    applyVolumes();
+    }
+  dbg::log("background: the window is back, the swapchain made anew " + std::to_string(swapchain.w()) + "x" + std::to_string(swapchain.h()) + " (Fix 1755)");
+#endif
+  return true;
   }
 
 Float3 Viewer::forward() const {
@@ -1821,6 +1865,7 @@ void Viewer::drawShadows(Encoder<CommandBuffer>& enc, SceneUbo& s) {
 
 void Viewer::render() {
   try {
+    if(!windowCheck()) return;           // (Fix 1755)
     if(worldLater!=nullptr)
       attachWorld(false);     // (Fix 1258) the world loaded behind the menu: taken in once its job is done
     // (Fix 1621) the pictures of the post effects follow the options (made or freed when they change)
@@ -3767,6 +3812,7 @@ void Viewer::setSettingsFile(const std::string& file) {
     if(k=="hints")   settings.hints   = std::clamp(v,0,1);
     if(k=="altbalance") settings.altBalance = std::clamp(v,0,1);
     if(k=="focuslock") settings.focusLock = std::clamp(v,0,1);
+    if(k=="background") settings.background = std::clamp(v,0,1);
     if(k=="partyteleport") settings.partyTeleport = std::clamp(v,0,1);
     if(k=="wisp") settings.wisp = std::clamp(v,0,1);
     // (Fix 1713) the stealing (bit 8) off once more for everyone: what is someone's is known better now and the option has a new name
@@ -3878,6 +3924,7 @@ void Viewer::saveSettings() const {
       << "hints="   << settings.hints   << "\n"
       << "altbalance=" << settings.altBalance << "\n"
       << "focuslock=" << settings.focusLock << "\n"
+      << "background=" << settings.background << "\n"
       << "partyteleport=" << settings.partyTeleport << "\n"
       << "wisp=" << settings.wisp << "\n"
       << "wisptake2=" << settings.wispTake << "\n"
@@ -4139,7 +4186,7 @@ namespace {
 enum MenuAction {
   ActNew=1, ActContinue, ActOptions, ActAbout, ActExit, ActResume, ActMainMenu, ActBack, ActSaveMenu, ActLoadMenu,
   ActGrass, ActTexFilter, ActShadows, ActDay, ActFps, ActFpsLimit, ActLook, ActMusic, ActTts, ActTtsSpeed, ActVolMaster, ActVolVoice, ActVolMusic, ActVolEffects, ActVolAmbient, ActUi, ActSpeed, ActTest, ActVideos, ActWait, ActAltBalance, ActDifficulty,
-  ActDistance, ActRelief, ActSpecular, ActFarZone, ActTextures, ActHints, ActConsole, ActQuality, ActBright, ActContrast, ActEffects, ActDof, ActEdgeBlur, ActNoise, ActColorGrading, ActUiScale, ActGrassBend, ActScriptReport, ActPartyTeleport, ActFocusLock, ActWisp, ActLogMode, ActQuickBar, ActPotionButtons, ActThreads, ActRenderScale, ActWorldOnly, ActGpuSkin, ActCharButton, ActQuickSaveButtons, ActScenarios, ActStory, ActDialogs, ActRain, ActFog, ActQuickLoot, ActSunLight, ActOcclusion, ActBench, ActRTest,
+  ActDistance, ActRelief, ActSpecular, ActFarZone, ActTextures, ActHints, ActConsole, ActQuality, ActBright, ActContrast, ActEffects, ActDof, ActEdgeBlur, ActNoise, ActColorGrading, ActUiScale, ActGrassBend, ActScriptReport, ActPartyTeleport, ActFocusLock, ActBackground, ActWisp, ActLogMode, ActQuickBar, ActPotionButtons, ActThreads, ActRenderScale, ActWorldOnly, ActGpuSkin, ActCharButton, ActQuickSaveButtons, ActScenarios, ActStory, ActDialogs, ActRain, ActFog, ActQuickLoot, ActSunLight, ActOcclusion, ActBench, ActRTest,
   ActOptGroup = 100,     // + the group (7 of them)
   ActWispTake = 120      // (Fix 1020) + the option of what the wisp takes (10)      // + the group (6 of them): before, the next action after it was taken for a group
   };
@@ -4827,6 +4874,7 @@ void Viewer::menuAction(int a) {
       }
     case ActAltBalance: settings.altBalance = 1-settings.altBalance; saveSettings(); break;
     case ActFocusLock: settings.focusLock = 1-settings.focusLock; saveSettings(); break;
+    case ActBackground: settings.background = 1-settings.background; saveSettings(); break;
     case ActPartyTeleport: settings.partyTeleport = 1-settings.partyTeleport; saveSettings(); break;
     case ActWisp: settings.wisp = 1-settings.wisp; saveSettings(); break;
     case ActDifficulty: settings.difficulty = (settings.difficulty+1)%3; saveSettings(); break;
@@ -16214,6 +16262,7 @@ void Viewer::paintOptions(Painter& p) {
       add("Wskazówki",onoff,&st.hints,ActHints);
       add("Quickloot",{"nie","tak"},&st.quickLoot,ActQuickLoot);
       add("Blokada celu w walce",onoff,&st.focusLock,ActFocusLock);     // (Fix 1751) ours, asked for
+      add("Minimalizowanie gry",{"zamyka grę","gra czeka w tle"},&st.background,ActBackground);   // (Fix 1755) ours, asked for
       add("Drużyna przy teleporcie",{"zostaje (jak w grze)","idzie z bohaterem"},&st.partyTeleport,ActPartyTeleport,true);
       break;
     case 6:

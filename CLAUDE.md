@@ -165,6 +165,7 @@ Scratchpad bywa czyszczony. Wtedy poprosić o DLL ponownie i dekompilować od no
   - `src/routine.cpp` – stany rutyn z DLL u celu (`ZS_HangAround`, `ZS_Smith`…);
   - `src/npc_perception.cpp` – reakcje na bohatera (`ZS_ObserveSuspect`, strefy, broń, obrażenia);
   - `src/npc_flee.cpp` – przeszukiwanie ciał i ucieczka;
+  - `src/ardea_exits.cpp` (`src/exitfield.h`) – mapa dróg pieszych do bram Ardei dla uciekających orków (Fix 1754);
   - `src/npc_follow.cpp` – drużyna, prowadzenie, miejsca wskazane przez fabułę, przyjaciele bohatera;
   - `src/creatures.cpp` – stworzenia i stada ptaków;
   - `src/chests.cpp` – skrzynie, zamki, łupy, kieszenie, towary handlarzy;

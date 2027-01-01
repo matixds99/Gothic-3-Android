@@ -103,6 +103,7 @@ Zasady:
 - Kamienna tablica: stany podane w `UseFunc` (port zna tylko `BS_NothingNew`).
 - Patrzenie postaci (`SetLookAtTarget`): siedzący rozmówca w grze obraca głowę do bohatera, port nie.
 - Interpreter DLL: brak importu `PSInteraction::PropertyUseType` (odczyt), woła go `AssessTalk` (log 1.01, `Orc_Scout_06`).
+- Mapa wyjść (Fix 1754) jest tylko dla Ardei; w innych wsiach uciekający i idący za daleko od bohatera nadal szukają drogi tylko w kwadracie 35 m wokół niego.
 - Ocalały ork z Ardei zapisany w połowie drogi do Vengardu rusza dalej dopiero, gdy bohater się do niego zbliży.
 - ~~Perki spoza złodziejskich nieobsługiwane w porcie: `Perk_Hunter_1/2`, `Perk_OrcHunter`, `Perk_ImmuneToDisease`~~ – Fix 1467 (łowca: typ pocisku w `GetPlayerSkillDamageBonus`), Fix 1468 (choroba bohatera). ~~Ruch `ZS_PiercedDead` (Fix 1464)~~ – Fix 1465.
 - Rzemiosło: ruchy z bronią w ręku, `End` po zamknięciu okna, dźwięk stołu alchemicznego, jakość poza ostrzeniem.

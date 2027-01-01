@@ -9,6 +9,12 @@ inline bool routineSpotOverlaps(float dx, float dy, float dz, float clearance) {
   return std::fabs(dy)<100.f && dx*dx+dz*dz<clearance*clearance;
   }
 
+// (Fix 1752, ours) two people seated on the ground nearer to each other than this sit in one another: the body shape of a
+// person is 35 cm round, but the legs and the arm with the stick reach farther. The points of the game round one fire lie at
+// least 186 cm apart (the fire of Hamlar in Ardea), so neighbours on their own points are never turned away
+constexpr float kSeatGap = 130.f;
+inline bool seatTaken(float dx, float dy, float dz) { return routineSpotOverlaps(dx,dy,dz,kSeatGap); }
+
 // Only reject a drop when the current floor is known; distant collision cells may not be loaded yet.
 inline bool canStepFromFloor(bool onFloor, bool nextFloor, float feetY, float nextY) {
   return !onFloor || (nextFloor && nextY>=feetY-80.f);
