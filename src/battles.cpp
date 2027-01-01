@@ -199,7 +199,7 @@ bool World::raidFightGoesOn() {
     if(onLog && !raidAftermathLogged) {
       raidAftermathLogged = true;
       onLog("raid: Ardea is free, but " + n.e.name + " still " + (n.fight==1 ? "fights" : "flees") +
-            " near it - its people stay the hero's friends of the raid, his blows pass over them (Fix 1601, ours)");
+            " near it - the raid goes on for the crimes its people remember (Fix 1597, 1601, ours)");
       }
     return true;
     }

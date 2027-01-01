@@ -52,6 +52,8 @@ struct Floor : ICombatWorldQuery {
 struct Body : IPhysicsBody {
   Vec3  p; float a = 0;
   float wallZ = 1e9f;              // a wall across +z (the feet stop 40 cm before it)
+  bool  still = false;             // (Fix 1772) nobody moves it by walking into it
+  bool  givesWay() const override { return !still; }
   Vec3  position() const override { return p; }
   float yaw() const override { return a; }
   void  setYaw(float y) override { a = y; }
@@ -328,107 +330,45 @@ int main() {
     expect(d.saw(Outcome::Hit) && d.cs.resources(d.orc)->hp()<200.f,
            "Fix 1292: the left blade of two 1H strikes when the right one misses");
   }
-  std::printf("-- player focus follows aim and excludes companions\n");
-  std::printf("-- Ardea defenders are protected during the raid\n");
-  {
-    expect(protectedArdeaDefender(true,true,true,false) &&
-           !protectedArdeaDefender(false,true,true,false) &&
-           !protectedArdeaDefender(true,false,true,false) &&
-           !protectedArdeaDefender(true,true,false,false) &&
-           !protectedArdeaDefender(true,true,true,true),
-           "only active, nonhostile original Ardea militia receive raid protection");
-  }
+  // Fix 1773: the rules that kept the hero and the people of Ardea from striking one another (Fix 448, 1489, 1601, 1602) are
+  // taken out on the user's wish: a blow lands as OnTouchDamage (0x100b47b0) has it. Before, these tests expected the opposite
+  std::printf("-- Fix 1773: Hamlar and the people of Ardea are struck and strike back\n");
   for(bool blade:{false,true}) for(bool cleave:{false,true}) {
     Duel d(200,80.f,false,{},cleave);
     FighterData hamlar; hamlar.name = "Hamlar"; hamlar.team = 0; hamlar.hpMax = 200; hamlar.spMax = 100;
-    hamlar.raidDefenderProtected = protectedArdeaDefender(true,true,true,false);
     d.cs.setData(d.orc,hamlar);
-    expect(d.cs.target(d.hero)==kNone && d.cs.target(d.orc)==kNone,
-           "raid protection clears existing targets in both directions");
-    d.cs.update(1.f/60.f);
-    expect(d.cs.target(d.hero)==kNone && !d.cs.hud().target.valid,
-           "the hero cannot focus a protected raid defender");
     d.cs.setTarget(d.hero,d.orc);
-    d.cs.setTarget(d.orc,d.hero);
-    expect(d.cs.target(d.hero)==kNone && d.cs.target(d.orc)==kNone,
-           "explicit target assignment cannot start a hero-defender fight");
+    expect(d.cs.target(d.hero)==d.orc,"Fix 1773: the hero can take Hamlar for his target");
     WeaponData weapon; weapon.fist = !blade; weapon.damage = 30; weapon.bladeKnown = blade;
     d.cs.setWeapon(d.hero,weapon);
     d.ha.blade = blade; d.ha.bladeA = {0,100,90}; d.ha.bladeB = {0,100,140};
     d.cs.input(d.hero,Action::Attack);
-    d.cs.input(d.orc,Action::Attack);
     d.run(1.f);
-    expect(d.ev.outcomes.empty() && d.cs.resources(d.orc)->hp()==200.f && d.cs.resources(d.hero)->hp()==200.f,
-           "forced attacks cannot damage a raid defender or the hero");
+    expect(d.cs.resources(d.orc)->hp()<200.f,"Fix 1773: the hero's blow strikes Hamlar");
     d.run(0.5f);
-    hamlar.raidDefenderProtected = protectedArdeaDefender(false,true,true,false);
-    d.cs.setData(d.orc,hamlar);
-    d.cs.setTarget(d.hero,d.orc);
-    d.cs.input(d.hero,Action::Attack);
-    d.run(1.f);
-    expect(d.cs.resources(d.orc)->hp()<200.f,
-           "a former raid defender is targetable and vulnerable after the raid");
-  }
-  {
-    Duel d(200,80.f,false);
-    FighterData hamlar; hamlar.name = "Hamlar"; hamlar.team = 1; hamlar.hpMax = 200; hamlar.spMax = 100;
-    hamlar.sparesPlayerParty = true;
-    d.cs.setData(d.orc,hamlar); // Even if a script or old state has made him hostile.
-    Body allyBody; allyBody.p = {0,0,105}; Anim allyAnim;
-    FighterData ally; ally.name = "Companion"; ally.team = 0; ally.partyMember = true; ally.hpMax = 200; ally.spMax = 100;
-    WeaponData weapon; weapon.fist = false; weapon.damage = 30;
-    const auto allyId = d.cs.add(ally,weapon,MoveSet{},&allyBody,&allyAnim);
     d.cs.setTarget(d.orc,d.hero);
-    expect(d.cs.target(d.orc)==kNone,"Hamlar cannot target the hero after being provoked");
-    d.cs.setTarget(d.orc,allyId);
-    expect(d.cs.target(d.orc)==kNone,"Hamlar cannot switch to the hero's companion");
-    d.cs.setWeapon(d.orc,weapon);
+    expect(d.cs.target(d.orc)==d.hero,"Fix 1773: Hamlar can turn on the hero (AssessAgressor)");
     d.cs.input(d.orc,Action::Attack);
     d.run(1.f);
-    expect(d.cs.resources(d.hero)->hp()==200.f && d.cs.resources(allyId)->hp()==200.f,
-           "a forced swing by Hamlar cannot strike the hero or a companion");
-    expect(d.cs.missileHit(d.orc,allyId,weapon,1.f,false,{0,100,105},{0,0,1})==Outcome::Dodged &&
-           d.cs.resources(allyId)->hp()==200.f,"a projectile by Hamlar cannot strike a companion");
-    ally.name = "Raider"; ally.partyMember = false; ally.team = 1;
-    d.cs.setData(allyId,ally);
-    d.cs.setTarget(d.orc,allyId);
-    expect(d.cs.target(d.orc)==allyId,"Hamlar can still target a raider");
-    expect(d.cs.missileHit(d.orc,allyId,weapon,1.f,false,{0,100,105},{0,0,1})==Outcome::Hit &&
-           d.cs.resources(allyId)->hp()<200.f,"Hamlar can still damage a raider");
-    }
-  {
-    Duel d(200,80.f,false);
-    FighterData hamlar; hamlar.name = "Hamlar"; hamlar.team = 0; hamlar.hpMax = 200; hamlar.spMax = 100;
-    hamlar.raidDefenderProtected = true;
-    d.cs.setData(d.orc,hamlar);
-    Body enemyBody; enemyBody.p = {0,0,180}; Anim enemyAnim;
-    FighterData enemy; enemy.name = "Orc"; enemy.team = 1; enemy.hpMax = 200; enemy.spMax = 100;
-    WeaponData sword; sword.fist = false; sword.damage = 30; sword.bladeKnown = true;
-    const FighterId enemyId = d.cs.add(enemy,sword,MoveSet{},&enemyBody,&enemyAnim);
-    d.cs.setWeapon(d.hero,sword);
-    d.ha.blade = true; d.ha.bladeA = {0,100,90}; d.ha.bladeB = {0,100,220};
-    d.cs.input(d.hero,Action::Attack);
-    d.run(1.f);
-    expect(d.cs.resources(d.orc)->hp()==200.f && d.cs.resources(enemyId)->hp()<200.f,
-           "a raid defender does not block the hero's strike against an orc");
+    expect(d.cs.resources(d.hero)->hp()<200.f,"Fix 1773: his blow strikes the hero");
   }
   {
     Duel d(200,80.f,false);
     d.cs.setAutoTarget(false);
     FighterData enemy; enemy.name = "Orc"; enemy.team = 1; enemy.hpMax = 200; enemy.spMax = 100;
     FighterData hamlar; hamlar.name = "Hamlar"; hamlar.team = 0; hamlar.hpMax = 200; hamlar.spMax = 100;
-    hamlar.raidDefenderProtected = true;
     d.cs.setData(d.hero,enemy);
     d.cs.setData(d.orc,hamlar);
     d.cs.setTarget(d.hero,d.orc);
     d.cs.input(d.hero,Action::Attack);
     d.run(1.f);
-    expect(d.cs.resources(d.orc)->hp()<200.f,"orcs can still damage protected raid defenders");
+    expect(d.cs.resources(d.orc)->hp()<200.f,"orcs can still damage raid defenders");
   }
   // Fix 1602 (the user's report of 24.12: Hamlar refused every talk after the raid on Ardea): the hero's blow at an orc
-  // touched only the WeaponTrigger of Hamlar beside it and knocked him down. One not his foe is struck only on its bones;
-  // the WeaponTrigger alone strikes his target and his foes as before
-  for(int who=0; who<3; ++who) {
+  // touched only the WeaponTrigger of Hamlar beside it and knocked him down. (Fix 1773) the exception of Fix 1602 is taken out
+  // on the user's wish: who stands in the way of the blow is struck, whoever it is - except as OnTouchDamage (0x100b4b3c)
+  // leaves one less hostile than the one in the hero's focus (case 0: Hamlar Neutral, the orc Hostile)
+  for(int who=0; who<4; ++who) {
     Duel d(200,80.f,false);
     d.cs.setAutoTarget(false);
     FighterData by; by.name = "Hamlar"; by.team = who==2 ? 1 : kBystanders; by.hpMax = 200; by.spMax = 100;
@@ -439,22 +379,24 @@ int main() {
     const FighterId enemyId = d.cs.add(enemy,sword,MoveSet{},&enemyBody,&enemyAnim);
     d.cs.setWeapon(d.hero,sword);
     d.cs.setTarget(d.orc,kNone);
-    d.cs.setTarget(d.hero,who==1 ? d.orc : enemyId);
+    d.cs.setTarget(d.hero,who==1 ? d.orc : who==3 ? kNone : enemyId);
     d.ha.blade = true; d.ha.bladeA = {0,100,90}; d.ha.bladeB = {0,100,140};
     d.cs.input(d.hero,Action::Attack);
     d.run(1.f);
     const float hp = d.cs.resources(d.orc)->hp();
     std::printf("  Fix 1602 case %d: hp %.0f\n",who,hp);
-    if(who==0) expect(hp==200.f,"Fix 1602: the hero's blade touching only the WeaponTrigger of a bystander beside his foe passes it");
+    if(who==0) expect(hp==200.f,"OnTouchDamage: a neutral one beside the orc in the hero's focus is passed");
+    if(who==3) expect(hp<200.f,"Fix 1773: with nobody in the focus the WeaponTrigger alone strikes a bystander");
     if(who==1) expect(hp<200.f,"Fix 1602: the WeaponTrigger alone still strikes the hero's own target");
     if(who==2) expect(hp<200.f,"Fix 1602: the WeaponTrigger alone still strikes a foe that is not his target");
   }
   {
     Duel d(200,80.f,false);
     FighterData companion; companion.name = "Companion"; companion.team = 0;
-    companion.protectedFromPlayer = true;
+    companion.partyMember = true;
     companion.hpMax = 200; companion.spMax = 100;
     d.cs.setData(d.orc,companion);
+    d.cs.setTarget(d.orc,kNone);      // (Fix 1773) he fights nobody (the Duel set the hero; the protection had cleared it)
     Body firstBody, secondBody;
     Anim firstAnim, secondAnim;
     FighterData first; first.name = "First"; first.team = 1; first.hpMax = 200; first.spMax = 100;
@@ -561,62 +503,78 @@ int main() {
     d.cs.setResources(other,0.f,600.f,0.f,100.f); d.cs.kill(other); tick(false,0.f);
     expect(d.cs.focusLocked()==kNone,"dead: let go");
     }
-  std::printf("-- companions are protected from the player\n");
+  std::printf("-- companions: the hero's blow as OnTouchDamage has it (Fix 1773)\n");
   {
     expect(openingCompanion(true,false,true,false,false,true) &&
            openingCompanion(true,false,true,false,true,true),
-           "opening allies remain protected immediately after Ardea is freed");
+           "opening allies remain companions immediately after Ardea is freed");
     expect(!openingCompanion(true,false,true,false,true,false) &&
            !openingCompanion(true,true,true,true,true,true) &&
            !openingCompanion(false,false,true,false,true,true),
-           "opening protection does not extend to departed, militia or hostile characters");
-    Duel d(200,80.f,false);
-    d.cs.setAutoTarget(false);
-    FighterData gorn; gorn.name = "Gorn"; gorn.team = 0; gorn.hpMax = 200; gorn.spMax = 100;
-    gorn.protectedFromPlayer = openingCompanion(true,false,true,false,false,true);
-    d.cs.setData(d.orc,gorn);
-    expect(d.cs.target(d.hero)==kNone && d.cs.target(d.orc)==kNone,
-           "joining as a companion clears both existing hero and companion targets");
-    gorn.protectedFromPlayer = openingCompanion(true,false,true,false,true,true);
-    d.cs.setData(d.orc,gorn);
-    d.cs.setTarget(d.orc,d.hero);
-    d.cs.input(d.orc,Action::Attack);
-    d.run(1.f);
-    expect(d.cs.target(d.orc)==kNone && d.cs.resources(d.hero)->hp()==200.f,
-           "a companion cannot target or hit the hero after the raid");
+           "departed, militia or hostile characters are none");
   }
+  // (before Fix 1773: a companion was never the hero's target nor struck by him, and never went for him - Fix 448)
   for(bool blade:{false,true}) for(bool cleave:{false,true}) {
     Duel d(200,80.f,false,{},cleave);
     d.cs.setAutoTarget(false);
     FighterData companion; companion.name = "Companion"; companion.team = 0; companion.hpMax = 200;
-    companion.spMax = 100; companion.protectedFromPlayer = true;
+    companion.spMax = 100; companion.partyMember = true;
     d.cs.setData(d.orc,companion);
-    expect(d.cs.target(d.hero)==kNone,"becoming a companion clears an existing player target");
-    expect(!d.cs.hud().target.valid,"a protected companion is not shown as the combat target");
-    d.cs.setTarget(d.hero,d.orc);
-    expect(d.cs.target(d.hero)==kNone,"the player cannot explicitly target a companion");
     d.cs.setTarget(d.orc,kNone);
     WeaponData weapon; weapon.fist = !blade; weapon.damage = 30; weapon.bladeKnown = blade;
     d.cs.setWeapon(d.hero,weapon);
     d.ha.blade = blade;
     d.ha.bladeA = {0,100,90}; d.ha.bladeB = {0,100,140};
+    d.cs.setTarget(d.hero,kNone);
     d.cs.input(d.hero,Action::Attack);
     d.run(1.f);
-    expect(d.ev.outcomes.empty() && d.cs.resources(d.orc)->hp()==200.f,
-           blade ? "a blade cannot hit a companion" : "a fist cannot hit a companion");
+    expect(d.cs.resources(d.orc)->hp()==200.f,"a member of the party who is not his target is passed (OnTouchDamage 0x100b48b6)");
     d.run(0.5f);
-    companion.protectedFromPlayer = false;
-    d.cs.setData(d.orc,companion);
     d.cs.setTarget(d.hero,d.orc);
+    expect(d.cs.target(d.hero)==d.orc,"Fix 1773: the player can take a companion for his target");
     d.cs.input(d.hero,Action::Attack);
     d.run(1.f);
-    expect(d.cs.resources(d.orc)->hp()<200.f,"a former companion can be hit again");
+    expect(d.cs.resources(d.orc)->hp()<200.f,"Fix 1773: and strikes him then");
+    d.cs.setTarget(d.orc,d.hero);
+    expect(d.cs.target(d.orc)==d.hero,"Fix 1773: struck again he can turn on the hero");
+  }
+  {
+    // the soft lock: GetFocusEntityPriority never takes a friend who does not fight the hero, one lying neither
+    Duel d(200,80.f,false);
+    FighterData companion; companion.name = "Companion"; companion.team = 0; companion.hpMax = 200;
+    companion.spMax = 100; companion.partyMember = true;
+    d.cs.setData(d.orc,companion);
+    d.cs.setTarget(d.orc,kNone); d.cs.setTarget(d.hero,kNone);
+    d.cs.update(1.f/60.f);
+    expect(d.cs.target(d.hero)==kNone,"the focus does not take a companion by itself");
+    d.cs.setTarget(d.orc,d.hero);
+    d.cs.update(1.f/60.f);
+    expect(d.cs.target(d.hero)==d.orc,"unless he fights the hero");
+  }
+  {
+    // Fix 1772, the user's report: the hero moved the people at the fire of Ardea - the friends are in the roster all the time
+    std::printf("-- Fix 1772: one standing is not moved by the hero who runs against him\n");
+    Duel d(200,80.f,false);
+    FighterData gorn; gorn.name = "Gorn"; gorn.team = 0; gorn.hpMax = 200; gorn.spMax = 100; gorn.partyMember = true;
+    d.cs.setData(d.orc,gorn);
+    d.cs.setTarget(d.orc,kNone); d.cs.setTarget(d.hero,kNone);
+    d.ob.still = true; d.ob.p = {0,0,120};
+    for(int i=0; i<120; ++i) { if(d.hb.p.z<60.f) d.hb.p.z += 5.f; d.cs.update(1.f/60.f); }
+    expect(d.ob.p.z==120.f && d.ob.p.x==0.f,"Fix 1772: the friend stays where he sits");
+    for(int i=0; i<30; ++i) d.cs.update(1.f/60.f);
+    expect(d.ob.p.z==120.f && d.hb.p.z<=41.f,"Fix 1772: the hero is the one who goes out of him");
+    d.hb.p = {0,0,37}; d.cs.update(1.f/60.f);
+    expect(d.hb.p.z==37.f,"Fix 1772: beside him he is not pushed off to the margin of the fight");
+    d.ob.still = false; d.hb.p = {0,0,60};
+    d.cs.update(1.f/60.f);
+    expect(d.ob.p.z>120.f,"one that gives way is moved as before");
   }
   {
     Duel d(200,80.f,false);
     FighterData companion; companion.name = "Companion"; companion.team = 0; companion.hpMax = 200;
-    companion.spMax = 100; companion.protectedFromPlayer = true;
+    companion.spMax = 100; companion.partyMember = true;
     d.cs.setData(d.orc,companion);
+    d.cs.setTarget(d.orc,kNone);      // (Fix 1773) he fights nobody (the Duel set the hero; the protection had cleared it)
     Body enemyBody; enemyBody.p = {0,0,180}; Anim enemyAnim;
     FighterData enemy; enemy.name = "Enemy"; enemy.team = 1; enemy.hpMax = 200; enemy.spMax = 100;
     WeaponData sword; sword.fist = false; sword.damage = 30; sword.bladeKnown = true;
@@ -634,7 +592,7 @@ int main() {
     d.cs.setAutoTarget(false);
     FighterData attacker; attacker.name = "Enemy"; attacker.team = 1; attacker.hpMax = 200; attacker.spMax = 100;
     FighterData companion; companion.name = "Companion"; companion.team = 0; companion.hpMax = 200;
-    companion.spMax = 100; companion.protectedFromPlayer = true;
+    companion.spMax = 100; companion.partyMember = true;
     d.cs.setData(d.hero,attacker);
     d.cs.setData(d.orc,companion);
     d.cs.setTarget(d.hero,d.orc);
@@ -660,7 +618,7 @@ int main() {
   {
     Duel d(200,80.f,false);
     FighterData companion; companion.name = "Companion"; companion.team = 0;
-    companion.protectedFromPlayer = true; companion.hpMax = 200; companion.spMax = 100;
+    companion.partyMember = true; companion.hpMax = 200; companion.spMax = 100;
     FighterData monster; monster.name = "Scavenger"; monster.kind = "scavenger";
     monster.team = 1; monster.hpMax = 200; monster.spMax = 100;
     d.cs.setData(d.hero,companion);
@@ -714,7 +672,7 @@ int main() {
     companionBody.p = {0,0,0};
     personBody.p = {0,0,120};
     FighterData companion; companion.name = "Companion"; companion.team = 0;
-    companion.protectedFromPlayer = true; companion.targetable = false;
+    companion.partyMember = true;
     companion.hpMax = 200; companion.spMax = 100;
     FighterData person; person.name = "Peaceful person"; person.team = 0;
     person.hpMax = 200; person.spMax = 100;

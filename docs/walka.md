@@ -5651,11 +5651,10 @@ Port: `World::plunderOf`; stan Unique `World::uniqueTaken` („<zestaw>|<GUID>�
   **[nasze]**: podczas najazdu na Ardeę sojusznik bohatera (`World::raidFriendOfHero`) nie zapamiętuje ataku – ani z
   `Defeat`, ani z `MemorizePlayerCrime` skryptów. `LastPlayerCrime` zapisują w `Script_Game.dll`: 0x10037080
   (`MemorizePlayerCrime`, tylko w górę), a zerują: 0x10056770 (`MagicCharm`), 0x100602d0 (`ChangeEnclaveStatus` 0),
-  0x100ac3c0 (`Respawn`); `Game.dll` ma tylko akcesory. Fix 1601 **[nasze]**: ta ochrona (i omijanie ludzi Ardei przez
-  ciosy bohatera, `raidDefenderProtected`) trwa, dopóki ork najazdu walczy albo ucieka w promieniu 90 m od Ardei – także po
-  `NotifyEnclave` → Ardea status 2, które zwalnia obrońców, gdy część orków jeszcze żyje (23.12 Hamlar powalony właśnie
-  wtedy). Fix 1602 **[nasze]**: ostrze bohatera, które dotyka tylko `WeaponTrigger` (ciało powiększone o 0x10308028) kogoś,
-  kto nie jest jego wrogiem, nie trafia go; gra (`OnTouchDamage` 0x100b47b0) uderza każdego.
+  0x100ac3c0 (`Respawn`); `Game.dll` ma tylko akcesory. Fix 1601 **[nasze]**: trwa to, dopóki ork
+  najazdu walczy albo ucieka w promieniu 90 m od Ardei – także po `NotifyEnclave` → Ardea status 2. Omijanie ludzi Ardei przez
+  ciosy bohatera (Fix 1489, 1601) i wyjątek dla samego `WeaponTrigger` (Fix 1602) usunięte w Fix 1773: `OnTouchDamage` 0x100b47b0
+  uderza każdego, kogo broń dotknie, poza przypadkami z Fix 1748.
   Log: `Defeat (0x10027510): … DefeatedByPlayer, GiveXP N`, `OnEnemyKilled …: DefeatedByPlayer already - no XP`,
   `Defeat (0x10027510): MemorizePlayerCrime(the hero, …, 2 Attack)`.
 - `StartSayDefeatComment` (0x10051040, z `AssessDefeat` 0x10029fb0) działa w interpreterze: komentarz według
@@ -6772,7 +6771,8 @@ klatek) może wznieść się o tyle, ile ma długości. Dotąd port brał powier
 - Skrypty: początek `_AI_Goto` (`Script_Game.dll` 0x10042220) ustawia 1, koniec (`EndGoto` 0x10042880) 0; także 0 przy śmierci
   (0x1001b2d0, 0x1001bc30) i `Defeat` (0x10027510). Popchnąć da się więc tylko idącego.
 - Port (`movement::pushShare`, `World::pushWeight`): „idzie” znaczy, że w ostatnich dwóch klatkach zrobił własny krok (`stepNpc`). **[nasze]** W walce
-  jak dotąd: stojący ustępuje mało, idący w pełni (rozsuwanie walczących, Fix 1667). **[nasze]** Dwoje stojących głębiej niż 25 cm w
+  jak dotąd: stojący ustępuje mało, idący w pełni (rozsuwanie walczących, Fix 1667). Fix 1772: ta sama zasada w `CombatSystem::separate`
+  (`IPhysicsBody::givesWay`) – przyjaciele, milicja i towarzysze są na liście walki zawsze, więc tamto rozsuwanie ruszało ich także w rutynie. **[nasze]** Dwoje stojących głębiej niż 25 cm w
   sobie jest rozsuwanych, a łeb stojącego stworzenia nadal cofa się z ciała bohatera.
 
 ## Ruch nóg według prędkości, towarzysz, wstawanie (Fix 1653–1655)
@@ -6900,7 +6900,10 @@ albo jego drużyną; nastawienie 2 i nie jest celem gracza → tak samo. Pocisk 
 `Spl_HealOther`: 0 dla każdego, kto nie ma nastawienia 4–6.
 
 **`AssessAgressor` (0x10024490)**, `AIMode` 3, uderzył gracz: `gENPCType` 3 (Friend) albo przywódca drużyny = gracz → `AssessTarget` własnego celu (9).
-Spokojny: `GetAttitude` 1 → `ZS_ReactToDamage`, inaczej `AssessTarget` gracza (9).
+Spokojny: `GetAttitude` 1 → `ZS_ReactToDamage`, inaczej `AssessTarget` gracza (9). Dotyczy to także członka drużyny i ludzi Ardei – od Fix 1773 bez naszych wyjątków. `AssessTarget` (0x10031470) nie rusza `PartyLeader`.
+
+**`AssessTalk` (0x10030d50) a drużyna (Fix 1774).** Gdy rozmówca ma co powiedzieć, każdy z `PSParty::GetMembers` gracza (towarzysze zawsze, sam gracz tylko z wolną linią do rozmówcy) dostaje `SetCurrentTarget(rozmówca)` i
+`ZS_Talk`; potem `ZS_Talk` z celem gracz dostaje sam rozmówca. `ZS_Talk` (0x10024ff0) woła `PSInfoManager::Start` tylko dla gracza; towarzysz staje i zwraca się do swojego celu (`SetAlignmentTarget`).
 
 **Ostrzeżenie po pierwszym trafieniu (Fix 1766).** W grze `AssessAgressor` woła się dopiero na końcu zachwiania, więc `AssessFightSound` (0x1002a510) widzi trafionego jeszcze w `AIMode` 0 i przy
 `GetAttitude`(trafiony, napastnik) = 1 nic nie robi (tak samo przy `AIMode` 2): świadkowie nie reagują. Port ustawia `ZS_ReactToDamage` od razu, dlatego przy ostrzeżeniu nie wysyła dźwięku walki.

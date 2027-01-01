@@ -34,6 +34,9 @@ class IPhysicsBody {
     virtual void  setYaw(float yaw) = 0;
     // moves by delta (level, cm) as far as the world lets it; returns how far it went
     virtual Vec3  moveAndSlide(const Vec3& delta) = 0;
+    // (Fix 1772) false: nobody moves it by walking into it - one that stands, sits, works or sleeps and does not fight
+    // (ProcessControledMovements, Game.dll 0x100e2390: its PhysX body frozen). CombatSystem::separate moves only the other
+    virtual bool  givesWay() const { return true; }
   };
 
 // The motions of one fighter. The fight says which motion plays (MoveData::clip, the caller's index) and how fast;

@@ -166,9 +166,19 @@ void World::separateNpcs(const Float3& hero) {
     // (Fix 1757) one standing against whom the hero runs stays where he is: the hero stops or slides along him (bodyInWay)
     if(onLog && !soul.active && p.fight!=1 && pushStill.size()<12 && pushWeight(p)<=0.f && std::fabs(p.pos.y-hero.y)<170.f) {
       CVec dir;
-      if(bodyGap(heroOutline(hero),outlineOf(p),dir)<2.f && pushStill.insert(closeBodies[a]).second)
+      if(bodyGap(heroOutline(hero),outlineOf(p),dir)<8.f && pushStill.insert(closeBodies[a]).second)      // (he stops 5 cm before it)
         onLog("bodies: the hero against " + (p.title.empty() ? p.e.name : p.title) + ", who " + (p.walk==2 && p.action>0 ? "sits, lies or works" : "stands") +
               " (" + p.task + "): not pushed - CanBePushedWhileIdle 0, ProcessControledMovements 0x100e2390 (Fix 1757)");
+      }
+    // (Fix 1772) the log: one that gives way to nobody and was moved all the same while the hero is at it (within 30 cm)
+    if(onLog && p.fight!=1 && pushMoved.size()<12 && pushWeight(p)<=0.f && std::fabs(p.pos.y-hero.y)<170.f) {
+      CVec dir;
+      const bool at = bodyGap(heroOutline(hero),outlineOf(p),dir)<30.f;
+      const float by = std::hypot(p.pos.x-p.stillAt.x,p.pos.z-p.stillAt.z);
+      if(at && p.stillTick+1==animTick && by>0.2f && by<20.f && pushMoved.insert(closeBodies[a]).second)
+        onLog("bodies: " + (p.title.empty() ? p.e.name : p.title) + " (" + p.task + (p.fid!=combat::kNone ? ", in the roster of the fight" : "") +
+              ") stands beside the hero and was moved " + std::to_string(int(by*10.f)) + " mm in a frame - not meant to be (Fix 1772)");
+      if(at) { p.stillAt = p.pos; p.stillTick = animTick; }
       }
     // the hero: one walking is pushed off him
     // (the ghost of a soul travel is in collision group 0x10, MagicSoulTravel: he passes through people)

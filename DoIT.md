@@ -385,6 +385,8 @@ Spis sekcji: Walka: śmierć, ogłuszenie, ciosy, wartości · Statusy i ochrony
 - **[zgad]** (Fix 1321) Ogniska mają kolizję: ścianę o promieniu 100 cm wokół środka, od −40 do +140 cm. Siatki ognisk nie mają
   części stałej, a jakiego kształtu używa gra, nie odczytano. Bohater piecze z odległości 203 cm (gCNavOffset_PS).
 - **[nasze]** (Fix 1755–1756, 1767) Opcja „Minimalizowanie gry”, „wstecz” = ekran główny, usługa czekającej gry (`WaitService`) i niegasnący ekran – życzenie użytkownika, nie usuwać. W tle port nie robi automatycznego zapisu.
+- **[nasze]** (Fix 1773) Port sam nie wybiera na cel spokojnej osoby towarzyszowi ani towarzysza spokojnej osobie (`noFight`, `canRetaliate`); gra rozstrzyga to przez `GetAttitude`. Po walce z bohaterem
+  towarzysz wraca do drużyny, gdy nie jest już wrogiem – `AssessAgressor` i `AssessTarget` (0x10031470) nie ruszają `PartyLeader`.
 - **[nasze]** (Fix 1752–1753) Dwie osoby siedzące nie bliżej niż 130 cm od siebie (punkty gry przy ognisku Hamlara są co najmniej 186 cm od siebie);
   przyjaciele mają miejsca z fabuły portu, nie z rutyny, więc pierwszeństwo mają oni, a mieszkaniec szuka innego punktu. W grze wygrywa ten, kto był pierwszy.
 - **[nasze]** (Fix 1321) Gorn przy ognisku Hamlara siedzi na ziemi, tak jak chciał użytkownik. Na PC stał (`ZS_HangAround_Stand`) i rozmawiał z FreeSlave_05.
@@ -1411,7 +1413,7 @@ podniesione przedmioty, sektory historii). Zgadywane: `QuickSlot` 1..9 → miejs
 - ~~**[zgad]** Fix 1387: `SelfIllumination` materiału dodawane do koloru po oświetleniu (`kolor × światło + źródło`); jak robi to `ge_default.fx` (`XFX_PS_SELFILLUMINATION`), nieodczytane – poprosić o `ShaderMaterial/Effects/ge_default.fx` (`Materials.pak`). Rysowane z grafu tylko: 1–2 warstwy jednego obrazka z przewijaniem, mieszane alfą wierzchołka; światło własne = kolor × (alfa × w + stała). Inne układy (rotator, oscylator, mapy normalnych z przewijaniem) – nie, log `not drawn`.~~ – Fix 1388: potwierdzone w `ge_default.fx` (SelfIllumination dodawane do koloru po świetle i połysku, przed mgłą, poza dodatkowym przebiegiem świateł)
 - **[brak]** Skóra (`eCShaderSkin`): źródło `SubSurface` i `SubSurfaceRollOff` (światło przenikające skórę) nierysowane; wzór `XFX_PS_SUBSURFACE` w `ge_default.fx` nieodczytany.
 - **[nasze]** Fix 1760: „Szczegóły postaci” i wszystkie ich liczby (odległości klatek ruchu, cieni, przesunięcie mipmap −0,5 / +0,5 / +1,25).
-- **[nasze]** Fix 1757: rozsuwanie w walce, dwojga stojących głęboko w sobie i łba stojącego stworzenia z ciała bohatera; w grze stojącego nie przesuwa nic.
+- **[nasze]** Fix 1757, 1772: rozsuwanie walczących, dwojga stojących głęboko w sobie i łba stojącego stworzenia z ciała bohatera; w grze stojącego nie przesuwa nic.
 - **[zgad]** Fix 1392/1393: lightmapa typu Mixed – wierzchołek bez własnego światła (czarny w `.xlmp`) zostaje przy świetle portu (światła statyczne obiektu), bo w grze oświetla go obrazek lightmapy, którego port nie rysuje. Pula kolorów lightmap: najwyżej 8 M kolorów (32 MB), potem budowana od nowa z wczytanych komórek **[nasze]**. Obiekty rysowane pojedynczo (duchy) i niższe poziomy szczegółów – bez lightmapy.
 - **[zgad]** Fix 1395: rozmowa typu 3/4 z rodzicem, której pierwsza linia nie jest gracza (ani `Description`), wykonuje się sama po rodzicu zamiast być wyborem – ze wzoru danych (310 rodziców); gałąź `gCInfoManager_PS` w `Game.dll` do odczytu (potrzebny `Game.dll`). Pięć takich rozmów bez rodzica (`FILLER644`, `FILLER675`, `FILLER281`, `SKALVERAM331`, `FanQHumanF162`) zostaje wyborami.
 - **[nasze]** Fix 1412: podnoszenie przedmiotu przerywane po 4 s (zabezpieczenie przed zablokowaniem bohatera).
@@ -1444,15 +1446,9 @@ podniesione przedmioty, sektory historii). Zgadywane: `QuickSlot` 1..9 → miejs
 - **[nasze]** Fix 1597: podczas najazdu na Ardeę sojusznik powalony przez bohatera nie zapamiętuje ataku (gra: `Defeat`
   0x10027510 → `MemorizePlayerCrime(…, 2)`), skrypty DLL też nie zapisują mu przewinienia; XP za pierwsze powalenie
   zostaje.
-- **[nasze]** Fix 1601: walka o Ardeę trwa dla portu także po uwolnieniu wsi (skrypt: `NotifyEnclave` → Ardea status 2 przy
-  zabiciu orka, pozostali uciekają), dopóki któryś ork najazdu walczy albo ucieka w promieniu 90 m od Ardei (90 m – nasza
-  granica, jak zasięg walki najazdu). Przez ten czas ludzie Ardei (Hamlar, niewolnicy, obrońcy) są przyjaciółmi bohatera
-  z walki: ciosy bohatera ich omijają, nie rzucają się na niego, nie zapamiętują ataku. W grze ciosy bohatera trafiają
-  każdego, kogo dotkną.
-- **[nasze]** Fix 1602: ostrze bohatera, które dotknie tylko `WeaponTrigger` kogoś, kto nie jest jego wrogiem (nie cel, nie
-  idzie na niego, nie strona wroga), mija go – trafia dopiero cios w kości. Gra uderza każdego, czyjego `WeaponTrigger`
-  broń dotknie (`OnTouchDamage` 0x100b47b0).
-- **[nasze]** Fix 1489: mieszkańcy Ardei nie bronią się przed przypadkowym ciosem bohatera podczas najazdu (gra: `AssessAgressor`). Fix 1490: wybór celu orków wręcz „wolny w 10 m, inaczej najbliższy” zamiast `FUN_10001880`/`FUN_10008b30` (życzenie użytkownika).
+- **[nasze]** Fix 1601: walka o Ardeę trwa dla portu także po uwolnieniu wsi, dopóki któryś ork najazdu walczy albo ucieka w promieniu 90 m od Ardei (nasza granica). Od Fix 1773 służy to tylko
+  niezapamiętywaniu przewinień (Fix 1597).
+- **[nasze]** Fix 1490: wybór celu orków wręcz „wolny w 10 m, inaczej najbliższy” zamiast `FUN_10001880`/`FUN_10008b30` (życzenie użytkownika).
 - **[zgad]** Fix 1491: ork bez własnego punktu `AttackPoint` dostaje najbliższy wolny punkt 108 z plików miasta; skąd nawigacja gry bierze punkt docelowy orków najazdu – nieodczytane (ich punkty rutyny w logu puste).
 - **[zgad]** Fix 1492: NPC strzela tylko nakładką „fwd” (bez odmian up/down wg kąta do celu, które ma bohater); wygaszanie 0,1 s nasze.
 - **[nasze]** Fix 1496: przy śmierci najpierw ruch upadku, potem fizyka ciała z 1/3 pchnięcia – zastępstwo fizyki PhysX gry (`ZS_RagDollDead`, tryb ruchu 0xe), której solver portu nie odtwarza.

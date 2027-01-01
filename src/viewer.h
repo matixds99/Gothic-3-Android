@@ -413,6 +413,7 @@ class Viewer final : public Tempest::Window {
     size_t                   zonesCursor = 0;     // (Fix 991) the next person of the round of zonesUpdate
     int                      zonesAsked = 0, zonesActed = 0;
     uint64_t                 zonesSteps0 = 0;
+    std::set<std::string>    talkListenLogged;           // (Fix 1774)
     size_t                   pendingTalk = SIZE_MAX, pendingComment = SIZE_MAX;   // Fix 970: begun after zonesUpdate's round
     const InfoAsked&         infoOf(size_t npc);
     bool                     commentStart(size_t npc);

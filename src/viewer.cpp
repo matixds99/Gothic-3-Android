@@ -12461,6 +12461,21 @@ void Viewer::scriptSelfTest() {
     // ZS_Talk (0x10024ff0, set by AssessTalk 0x10030d50 when HasImportantInfo: the person and the player both):
     // PSInfoManager::Start at once - gCInfoManager_PS::StartInfoManager opens the talk where they stand
     if(task=="ZS_Talk") {
+      // (Fix 1774) AssessTalk gives ZS_Talk to the members of the hero's party too (PSParty::GetMembers), their CurrentTarget
+      // the person who talks with him: they stand and listen (SetAlignmentTarget) - PSInfoManager::Start is only the
+      // player's own ZS_Talk. Before, the first of them got the talk instead: Gamal wanted to take Harek over, the talk with
+      // Harek opened, and again every half a second, Gamal never spoke (the user's log, 1.01.2027)
+      if(scriptDll) {
+        size_t t;
+        const auto it = scriptDll->targetsSet.find(ScriptDll::npcHandle(n));
+        if(it!=scriptDll->targetsSet.end() && ScriptDll::isNpc(it->second,t) && t<world->npcCount()) {
+          if(t!=n) world->npcFace(n,world->npcPos(t));
+          if(world->onLog && talkListenLogged.insert(world->npcEntity(n) + "/" + world->npcEntity(t)).second)
+            world->onLog("talk: " + world->npcEntity(n) + " of the hero's party listens to the talk with " + world->npcEntity(t) +
+                         " (ZS_Talk with him as its target, AssessTalk 0x10030d50) - no talk of its own (Fix 1774)");
+          return;
+          }
+        }
       // (Fix 970: begun after the round of the perception, not inside the running script - talkBegin asks scripts too)
       if(screen==Screen::Game && world->npcAlive(n) && pendingTalk==SIZE_MAX && !manualTalkOnly(n)) {
         pendingTalk = n;
@@ -12605,11 +12620,7 @@ void Viewer::scriptSelfTest() {
       if(perceptionLogged.insert("npcOnly/" + world->npcEntity(n) + "/" + task).second)
         log("perception: " + world->npcEntity(n) + " " + task + " towards the hero: hostile to him - the port's fight (Fix 1608/1616" +
             (task=="ZS_Attack" ? ", from " + std::to_string(int((world->npcPos(n)-heroPos).length())) + " cm, Fix 1764)" : std::string(")")));
-      if(task=="ZS_Attack" && !world->raidFriendOfHero(n)) world->npcCallHero(n);      // (Fix 1764) from where it perceived him, not first at 1500 cm
-      return;
-      }
-    if(task=="ZS_Attack" && world->raidFriendOfHero(n)) {
-      log("scriptdll: " + world->npcEntity(n) + " ZS_Attack against the hero dropped: a person of Ardea during the raid (Fix 1489, ours)");
+      if(task=="ZS_Attack") world->npcCallHero(n);      // (Fix 1764) from where it perceived him, not first at 1500 cm
       return;
       }
     if(task=="ZS_Attack") {

@@ -8790,7 +8790,7 @@ bool World::hizHidden(const Float3& c, float rIn) const {
 std::vector<std::pair<size_t,int>> World::storyNpcs() const {
   std::vector<std::pair<size_t,int>> out;
   for(size_t i=0; i<npcs.size(); ++i) {
-    if(npcs[i].follow==1) out.push_back({i,1});
+    if(npcs[i].follow==1 || (npcs[i].keptSide && npcs[i].keptFollow)) out.push_back({i,1});      // (Fix 1773) also one fighting the hero just now
     else if(npcs[i].partyWaiting) out.push_back({i,2});
     else if(npcs[i].stayed) out.push_back({i,-1});
     }
@@ -9406,6 +9406,7 @@ void World::updateNpcs(const Float3& hero, float dt, uint8_t frame) {
   if(dt>0)
     for(size_t i=0; i<npcs.size(); ++i) {
       Npc& n = npcs[i];
+      if(n.keptSide) sideAfterFight(i);      // (Fix 1773)
       if(!n.ch || n.off) continue;
       const bool busy = n.fight!=0 || n.hostile || n.ransack>=0 || n.ransackHero || n.flee!=0 || n.down();
       if(busy) { n.busyWas = true; n.afterBusyT = 2.f; n.resumed = false; continue; }

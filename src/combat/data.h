@@ -40,9 +40,6 @@ struct WeaponData {
 // the kind of the entity) or, for the hero, from his attributes in the port (strength, level, the talent of his
 // weapon). Life and stamina as the scripts compute them (rules::npcHitPointsMax; the hero from his attributes).
 constexpr int kBystanders = 2;    // the team of those who fight no one: struck only by the hero or one going for them
-inline bool protectedArdeaDefender(bool raid, bool startMilitia, bool militia, bool hostile) {
-  return raid && startMilitia && militia && !hostile;
-  }
 inline bool openingCompanion(bool ally, bool militia, bool startAlly, bool startMilitia, bool freed, bool inArdea) {
   return ally && !militia && (!freed || (startAlly && !startMilitia && inArdea));
   }
@@ -62,11 +59,8 @@ struct FighterData {
   bool  arenaOpponent = false; // regular melee between the hero and this fighter ends in defeat
   bool  hardArena  = false;    // AttackReason Arena on Hard
   float tokenApproachRange = 0.f; // gate pursuit: reserve a turn only near the target
-  bool  targetable = true;     // excluded from the hero's automatic focus, e.g. a companion
+  bool  targetable = true;     // false: never in the hero's focus (the body he left behind on a soul travel)
   bool  partyMember = false;       // a companion of the hero: its kills give the hero experience
-  bool  protectedFromPlayer = false;
-  bool  raidDefenderProtected = false;
-  bool  sparesPlayerParty = false;  // Cannot attack the hero or a companion, even with a script target.
   bool  invulnerable = false;    // console god mode: hits still react, but do not reduce life
   bool  nonlethal  = false;    // a peaceful person: its attitude to the hero is not Hostile (IsDeadlyDamage)
   bool  noKnockdown = false;   // raid orcs of Ardea: the Knocked rule does not apply to them (their blows still sit them down, Fix 1495)
@@ -109,9 +103,6 @@ struct FighterData {
   int   npcIndex   = -1;         // the person of the world (World::npcs) it is; -1: the hero or none
   BodyPhysics phys;
   };
-inline bool protectedFromHero(const FighterData& fighter) {
-  return fighter.protectedFromPlayer || fighter.raidDefenderProtected;
-  }
 
 // One motion as the fight uses it. From the .xmot read by g3::loadMotion: its duration; how far it carries the
 // body (the number in its name, g3::motionMoveOf - GetCombatMoveLength gives the same for the attacks); its side

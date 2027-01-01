@@ -447,6 +447,22 @@ void World::heroFriendSpared(size_t i) {
         "; Gorn, Milten, Lester, Lares, Lee, Diego hold him neutral - Fix 1260)");
   }
 
+void World::sideAfterFight(size_t i) {
+  auto& n = npcs[i];
+  if(n.off || n.down()) { n.keptSide = false; return; }
+  if(n.hostile || n.fight!=0 || n.knocked) return;
+  n.keptSide = false;
+  const bool raid = raidGoesOn();
+  n.militia = n.keptMilitia && raid;                       // (released when Ardea is free: updateRaid)
+  n.ally    = n.keptAlly && (!n.keptMilitia || raid);
+  if(n.follow==0 && !n.partyWaiting) {
+    if(n.keptFollow) setFollow(i,1);
+    else if(n.keptWaiting) { n.follow = 1; waitForHero(i); }
+    }
+  if(onLog) onLog("fight: " + n.e.name + " against the hero over: " + (n.keptFollow ? "goes with him again" : n.keptWaiting ? "waits for him again" :
+                  n.ally || n.militia ? "on his side again" : "its own day") + " (Fix 1773)");
+  }
+
 bool World::npcCompanion(size_t i) const {
   if(i>=npcs.size()) return false;
   if(npcPartyMember(i)) return true;

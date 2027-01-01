@@ -1344,7 +1344,7 @@ void World::setNpcPartyType(size_t i, int type) {
 void World::npcForceFoe(size_t i, size_t foe, int reason, bool hostile, const std::string& why) {
   if(i>=npcs.size() || foe>=npcs.size() || i==foe || ignoresArdeaRetreat(i,foe)) return;
   auto& n = npcs[i];
-  if(n.down() || n.off || (n.defender && npcCompanion(foe))) return;
+  if(n.down() || n.off) return;
   const bool again = n.spellFoe==int(foe);
   n.spellFoe = int(foe);
   n.foeReason = reason;

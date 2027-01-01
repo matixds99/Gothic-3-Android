@@ -38,14 +38,11 @@ const char* combat::outcomeName(Outcome o) {
   }
 
 namespace {
-bool sparesPlayerParty(const FighterData& a, const FighterData& b) {
-  return a.sparesPlayerParty && (b.hero || b.partyMember);
-  }
-
-bool protectedConflict(const FighterData& a, const FighterData& b) {
-  return sparesPlayerParty(a,b) || (a.hero && protectedFromHero(b)) || (b.hero && protectedFromHero(a)) ||
-         (!a.hero && !b.hero && ((a.protectedFromPlayer && b.team==kBystanders) ||
-                                 (a.team==kBystanders && b.protectedFromPlayer)));
+// [ours] the port's choice of a foe never sets a companion and a calm person at each other. (Fix 1773) the rules that kept
+// the hero, his companions and the people of Ardea from striking one another (Fix 448, 1489, 1601) are gone: whom his blow
+// passes is OnTouchDamage / DoLogicalDamage alone (combat/friends.h)
+bool noFight(const FighterData& a, const FighterData& b) {
+  return !a.hero && !b.hero && ((a.partyMember && b.team==kBystanders) || (a.team==kBystanders && b.partyMember));
   }
 
 // how long a state lasts when its motion is missing (s) - ours, so that a kind without one still fights
@@ -109,16 +106,16 @@ void CombatSystem::setMoves(FighterId id, const MoveSet& m)     { if(auto* f = f
 void CombatSystem::setTarget(FighterId id, FighterId target) {
   if(auto* f = find(id)) {
     const auto* t = find(target);
-    f->target = t && protectedConflict(f->data,t->data) ? kNone : target;
+    f->target = t && noFight(f->data,t->data) ? kNone : target;
     }
   }
 void CombatSystem::setData(FighterId id, const FighterData& d) {
   if(auto* f = find(id)) {
     f->data = d;
-    if(const Fighter* t=find(f->target); t && protectedConflict(f->data,t->data))
+    if(const Fighter* t=find(f->target); t && noFight(f->data,t->data))
       setTargetOf(*f,kNone);
     for(auto& other:fighters_)
-      if(other->target==id && protectedConflict(other->data,d)) setTargetOf(*other,kNone);
+      if(other->target==id && noFight(other->data,d)) setTargetOf(*other,kNone);
     }
   }
 void CombatSystem::setResources(FighterId id, float hp, float hpMax, float sp, float spMax) {
@@ -1025,7 +1022,7 @@ float CombatSystem::harmAfter(Action a) const {
   }
 
 void CombatSystem::setTargetOf(Fighter& f, FighterId t) {
-  if(const Fighter* target=find(t); target && (protectedConflict(f.data,target->data) ||
+  if(const Fighter* target=find(t); target && (noFight(f.data,target->data) ||
       (f.data.hero && f.body && target->body && !targetVisible(f,*target))))
     t = kNone;
   if(f.target==t) return;
@@ -1076,17 +1073,18 @@ void CombatSystem::softLock(Fighter& f) {
   for(auto& vp:fighters_) {
     const Fighter& v = *vp;
     if(&v==&f || !v.body || v.state==State::Dead) continue;
-    if(f.data.hero && (!v.data.targetable || protectedFromHero(v.data) ||
+    if(f.data.hero && (!v.data.targetable ||
        length(flat(bodyNearest(outlineOf(v.data,*v.body),f.body->position())-f.body->position()))>tuning_.softLockRange*(v.id==f.target ? 1.3f : 1.f)+v.data.radius ||
        !targetVisible(f,v))) continue;
-    if(protectedConflict(f.data,v.data)) continue;
+    if(noFight(f.data,v.data)) continue;
     if(!f.data.hero && v.data.team==f.data.team && v.target!=f.id) continue;
     TargetCandidate c;
     c.id = v.id; c.pos = bodyNearest(outlineOf(v.data,*v.body),f.body->position()); c.radius = v.data.radius;
     c.hostile = v.target==f.id || (v.data.team!=f.data.team && v.data.team!=kBystanders);
     // (Fix 1749) the focus of PS_Melee (GetFocusEntityPriority 0x100aa4a0): never a friend who does not fight him, nor one
     // fighting the same foe; the hostile ones first. One lying down: as before (the finishing blow takes its own target)
-    if(f.data.hero && !v.unconscious && v.state!=State::KnockDown) {
+    // (Fix 1773) a friend lying down neither: GetFocusEntityPriority gives one not fighting him -1 (the thrust would finish him)
+    if(f.data.hero && ((!v.unconscious && v.state!=State::KnockDown) || playerAttitude(v)==1)) {
       HeroFocus h;
       h.party = v.data.partyMember; h.attitude = playerAttitude(v);
       h.fights = v.data.aiMode==3 || v.target!=kNone;
@@ -1123,7 +1121,7 @@ void CombatSystem::dropFocusLock(const char* why) {
   }
 
 bool CombatSystem::lockable(const Fighter& f, const Fighter& v) const {
-  return v.body && v.state!=State::Dead && !v.unconscious && v.data.targetable && !protectedFromHero(v.data) &&
+  return v.body && v.state!=State::Dead && !v.unconscious && v.data.targetable &&
          (v.target==f.id || (v.data.team!=f.data.team && v.data.team!=kBystanders));
   }
 
@@ -1257,6 +1255,17 @@ void CombatSystem::separate() {
       if(over<=0.f) continue;
       // (Fix 1666) a long body that turns comes into the others with its whole length: apart at 5 m/s, no jump (ours)
       if(a.data.front>0.f || b.data.front>0.f) over = std::min(over,500.f*std::max(frameDt_,1.f/120.f));
+      // (Fix 1772) one that does not give way stays, the other goes out of it: only out of the body itself, not to the margin
+      // (the hero beside one sitting would be pushed every frame), no faster than one walks. Before, the friends and the militia
+      // of Ardea - in the roster of the fight all the time - were moved by the hero who ran against them (Fix 1757 had stopped
+      // it only in World::separateNpcs)
+      const bool ga = a.body->givesWay(), gb = b.body->givesWay();
+      if(!ga || !gb) {
+        over = std::min(over-tuning_.separationMargin,260.f*std::max(frameDt_,1.f/120.f));
+        if(over<=0.5f || (!ga && !gb)) continue;
+        if(ga) a.body->moveAndSlide(d*-over); else b.body->moveAndSlide(d*over);
+        continue;
+        }
       const float ma = std::max(1.f,a.data.phys.mass), mb = std::max(1.f,b.data.phys.mass);
       const Vec3 movedA = a.body->moveAndSlide(d*(-over*mb/(ma+mb)));
       const Vec3 movedB = b.body->moveAndSlide(d*(over*ma/(ma+mb)));
@@ -1363,7 +1372,7 @@ void CombatSystem::strikes(Fighter& f) {
     bool targetInReach = false;
     if(single)
       if(const Fighter* t = find(f.target); t && t->body && t->state!=State::Dead && !t->unconscious &&
-         !protectedFromHero(t->data) && !heroSpares(f,*t) && !f.struck.count(t->id)) {
+         !heroSpares(f,*t) && !f.struck.count(t->id)) {
         const Capsule body{bodyNearest(outlineOf(t->data,*t->body),pos),t->data.radius,t->data.height};
         // (Fix 1172) the blade against the WeaponTrigger of the target (the bones only give where it met)
         const Capsule cap = blade ? weaponTrigger(*t,pos) : body;
@@ -1395,8 +1404,7 @@ void CombatSystem::strikes(Fighter& f) {
       // IsDeadlyDamage true for it), which the port has not; that an ordinary swing passes over the body is read from
       // the game's states, the engine's own test (Game.dll) is not read - GUESSED in part
       if(v.unconscious) continue;
-      if(f.data.hero && protectedFromHero(v.data)) continue;
-      if(protectedConflict(f.data,v.data)) continue;
+      if(noFight(f.data,v.data)) continue;
       // NPCs avoid allies; the hero can strike the body actually in the way.
       if(!f.data.hero && v.data.team==f.data.team && v.id!=f.target) continue;
       // bystanders (team kBystanders) are struck only by the hero or by the one going for them
@@ -1419,20 +1427,8 @@ void CombatSystem::strikes(Fighter& f) {
         // surface of the body nearest to where it touched
         byBones = boneContact(f,v,contact) && contact.hit;
         met = byBones;
-        // (Fix 1602, ours) the hero's blade that only touches the WeaponTrigger of one not his foe (not his target, not
-        // going for him, of no hostile side) passes it: only a blow on its bones strikes it. The WeaponTrigger is the
-        // body grown by 0x10308028 on every side - 23.12 the hero's blow at an orc touched Hamlar's 281 cm away, the
-        // waiting hit (Fix 1515) turned the hero to him, stepped in and struck at 57 cm from his bones: Hamlar, nearly
-        // dead from the orcs, went down and kept LastPlayerCrime 2 (refused every talk). The game strikes what touches
-        // the WeaponTrigger (OnTouchDamage 0x100b47b0) whoever it is
-        const bool foe = v.id==f.target || v.target==f.id || (v.data.team!=f.data.team && v.data.team!=kBystanders);
+        // (Fix 1773) whoever it is, as OnTouchDamage (0x100b47b0) has it: the exception for one not his foe (Fix 1602) is gone
         if(byBones) point = contact.hitPoint;
-        else if(f.data.hero && !foe) {
-          met = false;
-          if(bladeMeets(f.bladePrev ? f.bladeA : a,f.bladePrev ? f.bladeB : b,a,b,f.weapon.bladeRadius,cap,point) && f.spared.insert(v.id).second)
-            log("fight: " + f.data.name + " -> " + v.data.name + ": the blade touches the WeaponTrigger only - not his foe, it passes "
-                "(Fix 1602, ours)");
-          }
         else if(bladeMeets(f.bladePrev ? f.bladeA : a,f.bladePrev ? f.bladeB : b,a,b,f.weapon.bladeRadius,cap,point)) {
           met = true;
           Vec3 onBlade, onAxis;
@@ -1594,7 +1590,6 @@ Outcome CombatSystem::missileHit(FighterId shooter, FighterId victim, const Weap
   }
 
 Outcome CombatSystem::resolve(Fighter& att, Fighter& vic, const Vec3& point, bool bladeContact, const HitContactResult* contactIn) {
-  if(sparesPlayerParty(att.data,vic.data)) return Outcome::Dodged;
   // (Fix 1497, ours - asked for) a blade that struck the WeaponTrigger (OnTouchDamage) and no bone capsule bends the
   // bone nearest to where it touched, with the velocity of the blade there: before, only the few blows meeting a
   // capsule (21 of 555 in a log) moved the body at all
@@ -2235,13 +2230,13 @@ HudCombatState CombatSystem::hud() const {
   // the soft lock's target (the one his blows go to) while alive and within 9 m - the same one the damage goes to
   const Fighter* t = find(p->target);
   // (a bystander only once the fight has touched it: no bar over a peaceful one he merely looks at)
-  if(t && (protectedFromHero(t->data) || t->state==State::Dead || !t->body || !p->body ||
+  if(t && (t->state==State::Dead || !t->body || !p->body ||
            length(flat(t->body->position()-p->body->position()))>900.f ||
            (t->data.team==kBystanders && t->target!=player_ && t->sinceFought>8.f) || !targetVisible(*p,*t))) t = nullptr;
   if(!t && p->body) {
     float best = 900.f;
     for(auto& f:fighters_) {
-      if(f->id==player_ || protectedFromHero(f->data) || f->state==State::Dead || f->target!=player_ || f->sinceFought>8.f || !f->body) continue;
+      if(f->id==player_ || f->state==State::Dead || f->target!=player_ || f->sinceFought>8.f || !f->body) continue;
       const float d = length(flat(f->body->position()-p->body->position()));
       if(d<best && targetVisible(*p,*f)) { best = d; t = f.get(); }
       }

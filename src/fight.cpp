@@ -653,6 +653,7 @@ struct World::FightImpl : combat::ICombatWorldQuery, combat::ICombatEvents {
     combat::Vec3 position() const override { return cv(w.npcs[i].pos); }
     float        yaw() const override { return w.npcs[i].yaw; }
     void         setYaw(float y) override { auto& n = w.npcs[i]; n.yaw = n.yawTarget = y; n.turning = false; w.placeNpc(n); }
+    bool         givesWay() const override { return w.pushWeight(w.npcs[i])>0.f; }      // (Fix 1772)
     combat::Vec3 moveAndSlide(const combat::Vec3& d) override {
       auto& n = w.npcs[i];
       const Float3 before = n.pos;
@@ -1250,8 +1251,6 @@ struct World::FightImpl : combat::ICombatWorldQuery, combat::ICombatEvents {
   struct MissileNow { bool on = false; uint32_t quality = 0; float mult = 1.f; std::string name; } missile;
   bool                      heroKilledByScript = false;
   std::unordered_map<combat::FighterId,combat::FighterId> lastAttacker;   // PSNpc::GetLastAttacker (AssessAgressor)
-  bool                      raidActive = false;
-  bool                      raidFight = false;   // (Fix 1601) World::raidFightGoesOn this frame
   bool                      ardeaBattleAtHero = false;
   combat::FighterId         knockAttacker = combat::kNone, knockVictim = combat::kNone;
   std::vector<Slot>         slots;
@@ -1335,13 +1334,6 @@ struct World::FightImpl : combat::ICombatWorldQuery, combat::ICombatEvents {
   // while the raid on Ardea goes on (later they go their ways: Gorn in the prison of Gotha is no companion)
   bool companion(const Npc& n) const { return w.npcCompanion(size_t(&n-w.npcs.data())); }
   bool raidDefender(const Npc& n) const { return n.ally || n.militia; }
-  bool protectedRaidDefender(const Npc& n) const {
-    return combat::protectedArdeaDefender(raidActive,n.startMilitia,n.militia,n.hostile);
-    }
-  // (Fix 1601, ours) the hero's blows pass over every friend of the raid while its fight goes on (World::raidFightGoesOn):
-  // the defenders of the militia (above) only while Ardea was not free - Hamlar, released at the freeing with orcs still
-  // fighting, was knocked down by the hero's blow at one of them (23.12); the slaves were struck 114 times in the logs
-  bool protectedRaidFriend(size_t i) const { return raidFight && w.raidFriendOfHero(i); }
   // an orc: the creature kind orc or the political alignment Orc (gEPoliticalAlignment 1)
   static bool isOrc(const Npc& n) { return n.e.kind=="orc" || n.alignment==1; }
   Slot* slotOf(combat::FighterId id) { for(auto& s:slots) if(s.id==id) return &s; return nullptr; }
@@ -1615,40 +1607,37 @@ struct World::FightImpl : combat::ICombatWorldQuery, combat::ICombatEvents {
     // the hero struck someone who was not his enemy: it fights him now (AssessHit)
     bool warned = false;
     if(e.attacker==hero)
-      if(auto* s = slotOf(e.victim); s && !w.npcs[s->npc].defender) {
+      // (Fix 1773) Hamlar, the people of Ardea during the raid and the hero's companions too, as AssessAgressor has it: before, a
+      // blow never turned them on him (Fix 448, 1489, 1601, the user's wish - taken back by him)
+      if(auto* s = slotOf(e.victim)) {
         auto& n = w.npcs[s->npc];
-        if(w.raidFriendOfHero(s->npc)) {
-          // (Fix 1489, ours) during the raid a person of Ardea struck by the hero by mistake keeps its foe (the game:
-          // AssessAgressor would turn it on him - the user's wish: not)
-          if(w.onLog) w.onLog("fight: " + n.e.name + " struck by the hero during the raid on Ardea: no AssessAgressor, it does not turn on him (Fix 1489, ours)");
-          }
-        else if(const auto own = cs->target(s->id); combat::keepsOwnFoe(w.npcAiMode(s->npc)==3,combat::hasOwnFoe(own,hero),w.npcType(s->npc),companion(n))) {
+        if(const auto own = cs->target(s->id); combat::keepsOwnFoe(w.npcAiMode(s->npc)==3,combat::hasOwnFoe(own,hero),w.npcType(s->npc),companion(n))) {
           // (Fix 1750) AssessAgressor (0x10024490), AIMode 3, struck by the player: a Friend (gENPCType 3: Gorn, Milten...)
           // or one of his party goes on against its own target (AssessTarget of it, reason 9)
           if(w.onLog) w.onLog("AssessAgressor (0x10024490): " + n.e.name + " struck by the hero in a fight against " + nameOf(own) + ", gENPCType " +
                               std::to_string(w.npcType(s->npc)) + " (3 Friend)" + (companion(n) ? ", of his party" : "") + ": it goes on against its foe (Fix 1750)");
           }
-        else if(!n.hostile && !companion(n) && !protectedRaidDefender(n) && e.outcome!=combat::Outcome::Killed && !e.knockedOut &&
+        else if(!n.hostile && e.outcome!=combat::Outcome::Killed && !e.knockedOut &&
                 w.heroFirstBlow(s->npc,combat::hasOwnFoe(own,hero))) {
           warned = true;      // (Fix 1766)
           if(own==hero) cs->setTarget(s->id,combat::kNone);      // (Fix 1768) the blow itself made him its target
           }
-        else if(!n.hostile && !companion(n) && !protectedRaidDefender(n) && w.assessAgressor && w.assessAgressor(s->npc)) {
+        else if(!n.hostile && w.assessAgressor && w.assessAgressor(s->npc)) {
           warned = true;
           n.heroWarnT = 10.f;      // (Fix 1766)
           if(own==hero) cs->setTarget(s->id,combat::kNone);      // (Fix 1768)
           // Fix 808: AssessAgressor - calm and friendly to him (or watching a fight): ZS_ReactToDamage, no fight yet
           if(w.onLog) w.onLog("fight: " + n.e.name + " struck by the hero: AssessAgressor gives ZS_ReactToDamage (no fight)");
           }
-        else if(long af = -2; !n.hostile && !companion(n) && w.arenaSpectator && w.arenaSpectator(s->npc,af)) {
+        else if(long af = -2; !n.hostile && w.arenaSpectator && w.arenaSpectator(s->npc,af)) {
           // (Fix 1604, the user's wish) a stray blow of the hero's arena fight: no crime, no fight - it watches
           w.arenaWatchInstead(s->npc,af);
           if(w.onLog) w.onLog("fight: " + n.e.name + " struck by the hero during his arena fight: no AssessAgressor, it watches (Fix 1604)");
           }
-        else if(!n.hostile && !companion(n) && !protectedRaidDefender(n)) {
+        else if(!n.hostile) {
           if(n.e.kind.empty() && !n.undead)
             w.addCrime(s->npc,2);
-          if(n.e.kind.empty() && !n.militia && !n.ally && !companion(n)) n.nonlethal = true;
+          if(n.e.kind.empty()) n.nonlethal = true;      // (Fix 1773) a companion and a man of Ardea too: beaten, not killed
           w.npcAttackHero(s->npc);
           n.heroFoeOnly = true;
           cs->setTarget(s->id,hero);
@@ -1657,7 +1646,7 @@ struct World::FightImpl : combat::ICombatWorldQuery, combat::ICombatEvents {
           // AssessHit -> ZS_Attack with ReactToDamage: StartSayAttackReason (YouDareHitMe)
           if(!n.voice.empty() && w.attackStarted) w.attackStarted(s->npc,-1,9);
           }
-        else if(!companion(n) && n.fight==1) {
+        else if(n.fight==1) {
           // AssessAgressor (Script_Game.dll 0x10024490), AIMode 3 (Fight): it goes on against its target when that is
           // the one who attacked it last (PSNpc::GetLastAttacker) or it has none; else (a stranger hits it) the one
           // who struck becomes the target (FUN_10031470 with the reason 9, ZS_Attack). The port: SetTarget of the fighter
@@ -2010,11 +1999,7 @@ struct World::FightImpl : combat::ICombatWorldQuery, combat::ICombatEvents {
     d.canParade = kindParades(n.e.kind);
     d.staffParade = n.npcClass==1 && n.weaponInHand() && !n.weaponDropped &&
                     g3::rules::staffMagicParadeUseType(n.weaponUseType);
-    d.targetable = !companion(n);
-    d.partyMember = companion(n);
-    d.protectedFromPlayer = companion(n);
-    d.raidDefenderProtected = protectedRaidDefender(n) || protectedRaidFriend(i);
-    d.sparesPlayerParty = n.defender;
+    d.partyMember = companion(n);       // (Fix 1773) his blows pass them only as OnTouchDamage has it (combat/friends.h)
     d.noKnockdown = n.raider && ardeaBattleAtHero;
     // AssessHit / IsDeadlyDamage (combat::FighterData): what decides whether its last life is taken for good
     d.humanoid = n.species>=0 ? (n.species==0 || n.species==5) : (n.e.kind.empty() || n.e.kind=="orc");
@@ -3307,8 +3292,6 @@ void World::fightUpdate(float dt, Float3& heroPos, float& heroYaw, HeroFight& hf
   // (the raid on Ardea at the beginning: the whole village fights - the raiders, its people, the friends - within
   // 90 m, as the people of the raid live there: updateNpcs)
   const bool raid = raidGoesOn();
-  F.raidActive = raid;
-  F.raidFight = raidFightGoesOn();
   F.ardeaBattleAtHero = false;
   if(raid) {
     auto nearHero = [&](const Float3& p) {
@@ -3890,10 +3873,6 @@ void World::fightUpdate(float dt, Float3& heroPos, float& heroYaw, HeroFight& hf
     float floorDifference = 0.f;
     auto consider = [&](combat::FighterId id, const combat::Vec3& p, float range) {
       if(id==s.guarded || blockedPursuit(s.npc,id)) return;
-      if(n.defender) {
-        const auto* slot = F.slotOf(id);
-        if(id==F.hero || (slot && F.companion(npcs[slot->npc]))) return;
-        }
       if(n.giveUpT>0.f && id==n.giveUpFoe) return;      // it ended that attack (WaitForFlee / WaitOnShore): not at once again
       const auto target = cs.view(id);
       // (Fix 1603) OnAttack (0x100147c0) ends ZS_Attack only when the target is None, dead (AIMode 9) or down (AIMode 8:

@@ -30,8 +30,15 @@ Zasady:
 - Fix 1761–1763 (kompiluje się, w grze nie sprawdzone): w jaskini Reddock (ok. 68130, −12040) bić mieczem tuż przy skale: bohater nie wchodzi w nią ani na nią. Zapis testera z pułapki, jeśli jest: po 1,5 s
   wychodzi sam. Zejście po stromej skale, walka w drzwiach i na schodach: czy nic go nie zatrzymuje bez powodu. Log: `fight: the hero's step not onto the rock …`, `fall: no lower for 0.3 s …`, `caught: …`
   (`caught` przy zwykłej grze to błąd do zgłoszenia, z miejscem).
-- Fix 1757 (kompiluje się, w grze nie sprawdzone): biegać wokół siedzących przy ognisku w Ardei i wpaść na stojących: nikt się nie przesuwa. Log: `bodies: the hero against … not pushed`; nie
-  powinno być `follow: … cm off the place it took … something moved it`. Czy ktoś nie blokuje bohatera w ciasnym przejściu (drzwi, schody).
+- Wyłączenia gry 1.01.2027 o 22:16 i 22:19: w logu z 22:19+ system podaje dwa razy `SIGNALED (2), status 11` (błąd pamięci), a strażnik awarii `between frames`. Miejsce nieznane. Potrzebny
+  `Gothic3Android/Gothic3-log-poprzedni.txt` wysłany zaraz po takim wyłączeniu, przed następnym uruchomieniem więcej niż raz.
+- Fix 1774 (kompiluje się, w grze nie sprawdzone): podejść z Harekiem do Gamala w Kap Dun: Gamal sam zaczyna rozmowę i go odbiera, okno Hareka się nie otwiera. Log: `Harek of the hero's party listens
+  to the talk with Gamal`, potem `talk with Gamal`.
+- Fix 1773 (kompiluje się, w grze nie sprawdzone): najazd na Ardeę i walka obok Gorna. Cios w Hamlara z bliska: najpierw ostrzeżenie, drugi w ciągu 10 s – walka; po niej `… against the hero over: …`.
+  Strzała w towarzysza dwa razy: walczy, a potem znów idzie za bohaterem. Czy najazd nie zamienia się w bójkę z mieszkańcami po jednym przypadkowym ciosie.
+- Fix 1772 (kompiluje się, w grze nie sprawdzone): biegać wokół siedzących przy ognisku w Ardei i wpadać na stojących: nikt się nie przesuwa. Log: `bodies: the hero against … not pushed`; nie
+  powinno być `… stands beside the hero and was moved …`. Czy ktoś nie blokuje bohatera w ciasnym przejściu (drzwi, schody).
+- ~~Fix 1757: biegać wokół siedzących przy ognisku w Ardei i wpaść na stojących: nikt się nie przesuwa.~~ – nie działało (użytkownik, 1.01.2027): drugie rozsuwanie ciał w silniku walki, Fix 1772.
 - Fix 1758–1760 (kompiluje się, w grze nie sprawdzone): NPC z bliska przy „Szczegóły postaci” wysokie, średnie i niskie (zrzut z każdego), najlepiej w słońcu i wieczorem. Czy skóra nie świeci za
   mocno na krawędziach, a drewno, kamień i zbroje nie błyszczą jak plastik. Log: `people detail: …`, `people material …: gloss …; the rim of the skin …`, `specular (Fix 1159): 100 materials, N with gloss`
   (było 10). Spadek klatek w obozie: linie `profile:`.
@@ -231,7 +238,7 @@ Zasady:
 - ~~Fix 1495: mocny cios przewraca orka~~ – zmienione na życzenie w Fix 1498 (NPC tylko się chwieją). Fix 1496: zabity człowiek/ork najpierw upada ruchem, potem leży (`fell by its motion … the ragdoll from its end`), bez zapadania się w miejscu.
 - Fix 1493–1494: nowa gra – brak zamrożenia 4–5 s (`AttackPoints … ms, once per town` tylko raz); pierwsza `slow frame` z podziałem czasu – odesłać log, żeby znaleźć przyczynę zamrożenia 1–2 s.
 - Fix 1492: NPC z łukiem/kuszą (Diego w najeździe) – przy strzale ciało proste, nogi w postawie łuku, ręce naciągają; w logu `the aim motions (_O_) over the upper body, the legs in the ranged stance` i przy ruchach ludzi `stance S…`.
-- Fix 1489–1491 (najazd): przypadkowy cios w niewolnika – linia `struck by the hero during the raid on Ardea: no AssessAgressor`, niewolnik dalej bije orków; orkowie: `nearest free foe within 10 m` / `joins the nearest`; rozmieszczenie: `raid: AttackPoints (gEUseType 108) of ardea: N` – jeśli N = 0, punktów ataku nie ma w plikach Ardei (wtedy poprosić o `python skan.py --only AttackPoint`).
+- Fix 1490–1491 (najazd; ~~1489: cios w niewolnika bez `AssessAgressor`~~ – usunięte, Fix 1773): orkowie: `nearest free foe within 10 m` / `joins the nearest`; rozmieszczenie: `raid: AttackPoints (gEUseType 108) of ardea: N` – jeśli N = 0, punktów ataku nie ma w plikach Ardei (wtedy poprosić o `python skan.py --only AttackPoint`).
 - Fix 1488: z łukiem/kuszą patrzeć na NPC – sama pojawia się nazwa i pasek życia, bez przycisku namierzania; strzała trafia w niego. Krótkie stuknięcie strzału łukiem – pełny naciąg i strzał (`ranged: the shot button tapped`, potem `the bow fully drawn after 1.95 s`).
 - Fix 1487: NPC z łukiem i bronią białą (myśliwi, strażnicy, orkowie zwiadowcy) – z daleka (>10 m) strzelają, z bliska (<7 m) zmieniają na broń białą; w logu `npc …: weapons … and …` i `_AI_SelectWeapon: … (bow)/(melee)`.
 - Fix 1486: najazd – linie `FUN_1000a070 (OnRevolutionAttack, raider): … room for one more attacker` / `all its attackers there`; przy bohaterze najwyżej tylu orków naraz, ilu pozwala trudność.
@@ -435,14 +442,15 @@ Zasady:
 - ~~Fix 1598: „Naprawa rozmów” przebacza Hamlarowi~~ – Fix 1600: naprawa rozmów usunięta przed testem (prośba użytkownika).
 - Fix 1599: na zapisie z Hamlarem `test dialogs` – w „OTWARTE, ALE OSOBA ODMAWIA ROZMOWY” Hamlar (atak, LastPlayerCrime 2),
   w logu `DIALOGS refuses Hamlar …`.
-- Fix 1597, 1601–1602: nowa gra, walka o Ardeę do samego końca, także za uciekającymi orkami. W logu po uwolnieniu wsi
+- ~~Fix 1597, 1601–1602: nowa gra, walka o Ardeę do samego końca, także za uciekającymi orkami. W logu po uwolnieniu wsi
   `raid: Ardea is free, but … still flees near it - its people stay the hero's friends of the raid` (od Fix 1686 tylko do
   pierwszego punktu ucieczki danego orka) i na końcu `raid: no
   raider fights or flees near Ardea any more`; przy ciosie obok Hamlara albo niewolnika żadnego `PC_Hero hits Hamlar` /
   `Slave_…`, za to (gdy ostrze otrze się o strefę broni kogoś postronnego) `the blade touches the WeaponTrigger only - not
   his foe, it passes (Fix 1602)`. Gdyby jednak kogoś powalił: `beaten by the hero during the raid on Ardea - no
   MemorizePlayerCrime`. Po walce Hamlar rozmawia, a jego FILLER864 jest do wzięcia przed końcem prowadzenia przez Gorna.
-  Sprawdzić też, że orki dalej da się trafić tak jak wcześniej (żadnych „passes” przy orkach).
+  Sprawdzić też, że orki dalej da się trafić tak jak wcześniej (żadnych „passes” przy orkach).~~ – Fix 1773: ciosy nie omijają już ludzi Ardei; zostało tylko
+  niezapamiętywanie przewinień w czasie najazdu (Fix 1597): po walce Hamlar ma rozmawiać.
 - Fix 1595: lista „Wczytaj grę” i „Zapisz grę”: najnowszy zapis na górze, szybkie zapisy wymieszane według daty, puste
   na końcu; wczytanie i usunięcie biorą ten zapis, który jest zaznaczony.
 - ~~(Fix 1593–1594, plan pierwszego testu) Najpierw `fix dialogs

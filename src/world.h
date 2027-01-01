@@ -420,9 +420,9 @@ class World {
     // while some orcs are left, and they flee; the militia was released at once, and the hero, still at those orcs,
     // knocked down Hamlar on 23.12 - who refused every talk afterwards (LastPlayerCrime 2)
     bool           raidFightGoesOn();
-    // (Fix 1489, ours - the user's wish) a person of Ardea on the hero's side while the raid goes on (the slaves, the
-    // militia, Hamlar): a blow of the hero by mistake does not turn it against him. Fix 1601: while its fight goes on
-    // (raidFightGoesOn), and the hero's blows pass over it (FighterData::raidDefenderProtected)
+    // a person of Ardea on the hero's side while the fight of the raid goes on (the slaves, the militia, Hamlar): it keeps no
+    // crime of his (Fix 1597, ours: beaten there it would refuse every talk, the story's too). Its blows and his are those of
+    // the game (Fix 1773; before, his passed over it and it never turned on him - Fix 1489, 1601)
     bool           raidFriendOfHero(size_t i);
     // the freeing of a town held by the orcs (Geldern, Montera...): the hero strikes one of its orcs and the town
     // rises: all its orcs fight, its slaves and rebels with him, the friends hunt the orcs over the town until the
@@ -599,8 +599,12 @@ class World {
         arenaWatchInstead(i,fighter);
         return;
         }
-      if(i<npcs.size() && !npcs[i].down() && !npcs[i].defender) {
+      if(i<npcs.size() && !npcs[i].down()) {
         auto& n = npcs[i];
+        // (Fix 1773) a member of his party, a friend or a man of Ardea during the raid: what it was before, for sideAfterFight
+        if(!n.hostile && (npcPartyMember(i) || n.ally || n.militia)) {
+          n.keptSide = true; n.keptFollow = n.follow==1; n.keptWaiting = n.partyWaiting; n.keptAlly = n.ally; n.keptMilitia = n.militia;
+          }
         n.hostile = true; n.flee = 0; n.ally = false; n.militia = false; n.follow = 0; n.partyWaiting = false;
         n.heroCall = kHeroCall;
         }
@@ -608,6 +612,9 @@ class World {
     // (Fix 1764) a script sent it to ZS_Attack towards the hero: it takes him on however far he is (Entity.ROI). Kept while it
     // goes for him, else for so long (ours: one that cannot get into the fight is in its routine again)
     static constexpr float kHeroCall = 4.f;
+    // (Fix 1773) its fight against the hero over: in the party again, on the side of Ardea again while the raid goes on. Neither
+    // AssessAgressor nor ZS_Attack_End takes one out of the party of the player; the port's own flags went with npcAttackHero
+    void           sideAfterFight(size_t i);
     bool           npcInFight(size_t i) const { return i<npcs.size() && npcs[i].fight!=0; }
     bool           npcHeroCalled(size_t i) const { return i<npcs.size() && npcs[i].hostile && npcs[i].heroCall>0.f; }
     // a hostile one in its routine whose AssessActivePerception gave ZS_Attack towards the hero; false: it gave up chasing him just now
@@ -1102,7 +1109,7 @@ class World {
         n.heroWarnT = n.heroCall = 0.f;
         n.fight = 0; n.hp = n.hpMax = 0; n.looted = false; n.armed = false; n.lootMade = false; n.loot.clear();
         n.knocked = n.knockedInCombat = false; n.knockPhase = 0; n.knockTimer = 0; n.hitReq = 0;
-        n.partyWaiting = false;
+        n.partyWaiting = n.keptSide = false;
         n.embedLogged = n.embedRecovered = false;
         n.inRangeWas = false;      // (Fix 1686) a loaded game: they enter the processing range again
         n.settled = false; n.fallV = 0; n.loadedAway = false;     // (Fix 1646/1647)
@@ -2211,6 +2218,7 @@ class World {
       bool                                  militia = false;    // a man of Ardea: fights the raiders until they fall
       bool                                  startHostile = false, startAlly = false, startMilitia = false;
       bool                                  raider = false;     // one of the orcs of the raid on Ardea
+      bool                                  keptSide = false, keptFollow = false, keptWaiting = false, keptAlly = false, keptMilitia = false;   // (Fix 1773)
       bool                                  defender = false;   // fights for his town whatever his alignment (Hamlar)
       bool                                  undead = false;     // a zombie, skeleton, mummy on the human skeleton (an enemy)
       int                                   summonOwner = -1;   // the person that cast it (-1 the hero)
@@ -2252,6 +2260,8 @@ class World {
       float                                 moveAccel = 1000, moveDecel = -500, turnMax = 200;
       float                                 goSpd = 0;
       uint32_t                              goTick = 0;
+      Float3                                stillAt;            // (Fix 1772) where it stood beside the hero the frame before (log)
+      uint32_t                              stillTick = 0;
       uint32_t                              stepTick = 0;       // (Fix 1757) the last frame it took a step of its own (stepNpc)
       bool                                  stepped = false;    // it has taken one at all
       bool                                  followGo = false;   // (Fix 1654) ZS_FollowPlayer: its _AI_Goto_Ext goes on
@@ -3977,6 +3987,7 @@ class World {
     bool                              stepInto(const Npc& n, const Float3& step, const combat::BodyOutline& o, Float3* plane = nullptr) const;
     float                             pushWeight(const Npc& n) const;
     std::set<std::string>             movedOffLogged;
+    std::set<uint32_t>                pushMoved;          // (Fix 1772) log: who was moved all the same
     std::set<uint32_t>                pushStill;          // (Fix 1757) log: who stood against the hero
     bool                              nearHeroBody(const Npc& n) const;
     void                              partsApart(float dt);
