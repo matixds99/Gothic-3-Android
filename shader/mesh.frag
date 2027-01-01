@@ -76,7 +76,16 @@ void main() {
   // (Fix 1387) the colour graph of the material (Engine.dll): a sampler fed by eCTexCoordSrcScroller reads at
   // "( uv + offset )", offset = Direction x Rate x t (t in seconds, frac of the repeat); eCColorSrcBlend "lerp( Color1,
   // Color2, Blend )" of two such layers by the alpha of the vertex colour (the lava of the ore furnace of Nordmar)
-  if(spec.layer.x > 0.5) {
+  if(spec.layer.x > 2.5) {
+    // (Fix 1674) a waterfall (G3_Myrtana_Water_Falls_01_A): two pictures, each by its scale and scroll, the darker of the
+    // two (eCColorSrcCombiner type 4 "min( a, b )"; 3: max); their alpha x the alpha of the vertex colour the Opacity
+    float t  = scene.params.x;
+    vec4  t1 = texture(diffuse,  inUV * spec.illum.xy + fract(spec.scroll.xy * t));
+    vec4  t2 = texture(diffuse2, inUV * spec.illum.zw + fract(spec.scroll.zw * t));
+    tex = spec.layer.y > 3.5 ? min(t1, t2) : max(t1, t2);
+    tex.a *= clamp(inBlend, 0.0, 1.0);
+    }
+  else if(spec.layer.x > 0.5) {
     float t = scene.params.x;
     tex = texture(diffuse, inUV + fract(spec.scroll.xy * t), diffuseBias);
     if(spec.layer.x > 1.5)
@@ -84,19 +93,24 @@ void main() {
     }
   if(inWater > 1.5 && inWater < 2.5)   // terrain transition: the second texture by the weight of the vertex
     tex.rgb = mix(tex.rgb, texture(diffuse2, inUV, farBias).rgb, clamp(inBlend, 0.0, 1.0));
+  if(inWater > 5.2 && inWater < 5.4) {
+    // (Fix 1674) the waterfall: BlendMode 7 = the picture in its light x the Opacity, added (SetShaderRenderStates
+    // 0x1023d0e0: source SRCALPHA, destination ONE). The game adds it before the curves of IP_HDRI.fx, the port draws on
+    // what has gone through them: for 1 - exp(-E c) the sum of two lights is a + b - a b, which the alpha blending gives with
+    // the strongest channel as the alpha (a plain sum came out white)
+    vec3  fn = normalize(inNormal);
+    if(dot(fn, scene.camera.xyz - inWorld) < 0.0) fn = -fn;
+    vec3  w  = tex.rgb * (hemisphere(fn) + sunColor * (max(dot(fn, sunDir), 0.0) * sunShadow(inWorld, fn)));
+    w = feedbackGray(gammaRamp(toneMapFrag(w * (tex.a * (1.0 - fogAt(inFog))))));
+    float m = max(w.r, max(w.g, w.b));
+    outColor = vec4(w / max(m, 0.001), m);
+    return;
+    }
   if(inWater > 6.5)
     tex.a = max(tex.r, max(tex.g, tex.b));   // blended by brightness (a picture without alpha: cobwebs)
   else if(inWater > 5.5) {
     // added light (BlendMode 7 of the material: waterfalls, crystals, the magic barrier): the picture as light,
     // weaker in the fog
-    // (Fix 1671) a waterfall (mode 6.3): its DisableLighting is 0, so it is as bright as the light on it - by night, in
-    // the shadow - and not a light of its own; brought to the picture by the same curves as the rest
-    if(inWater > 6.1) {
-      vec3 up = vec3(0.0, 1.0, 0.0);
-      vec3 w  = tex.rgb * tex.a * (hemisphere(up) + sunColor * (0.6 * sunShadow(inWorld, up)));
-      outColor = vec4(feedbackGray(gammaRamp(toneMapFrag(w))) * (1.0 - fogAt(inFog)), 1.0);
-      return;
-      }
     outColor = vec4(tex.rgb * tex.a * (1.0 - fogAt(inFog)), 1.0);
     return;
     }

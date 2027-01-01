@@ -995,8 +995,21 @@ po `bCVector::Invert` (od słońca), GroundLight z (0, −1, 0). Domyślne pół
   `XFX_SPECULAR`, po jednej na każdy pośrednik. Współrzędne obrazu: `eCTexCoordSrcScale` (`Scale`, mnoży),
   `eCTexCoordSrcScroller` (`Direction` × `Rate` × czas, dodaje), jeden w drugim (`Read` 0x102618c0 / 0x102629a0: u16,
   pośrednik, element). Wartości w grze (5 materiałów): DepthScale 2,5; Fresnel 0,22 (4) i 0,02; brzeg 40, 75, 0,2;
-  zaniki 0,033 / 0,044 / 0,04 (4) i 80 / 90 / 120. Wzór z `ge_water.fx` nie jest odczytany. Wodospad
-  (`…_water_falls_01_a`) ma BlendMode 7 (dodane światło), nie jest taflą.
+  zaniki 0,033 / 0,044 / 0,04 (4) i 80 / 90 / 120.
+- Wzór wody (Fix 1675, `ge_water.fx`): mapa fal = lerp(FlowingBump, StaticBump, alfa koloru wierzchołka), x w alfie, y w
+  zieleni. Grubość wody d = różnica głębokości widoku (cm) × 0,0001 × DepthScale, obcięta do 0–1 (`SetDepthOutputOffset`
+  0x10237230). Alfa przy brzegu = √(d × ShoreFadingScale) (przy 2,5 i 40 pełna od 1 m); zanik barwy = e^(−d / HalfLife)
+  (do 1/e po 132 / 176 / 160 cm). Fresnel = F + (1 − F)(1 − N·V)^5. Kolor = lerp(lerp(dno × zanik, odbicie nieba ×
+  ReflectionColor, Fresnel), Diffuse × słońce × N·L × 0,5, alfa Diffuse); bez `Distortion` dno nie jest mieszane. Odblask =
+  Specular × (N·H^(SpecularPower × 128) + smoothstep(1; 0,98; z mapy fal)). Mapy cienia shader nie ma. Na końcu mgła.
+- Współrzędne obrazów wody: składowa pośrednika = zestaw UV siatki (0 – strumień 12, 1 – strumień 15).
+  `eCTexCoordSrcOscillator::SetTime` 0x1025d4d0: sin(2π(Rate·t + Phase)) × Amplitude, typ 0 dodane, 1 i 2 jako mnożnik
+  1 + …, 3 losowe; `eCTexCoordSrcRotator` 0x1025f910: typ 0 stały Angle, 1 Angle·t, 2 kołysanie wokół Angle; środek w Offset.
+  Znak kąta obrotu w obrazie jest zgadywany.
+- `eCColorSrcCombiner` (0x102650c0): typ 0 suma, 1 różnica, 2 iloczyn, 3 większe, 4 mniejsze. `BlendMode`
+  (`SetShaderRenderStates` 0x1023d0e0): 2 = alfa / 1 − alfa, 7 = alfa / 1 (dodane światło). Wodospad
+  `G3_Myrtana_Water_Falls_01_A` (Fix 1674): kolor = mniejsze z dwóch obrazów (skala 0,6 × 0,4, ruch (−0,02; −0,9) × 0,55;
+  skala 0,2 × 0,1, ruch (0,01; −0,2) × 0,4), Opacity = alfa tego × alfa koloru wierzchołka, BlendMode 7.
 - Połysk materiału (Fix 1159, `Engine.dll`): `eCShaderDefault::GetDeclarations` (0x10242cb0) definiuje `XFX_SPECULAR`
   tylko przy `EnableSpecular` (bajt +0xc8), zawsze `XFX_PS_RIMLIGHT`, a `XFX_PS_SPECULAR` / `XFX_PS_SPECULARPOWER` /
   `XFX_PS_NORMAL` – gdy pośrednik ma źródło (kod HLSL źródła z jego metody +0x98 ze składową). Pośredniki

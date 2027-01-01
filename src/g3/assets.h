@@ -62,8 +62,11 @@ struct MaterialInfo {
   // 2 "( a * b )", 3 max, 4 min. What the port draws of it: one or two layers of the diffuse picture, each with its
   // scroll (uv per second), mixed by a channel of the vertex colour; and the SelfIllumination as the diffuse colour x
   // (illumVertex x that channel + illumConst)
-  struct Layer { std::string image; float scroll[2] = {0,0}; };
-  int         layers = 0;                  // 0: the graph is not used (the diffuse as before), 1 or 2
+  struct Layer { std::string image; float scroll[2] = {0,0}; float scale[2] = {1,1}; };
+  // 0: the graph is not used (the diffuse as before), 1 or 2; (Fix 1674) 3: two pictures put together by combiner (3 max,
+  // 4 min), their alpha x the alpha of the vertex colour the Opacity - the waterfalls (BlendMode 7)
+  int         layers = 0;
+  int         combiner = 0;
   Layer       layer[2];
   int         layerBlendChannel = 3;       // the channel of the vertex colour mixing them (0..3, 3 = .a)
   bool        illum = false;               // a SelfIllumination of the diffuse colour
@@ -76,18 +79,31 @@ struct MaterialInfo {
   float       illumConst[3] = {0,0,0};
   std::string graph;                       // what was read of the graph (log)
   bool        lit = true;                  // (Fix 1671) DisableLighting 0: a waterfall is added light, but lit as the rest
-  // (Fix 1672) eCShaderWater (Engine.dll 0x1024f120): its properties, which OnNotifyPropertyValueChangedExitEx (0x1024ff10)
-  // hands the shader as vecWaterConstants (1 - FresnelConstant, FresnelConstant, ShoreFadingScale, DepthScale),
-  // colReflectionModulate (ReflectionColor) and vecDepthColorHalfLife (1 / DepthRed-, Green-, BlueHalfLife); the two bump
-  // maps (StaticBump, FlowingBump) with the scale and the scroll of their texture coordinates. Defaults of
-  // PostInitializeProperties (0x10250110)
-  struct Bump { std::string image; float scale[2] = {1,1}, scroll[2] = {0,0}; bool worldUv = false; };
+  // (Fix 1672, 1675) eCShaderWater (Engine.dll 0x1024f120): its properties, which OnNotifyPropertyValueChangedExitEx
+  // (0x1024ff10) hands ge_water.fx as vecWaterConstants (1 - FresnelConstant, FresnelConstant, ShoreFadingScale, DepthScale),
+  // colReflectionModulate (ReflectionColor) and vecDepthColorHalfLife (1 / DepthRed-, Green-, BlueHalfLife); its sources:
+  // StaticBump and FlowingBump, each a picture or the blend of two; the constants of Diffuse, Specular, SpecularPower.
+  // Defaults of PostInitializeProperties (0x10250110)
+  // one picture: uv -> uv.x m.xy + uv.y m.zw + off (eCTexCoordSrcScale, eCTexCoordSrcRotator), then the oscillator
+  // (SetTime 0x1025d4d0: sin(2 pi (Rate t + Phase)) x Amplitude added, or 1 + that as a factor for the types 1 and 2),
+  // then + scroll x t
+  struct WaterTex {
+    std::string image;
+    float m[4] = {1,0,0,1}, off[2] = {0,0}, scroll[2] = {0,0};
+    float oscAmp[2] = {0,0}, oscRate[2] = {0,0}, oscPhase[2] = {0,0}, oscFactor[2] = {0,0};
+    int   uvSet = 0;                       // XFX_VS_INPUT_TEX0 or 1 (the component of the last coordinate proxy)
+    bool  worldUv = false;                 // no graph read: laid on the world
+    };
   struct Water {
     bool        on = false;
     float       fresnel = 0.02037f, shoreFading = 0.2f, depthScale = 1.f;
     float       reflection[3] = {1,1,1};
     float       halfLife[3] = {80.f,90.f,120.f};
-    Bump        bump[2];                   // [0] StaticBump, [1] FlowingBump
+    WaterTex    tex[4];                    // [0] [1] StaticBump, [2] [3] FlowingBump (one picture: the other one empty)
+    float       mix[2] = {0,0};            // the weight of the second one of each
+    bool        hasDiffuse = false, hasSpecular = false, distortion = false;
+    float       diffuse[4] = {0,0,0,0};    // rgb and alpha of its constant
+    float       specular[3] = {0,0,0}, specularPower = 0.5f;
     std::string note;                      // all it has (log)
     };
   Water       water;

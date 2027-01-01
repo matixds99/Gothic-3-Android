@@ -4698,6 +4698,12 @@ const SpecMat* World::specularOf(const std::string& key, const g3::MaterialInfo&
     if(info.layers<=0) return;
     u.scroll[0] = info.layer[0].scroll[0]; u.scroll[1] = info.layer[0].scroll[1];
     u.scroll[2] = info.layer[1].scroll[0]; u.scroll[3] = info.layer[1].scroll[1];
+    if(info.layers==3) {      // (Fix 1674) a waterfall: the two scales, max or min (shader/mesh.frag)
+      u.illum[0] = info.layer[0].scale[0]; u.illum[1] = info.layer[0].scale[1];
+      u.illum[2] = info.layer[1].scale[0]; u.illum[3] = info.layer[1].scale[1];
+      u.layer[0] = 3.f; u.layer[1] = float(info.combiner);
+      return;
+      }
     u.layer[0]  = float(info.layers);
     u.layer[1]  = float(info.layerBlendChannel);
     u.layer[2]  = info.illum ? 1.f : 0.f;
@@ -4791,42 +4797,74 @@ const SpecMat* World::specularOf(const std::string& key, const g3::MaterialInfo&
   return ret;
   }
 
-// (Fix 1672) the water of the game: eCShaderWater of the material -> shader/water.frag. What is read: the two bump maps with
-// the scale and the scroll of each, FresnelConstant (1 - F and F: vecWaterConstants), ReflectionColor, ShoreFadingScale, the
-// half lives of the three colours. Not read: the formula of ge_water - the units of the half lives are not known (0.033
-// 0.044 0.04 in four of the five materials, 80 90 120 in the engine): only their ratio is taken, the red one at the 80 of
-// the engine as cm (a guess), the ShoreFadingScale as cm (a guess), DepthScale only logged
+// (Fix 1672, 1675) the water of the game: eCShaderWater of the material -> shader/water.frag (ge_water.fx)
 const WaterMat* World::waterOf(const std::string& key, const g3::MaterialInfo& info) {
   auto& slot = waterMats[key];
   if(slot!=nullptr) return slot.get();
   auto wm = std::make_unique<WaterMat>();
-  const auto& w = info.water;
+  // a surface only named water (an old eCShaderDefault, or nothing read): as the river of the game, G3_Myrtana_Water_River_01_A
+  g3::MaterialInfo::Water w = info.water;
+  if(!w.on) {
+    w.fresnel = 0.22f; w.shoreFading = 40.f; w.depthScale = 2.5f;
+    w.halfLife[0] = 0.033f; w.halfLife[1] = 0.044f; w.halfLife[2] = 0.04f;
+    w.reflection[0] = w.reflection[1] = w.reflection[2] = 0.4f;
+    w.hasDiffuse = w.hasSpecular = w.distortion = true;
+    const float d[4] = {0.3137f,0.3529f,0.4118f,0.3f}, sp[3] = {0.251f,0.2745f,0.3137f};
+    std::memcpy(w.diffuse,d,sizeof(d)); std::memcpy(w.specular,sp,sizeof(sp));
+    w.specularPower = 1.f;
+    // its StaticBump, laid on the world (ours: these meshes were not made for it; 5 m the picture)
+    for(int k=0; k<2 && !key.empty(); ++k) {     // ("": made before the archives are open)
+      auto& t = w.tex[k];
+      const float f = k==0 ? 1.f : -1.f;
+      t.image = k==0 ? "G3_Special_Water_01_Normal_01" : "G3_Special_Water_01_Normal_02";
+      t.worldUv = true;
+      t.m[0] = t.m[3] = k==0 ? 2.f : 1.f;
+      t.oscAmp[0] = -0.1f*f; t.oscAmp[1] = 0.1f*f;
+      t.oscRate[0] = t.oscRate[1] = k==0 ? 0.05f : 0.02f;
+      t.oscPhase[0] = 0.1f*f; t.oscPhase[1] = -0.1f*f;
+      }
+    w.mix[0] = 0.5f;
+    }
   WaterUbo u = {};
-  const bool sea = key.find("ocean")!=std::string::npos;
-  u.look[0] = w.fresnel; u.look[1] = w.on ? w.shoreFading : 40.f; u.look[2] = sea ? 1.f : 0.f; u.look[3] = w.depthScale;
+  const bool sea = key.find("ocean")!=std::string::npos || key.find("water_sea")!=std::string::npos;
+  u.look[0] = w.fresnel; u.look[1] = w.shoreFading; u.look[2] = w.depthScale; u.look[3] = sea ? 1.f : 0.f;
   for(int i=0; i<3; ++i) {
     u.refl[i]   = w.reflection[i];
-    u.absorb[i] = w.halfLife[0]/(80.f*w.halfLife[i]);
+    u.absorb[i] = w.halfLife[i]!=0.f ? 1.f/w.halfLife[i] : 10000.f;
+    u.spec[i]   = w.hasSpecular && (info.enableSpecular || !w.on) ? w.specular[i] : 0.f;
     }
-  for(int k=0; k<2; ++k) {
-    float* uv = k==0 ? u.uvA : u.uvB;
-    const auto& b = w.bump[k];
-    uv[0] = b.scale[0]; uv[1] = b.scale[1]; uv[2] = b.scroll[0]; uv[3] = b.scroll[1];
-    wm->bump[k]   = b.image.empty() ? &white : texture(b.image);
-    u.kind[k]     = wm->bump[k]==&white ? 0.f : dxt5Textures.count(wm->bump[k])>0 ? 2.f : 1.f;
-    u.kind[2+k]   = b.worldUv ? 1.f : 0.f;
+  u.refl[3] = w.distortion ? 1.f : 0.f;
+  u.absorb[3] = info.blendMode!=0 || !w.on ? 1.f : 0.f;
+  if(w.hasDiffuse) std::memcpy(u.diffuse,w.diffuse,sizeof(u.diffuse));
+  u.spec[3] = w.specularPower;
+  u.mix[0] = w.mix[0]; u.mix[1] = w.mix[1];
+  std::string pics;
+  for(int k=0; k<4; ++k) {
+    const auto& t = w.tex[k];
+    auto&       o = u.tex[k];
+    wm->tex[k] = t.image.empty() ? &flatNormal : texture(t.image);
+    const bool have = !t.image.empty() && wm->tex[k]!=&white;
+    if(!have) wm->tex[k] = &flatNormal;
+    else u.mix[2+k/2] = 1.f;
+    std::memcpy(o.m,t.m,sizeof(o.m));
+    for(int c=0; c<2; ++c) {
+      o.off[c]  = t.off[c];     o.off[2+c]  = t.scroll[c];
+      o.osc[c]  = t.oscAmp[c];  o.osc[2+c]  = t.oscRate[c];
+      o.osc2[c] = t.oscPhase[c]; o.osc2[2+c] = t.oscFactor[c];
+      }
+    u.kind[k] = (have && dxt5Textures.count(wm->tex[k])==0 ? 1.f : 0.f) + (t.uvSet==1 ? 2.f : 0.f) + (t.worldUv ? 4.f : 0.f);
+    if(!have && k%2==1) u.mix[k/2] = 0.f;
+    if(!t.image.empty()) pics += " " + t.image + (have ? dxt5Textures.count(wm->tex[k])>0 ? "(DXT5)" : "(not DXT5)" : "(MISSING)");
     }
   wm->ubo = device.ubo(u);
   if(onLog && !key.empty()) {
     char b[420];
-    std::snprintf(b,sizeof(b),": FresnelConstant %.3f, ShoreFadingScale %.2f, DepthScale %.2f, half lives %.3f %.3f %.3f, ReflectionColor %.2f %.2f %.2f; "
-                  "StaticBump %s x(%.2f %.2f) scroll(%.3f %.3f) kind %d; FlowingBump %s x(%.2f %.2f) scroll(%.3f %.3f) kind %d; drawn as %s",
-                  double(w.fresnel),double(w.shoreFading),double(w.depthScale),double(w.halfLife[0]),double(w.halfLife[1]),double(w.halfLife[2]),
-                  double(w.reflection[0]),double(w.reflection[1]),double(w.reflection[2]),
-                  w.bump[0].image.empty() ? "-" : w.bump[0].image.c_str(),double(u.uvA[0]),double(u.uvA[1]),double(u.uvA[2]),double(u.uvA[3]),int(u.kind[0]),
-                  w.bump[1].image.empty() ? "-" : w.bump[1].image.c_str(),double(u.uvB[0]),double(u.uvB[1]),double(u.uvB[2]),double(u.uvB[3]),int(u.kind[1]),
-                  sea ? "the sea (waves up to 1.3 m, ours, Fix 1673)" : "a lake or a river");
-    onLog("water material " + key + (w.on ? " eCShaderWater" : " (no eCShaderWater read, the values of the engine)") + b + " |" + w.note + " (Fix 1672)");
+    std::snprintf(b,sizeof(b),": FresnelConstant %.3f, ShoreFadingScale %.2f, DepthScale %.2f, half lives %.3f %.3f %.3f, ReflectionColor %.2f, Diffuse %.2f a %.2f, "
+                  "Specular %.2f power %.2f, %s, BlendMode %u; drawn as %s; pictures:",
+                  double(w.fresnel),double(w.shoreFading),double(w.depthScale),double(w.halfLife[0]),double(w.halfLife[1]),double(w.halfLife[2]),double(w.reflection[0]),
+                  double(w.diffuse[0]),double(w.diffuse[3]),double(w.specular[0]),double(w.specularPower),w.distortion ? "Distortion" : "no Distortion",info.blendMode,
+                  sea ? "the sea (waves, Fix 1673)" : "a lake or a river");
+    onLog("water material " + key + (w.on ? " eCShaderWater" : " (no eCShaderWater, the values of the river)") + b + (pics.empty() ? " none" : pics) + " |" + w.note + " (ge_water.fx, Fix 1675)");
     }
   slot = std::move(wm);
   return slot.get();
@@ -11160,6 +11198,15 @@ const Texture2d* World::texture(const std::string& name) {
               " px, as imagequality.ini)");
       if(std::memcmp(img.fourcc,"DXT5",4)==0)
         dxt5Textures.insert(tex.get());
+      // (Fix 1675) how steep the bump maps of the water are: ge_water.fx whitens all that leans more than 0.2 (log)
+      if(onLog && key.find("water")!=std::string::npos && key.find("normal")!=std::string::npos) {
+        float sum = 0.f; int n = 0, steep = 0;
+        const uint32_t step = std::max(1u,std::min(img.width,img.height)/64);
+        for(uint32_t y=0; y<img.height; y+=step)
+          for(uint32_t x=0; x<img.width; x+=step) { const float a = std::fabs(dxtAlpha(img,x,y)*2.f-1.f); sum += a; ++n; if(a>0.2f) ++steep; }
+        onLog("water bump map " + key + ": " + img.fourcc + " " + std::to_string(img.width) + "x" + std::to_string(img.height) + ", leaning " +
+              std::to_string(sum/float(std::max(n,1))).substr(0,5) + " on average, " + std::to_string(steep*100/std::max(n,1)) + "% over 0.2 (Fix 1675)");
+        }
       ++drawGen;
       if(q!=nullptr) {
         ++texQUsed[q->group];
@@ -11801,7 +11848,7 @@ const World::GpuMesh* World::mesh(const std::string& name) {
           if(onLog && fall)
             onLog("waterfall material " + mk + ": BlendMode 7, added light, picture " + (info.diffuse.empty() ? std::string("-") : info.diffuse) +
                   (info.layers>0 ? ", graph " + info.graph : std::string(", no moving layer read")) + (info.lit ? ", lit" : ", DisableLighting") +
-                  (info.water.on ? "; eCShaderWater:" + info.water.note : std::string()) + " - no longer drawn as a lake (Fix 1671)");
+                  (info.water.on ? "; eCShaderWater:" + info.water.note : std::string()) + (info.layers==3 ? " - two moving pictures put together x their alpha x the vertex alpha, added (Fix 1674)" : " - not two pictures put together: its one picture, added (Fix 1674)"));
           if(onLog && landscape && !md.empty()) {
             std::string l = "terrain material " + mk + ": pictures";
             for(auto& i:info.images) l += " " + i;
@@ -11830,6 +11877,26 @@ const World::GpuMesh* World::mesh(const std::string& name) {
         part.water   = mt->second.water;
         part.waterMat = mt->second.waterMat;
         part.fall    = mt->second.fall;
+        // (Fix 1675) the water: ge_water.fx takes the normal of the surface from the mesh and its StaticBump by the second
+        // texture coordinates - these go in the place of the normal (shader/mesh.vert hands them on as they are, water.frag
+        // has the normal from the surface itself); the alpha of the vertex colour mixes FlowingBump (0) and StaticBump (1)
+        if(part.water || part.fall) {
+          const bool two = sm.uv1.size()==sm.vertices.size()*2;
+          for(size_t v=0; v<sm.vertices.size(); ++v) {
+            auto& o = vbo[base+v];
+            if(!sm.vertexColour) o.blend = 1.f;
+            if(part.water) {
+              o.nrm[0] = two ? sm.uv1[v*2] : o.uv[0]; o.nrm[1] = two ? sm.uv1[v*2+1] : o.uv[1]; o.nrm[2] = 0.f;
+              }
+            }
+          if(onLog && waterMeshLogged++<30) {
+            float lo = 1.f, hi = 0.f;
+            for(size_t v=base; v<vbo.size(); ++v) { lo = std::min(lo,vbo[v].blend); hi = std::max(hi,vbo[v].blend); }
+            onLog(std::string(part.fall ? "waterfall" : "water") + " mesh " + key + ", material " + mk + ": " + std::to_string(sm.vertices.size()) + " vertices, " +
+                  (two ? "two sets of uv" : "one set of uv") + ", vertex colour " + (sm.vertexColour ? "alpha " + std::to_string(lo).substr(0,4) + ".." + std::to_string(hi).substr(0,4) : std::string("none")) +
+                  " (Fix 1675)");
+            }
+          }
         part.spec    = mt->second.spec;
         if(!mt->second.texture2.empty()) {
           part.tex2 = texture(mt->second.texture2);
@@ -11844,11 +11911,15 @@ const World::GpuMesh* World::mesh(const std::string& name) {
         // blended, without writing the depth (the water keeps its own way)
         if((!landscape || part.fall) && !part.water && !plant && (mt->second.blendMode==2 || mt->second.blendMode==7)) {
           part.blend  = mt->second.blendMode==7 ? 2 : 1;
+          if(part.fall) {
+            part.blend = 1; part.uvScale = 1.f;       // (Fix 1674) mode 5.3: mesh.frag adds it by the curve of the picture
+            if(part.tex==&white) part.count = 0;      // its picture not read: nothing, not a white wall (the log has "no texture")
+            }
           part.cutoff = 0;
           // a blended picture without alpha (the cobwebs: light threads on black, the whole card came out as a dark
           // rectangle): its brightness as the alpha (how the shader of the game makes it is not read - a guess)
           const std::string tk = g3::lowerName(mt->second.texture);
-          if(part.blend==1 && !alphaTextures.count(tk) && !cutoutTextures.count(tk)) {
+          if(part.blend==1 && !part.fall && !alphaTextures.count(tk) && !cutoutTextures.count(tk)) {
             part.blend = 3;
             if(onLog && blendNoAlpha.insert(tk).second && blendNoAlpha.size()<=20)
               onLog("blended material " + mk + ": picture " + mt->second.texture + " without alpha, its brightness as the alpha");
@@ -13675,8 +13746,12 @@ void World::draw(Encoder<CommandBuffer>& enc, const RenderPipeline& pso, const R
       const Texture2d* t0 = part.tex;
       if(waterPass) {      // (Fix 1672) the two bump maps of the water and its values
         const WaterMat& wm = part.waterMat!=nullptr ? *part.waterMat : *waterMats[""];
-        t0 = wm.bump[0]; t1 = wm.bump[1];
-        if(static_cast<const void*>(&wm.ubo)!=bound9) { enc.setBinding(9,wm.ubo); bound9 = &wm.ubo; }
+        t0 = wm.tex[0]; t1 = wm.tex[1];
+        if(static_cast<const void*>(&wm.ubo)!=bound9) {
+          enc.setBinding(8,*wm.tex[2],texSampler);
+          enc.setBinding(11,*wm.tex[3],texSampler);
+          enc.setBinding(9,wm.ubo); bound9 = &wm.ubo;
+          }
         }
       if(t0!=bound0) { enc.setBinding(0,*t0,texSampler); bound0 = t0; ++bindsSet; } else ++bindsSkipped;
       if(t1!=bound1) { enc.setBinding(1,*t1,texSampler); bound1 = t1; ++bindsSet; } else ++bindsSkipped;

@@ -137,11 +137,12 @@ int main() {
     const auto m = g3::loadMaterial(d);
     const auto& w = m.water;
     auto near = [](float a, float b) { return a-b<1e-4f && b-a<1e-4f; };
+    const auto& b = w.tex[2];
     if(!w.on || !near(w.fresnel,0.22f) || !near(w.shoreFading,40.f) || !near(w.halfLife[1],0.044f) || !near(w.reflection[2],0.75f) ||
-       w.bump[1].image!="G3_Water_Normal_01" || !w.bump[0].image.empty() || !near(w.bump[1].scale[0],4.f) || !near(w.bump[1].scroll[1],0.02f)) {
+       b.image!="G3_Water_Normal_01" || !w.tex[0].image.empty() || !near(b.m[0],4.f) || !near(b.m[3],4.f) || !near(b.scroll[1],0.02f)) {
       std::fprintf(stderr,"eCShaderWater not read: on %d fresnel %f shore %f green %f blue of reflection %f bump '%s' scale %f scroll %f |%s\n",
-                   int(w.on),double(w.fresnel),double(w.shoreFading),double(w.halfLife[1]),double(w.reflection[2]),w.bump[1].image.c_str(),
-                   double(w.bump[1].scale[0]),double(w.bump[1].scroll[1]),w.note.c_str());
+                   int(w.on),double(w.fresnel),double(w.shoreFading),double(w.halfLife[1]),double(w.reflection[2]),b.image.c_str(),
+                   double(b.m[0]),double(b.scroll[1]),w.note.c_str());
       return 1;
       }
   }

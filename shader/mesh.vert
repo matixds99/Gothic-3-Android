@@ -85,7 +85,7 @@ void main() {
     world += b;
     gl_Position += scene.viewProj * vec4(b, 0.0);
     }
-  outNormal   = mat3(push.model) * inNormal;
+  outNormal   = mode > 0.5 && mode < 1.5 ? inNormal : mat3(push.model) * inNormal;     // (Fix 1675) the water: its second uv
   outUV       = inUV * push.model[2][3];
   outAO       = inAO;
   outWater    = mode;

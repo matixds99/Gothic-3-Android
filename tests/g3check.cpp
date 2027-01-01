@@ -54,6 +54,17 @@ int main(int argc, char** argv) {
         auto m = g3::loadMaterial(readFile(argv[i]));
         std::printf("%s: diffuse=%s diffuse2=%s normal=%s%s cutoff=%.2f uvScale=%.4f\n",argv[i],m.diffuse.c_str(),m.diffuse2.c_str(),
                     m.normal.c_str(),m.normalAmbiguous ? " (ambiguous)" : "",m.alphaCutoff,m.uvScale);
+        if(!m.graph.empty()) std::printf("  graph %d layers:%s\n",m.layers,m.graph.c_str());
+        if(m.water.on) {
+          const auto& w = m.water;
+          std::printf("  water:%s\n  fresnel %.3f shore %.1f depth %.2f half lives %.3f %.3f %.3f reflection %.2f diffuse %.2f a %.2f specular %.2f power %.2f distortion %d EnableSpecular %d blend %u\n",
+                      w.note.c_str(),w.fresnel,w.shoreFading,w.depthScale,w.halfLife[0],w.halfLife[1],w.halfLife[2],w.reflection[0],w.diffuse[0],w.diffuse[3],
+                      w.specular[0],w.specularPower,int(w.distortion),int(m.enableSpecular),m.blendMode);
+          for(auto& t:w.tex)
+            std::printf("  [%s] uv%d m %.3f %.3f %.3f %.3f off %.3f %.3f scroll %.3f %.3f osc amp %.3f %.3f rate %.3f %.3f phase %.3f %.3f factor %.0f %.0f\n",t.image.c_str(),t.uvSet,
+                        t.m[0],t.m[1],t.m[2],t.m[3],t.off[0],t.off[1],t.scroll[0],t.scroll[1],t.oscAmp[0],t.oscAmp[1],t.oscRate[0],t.oscRate[1],t.oscPhase[0],t.oscPhase[1],
+                        t.oscFactor[0],t.oscFactor[1]);
+          }
         }
       else if(mode=="img") {
         g3::Image img;

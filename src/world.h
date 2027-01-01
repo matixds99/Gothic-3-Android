@@ -120,17 +120,24 @@ struct SpecMat {
   mutable bool                      envDrawn = false;
   };
 
-// (Fix 1672) a water material for shader/water.frag (binding 9): g3::MaterialInfo::Water of its eCShaderWater
+// (Fix 1672, 1675) a water material for shader/water.frag (binding 9): g3::MaterialInfo::Water of its eCShaderWater
 struct WaterUbo {
-  float look[4];     // x FresnelConstant, y ShoreFadingScale, z 1 = the sea, w DepthScale
-  float refl[4];     // rgb ReflectionColor
-  float absorb[4];   // rgb 1 / half life
-  float uvA[4];      // StaticBump: xy scale, zw scroll (uv per second)
-  float uvB[4];      // FlowingBump
-  float kind[4];     // x, y: each map 0 none, 1 x y in rg, 2 in ag (DXT5); z, w: 1 = laid on the world
+  float look[4];     // x FresnelConstant, y ShoreFadingScale, z DepthScale, w 1 = the sea (the waves of Fix 1673)
+  float refl[4];     // rgb ReflectionColor, w 1 = with XFX_PS_DISTORTION (the bottom seen through it)
+  float absorb[4];   // rgb 1 / DepthRed-, Green-, BlueHalfLife, w 1 = XFX_SHOREFADING (BlendMode not 0)
+  float diffuse[4];  // the constant of Diffuse
+  float spec[4];     // the constant of Specular, w SpecularPower
+  float mix[4];      // the weight of the second picture of StaticBump, of FlowingBump; z, w: 1 = it has StaticBump, FlowingBump
+  struct Tex {
+    float m[4];      // uv.x m.xy + uv.y m.zw + off.xy
+    float off[4];    // zw: the scroll per second
+    float osc[4];    // the oscillator: amplitude, rate
+    float osc2[4];   // phase; zw 1 = a factor, not an offset
+    } tex[4];
+  float kind[4];     // of each picture: x y in 0 ag (DXT5, as ge_water.fx reads it), 1 rg; + 2: by the second uv, + 4: laid on the world
   };
 struct WaterMat {
-  const Tempest::Texture2d*        bump[2] = {nullptr,nullptr};
+  const Tempest::Texture2d*        tex[4] = {nullptr,nullptr,nullptr,nullptr};
   Tempest::UniformBuffer<WaterUbo> ubo;
   };
 
@@ -3110,6 +3117,7 @@ class World {
                          uint32_t blendMode = 0; const SpecMat* spec = nullptr; const WaterMat* waterMat = nullptr; bool fall = false; };
     const WaterMat* waterOf(const std::string& key, const g3::MaterialInfo& info);   // (Fix 1672)
     std::unordered_map<std::string,std::unique_ptr<WaterMat>> waterMats;
+    int                         waterMeshLogged = 0;
     std::unordered_map<std::string, MaterialRef> materials;
     std::unordered_set<std::string> cutoutTextures;
     std::unordered_set<std::string> alphaTextures;

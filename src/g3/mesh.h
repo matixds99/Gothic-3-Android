@@ -18,6 +18,9 @@ struct SubMesh {
   std::string           material;  // .xshmat file name
   std::vector<Vertex>   vertices;
   std::vector<uint32_t> indices;   // triangle list
+  // (Fix 1675) for the water: its second texture coordinates (stream 15; empty: none), 1 = it has the vertex colour
+  std::vector<float>    uv1;
+  bool                  vertexColour = false;
   };
 
 struct Mesh {

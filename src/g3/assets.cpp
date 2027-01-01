@@ -258,6 +258,12 @@ std::vector<GraphElem> readGraph(const std::vector<uint8_t>& d, const std::vecto
             std::memcpy(f.data(),sz==4 ? v : v+4,f.size()*4);
             e.nums[nm] = std::move(f);
             }
+          else if((cls=="eCTexCoordSrcOscillator" || cls=="eCTexCoordSrcRotator") && (sz==6 || sz==8 || sz==12)) {   // (Fix 1675)
+            std::vector<float> f;
+            if(sz==6) { uint32_t ev = 0; std::memcpy(&ev,v+2,4); f.push_back(float(ev)); }
+            else      { f.resize(sz/4); std::memcpy(f.data(),v,sz); }
+            e.nums[nm] = std::move(f);
+            }
           if(cls=="eCColorSrcCubeSampler") {
             e.props += (e.props.empty() ? "" : " ") + nm + "=";
             if(sz==2 && u16at(p+10)<S.size()) e.props += S[u16at(p+10)];
@@ -290,7 +296,8 @@ std::string guidHex(const uint8_t* g) { char b[9]; std::snprintf(b,sizeof(b),"%0
 
 const GraphElem* graphFind(const std::vector<GraphElem>& G, const GraphElem::Proxy& p) {
   if(!p.valid) return nullptr;
-  for(auto& e:G) if(std::memcmp(e.guid,p.guid,16)==0) return &e;
+  // (not the shader: the end of its element is the end of the last source in it, whose GUID it seems to have)
+  for(auto& e:G) if(!e.cls.starts_with("eCShader") && std::memcmp(e.guid,p.guid,16)==0) return &e;
   return nullptr;
   }
 
@@ -313,10 +320,54 @@ void graphCoords(const std::vector<GraphElem>& G, const GraphElem& smp, float* s
       }
   }
 
+float numOf(const GraphElem& e, const char* name, size_t at, float def = 0.f) {
+  auto it = e.nums.find(name);
+  return it!=e.nums.end() && at<it->second.size() && std::isfinite(it->second[at]) ? it->second[at] : def;
+  }
+
 std::string imageStem(const std::string& path) {
   std::string n = stem(path);
   if(const auto sl = n.find_last_of("/\\"); sl!=std::string::npos) n.erase(0,sl+1);
   return n;
+  }
+
+// (Fix 1675) the whole way of the texture coordinates of a picture of the water
+void waterCoords(const std::vector<GraphElem>& G, const GraphElem& smp, MaterialInfo::WaterTex& w) {
+  std::vector<const GraphElem*> way;
+  const GraphElem* e = &smp;
+  while(way.size()<8 && !e->proxies.empty()) {
+    w.uvSet = e->proxies[0].comp==1 ? 1 : 0;
+    e = graphFind(G,e->proxies[0]);
+    if(e==nullptr || !e->cls.starts_with("eCTexCoordSrc")) break;
+    way.push_back(e);
+    }
+  for(size_t i=way.size(); i-->0;) {
+    const GraphElem& c = *way[i];
+    if(c.cls=="eCTexCoordSrcScale")
+      for(int k=0; k<2; ++k) { w.m[k] *= c.scale[k]; w.m[2+k] *= c.scale[k]; w.off[k] *= c.scale[k]; w.oscAmp[k] *= w.oscFactor[k]>0.f ? 1.f : c.scale[k]; w.scroll[k] *= c.scale[k]; }
+    else if(c.cls=="eCTexCoordSrcScroller")
+      for(int k=0; k<2; ++k) w.scroll[k] += c.dir[k]*c.rate;
+    else if(c.cls=="eCTexCoordSrcRotator") {
+      // SetTime 0x1025f910: type 2 = Angle + sin(2 pi (Rate t + Phase)) x Amplitude, round Offset; every Rate of the water is
+      // 0: the angle alone (the third of the Euler angles turns the plane of the picture; its sign is a guess)
+      const float a = numOf(c,"Angle",2), ox = numOf(c,"Offset",0), oy = numOf(c,"Offset",1), cs = std::cos(a), sn = std::sin(a);
+      for(int k=0; k<2; ++k) {
+        const float x = w.m[k*2], y = w.m[k*2+1];
+        w.m[k*2] = x*cs-y*sn; w.m[k*2+1] = x*sn+y*cs;
+        }
+      const float x = w.off[0]-ox, y = w.off[1]-oy;
+      w.off[0] = x*cs-y*sn+ox; w.off[1] = x*sn+y*cs+oy;
+      }
+    else if(c.cls=="eCTexCoordSrcOscillator")
+      for(int k=0; k<2; ++k) {
+        const float type = numOf(c,k==0 ? "OscillatorTypeU" : "OscillatorTypeV",0);
+        if(type>2.5f) continue;            // (3: jumps at random, not in the water)
+        w.oscAmp[k]    = numOf(c,"Amplitude",size_t(k));
+        w.oscRate[k]   = numOf(c,"Rate",size_t(k));
+        w.oscPhase[k]  = numOf(c,"Phase",size_t(k));
+        w.oscFactor[k] = type>0.5f ? 1.f : 0.f;
+        }
+    }
   }
 
 // (Fix 1672) what one element of the graph is, for the log
@@ -358,14 +409,25 @@ void readWaterShader(const std::vector<uint8_t>& d, const std::vector<std::strin
         const GraphElem* src = graphFind(G,sh->proxies[k]);
         if(src==nullptr) continue;
         w.note += std::string(" ") + names[k] + "=" + graphText(G,src,0) + (sh->proxies[k].comp>1 ? "#" + std::to_string(sh->proxies[k].comp) : std::string()) + ";";
+        const bool con = src->cls=="eCColorSrcConstant";
+        const uint32_t comp = sh->proxies[k].comp;
+        if(k==0 && con) { w.hasDiffuse = true; std::memcpy(w.diffuse,src->color,12); w.diffuse[3] = src->alpha; }
+        if(k==3 && con) { w.hasSpecular = true; std::memcpy(w.specular,src->color,12); }
+        if(k==4 && con) w.specularPower = comp==5 ? src->alpha : src->color[comp>=3 && comp<=4 ? comp-2 : 0];
+        if(k==6)        w.distortion = true;
         if(k!=1 && k!=2) continue;
-        // the first sampler in it (a combiner or a blend of two: the first one of them)
-        const GraphElem* smp = src;
-        for(int i=0; i<4 && smp!=nullptr && smp->cls!="eCColorSrcSampler"; ++i) smp = smp->proxies.empty() ? nullptr : graphFind(G,smp->proxies[0]);
-        if(smp==nullptr || smp->image.empty()) continue;
-        auto& b = w.bump[k-1];
-        b.image = imageStem(smp->image);
-        graphCoords(G,*smp,b.scale,b.scroll);
+        auto picture = [&](const GraphElem* smp, MaterialInfo::WaterTex& t) {
+          if(smp==nullptr || smp->cls!="eCColorSrcSampler" || smp->image.empty()) return;
+          t.image = imageStem(smp->image);
+          waterCoords(G,*smp,t);
+          };
+        if(src->cls=="eCColorSrcBlend" && src->proxies.size()==3) {        // lerp( Color1, Color2, Blend )
+          picture(graphFind(G,src->proxies[0]),w.tex[(k-1)*2]);
+          picture(graphFind(G,src->proxies[1]),w.tex[(k-1)*2+1]);
+          if(const GraphElem* c = graphFind(G,src->proxies[2]); c!=nullptr && c->cls=="eCColorSrcConstant")
+            w.mix[k-1] = src->proxies[2].comp==5 ? c->alpha : c->color[0];
+          }
+        else picture(src,w.tex[(k-1)*2]);
         }
       }
     else w.note += " its element not read;";
@@ -403,10 +465,11 @@ void readWaterShader(const std::vector<uint8_t>& d, const std::vector<std::strin
   if(auto it = nums.find("ReflectionColor"); it!=nums.end() && it->second.size()==3)
     for(int k=0; k<3; ++k) if(std::isfinite(it->second[size_t(k)])) w.reflection[k] = std::clamp(it->second[size_t(k)],0.f,4.f);
   // no graph: the normal maps of its pictures, laid on the world
-  if(w.bump[0].image.empty() && w.bump[1].image.empty()) {
+  if(w.note.find("inline")!=std::string::npos || w.note.find("not read")!=std::string::npos) {
     size_t k = 0;
     for(auto& i:ret.images)
-      if(k<2 && lower(i).find("normal")!=std::string::npos) { w.bump[k].image = imageStem(i); w.bump[k].worldUv = true; ++k; }
+      if(k<2 && lower(i).find("normal")!=std::string::npos) { w.tex[k].image = imageStem(i); w.tex[k].worldUv = true; ++k; }
+    if(k==2) w.mix[0] = 0.5f;
     }
   }
 
@@ -430,8 +493,7 @@ void readColorGraph(const std::vector<uint8_t>& d, const std::vector<std::string
     if(smp==nullptr || smp->cls!="eCColorSrcSampler" || smp->image.empty()) return false;
     L.image = stem(smp->image);
     if(const auto sl = L.image.find_last_of("/\\"); sl!=std::string::npos) L.image.erase(0,sl+1);
-    float scale[2];
-    graphCoords(G,*smp,scale,L.scroll);      // (Fix 1672: also through an eCTexCoordSrcScale)
+    graphCoords(G,*smp,L.scale,L.scroll);    // (Fix 1672: also through an eCTexCoordSrcScale)
     return true;
     };
   std::string note;
@@ -452,12 +514,28 @@ void readColorGraph(const std::vector<uint8_t>& d, const std::vector<std::string
       }
     else note += " diffuse blend not drawn (not two layers of one picture by the vertex colour);";
     }
+  else if(dif!=nullptr && dif->cls=="eCColorSrcCombiner" && (dif->combiner==3 || dif->combiner==4) && dif->proxies.size()==2 &&
+          ret.blendMode==7 && layerOf(find(dif->proxies[0]),ret.layer[0]) && layerOf(find(dif->proxies[1]),ret.layer[1])) {
+    // (Fix 1674) a waterfall (G3_Myrtana_Water_Falls_01_A): min( picture 1, picture 2 ), each with its own scale and scroll;
+    // the Opacity that x the alpha of the vertex colour (CombinerType 2)
+    ret.layers = 3; ret.combiner = int(dif->combiner);
+    ret.diffuse = ret.layer[0].image; ret.diffuse2 = ret.layer[1].image;
+    ret.uvScale = 1.f;                       // (each layer has its own)
+    const GraphElem* op = find(shader->proxies[1]);
+    note += " Opacity " + graphText(G,op,0) + ";";
+    }
   else note += std::string(" diffuse ") + (dif ? dif->cls : "-") + " not drawn;";
   if(ret.layers>0) {
     char b[200];
     std::snprintf(b,sizeof(b)," diffuse %s scroll %.3f %.3f",ret.layer[0].image.c_str(),double(ret.layer[0].scroll[0]),double(ret.layer[0].scroll[1]));
     note += b;
-    if(ret.layers==2) {
+    if(ret.layers==3) {
+      std::snprintf(b,sizeof(b)," x(%.2f %.2f) %s %s x(%.2f %.2f) scroll %.3f %.3f;",double(ret.layer[0].scale[0]),double(ret.layer[0].scale[1]),
+                    ret.combiner==4 ? "min" : "max",ret.layer[1].image.c_str(),double(ret.layer[1].scale[0]),double(ret.layer[1].scale[1]),
+                    double(ret.layer[1].scroll[0]),double(ret.layer[1].scroll[1]));
+      note += b;
+      }
+    else if(ret.layers==2) {
       std::snprintf(b,sizeof(b)," lerp with scroll %.3f %.3f by vertex%s;",double(ret.layer[1].scroll[0]),double(ret.layer[1].scroll[1]),
                     comps[ret.layerBlendChannel+2]);
       note += b;
