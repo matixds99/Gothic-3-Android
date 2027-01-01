@@ -143,7 +143,8 @@ Viewer::Viewer(Device& device, World* world, const Float3& start, float startYaw
   RenderState sw = st;
   // depth is written: where several water surfaces lie on top of each other only the first one is drawn
   sw.setZWriteEnabled(true);
-  sw.setBlendSource(RenderState::BlendMode::SrcAlpha);
+  sw.setBlendSource(RenderState::BlendMode::One);      // (Fix 1672) water.frag gives its colour times its alpha: the glints of
+                                                       // the sun and the light on the bottom are added also where it is clear
   sw.setBlendDest(RenderState::BlendMode::OneMinusSrcAlpha);
   auto wfs = device.shader(AppShader::water_frag_sprv.data,AppShader::water_frag_sprv.len);
   psoWater = device.pipeline(Topology::Triangles,sw,vs,wfs);
@@ -1490,6 +1491,7 @@ void Viewer::drawShadows(Encoder<CommandBuffer>& enc, SceneUbo& s) {
   else ++shadowKept;
   std::memcpy(s.shadowVP,shadowLvp,64);
   s.sun[0] = sun.x; s.sun[1] = sun.y; s.sun[2] = sun.z;
+  s.sea[0] = kSeaWaves; s.sea[1] = heroPos.x; s.sea[2] = heroPos.z; s.sea[3] = walk && heroWater>0 ? 1.f : 0.f;   // (Fix 1673)
   for(int i=0; i<3; ++i) {
     s.sunColor[i] = L.sunColor[i]; s.ambient[i] = L.ambient[i]; s.horizon[i] = L.horizon[i]; s.zenith[i] = L.zenith[i];
     s.backLight[i] = L.backLight[i]; s.sunLight[i] = L.sunLight[i];

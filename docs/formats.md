@@ -984,6 +984,19 @@ po `bCVector::Invert` (od słońca), GroundLight z (0, −1, 0). Domyślne pół
   (`XFX_INSTANCELIGHTMAP`, 4 na obiekt, w wierzchołkach): max(AO − d²/r², 0) × N·L; siatki świata mają światło
   wypalone w kolorze wierzchołka (`vCol1.rgb × 4`, `XFX_VERTEXLIGHTMAP`) – port go nie czyta. Potem mgła
   lerp(colFog, kolor, mgła).
+- Woda (Fix 1672, `Engine.dll`): `eCShaderWater` (konstruktor 0x1024f120, efekt `ge_water`). Właściwości i wartości
+  domyślne (`PostInitializeProperties` 0x10250110): `EnableSpecular` (+0xc0), `FresnelConstant` (+0xc4, 0,02037),
+  `ShoreFadingScale` (+0xc8, 0,2), `ReflectionColor` (+0xcc, biały), `DepthRedHalfLife` / `Green` / `Blue` (+0xdc, 80 /
+  90 / 120), `DepthScale` (+0xe8, 1). `OnNotifyPropertyValueChangedExitEx` (0x1024ff10) podaje shaderowi:
+  `vecWaterConstants` = (1 − F, F, ShoreFadingScale, DepthScale), `colReflectionModulate` = ReflectionColor,
+  `vecDepthColorHalfLife` = 1 / połowiczne zaniki. Zapis (`Read` 0x10250230): u16 wersja, pośredniki Diffuse,
+  StaticBump, FlowingBump, Specular, SpecularPower, Reflection, od wersji 2 Distortion, potem `eCShaderBase::Read`
+  (inna kolejność niż w `GetProxyNameAt`). Definicje (`GetDeclarations` 0x1024f4e0): `XFX_SHOREFADING` przy BlendMode ≠ 0,
+  `XFX_SPECULAR`, po jednej na każdy pośrednik. Współrzędne obrazu: `eCTexCoordSrcScale` (`Scale`, mnoży),
+  `eCTexCoordSrcScroller` (`Direction` × `Rate` × czas, dodaje), jeden w drugim (`Read` 0x102618c0 / 0x102629a0: u16,
+  pośrednik, element). Wartości w grze (5 materiałów): DepthScale 2,5; Fresnel 0,22 (4) i 0,02; brzeg 40, 75, 0,2;
+  zaniki 0,033 / 0,044 / 0,04 (4) i 80 / 90 / 120. Wzór z `ge_water.fx` nie jest odczytany. Wodospad
+  (`…_water_falls_01_a`) ma BlendMode 7 (dodane światło), nie jest taflą.
 - Połysk materiału (Fix 1159, `Engine.dll`): `eCShaderDefault::GetDeclarations` (0x10242cb0) definiuje `XFX_SPECULAR`
   tylko przy `EnableSpecular` (bajt +0xc8), zawsze `XFX_PS_RIMLIGHT`, a `XFX_PS_SPECULAR` / `XFX_PS_SPECULARPOWER` /
   `XFX_PS_NORMAL` – gdy pośrednik ma źródło (kod HLSL źródła z jego metody +0x98 ze składową). Pośredniki

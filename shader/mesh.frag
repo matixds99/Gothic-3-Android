@@ -89,6 +89,14 @@ void main() {
   else if(inWater > 5.5) {
     // added light (BlendMode 7 of the material: waterfalls, crystals, the magic barrier): the picture as light,
     // weaker in the fog
+    // (Fix 1671) a waterfall (mode 6.3): its DisableLighting is 0, so it is as bright as the light on it - by night, in
+    // the shadow - and not a light of its own; brought to the picture by the same curves as the rest
+    if(inWater > 6.1) {
+      vec3 up = vec3(0.0, 1.0, 0.0);
+      vec3 w  = tex.rgb * tex.a * (hemisphere(up) + sunColor * (0.6 * sunShadow(inWorld, up)));
+      outColor = vec4(feedbackGray(gammaRamp(toneMapFrag(w))) * (1.0 - fogAt(inFog)), 1.0);
+      return;
+      }
     outColor = vec4(tex.rgb * tex.a * (1.0 - fogAt(inFog)), 1.0);
     return;
     }

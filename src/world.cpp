@@ -114,6 +114,7 @@ World::World(Device& device, const g3::Vfs& vfs) : device(device), vfs(vfs) {
   noSpec = std::make_unique<SpecMat>();   // (Fix 1159) bound for the materials without gloss
   noSpec->map = &white;
   noSpec->ubo = device.ubo(SpecUbo{});
+  waterOf("",g3::MaterialInfo());        // (Fix 1672) the water without a material of its own
   bark   = solid(device,92,70,52);
   leaves = solid(device,58,82,38);
   cloth  = solid(device,96,74,52);
@@ -4788,6 +4789,47 @@ const SpecMat* World::specularOf(const std::string& key, const g3::MaterialInfo&
     onLog(l);
     }
   return ret;
+  }
+
+// (Fix 1672) the water of the game: eCShaderWater of the material -> shader/water.frag. What is read: the two bump maps with
+// the scale and the scroll of each, FresnelConstant (1 - F and F: vecWaterConstants), ReflectionColor, ShoreFadingScale, the
+// half lives of the three colours. Not read: the formula of ge_water - the units of the half lives are not known (0.033
+// 0.044 0.04 in four of the five materials, 80 90 120 in the engine): only their ratio is taken, the red one at the 80 of
+// the engine as cm (a guess), the ShoreFadingScale as cm (a guess), DepthScale only logged
+const WaterMat* World::waterOf(const std::string& key, const g3::MaterialInfo& info) {
+  auto& slot = waterMats[key];
+  if(slot!=nullptr) return slot.get();
+  auto wm = std::make_unique<WaterMat>();
+  const auto& w = info.water;
+  WaterUbo u = {};
+  const bool sea = key.find("ocean")!=std::string::npos;
+  u.look[0] = w.fresnel; u.look[1] = w.on ? w.shoreFading : 40.f; u.look[2] = sea ? 1.f : 0.f; u.look[3] = w.depthScale;
+  for(int i=0; i<3; ++i) {
+    u.refl[i]   = w.reflection[i];
+    u.absorb[i] = w.halfLife[0]/(80.f*w.halfLife[i]);
+    }
+  for(int k=0; k<2; ++k) {
+    float* uv = k==0 ? u.uvA : u.uvB;
+    const auto& b = w.bump[k];
+    uv[0] = b.scale[0]; uv[1] = b.scale[1]; uv[2] = b.scroll[0]; uv[3] = b.scroll[1];
+    wm->bump[k]   = b.image.empty() ? &white : texture(b.image);
+    u.kind[k]     = wm->bump[k]==&white ? 0.f : dxt5Textures.count(wm->bump[k])>0 ? 2.f : 1.f;
+    u.kind[2+k]   = b.worldUv ? 1.f : 0.f;
+    }
+  wm->ubo = device.ubo(u);
+  if(onLog && !key.empty()) {
+    char b[420];
+    std::snprintf(b,sizeof(b),": FresnelConstant %.3f, ShoreFadingScale %.2f, DepthScale %.2f, half lives %.3f %.3f %.3f, ReflectionColor %.2f %.2f %.2f; "
+                  "StaticBump %s x(%.2f %.2f) scroll(%.3f %.3f) kind %d; FlowingBump %s x(%.2f %.2f) scroll(%.3f %.3f) kind %d; drawn as %s",
+                  double(w.fresnel),double(w.shoreFading),double(w.depthScale),double(w.halfLife[0]),double(w.halfLife[1]),double(w.halfLife[2]),
+                  double(w.reflection[0]),double(w.reflection[1]),double(w.reflection[2]),
+                  w.bump[0].image.empty() ? "-" : w.bump[0].image.c_str(),double(u.uvA[0]),double(u.uvA[1]),double(u.uvA[2]),double(u.uvA[3]),int(u.kind[0]),
+                  w.bump[1].image.empty() ? "-" : w.bump[1].image.c_str(),double(u.uvB[0]),double(u.uvB[1]),double(u.uvB[2]),double(u.uvB[3]),int(u.kind[1]),
+                  sea ? "the sea (waves up to 1.3 m, ours, Fix 1673)" : "a lake or a river");
+    onLog("water material " + key + (w.on ? " eCShaderWater" : " (no eCShaderWater read, the values of the engine)") + b + " |" + w.note + " (Fix 1672)");
+    }
+  slot = std::move(wm);
+  return slot.get();
   }
 
 const SpecMat* World::materialSpecular(const std::string& material) {
@@ -11747,10 +11789,19 @@ const World::GpuMesh* World::mesh(const std::string& name) {
           if(!md.empty())
             info = g3::loadMaterial(md);
           // water: the shaders of water are not decoded, the name tells it (lakes, rivers, waterfalls)
-          const bool water = mk.find("water")!=std::string::npos || mk.find("ocean")!=std::string::npos ||
-                             (mk.find("river")!=std::string::npos && mk.find("riverstone")==std::string::npos);
+          // (Fix 1671) not what only has the word in its name (a water lily, a cutwater of a bridge), and not a waterfall:
+          // its BlendMode is 7, added light with its own moving picture - it came out as a blue sheet of lake
+          const bool named = (mk.find("water")!=std::string::npos && mk.find("waterlil")==std::string::npos && mk.find("cutwater")==std::string::npos) ||
+                             mk.find("ocean")!=std::string::npos || (mk.find("river")!=std::string::npos && mk.find("riverstone")==std::string::npos);
+          const bool fall  = (named || info.water.on) && info.blendMode==7;
+          const bool water = (named || info.water.on) && !fall;
           mt = materials.emplace(mk,MaterialRef{info.diffuse,info.alphaCutoff,info.uvScale,water,info.diffuse2,info.blendMode,
-                                                water || md.empty() ? nullptr : specularOf(mk,info)}).first;
+                                                water || md.empty() ? nullptr : specularOf(mk,info),
+                                                water ? waterOf(mk,info) : nullptr,fall && info.lit}).first;
+          if(onLog && fall)
+            onLog("waterfall material " + mk + ": BlendMode 7, added light, picture " + (info.diffuse.empty() ? std::string("-") : info.diffuse) +
+                  (info.layers>0 ? ", graph " + info.graph : std::string(", no moving layer read")) + (info.lit ? ", lit" : ", DisableLighting") +
+                  (info.water.on ? "; eCShaderWater:" + info.water.note : std::string()) + " - no longer drawn as a lake (Fix 1671)");
           if(onLog && landscape && !md.empty()) {
             std::string l = "terrain material " + mk + ": pictures";
             for(auto& i:info.images) l += " " + i;
@@ -11777,6 +11828,8 @@ const World::GpuMesh* World::mesh(const std::string& name) {
         part.cutoff  = mt->second.cutoff;
         part.uvScale = mt->second.uvScale;
         part.water   = mt->second.water;
+        part.waterMat = mt->second.waterMat;
+        part.fall    = mt->second.fall;
         part.spec    = mt->second.spec;
         if(!mt->second.texture2.empty()) {
           part.tex2 = texture(mt->second.texture2);
@@ -11789,7 +11842,7 @@ const World::GpuMesh* World::mesh(const std::string& name) {
         // blended (cobwebs, flags, the gradients), 7 added light (waterfalls, crystals, the magic barrier). They were
         // drawn solid or cut by their alpha: the cobwebs came out as white streaks. Now drawn after the solid world,
         // blended, without writing the depth (the water keeps its own way)
-        if(!landscape && !part.water && !plant && (mt->second.blendMode==2 || mt->second.blendMode==7)) {
+        if((!landscape || part.fall) && !part.water && !plant && (mt->second.blendMode==2 || mt->second.blendMode==7)) {
           part.blend  = mt->second.blendMode==7 ? 2 : 1;
           part.cutoff = 0;
           // a blended picture without alpha (the cobwebs: light threads on black, the whole card came out as a dark
@@ -13579,7 +13632,7 @@ void World::draw(Encoder<CommandBuffer>& enc, const RenderPipeline& pso, const R
   auto partLook = [&](const Part& part) {
     if(part.drawGen!=drawGen) {
       part.drawNormal = &(reliefOn && part.normal!=nullptr ? *part.normal : normalOf(part.tex));
-      part.drawMode = part.water ? 1.f : part.blend ? (part.blend==3 ? 7.f : 4.f+float(part.blend)) :
+      part.drawMode = part.water ? 1.f : part.blend ? (part.blend==3 ? 7.f : 4.f+float(part.blend)+(part.fall ? 0.3f : 0.f)) :
                       (part.tex2!=nullptr ? 2.f : (part.sway ? 2.f+float(part.sway) :
                       (reliefOn && part.normal!=nullptr && dxt5Textures.count(part.drawNormal)>0 ? -1.f : 0.f)));
       part.drawGen = drawGen;
@@ -13619,8 +13672,14 @@ void World::draw(Encoder<CommandBuffer>& enc, const RenderPipeline& pso, const R
       if(in.wet>0.f && in.mesh->skinBones!=nullptr && part.uvScale==1.f)
         push.model[11] = 1000.f+std::floor(std::clamp(in.wetLine,0.f,511.f))+512.f*std::ceil(std::clamp(in.wet,0.f,1.f)*63.f);
       const Texture2d* t1 = part.tex2!=nullptr ? part.tex2 : part.tex;
-      if(part.tex!=bound0) { enc.setBinding(0,*part.tex,texSampler); bound0 = part.tex; ++bindsSet; } else ++bindsSkipped;
-      if(t1!=bound1)       { enc.setBinding(1,*t1,texSampler);       bound1 = t1;       ++bindsSet; } else ++bindsSkipped;
+      const Texture2d* t0 = part.tex;
+      if(waterPass) {      // (Fix 1672) the two bump maps of the water and its values
+        const WaterMat& wm = part.waterMat!=nullptr ? *part.waterMat : *waterMats[""];
+        t0 = wm.bump[0]; t1 = wm.bump[1];
+        if(static_cast<const void*>(&wm.ubo)!=bound9) { enc.setBinding(9,wm.ubo); bound9 = &wm.ubo; }
+        }
+      if(t0!=bound0) { enc.setBinding(0,*t0,texSampler); bound0 = t0; ++bindsSet; } else ++bindsSkipped;
+      if(t1!=bound1) { enc.setBinding(1,*t1,texSampler); bound1 = t1; ++bindsSet; } else ++bindsSkipped;
       if(!waterPass) {     // (the water has no normal map)
         if(normal!=bound4) { enc.setBinding(4,*normal,texSampler); bound4 = normal; ++bindsSet; } else ++bindsSkipped;
         }

@@ -1219,7 +1219,7 @@ Spis sekcji: Walka: śmierć, ogłuszenie, ciosy, wartości · Statusy i ochrony
 - **[zgad]** Wytrych (Fix 520): ~~animacja otwierania zamka (`gEAction_Lockpick` = 100) nieodtwarzana – bohater klęka
   jak przy zwykłej skrzyni~~ – Fix 1472 (Begin+Loop+End po kolei i klękanie `Kneel_Begin` przed nim – zgadywane); `FUN_10032a90` (czy ktoś widzi włamanie) pominięte.
 - **[zgad]** Głębokość pływania i brodzenia z szablonu bohatera (Fix 639: `SwimDepth`, `StepHeight`); gdy go brak –
-  200 / 65 cm z większości szablonów. Powierzchnia wody = części modeli z materiałem wody (po nazwie materiału: `water`, `ocean`, `river`) – nasze.
+  200 / 65 cm z większości szablonów. Powierzchnia wody = części modeli z materiałem wody (po nazwie materiału: `water`, `ocean`, `river`, albo `eCShaderWater`; bez wodospadów, Fix 1671) – nasze.
 - **[nasze]** Muzyka menu: osobny utwór `myrtana_title_day_01.ogg` tylko do chwili, gdy sekwencer jest gotowy (Fix 1619;
   gra: od razu sekwencer). Stare pętle muzyki w `Ambience` grają tylko bez `g3.mul` / dekodera Ogg.
 - **[nasze]** Stare tła portu (dzień, noc, wiatr) i losowe ptaki – grają tylko bez `g3.ams`; do usunięcia, gdy
@@ -1445,6 +1445,9 @@ podniesione przedmioty, sektory historii). Zgadywane: `QuickSlot` 1..9 → miejs
 - **[nasze]** Fix 1523–1524: fioletowy przycisk szybkiego łupu także przy skrzyniach bez wytrycha. Przy ciele zabiera też broń w promieniu 50 cm. W grze tego nie ma (rozszerzenie quickloot z Fix 983).
 - **[nasze]** Fix 1525: szybki łup skrzyni bez animacji klęczenia, wieka i klucza; broń przy ciele w promieniu 100 cm.
 - **[brak]** Fix 1526: nowa gra przywraca stan portu, ale nie wczytuje świata od nowa jak `gCWorld::RestartWorld`. Coś, co trzymamy na postaciach poza listami z Fix 1518/1526/1527, mogłoby zostać z poprzedniej gry. Przy następnym takim zgłoszeniu szukać w `World::startPlaces` / `Viewer::resetMemories`.
+- Fix 1673 **[nasze]** (prośba użytkownika): fale morza (8 długości 1–29 m, do 130 cm, ostre grzbiety), piana, prześwit grzbietów, światło na dnie, zmarszczki jezior, kolory głębi. Powierzchnia modelu jest najwyższym miejscem fal; linia horyzontu i gra (pływanie, głębokość) zostają przy płaskiej tafli. Morze rozpoznawane po `ocean` w nazwie materiału.
+- Fix 1672 **[zgad]**: jednostki `DepthRed/Green/BlueHalfLife` (brany stosunek kolorów, czerwony = 80 cm) i `ShoreFadingScale` (jako cm); `DepthScale`, `Specular`, `SpecularPower`, `Reflection` i `Distortion` wody tylko w logu. Rozstrzygnie `ge_water.fx`.
+- Fix 1671 **[zgad]**: światło wodospadu (hemisfera + 0,6 słońca w cieniu); gra liczy je w `ge_default`.
 - Fix 1656 **[nasze]**: mokre ciało po wyjściu z wody (gra nie ma takiego efektu); czas schnięcia 90 s, przyciemnienie (0,52), odbicie nieba (3% + 40% na krawędziach, 35% koloru), odblask słońca (35%; Fix 1665) i nierówna krawędź to nasze liczby. Bez wyłącznika na prośbę użytkownika.
 - Fix 1653 **[nasze]**: postać zwalnia (do 1/4), dopóki nie odwróci się w stronę drogi; jak gra prowadzi ją po łuku (`ProcessMovements`), nie jest odczytane.
 - Fix 1655 **[nasze]**: ktoś, kto wypadnie z walki leżąc (sektor wyłączony), leży jeszcze 5 s i wstaje.

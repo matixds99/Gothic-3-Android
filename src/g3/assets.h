@@ -75,6 +75,22 @@ struct MaterialInfo {
   float       illumVertex = 0;             // x the channel layerBlendChannel of the vertex colour
   float       illumConst[3] = {0,0,0};
   std::string graph;                       // what was read of the graph (log)
+  bool        lit = true;                  // (Fix 1671) DisableLighting 0: a waterfall is added light, but lit as the rest
+  // (Fix 1672) eCShaderWater (Engine.dll 0x1024f120): its properties, which OnNotifyPropertyValueChangedExitEx (0x1024ff10)
+  // hands the shader as vecWaterConstants (1 - FresnelConstant, FresnelConstant, ShoreFadingScale, DepthScale),
+  // colReflectionModulate (ReflectionColor) and vecDepthColorHalfLife (1 / DepthRed-, Green-, BlueHalfLife); the two bump
+  // maps (StaticBump, FlowingBump) with the scale and the scroll of their texture coordinates. Defaults of
+  // PostInitializeProperties (0x10250110)
+  struct Bump { std::string image; float scale[2] = {1,1}, scroll[2] = {0,0}; bool worldUv = false; };
+  struct Water {
+    bool        on = false;
+    float       fresnel = 0.02037f, shoreFading = 0.2f, depthScale = 1.f;
+    float       reflection[3] = {1,1,1};
+    float       halfLife[3] = {80.f,90.f,120.f};
+    Bump        bump[2];                   // [0] StaticBump, [1] FlowingBump
+    std::string note;                      // all it has (log)
+    };
+  Water       water;
   };
 MaterialInfo loadMaterial(const std::vector<uint8_t>& data);
 // (Fix 1159) one line about the gloss of a material for the log

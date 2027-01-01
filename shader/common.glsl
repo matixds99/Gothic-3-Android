@@ -31,6 +31,7 @@ layout(binding = 2, std140) uniform Scene {
   vec4 bendInfo;
   vec4 bendPos[20];
   vec4 bendDir[20];
+  vec4 sea;          // (Fix 1673) x: how high the waves of the sea are (cm), yz: the hero, w: 1 = he swims (src/world.h)
   } scene;
 layout(binding = 3) uniform sampler2D shadowMap;
 

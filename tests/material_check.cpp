@@ -47,6 +47,53 @@ std::vector<uint8_t> material(const std::vector<std::string>& images, bool index
     }
   return data;
   }
+
+// (Fix 1672) a water material: the elements of its graph, each with its properties, its proxies and its guid at the end
+std::vector<uint8_t> waterMaterial() {
+  std::vector<std::string> S = {"-","float"};
+  auto id = [&](const std::string& n) {
+    for(size_t i=0; i<S.size(); ++i) if(S[i]==n) return uint16_t(i);
+    S.push_back(n);
+    return uint16_t(S.size()-1);
+    };
+  std::vector<uint8_t> data(14,0);
+  std::memcpy(data.data(),"GENOMFLE",8);
+  struct Prop { std::string name; std::vector<uint8_t> v; };
+  auto floats = [](std::vector<float> f) { std::vector<uint8_t> v(f.size()*4); std::memcpy(v.data(),f.data(),v.size()); return v; };
+  auto element = [&](const std::string& cls, uint8_t guid, const std::vector<Prop>& props, uint16_t ver, const std::vector<int>& to) {
+    std::vector<uint8_t> b;
+    append(b,uint16_t(0x1E)); append(b,uint32_t(props.size()));
+    for(auto& p:props) {
+      append(b,id(p.name)); append(b,uint16_t(1)); append(b,uint16_t(0x1E)); append(b,uint32_t(p.v.size()));
+      b.insert(b.end(),p.v.begin(),p.v.end());
+      }
+    append(b,ver);
+    for(int t:to) {
+      append(b,uint32_t(1));
+      b.insert(b.end(),16,uint8_t(t));
+      append(b,uint8_t(t>0)); b.insert(b.end(),3,uint8_t(0));
+      }
+    b.insert(b.end(),16,guid); b.insert(b.end(),20,uint8_t(0));
+    for(int v:{1,1,0,1}) append(data,uint8_t(v));
+    append(data,id(cls));
+    for(int v:{1,0,0}) append(data,uint8_t(v));
+    append(data,uint16_t(0)); append(data,uint16_t(0));
+    append(data,uint32_t(b.size()));
+    data.insert(data.end(),b.begin(),b.end());
+    };
+  std::vector<uint8_t> image;
+  append(image,id("Textures/G3_Water_Normal_01.tga"));
+  element("eCShaderWater",1,{{"FresnelConstant",floats({0.22f})},{"ShoreFadingScale",floats({40.f})},{"DepthGreenHalfLife",floats({0.044f})},
+                             {"ReflectionColor",floats({1.f,0.25f,0.5f,0.75f})}},2,{0,0,2,0,0,0,0});
+  element("eCColorSrcSampler",2,{{"ImageFilePath",image}},1,{3});
+  element("eCTexCoordSrcScroller",3,{{"Direction",floats({0.f,1.f})},{"Rate",floats({0.02f})}},1,{4});
+  element("eCTexCoordSrcScale",4,{{"Scale",floats({4.f,4.f})}},1,{0});
+  const uint32_t offset = uint32_t(data.size());
+  std::memcpy(data.data()+10,&offset,sizeof(offset));
+  append(data,uint32_t(0xdeadbeef)); append(data,uint8_t(1)); append(data,uint32_t(S.size()));
+  for(auto& n:S) { append(data,uint16_t(n.size())); data.insert(data.end(),n.begin(),n.end()); }
+  return data;
+  }
 }
 
 int main() {
@@ -83,6 +130,21 @@ int main() {
     std::fprintf(stderr,"Bloodfly colour fallback did not match the original normal-map name\n");
     return 1;
     }
+  {
+    // (Fix 1672) eCShaderWater: FlowingBump = a sampler of ( ( uv x scale ) + scroll ); the proxies in the order of Read
+    // (Engine.dll 0x10250230: Diffuse, StaticBump, FlowingBump, Specular, SpecularPower, Reflection, Distortion)
+    const auto d = waterMaterial();
+    const auto m = g3::loadMaterial(d);
+    const auto& w = m.water;
+    auto near = [](float a, float b) { return a-b<1e-4f && b-a<1e-4f; };
+    if(!w.on || !near(w.fresnel,0.22f) || !near(w.shoreFading,40.f) || !near(w.halfLife[1],0.044f) || !near(w.reflection[2],0.75f) ||
+       w.bump[1].image!="G3_Water_Normal_01" || !w.bump[0].image.empty() || !near(w.bump[1].scale[0],4.f) || !near(w.bump[1].scroll[1],0.02f)) {
+      std::fprintf(stderr,"eCShaderWater not read: on %d fresnel %f shore %f green %f blue of reflection %f bump '%s' scale %f scroll %f |%s\n",
+                   int(w.on),double(w.fresnel),double(w.shoreFading),double(w.halfLife[1]),double(w.reflection[2]),w.bump[1].image.c_str(),
+                   double(w.bump[1].scale[0]),double(w.bump[1].scroll[1]),w.note.c_str());
+      return 1;
+      }
+  }
   for(bool indexed:{false,true}) {
     const auto bloodfly = g3::loadMaterial(material({"G3_Bloodfly_Diffuse_Normal_S1.tga","G3_Bloodfly_Colour_S1.tga"},indexed));
     if(bloodfly.diffuse!="G3_Bloodfly_Colour_S1" || bloodfly.normal!="G3_Bloodfly_Diffuse_Normal_S1") {

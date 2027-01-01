@@ -204,6 +204,8 @@ struct GraphElem {
   uint32_t    combiner = 0;                // combiner
   float       color[3] = {1,1,1}, alpha = 1;   // constant
   std::string props;                       // (Fix 1429) its properties, for the log (the cube sampler)
+  float       scale[2] = {1,1};            // (Fix 1672) eCTexCoordSrcScale
+  std::map<std::string,std::vector<float>> nums;   // (Fix 1672) the numbers of an eCShaderWater
   };
 
 int graphProxies(const std::string& cls, uint16_t ver) {
@@ -212,6 +214,8 @@ int graphProxies(const std::string& cls, uint16_t ver) {
   if(cls=="eCColorSrcBlend")       return 3;               // Color1, Color2, Blend (GetProxyAt 0x10264420)
   if(cls=="eCColorSrcSampler")     return 1;               // the texture coordinates
   if(cls=="eCTexCoordSrcScroller") return 1;               // Read 0x102629a0
+  if(cls=="eCShaderWater")         return ver>1 ? 7 : 6;   // (Fix 1672) Read 0x10250230
+  if(cls=="eCTexCoordSrcScale" || cls=="eCTexCoordSrcOscillator" || cls=="eCTexCoordSrcRotator") return 1;   // Read 0x102618c0
   return 0;
   }
 
@@ -248,6 +252,12 @@ std::vector<GraphElem> readGraph(const std::vector<uint8_t>& d, const std::vecto
           else if(nm=="CombinerType" && sz==6) std::memcpy(&e.combiner,v+2,4);
           else if(nm=="Color" && sz>=12) std::memcpy(e.color,v+sz-12,12);
           else if(nm=="Alpha" && sz==4) std::memcpy(&e.alpha,v,4);
+          else if(nm=="Scale" && sz==8) std::memcpy(e.scale,v,8);
+          if(cls=="eCShaderWater" && (sz==4 || sz==16)) {
+            std::vector<float> f(sz==4 ? 1 : 3);
+            std::memcpy(f.data(),sz==4 ? v : v+4,f.size()*4);
+            e.nums[nm] = std::move(f);
+            }
           if(cls=="eCColorSrcCubeSampler") {
             e.props += (e.props.empty() ? "" : " ") + nm + "=";
             if(sz==2 && u16at(p+10)<S.size()) e.props += S[u16at(p+10)];
@@ -278,6 +288,128 @@ std::vector<GraphElem> readGraph(const std::vector<uint8_t>& d, const std::vecto
 
 std::string guidHex(const uint8_t* g) { char b[9]; std::snprintf(b,sizeof(b),"%02x%02x%02x%02x",g[0],g[1],g[2],g[3]); return b; }
 
+const GraphElem* graphFind(const std::vector<GraphElem>& G, const GraphElem::Proxy& p) {
+  if(!p.valid) return nullptr;
+  for(auto& e:G) if(std::memcmp(e.guid,p.guid,16)==0) return &e;
+  return nullptr;
+  }
+
+// (Fix 1672) the texture coordinates of a sampler: its eCTexCoordSrcScale ("( uv * scale )") and eCTexCoordSrcScroller
+// ("( uv + offset )") nodes one in another, from the vertex out: uv x scale + scroll x t. An oscillator or a rotator on
+// the way is left out
+void graphCoords(const std::vector<GraphElem>& G, const GraphElem& smp, float* scale, float* scroll) {
+  std::vector<const GraphElem*> way;
+  const GraphElem* e = &smp;
+  while(way.size()<8 && !e->proxies.empty()) {
+    e = graphFind(G,e->proxies[0]);
+    if(e==nullptr || !e->cls.starts_with("eCTexCoordSrc")) break;
+    way.push_back(e);
+    }
+  scale[0] = scale[1] = 1.f; scroll[0] = scroll[1] = 0.f;
+  for(size_t i=way.size(); i-->0;)
+    for(int k=0; k<2; ++k) {
+      if(way[i]->cls=="eCTexCoordSrcScale")         { scale[k] *= way[i]->scale[k]; scroll[k] *= way[i]->scale[k]; }
+      else if(way[i]->cls=="eCTexCoordSrcScroller") scroll[k] += way[i]->dir[k]*way[i]->rate;
+      }
+  }
+
+std::string imageStem(const std::string& path) {
+  std::string n = stem(path);
+  if(const auto sl = n.find_last_of("/\\"); sl!=std::string::npos) n.erase(0,sl+1);
+  return n;
+  }
+
+// (Fix 1672) what one element of the graph is, for the log
+std::string graphText(const std::vector<GraphElem>& G, const GraphElem* e, int depth) {
+  if(e==nullptr) return "-";
+  char b[96] = "";
+  if(e->cls=="eCColorSrcConstant")
+    std::snprintf(b,sizeof(b),"(%.2f %.2f %.2f a %.2f)",double(e->color[0]),double(e->color[1]),double(e->color[2]),double(e->alpha));
+  else if(e->cls=="eCTexCoordSrcScroller") std::snprintf(b,sizeof(b),"(%.3f %.3f x %.3f)",double(e->dir[0]),double(e->dir[1]),double(e->rate));
+  else if(e->cls=="eCTexCoordSrcScale")    std::snprintf(b,sizeof(b),"(%.3f %.3f)",double(e->scale[0]),double(e->scale[1]));
+  else if(e->cls=="eCColorSrcCombiner")    std::snprintf(b,sizeof(b),"#%u",e->combiner);
+  std::string t = e->cls.substr(2) + b;
+  if(!e->image.empty()) t += "[" + imageStem(e->image) + "]";
+  if(depth<5 && !e->proxies.empty()) {
+    t += "(";
+    for(size_t k=0; k<e->proxies.size(); ++k) t += (k ? ", " : "") + graphText(G,graphFind(G,e->proxies[k]),depth+1);
+    t += ")";
+    }
+  return t;
+  }
+
+// (Fix 1672) eCShaderWater: its numbers and its two bump maps. tableAt 0: the other serialization, the numbers inline
+void readWaterShader(const std::vector<uint8_t>& d, const std::vector<std::string>& S, size_t tableAt, MaterialInfo& ret) {
+  const char* cls = "eCShaderWater";
+  if(std::search(d.begin(),d.end(),cls,cls+13)==d.end()) return;
+  auto& w = ret.water;
+  w.on = true;
+  std::map<std::string,std::vector<float>> nums;
+  std::vector<GraphElem> G;
+  if(tableAt>0) {
+    G = readGraph(d,S,tableAt);
+    const GraphElem* sh = nullptr;
+    for(auto& e:G) if(e.cls==cls) { sh = &e; break; }
+    if(sh!=nullptr) {
+      nums = sh->nums;
+      // Read 0x10250230: Diffuse, StaticBump, FlowingBump, Specular, SpecularPower, Reflection, Distortion (from version 2)
+      static const char* names[] = {"Diffuse","StaticBump","FlowingBump","Specular","SpecularPower","Reflection","Distortion"};
+      for(size_t k=0; k<sh->proxies.size() && k<7; ++k) {
+        const GraphElem* src = graphFind(G,sh->proxies[k]);
+        if(src==nullptr) continue;
+        w.note += std::string(" ") + names[k] + "=" + graphText(G,src,0) + (sh->proxies[k].comp>1 ? "#" + std::to_string(sh->proxies[k].comp) : std::string()) + ";";
+        if(k!=1 && k!=2) continue;
+        // the first sampler in it (a combiner or a blend of two: the first one of them)
+        const GraphElem* smp = src;
+        for(int i=0; i<4 && smp!=nullptr && smp->cls!="eCColorSrcSampler"; ++i) smp = smp->proxies.empty() ? nullptr : graphFind(G,smp->proxies[0]);
+        if(smp==nullptr || smp->image.empty()) continue;
+        auto& b = w.bump[k-1];
+        b.image = imageStem(smp->image);
+        graphCoords(G,*smp,b.scale,b.scroll);
+        }
+      }
+    else w.note += " its element not read;";
+    }
+  else {
+    // u16 length + name, u16 length + type, u16 0x1E, u32 size, data
+    for(const char* name:{"FresnelConstant","ShoreFadingScale","ReflectionColor","DepthRedHalfLife","DepthGreenHalfLife","DepthBlueHalfLife","DepthScale"}) {
+      const size_t nl = std::strlen(name);
+      for(size_t i=0; i+2+nl+2<=d.size(); ++i) {
+        if(d[i]!=uint8_t(nl) || d[i+1]!=0 || std::memcmp(d.data()+i+2,name,nl)!=0) continue;
+        size_t q = i+2+nl;
+        q += 2+(size_t(d[q]) | size_t(d[q+1])<<8);
+        if(q+6>d.size() || d[q]!=0x1E || d[q+1]!=0) break;
+        uint32_t sz = 0;
+        std::memcpy(&sz,d.data()+q+2,4);
+        if((sz==4 || sz==16) && q+6+sz<=d.size()) {
+          std::vector<float> f(sz==4 ? 1 : 3);
+          std::memcpy(f.data(),d.data()+q+6+(sz==4 ? 0 : 4),f.size()*4);
+          nums[name] = std::move(f);
+          }
+        break;
+        }
+      }
+    w.note += " (inline);";
+    }
+  auto num = [&](const char* n, float& v, float lo, float hi) {
+    if(auto it = nums.find(n); it!=nums.end() && it->second.size()==1 && std::isfinite(it->second[0]) && it->second[0]>=lo && it->second[0]<=hi) v = it->second[0];
+    };
+  num("FresnelConstant",w.fresnel,0.f,1.f);
+  num("ShoreFadingScale",w.shoreFading,0.f,10000.f);
+  num("DepthScale",w.depthScale,0.f,10000.f);
+  num("DepthRedHalfLife",w.halfLife[0],1e-4f,1e5f);
+  num("DepthGreenHalfLife",w.halfLife[1],1e-4f,1e5f);
+  num("DepthBlueHalfLife",w.halfLife[2],1e-4f,1e5f);
+  if(auto it = nums.find("ReflectionColor"); it!=nums.end() && it->second.size()==3)
+    for(int k=0; k<3; ++k) if(std::isfinite(it->second[size_t(k)])) w.reflection[k] = std::clamp(it->second[size_t(k)],0.f,4.f);
+  // no graph: the normal maps of its pictures, laid on the world
+  if(w.bump[0].image.empty() && w.bump[1].image.empty()) {
+    size_t k = 0;
+    for(auto& i:ret.images)
+      if(k<2 && lower(i).find("normal")!=std::string::npos) { w.bump[k].image = imageStem(i); w.bump[k].worldUv = true; ++k; }
+    }
+  }
+
 // (Fix 1387) the diffuse and the SelfIllumination of eCShaderDefault, as far as the port can draw them
 void readColorGraph(const std::vector<uint8_t>& d, const std::vector<std::string>& S, size_t tableAt, MaterialInfo& ret) {
   bool any = false;
@@ -298,11 +430,8 @@ void readColorGraph(const std::vector<uint8_t>& d, const std::vector<std::string
     if(smp==nullptr || smp->cls!="eCColorSrcSampler" || smp->image.empty()) return false;
     L.image = stem(smp->image);
     if(const auto sl = L.image.find_last_of("/\\"); sl!=std::string::npos) L.image.erase(0,sl+1);
-    if(!smp->proxies.empty())
-      if(const GraphElem* sc = find(smp->proxies[0]); sc!=nullptr && sc->cls=="eCTexCoordSrcScroller") {
-        L.scroll[0] = sc->dir[0]*sc->rate;
-        L.scroll[1] = sc->dir[1]*sc->rate;
-        }
+    float scale[2];
+    graphCoords(G,*smp,scale,L.scroll);      // (Fix 1672: also through an eCTexCoordSrcScale)
     return true;
     };
   std::string note;
@@ -542,6 +671,7 @@ MaterialInfo g3::loadMaterial(const std::vector<uint8_t>& d) {
       ret.mask = b[6];
     ret.alphaCutoff = ret.mask>0 ? float(ret.mask)/255.f : (ret.blendMode!=0 ? 0.5f : 0.f);
     readSpecular(d,inlineBlocks(d),ret);
+    readWaterShader(d,S,0,ret);              // (Fix 1672)
     return ret;
     }
 
@@ -583,6 +713,8 @@ MaterialInfo g3::loadMaterial(const std::vector<uint8_t>& d) {
         blend = p.enumValue();
       else if(p.name=="MaskReference" && p.size==1)
         mask = p.data[0];
+      else if(p.name=="DisableLighting" && p.size==1)
+        ret.lit = p.data[0]==0;              // (Fix 1671)
       else if(p.name=="Scale" && p.type=="bCVector2" && p.size==8) {
         // texture coordinate scale nodes; which sampler they feed is not decoded yet:
         // the largest one is taken for the diffuse texture (the other is usually a detail/normal map)
@@ -622,6 +754,7 @@ MaterialInfo g3::loadMaterial(const std::vector<uint8_t>& d) {
   ret.uvScale     = scale>0 ? scale : 1.f;
   readSpecular(d,blocks,ret);
   readColorGraph(d,S,end,ret);
+  readWaterShader(d,S,end,ret);              // (Fix 1672)
   return ret;
   }
 

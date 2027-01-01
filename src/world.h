@@ -89,7 +89,11 @@ struct SceneUbo {
   float bendInfo[4];
   float bendPos[grassbend::kMax][4];
   float bendDir[grassbend::kMax][4];
+  // (Fix 1673, ours) the sea of shader/water.frag: x how high its waves are (cm, kSeaWaves), yz the hero, w 1 = he swims
+  // (no waves round him: he swims at the height of the sheet of the game)
+  float sea[4];
   };
+constexpr float kSeaWaves = 130.f;
 
 // (Fix 1159) the gloss of a material for shader/mesh.frag (binding 9; its map at binding 8): what the shader of the
 // game takes from XFX_PS_SPECULAR / XFX_PS_SPECULARPOWER of the material (eCShaderDefault::GetDeclarations 0x10242cb0)
@@ -114,6 +118,20 @@ struct SpecMat {
   std::string                       envKey;
   float                             envMode = 0;
   mutable bool                      envDrawn = false;
+  };
+
+// (Fix 1672) a water material for shader/water.frag (binding 9): g3::MaterialInfo::Water of its eCShaderWater
+struct WaterUbo {
+  float look[4];     // x FresnelConstant, y ShoreFadingScale, z 1 = the sea, w DepthScale
+  float refl[4];     // rgb ReflectionColor
+  float absorb[4];   // rgb 1 / half life
+  float uvA[4];      // StaticBump: xy scale, zw scroll (uv per second)
+  float uvB[4];      // FlowingBump
+  float kind[4];     // x, y: each map 0 none, 1 x y in rg, 2 in ag (DXT5); z, w: 1 = laid on the world
+  };
+struct WaterMat {
+  const Tempest::Texture2d*        bump[2] = {nullptr,nullptr};
+  Tempest::UniformBuffer<WaterUbo> ubo;
   };
 
 // GPU side of the loaded part of the world: unique meshes, their textures and the placed instances.
@@ -1451,6 +1469,8 @@ class World {
       float                    cutoff  = 0;
       float                    uvScale = 1;
       bool                     water   = false;  // drawn translucent, after everything else
+      const WaterMat*          waterMat = nullptr; // (Fix 1672) its eCShaderWater
+      bool                     fall    = false;  // (Fix 1671) a waterfall: added light, lit as the rest
       uint8_t                  sway    = 0;      // wind: 1 small plants, 2 leaves of trees
       uint8_t                  blend   = 0;      // BlendMode of its material: 1 alpha blended, 2 added light,
                                                  // 3 blended by the brightness of a picture without alpha;
@@ -3087,7 +3107,9 @@ class World {
     std::map<std::string,size_t>          notVisualKinds;      // files of blocks not drawn, by their extension
     size_t                                censusCells = 0;
     struct MaterialRef { std::string texture; float cutoff = 0; float uvScale = 1; bool water = false; std::string texture2;
-                         uint32_t blendMode = 0; const SpecMat* spec = nullptr; };
+                         uint32_t blendMode = 0; const SpecMat* spec = nullptr; const WaterMat* waterMat = nullptr; bool fall = false; };
+    const WaterMat* waterOf(const std::string& key, const g3::MaterialInfo& info);   // (Fix 1672)
+    std::unordered_map<std::string,std::unique_ptr<WaterMat>> waterMats;
     std::unordered_map<std::string, MaterialRef> materials;
     std::unordered_set<std::string> cutoutTextures;
     std::unordered_set<std::string> alphaTextures;
