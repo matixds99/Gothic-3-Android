@@ -11,7 +11,7 @@ Zasady:
 
 ## Postacie i walka
 
-- Fix 1769 (kompiluje się, w grze nie sprawdzone): trafić raz strzałą spokojnego buntownika i poczekać ok. 10 s: wraca do swojego zajęcia. Log: `react: … ZS_ReactToDamage_End (TaskTime over 10 s)`, potem
+- Fix 1769 (kompiluje się, w grze nie sprawdzone): trafić raz strzałą spokojnego buntownika i poczekać 3 s (Fix 1771): wraca do swojego zajęcia. Log: `react: … ZS_ReactToDamage_End (TaskTime over 3 s, ours; the game 10)`, potem
   `ends ZS_ReactToDamage… (nobody fights the hero), ContinueRoutine`; `fights the hero - ZS_WatchFight` tylko przy prawdziwej walce obok.
 - Fix 1770 (kompiluje się, na telefonie nie sprawdzone): „Minimalizowanie gry” = nie, wyjść do ekranu głównego, uruchomić ponownie: w logu `last run: the system: … EXIT_SELF`, nie `SIGNALED (2), status 11`.
 - ~~Fix 1768 (test z prawdziwą strzałą przechodzi, w grze nie sprawdzone): trafić strzałą, a potem mieczem spokojnego buntownika w Reddock i orka w obozie – pyta „co robisz?”, nikt nie atakuje;

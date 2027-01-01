@@ -4733,7 +4733,7 @@ uderzy spokojną postać: gdy wybierze `ZS_ReactToDamage`, nie ma przestępstwa 
 **`ZS_ReactToDamage` (0x10020820, Fix 808).** Wejście: kwestia WhatAreYouDoing (rodzaj 10), AIMode 1, zwrot do celu,
 `AniState` 2, `_AI_SelectWeapon`, callback `OnReactToDamage`, potem `_Loop`.
 - `OnReactToDamage`: dystans > 700 (`0x101074c4`; 3000 `0x100fcee4`, gdy bohater ma broń dystansową albo magię) albo
-  TaskTime > 10 s (`0x10107780`) → `_End`.
+  TaskTime > 10 s (`0x10107780`) → `_End`. [nasze], życzenie użytkownika (Fix 1771): w porcie 3 s.
 - `_Loop` co 0,1 s (`0x10107470`): dystans ≥ 550 (`0x10107598`) → zwrot; bliżej → `_GoBack` (`_AI_Goto_Ext`, bieg 2, od celu 2).
 - `OnGoBack`: dystans ≤ 300 (`0x10107478`) – dalej się cofa, inaczej `_Loop`.
 - `_End` (0x10021070): CombatState 0; `FUN_10001880` szuka postaci z CombatState 1, AIMode 3 i bohaterem jako celem →

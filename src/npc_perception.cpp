@@ -347,7 +347,10 @@ bool World::reactStep(Npc& n, float dt, const Float3& hero) {
     // FUN_10003240 2 / 3) or TaskTime over DAT_10107780 (10 s): FullStop, ZS_ReactToDamage_End
     const bool far = heroArmed() && (heroHandUseType==5 || heroHandUseType==6);
     const float lim = far || heroCasting() ? 3000.f : 700.f;
-    if(d>lim || n.zoneTaskT>10.f) {
+    // (Fix 1771, ours - the user's wish) back to its routine after 3 s, not the 10 of the game; a second blow within 10 s of the first is
+    // the fight all the same (heroWarnT)
+    constexpr float kReactSeconds = 3.f;
+    if(d>lim || n.zoneTaskT>kReactSeconds) {
       // ZS_ReactToDamage_End (0x10021070): CombatState 0; the people fighting the hero (FUN_10001880: CombatState 1,
       // AIMode 3, their target him): the first is the alternative target of ZS_WatchFight; none - the routine
       long fighter = -2;
@@ -356,7 +359,7 @@ bool World::reactStep(Npc& n, float dt, const Float3& hero) {
         // that was not there, backing off from the hero, and never went back to its routine
         if(k!=self && npcs[k].hostile && npcs[k].fight!=0 && combat::fightsHim(true,npcAiMode(k),npcFightTarget(k)==-1)) fighter = long(k);
       if(onLog) onLog("react: " + n.e.name + " ZS_ReactToDamage_End (" + (d>lim ? "the hero " + std::to_string(int(d)) + " cm away, over " +
-                      std::to_string(int(lim)) : std::string("TaskTime over 10 s")) + ")" + (fighter>=0 ? ": " + npcs[size_t(fighter)].e.name +
+                      std::to_string(int(lim)) : std::string("TaskTime over 3 s, ours; the game 10")) + ")" + (fighter>=0 ? ": " + npcs[size_t(fighter)].e.name +
                       " fights the hero - ZS_WatchFight" : std::string()));
       if(fighter>=0) { npcWatchFight(self,-1,fighter,false); return true; }
       return end("nobody fights the hero");
