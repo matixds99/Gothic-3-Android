@@ -2717,21 +2717,6 @@ bool World::nearestCampfire(const Float3& from, float radius, Float3& pos) const
   return found;
   }
 
-bool World::nearestFire(const Float3& p, Float3& at, float& dist, float minFlame, bool noTorch) const {
-  bool found = false;
-  dist = 1e9f;
-  for(auto& [k,c]:cells) {
-    if(!c.loaded)
-      continue;
-    for(auto& f:c.fires)
-      if(f.flame>=minFlame && !(noTorch && f.flame==38.f)) {
-        const float d = (f.pos-p).length();
-        if(d<dist) { dist = d; at = f.pos; found = true; }
-        }
-    }
-  return found;
-  }
-
 void World::drawFires(Encoder<CommandBuffer>& enc, const RenderPipeline& pso, const Mat4& viewProj,
                       const Float3& camPos, const Float3& camRight, float time) {
   struct { float vp[16]; float pos[4]; float color[4]; float right[4]; float up[4]; } push = {};
@@ -3018,9 +3003,9 @@ bool World::startEffect(const std::string& name, const Float3& at, const std::st
   // gCEffectCommandPlaySound: one file by its weight (played by its stem: the archive's .ogg for a .wav named). Once, at the
   // start: gCEffect::Start (Game.dll 0x1005e910) -> Process(0) -> Execute (0x100582c0) -> PlaySample3D with no channel kept,
   // so the end of the effect (StopEffect) does not stop it. (Fix 1707) also of an effect that lasts (persistent: the loading
-  // of a spell, its projectile, the slide, the waves of a swimmer); only the effects of the world and the torch stay silent
+  // of a spell, its projectile, the slide, the waves of a swimmer); (Fix 1708) and of the world (gCEffect_PS) and the torch
   for(auto& s:e.sounds) {
-    if(silent) break;
+    if(silent || smokeOnly) break;
     float total = 0;
     for(auto& f:s.files) total += std::max(0.f,f.second);
     if(s.files.empty()) continue;
@@ -3049,7 +3034,25 @@ bool World::startEffect(const std::string& name, const Float3& at, const std::st
   for(auto& sp:e.spawns) {
     int tex = 0;
     const g3::ParticleTemplate* t = vfxTemplate(sp.templateGuid,tex);
+    // (Fix 1708) the sound of the entity spawned (eCAudioEmitter_PS of its template): as long as its particles; an entity
+    // without any (or whose particles the port does not draw) gets an anchor, when the effect lasts
+    const g3::AudioEmitter* snd = silent || smokeOnly ? nullptr : audioTemplate(sp.templateGuid);
+    auto sounding = [&](uint32_t id, const Float3& p) {
+      if(!snd) return;
+      what += " emitter " + snd->sound;
+      if(snd->mode==g3::AudioEmitter::Once) {
+        soundAt(FightSound{g3::lowerName(snd->sound),p,{},snd->volume,snd->minDistance,snd->maxDistance,false,true},sp.timeOffset);
+        return;
+        }
+      if(id==0 && persistent) {
+        id = particles.anchor(fx::V3{p.x,p.y,p.z});
+        persistent->push_back(id);
+        }
+      if(id!=0) addSoundEmitter(id,*snd,p,name,false);
+      else      what += " (nothing to hold it: silent)";
+      };
     if(!t) {
+      if(snd) { sounding(0,Float3{at.x+sp.offset[0],at.y+sp.offset[1],at.z+sp.offset[2]}); continue; }
       // (Fix 1633) a mark (eCDecal_PS), put on the surfaces about the place at once (src/decals.cpp)
       int dtex = 0;
       const g3::DecalTemplate* dt = persistent || smokeOnly ? nullptr : decalTemplate(sp.templateGuid,dtex);
@@ -3082,6 +3085,7 @@ bool World::startEffect(const std::string& name, const Float3& at, const std::st
       (k==0 ? p.x : k==1 ? p.y : p.z) += o;
       }
     const uint32_t id = particles.start(*t,tex,p,partSeed,sp.timeOffset,persistent!=nullptr);
+    sounding(id,Float3{p.x,p.y,p.z});
     if(id==0) { what += " spawn " + t->name + " (no texture: not drawn)"; continue; }
     if(entityFrame) particles.setYaw(id,effectYaw);   // (Fix 1423)
     if(persistent) persistent->push_back(id);
@@ -3140,7 +3144,8 @@ void World::updateWorldEffects(const Float3& at) {
         std::string fxName = f.effect;
         if(f.night) if(const std::string t = worldTorchEffect(); !t.empty()) fxName = t;
         startEffect(fxName,f.pos,smoke ? "gCEffect_PS, entity in range, by day: the smoke only" : "gCEffect_PS, entity in range",
-                    false,&f.ids,{},nullptr,smoke,true);   // (silent: each torch and fire coming into the range would sound)
+                    false,&f.ids,{},nullptr,smoke);
+        if(!smoke) fireSound(fxName,f.pos,f.ids);   // (Fix 1708)
         ++started;
         }
       else if(f.on && d>kWorldFxOut) {
@@ -4443,6 +4448,8 @@ void World::setTakenItems(const std::unordered_set<uint64_t>& t) {
     c.waterSoundZones.clear();
     for(auto& f:c.effects) for(auto id:f.ids) particles.stop(id);
     c.effects.clear();
+    for(auto& x:c.sounds) if(x.id!=0) particles.stop(x.id);
+    c.sounds.clear();
     c.trees.clear();
     c.items.clear();
     c.chests.clear();      // registered again with the cell (else each reload added them once more)
@@ -9036,6 +9043,7 @@ void World::updateNpcs(const Float3& hero, float dt, uint8_t frame) {
   updateEffectAudio(frameDt);
   updateDroppedItems(dt);
   updateWorldEffects(hero);
+  updatePlacedSounds(hero);                          // (Fix 1708)
   worldFxLog = std::max(0.f,worldFxLog-dt);
   if(dt>0 && particles.emitterCount()>0)
     particles.update(dt,[this](float x, float z, float from, float& y) { return groundHeight(x,z,from,y); });
@@ -12393,6 +12401,12 @@ void World::addEntityExtras(Cell& c, const g3::PlacedObject& o) {
       onLog(std::string(b) + (ow.empty() ? std::string(", no overwrites") : ", overwrites:" + ow));
       }
     }
+  if(o.audio.any() && o.audio.enabled) {
+    // (Fix 1708) eCAudioEmitter_PS of the entity
+    c.sounds.push_back({Float3{o.m[12],o.m[13],o.m[14]},o.audio,o.name.empty() ? o.mesh : o.name,0});
+    if(onLog) onLog("sound emitter: the entity " + c.sounds.back().name + " at " + std::to_string(int(o.m[12])) + "," + std::to_string(int(o.m[13])) + "," +
+                    std::to_string(int(o.m[14])) + " has eCAudioEmitter_PS: " + o.audio.sound + ", mode " + std::to_string(o.audio.mode) + " (Fix 1708)");
+    }
   if(o.effect.empty() && !o.mesh.empty()) {
     const std::string lm = g3::lowerName(o.mesh);
     if(lm.find("torch")!=std::string::npos || lm.find("_fire_")!=std::string::npos)
@@ -13348,6 +13362,8 @@ bool World::update(const Float3& cam) {
       c.waterSoundZones.clear();
       for(auto& f:c.effects) for(auto id:f.ids) particles.stop(id);
       c.effects.clear();
+      for(auto& x:c.sounds) if(x.id!=0) particles.stop(x.id);
+      c.sounds.clear();
       c.trees.clear();
       c.items.clear();
       c.chests.clear();

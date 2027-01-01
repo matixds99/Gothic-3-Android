@@ -199,7 +199,8 @@ void World::heroTorchTick(bool slotOk) {
   if(show!=heroTorchShown) {
     heroTorchShown = show;
     if(show) {
-      startEffect(heroTorchEffect,tip,"the hero's torch",!heroTorchFxLogged,&heroTorchFx,{},nullptr,false,true);
+      startEffect(heroTorchEffect,tip,"the hero's torch",!heroTorchFxLogged,&heroTorchFx);
+      fireSound(heroTorchEffect,tip,heroTorchFx);      // (Fix 1708) its crackle, carried with it
       // (Fix 1456) [nasze] the user (22.12): the flame too big and left behind as he walked - the flame's particles go
       // with the torch (the smoke's stay in the air, a trail as it should be), the whole effect at kTorchFxScale
       // (Fix 1458) the game: eCParticle_PS CoordinateSystem (Engine.dll Spawn 0x10150530 / SpawnParticle 0x10150480) - 1
@@ -211,6 +212,7 @@ void World::heroTorchTick(bool slotOk) {
         particles.setScale(id,heroTorchOwnFx ? 1.f : kTorchFxScale);   // (Fix 1459) its own effect: as the game made it
         const g3::ParticleTemplate* t = nullptr;
         for(const auto& e:particles.emitters()) if(e.id==id) t = e.t;
+        if(t!=nullptr && t->maxParticles==0) continue;      // (Fix 1708) the anchor of its sound
         const bool smoke = t!=nullptr && g3::lowerName(t->name).find("smoke")!=std::string::npos;
         particles.setAttached(id,!smoke);
         ++(smoke ? smokes : flames);

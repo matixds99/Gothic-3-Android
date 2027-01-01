@@ -130,7 +130,8 @@ Zasady:
 
 ## Dźwięk
 
-- Dźwięki efektów stojących w świecie (`gCEffect_PS`: ogniska, pochodnie) i pochodni w ręce bohatera: gra gra je raz przy starcie efektu (Fix 1707 tylko dla czarów i postaci).
+- ~~Dźwięki efektów stojących w świecie (`gCEffect_PS`: ogniska, pochodnie) i pochodni w ręce bohatera: gra gra je raz przy starcie efektu (Fix 1707 tylko dla czarów i postaci).~~ – Fix 1708–1709 (zwykłe dźwięki efektów i pętle `eCAudioEmitter_PS`).
+- Szablony z `eCAudioEmitter_PS`, których nie stawia żaden czytany efekt ani encja (w szablonach jest ich 55, głównie wodospady `SFX_Env_Waterfall_*`, `sfx_env_water_*`): gdzie gra ich używa, nie wiadomo; zagrają same, gdy efekt je postawi (Fix 1708).
 - ~~`PlayMusic` / `SaySound` z rozmów.~~ – już były: `SaySound` gra dźwięk `ID1`, `PlayMusic` to domyślna gałąź `IS_Running_ProcessInfo` (w grze nic) – sprawdzone przy Fix 1617.
 - ~~Dźwięk pływania `eff_ani_swim_sound_01`.~~ – Fix 1617 (efekt klatek ruchu pływania) i Fix 1618 (fale `SetEffectsByMode`).
 - ~~Stęknięcia przy zachwianiu i dźwięki jedzenia/picia (zdarzenia ruchów `.xmot`).~~ – Fix 1617 (efekty klatek z nagłówka `.xmot`).

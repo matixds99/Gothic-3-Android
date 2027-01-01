@@ -1,4 +1,5 @@
 #include "g3/effects.h"
+#include "g3/audio_emitter.h"
 #include "g3/animation.h"
 
 #include <cmath>
@@ -181,5 +182,49 @@ int main() {
            near(mo.frameFx[1].first,2.f) && mo.frameFx[1].second=="eff_ani_eat_test_01";
     std::printf("%s .xmot frame effects (Fix 1617): %zu read\n",okFx ? "[ok]  " : "[FAIL]",mo.frameFx.size());
   }
-  return ok && okFx ? 0 : 1;
+  // (Fix 1708) eCAudioEmitter_PS of a template: a made-up file with the property block, its loudness and its clock
+  bool okSound = false;
+  {
+    const std::vector<std::string> names = {"","Sound","bCString","Volume","float","MinDistance","MaxDistance","SpawningMode",
+      "bTPropertyContainer<enum eEAudioEmitterMode>","SecondsBetweenRepeats","bCRange1","Enabled","bool","test_loop_01.wav","UseMaxRepeats","MaxNumRepeats"};
+    std::vector<uint8_t> m;
+    m.insert(m.end(),{'G','E','N','O','M','F','L','E'});
+    append(m,uint16_t(1));
+    const size_t tabAt = m.size();
+    append(m,uint32_t(0));
+    append(m,uint16_t(0x1e));
+    append(m,uint32_t(8));
+    auto u16 = [](uint16_t v) { std::vector<uint8_t> o; append(o,v); return o; };
+    auto range = [](float a, float b) { std::vector<uint8_t> o; append(o,a); append(o,b); return o; };
+    property(m,1,2,u16(13));
+    property(m,3,4,f32(0.5f));
+    property(m,5,4,f32(25.f));
+    property(m,6,4,f32(25000.f));
+    property(m,7,8,enumValue(2));
+    property(m,9,10,range(2.f,2.f));
+    property(m,14,12,{1});
+    property(m,15,10,range(1.f,1.f));
+    const uint32_t tab = uint32_t(m.size());
+    std::memcpy(m.data()+tabAt,&tab,4);
+    append(m,uint32_t(0xDEADBEEFu));
+    append(m,uint8_t(1));
+    append(m,uint32_t(names.size()));
+    for(auto& n:names) { append(m,uint16_t(n.size())); m.insert(m.end(),n.begin(),n.end()); }
+    g3::AudioEmitter a;
+    okSound = g3::loadAudioEmitterTemplate(m,a) && a.sound=="test_loop_01.wav" && a.enabled && a.mode==g3::AudioEmitter::Repeat &&
+              near(a.between[0],2.f) && a.useMaxRepeats && near(a.gainAt(10.f),0.5f) && near(a.gainAt(100.f),0.125f) && near(a.gainAt(1e6f),0.0005f);
+    // OnProcess of mode 2 (a chance of 1): at once, again after the 2 s; MaxNumRepeats 1 is passed only by a second playing
+    g3::AudioEmitterClock c;
+    auto half = []() { return 0.5f; };
+    int plays = 0;
+    for(int i=0; i<100; ++i) if(c.tick(a,0.1f,half)) ++plays;
+    okSound = okSound && plays==2;
+    a.mode = g3::AudioEmitter::Once;
+    g3::AudioEmitterClock once;
+    plays = 0;
+    for(int i=0; i<100; ++i) if(once.tick(a,0.1f,half)) ++plays;
+    okSound = okSound && plays==1;
+    std::printf("%s eCAudioEmitter_PS of a template, its loudness and repeats (Fix 1708)\n",okSound ? "[ok]  " : "[FAIL]");
+  }
+  return ok && okFx && okSound ? 0 : 1;
   }

@@ -1167,7 +1167,6 @@ class World {
     std::vector<WaterSoundZone> loadedWaterSoundZones() const;
     // with a flame of a fire or torch (minFlame 85: only campfires and fireplaces)
     bool nearestCampfire(const Float3& from, float radius, Float3& pos) const;
-    bool nearestFire(const Float3& p, Float3& at, float& dist, float minFlame = 30.f, bool noTorch = false) const;
     // the flames of the fires near the camera (additive, after the solid world)
     void drawFires(Tempest::Encoder<Tempest::CommandBuffer>& enc, const Tempest::RenderPipeline& pso,
                    const Mat4& viewProj, const Float3& camPos, const Float3& camRight, float time);
@@ -1199,6 +1198,10 @@ class World {
     bool startEffect(const std::string& name, const Float3& at, const std::string& why, bool logEach = true,
                      std::vector<uint32_t>* persistent = nullptr, const std::string& voice = {}, bool* soundQueued = nullptr,
                      bool smokeOnly = false, bool silent = false);
+    // (Fix 1708) the sounds standing in the world (eCAudioEmitter_PS; src/sound_emitters.cpp). id: the particle emitter (or the
+    // anchor) of its entity - it sounds as long as that lives; ours: a fire without a sound of its own in the files
+    struct SoundEmitter { uint32_t id = 0; g3::AudioEmitter a; Float3 pos; std::string owner; bool ours = false; };
+    const std::vector<SoundEmitter>& soundEmittersNow();
     // (Fix 1707, ours) the sounds of effects not played yet and within 500 cm of `from`: to `to` (a teleport). How many
     size_t moveEffectSounds(const Float3& from, const Float3& to);
     // a step of the hero (Game.dll 0x100dd0a0..0x100dd870): EFF_Step_Human_<Walk|Run|Sprint>_<Left|Right>_<material>_01
@@ -3105,6 +3108,13 @@ class World {
     std::unordered_map<std::string,int> partTextureSlot;
     const g3::ParticleTemplate*       vfxTemplate(const std::string& guid, int& texSlot);
     void                              updateWorldEffects(const Float3& at);
+    // (Fix 1708) src/sound_emitters.cpp
+    std::vector<SoundEmitter>                            soundEmitters;
+    std::unordered_map<std::string,g3::AudioEmitter>     vfxAudio;       // by the GUID of the template; no sound: none
+    const g3::AudioEmitter*           audioTemplate(const std::string& guid);
+    void                              addSoundEmitter(uint32_t id, const g3::AudioEmitter& a, const Float3& at, const std::string& owner, bool ours);
+    void                              fireSound(const std::string& effect, const Float3& at, std::vector<uint32_t>& ids);
+    void                              updatePlacedSounds(const Float3& at);
     bool                              humanStepEffect(int gait, bool right, const Float3& feet, bool hero);
     bool                              stepEffect(const char* kind, int gait, bool right, const Float3& feet, bool hero);   // (Fix 1629)
     void                              addEntityExtras(Cell& c, const g3::PlacedObject& o);
@@ -3332,6 +3342,9 @@ class World {
       // (OnEnterProcessingRange), killed when far (OnExitProcessingRange) - Game.dll 0x10061210
       struct Fx { Float3 pos; std::string effect; std::vector<uint32_t> ids; bool on = false; bool night = false; bool smoke = false; };
       std::vector<Fx>                  effects;
+      // (Fix 1708) the entities with an eCAudioEmitter_PS; id: its anchor while in the range (0: out of it)
+      struct PlacedSound { Float3 pos; g3::AudioEmitter a; std::string name; uint32_t id = 0; };
+      std::vector<PlacedSound>         sounds;
       // (Fix 1336) models of torches / fires with no gCEffect_PS (no flame drawn): logged when the hero comes near
       struct Unlit { Float3 pos; std::string mesh; bool light = false; bool logged = false; };
       std::vector<Unlit>               unlit;

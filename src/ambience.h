@@ -5,6 +5,7 @@
 #include <Tempest/SoundEffect>
 
 #include "g3/effects.h"
+#include "world.h"
 
 #include <algorithm>
 #include <cctype>
@@ -49,8 +50,9 @@ class Ambience {
     void update(float dt, float hour, const float listener[3], const float forward[3], bool on, bool music, bool keepMusic = false);
     // a step of the hero (only without the effect map of the game): gait 0 walk, 1 run, 2 sprint; surface 0..4; feet (cm)
     void step(int gait, int surface, const float feet[3]);
-    // the crackle of the nearest fire (has = false: none near)
-    void fire(bool has, const float at[3], float distance);
+    // (Fix 1708) the sounds standing in the world (eCAudioEmitter_PS: fires, waterfalls; src/sound_emitters.cpp): cam - the
+    // camera, hero - his chest (nullptr: only the camera)
+    void emitters(float dt, const std::vector<World::SoundEmitter>& list, const float cam[3], const float* hero, bool on);
     // the music of exploring begins soon (back from the loading screen); prepare: decode its pieces now
     void musicSoon() { musicPause = std::min(musicPause,1.5f); }
     // the place of the hero (a town: braga, silden, vengard...; the land: myrtana, varant, nordmar): its pieces of
@@ -110,7 +112,7 @@ class Ambience {
     std::unordered_map<std::string,std::future<std::unique_ptr<Tempest::Sound>>> decoding;   // the loops being decoded
     std::vector<Tempest::SoundEffect> playing;
 
-    Loop                      day, night, wind, musicDay, musicNight, crackle, musicFight, weather;
+    Loop                      day, night, wind, musicDay, musicNight, musicFight, weather;
     Loop                      waterCoast, waterOcean, waterRiver;
     bool                      fightOn = false, fightLooked = false;
     std::string               fightUsual;         // the usual piece of fighting (fightPiece("") goes back to it)
@@ -119,7 +121,14 @@ class Ambience {
     bool                      hasMusic(const std::string& file);      // the music of fighting goes on a while after the last blow
     float                     silenceT = 0;
     float                     fightQuiet = 0;
-    float                     firePos[3] = {0,0,0};
+    // (Fix 1708) the voices of the sounds standing in the world, by the id of their emitter
+    struct EmitterVoice { Tempest::SoundEffect fx; std::string sound; float gain = 0, fade = 0; bool missing = false; };
+    std::unordered_map<uint32_t,EmitterVoice>          emitterVoices;
+    std::unordered_map<uint32_t,g3::AudioEmitterClock> emitterClocks;
+    std::unordered_map<std::string,std::string>        emitterFiles;
+    std::unordered_set<std::string>                    emittersLogged;
+    float                                              emitterStagger = 0, emitterLogT = 0;
+    const std::string&                                 emitterFile(const std::string& sound);
     std::vector<std::string>  birds, nightBirds;
     std::unordered_map<std::string,std::vector<std::string>> steps;   // "walk_left_grass" -> files
     float                     nextCall = 3;

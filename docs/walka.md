@@ -2229,8 +2229,16 @@ pod stopami i efektów `EFF_Step_Human_*` co bohater. Pozostałe typy aktorów n
 - `gCEffect::Start` (0x1005e910) układa polecenia efektu według `TimeOffset` i od razu woła `Process(0)` (0x1005e980):
   dźwięk z przesunięciem 0 gra w chwili startu, w miejscu encji. Tak samo efekt stały (`gCEffect_PS::CreateEffect`
   0x10061210) i `StartRuntimeEffect` (0x10061320). `PlaySample3D` dostaje pusty kanał, więc `StopEffect` dźwięku nie ucina.
-  Port do Fix 1707 pomijał dźwięki wszystkich efektów stałych (ładowanie czaru, pocisk, ześlizg, fale). **[nasze]** Ogniska i
-  pochodnie świata dalej milczą;
+  Port do Fix 1707 pomijał dźwięki wszystkich efektów stałych (ładowanie czaru, pocisk, ześlizg, fale), a do Fix 1708 także
+  ognisk i pochodni świata;
+- `eCAudioEmitter_PS` (`Engine.dll`, Fix 1708): dźwięk stojący w świecie, na encji albo na szablonie, który stawia
+  `gCEffectCommandSpawnEntity`. Domyślne (`ApplyDefaults` 0x10058140): `Volume` 1, `MinDistance` 1000, `MaxDistance` 1000000, tryb 2,
+  `SecondsBetweenRepeats` 1–5, `RepeatProbability` 1–1, `MaxNumRepeats` 0–5. `OnProcess` (0x10057ef0), gdy kanał milczy: tryb 0 – raz;
+  tryb 1 – pętla (`SetLoopMode` 2); tryb 2 – po przerwie losowanie z 0–1, przy wyniku poniżej `RepeatProbability` dźwięk, inaczej
+  nowa przerwa; `UseMaxRepeats` ogranicza liczbę. `SpawnSound` (0x10058500): `set3DMinMaxDistance` i `setVolume`, spadek jak wyżej.
+  W danych: tryb 1 w 53 z 63 źródeł; `SFX_Env_Fire_01.wav` na 6 encjach Nordmaru i 2 szablonach (1 / 25 / 25000).
+  **[nasze]** (Fix 1709) Ogień bez własnego źródła dostaje te same wartości; 8 głosów naraz; słuchacz to bliższe z dwojga: kamera
+  albo bohater;
 - teleport: `_AI_StartCastPhase` (0x10039760), faza 5: `EffectCasterCast`, `EffectItemCast`, potem skrypt czaru
   (`MagicTeleport` 0x100573d0), który sam nie gra dźwięku (efekt `eff_magic_light_source_01` tylko przy istniejącym
   `Smn_Light`). **[nasze]** (Fix 1707) Port przenosi dźwięk rzutu za bohaterem.

@@ -10,6 +10,7 @@
 #include <array>
 
 #include "g3/weather.h"
+#include "g3/audio_emitter.h"
 
 namespace g3 {
 
@@ -171,6 +172,7 @@ struct PlacedObject {
   uint32_t    vegColor = 0xffffffffu;   // (Fix 1253) the colour of its entry (D3DCOLOR, ARGB): the vertex colour of the plant
   std::string effect;              // gCEffect_PS: the effect on it (eff_env_fire_campfire_02, eff_item_torch_01...)
   float       effectOffset[3] = {};  // gCEffect_PS Offset: in the space of the entity
+  AudioEmitter audio;               // (Fix 1708) eCAudioEmitter_PS: the sound standing there (audio.any())
   bool        waterZone = false;    // gCWaterZone_PS on an ocean or river mesh
   float       waterRadiusOffset[3] = {};
   float       waterSquareRadius = 0;

@@ -16181,15 +16181,10 @@ void Viewer::updateSounds(float dt) {
     // StartDueEvents and UpdateChannels of the sequencer: the piece goes on with its loops and a transition begun,
     // no new trigger comes (the triggers are of the scripts, and they stand still)
     ambience->update(dt,hour,lis,fw,false,started && settings.music!=0 && !musicSeq,true);
+    ambience->emitters(dt,{},lis,nullptr,false);
     if(musicSeq) musicSeq->process((started || menuMusicSeq) && settings.music!=0 ? 0.4f*volOf(2) : 0.f,lis);
     return;
     }
-  {
-    Float3 at; float d = 0;
-    const bool has = world->nearestFire(walk ? heroPos : camPos,at,d) && d<1500.f;
-    const float p[3] = {at.x,at.y,at.z};
-    ambience->fire(has,p,d);
-  }
   // the revolution of Ardea: its own piece of fighting while the raiders live and the hero is in the town
   if(!musicSeq && world!=nullptr && world->raidGoesOn() && settings.music!=0)
     preloadJingle("myrtana_revolutionwon_day_01.ogg");     // ready for the moment the town is won
@@ -16239,6 +16234,11 @@ void Viewer::updateSounds(float dt) {
     ambience->musicPlace(world->cityAt(heroPos),world->regionAt(heroPos));
     }
   ambience->update(dt,hour,lis,fw,worldOn,settings.music!=0 && !musicSeq);
+  {
+    // (Fix 1708) the sounds standing in the world: the fires, the torches, the one in his hand
+    const float chest[3] = {heroPos.x,heroPos.y+100.f,heroPos.z};
+    ambience->emitters(dt,world->soundEmittersNow(),lis,walk ? chest : nullptr,worldOn && screen!=Screen::Pause);
+  }
   float oceanDistance = std::numeric_limits<float>::infinity();
   float riverRatio = std::numeric_limits<float>::infinity();
   const Float3 waterListener = walk ? heroPos : camPos;

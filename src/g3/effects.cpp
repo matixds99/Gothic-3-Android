@@ -1,4 +1,5 @@
 #include "effects.h"
+#include "audio_emitter.h"
 #include "genome.h"
 
 #include <algorithm>
@@ -150,6 +151,17 @@ bool g3::loadEffectMap(const std::vector<uint8_t>& d, std::unordered_map<std::st
     }
   log = "effect map version " + std::to_string(version) + ", " + std::to_string(out.size()) + " effects";
   return p==table;
+  }
+
+bool g3::loadAudioEmitterTemplate(const std::vector<uint8_t>& d, AudioEmitter& out) {
+  std::vector<std::string> S;
+  size_t table = 0;
+  if(!readStringTable(d,S,table)) return false;
+  bool found = false;
+  scanPropertyBlocks(d,S,14,table,[&](size_t, const std::vector<Property>& props) {
+    if(!found && readAudioEmitter(props,S,out)) found = true;
+    });
+  return found;
   }
 
 bool g3::loadDecalTemplate(const std::vector<uint8_t>& d, DecalTemplate& t, std::string& log) {

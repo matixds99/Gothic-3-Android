@@ -79,6 +79,8 @@ class Particles {
     // template with no texture or no particles, as Torch_HeatHaze_01: a distortion the port does not draw)
     uint32_t start(const g3::ParticleTemplate& t, int texture, const V3& p, uint32_t seed, float delay = 0.f,
                    bool persistent = false);
+    // (Fix 1708) an emitter without particles: the place of an entity that only sounds; moved and stopped as the others
+    uint32_t anchor(const V3& p);
     void finish(uint32_t id);          // stop emitting; let the live particles fade
     void stop(uint32_t id);
     // (Fix 1273) the emitters started at run time (not the world's) whose template says yes: gone; how many

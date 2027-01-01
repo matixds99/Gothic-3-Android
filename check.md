@@ -260,6 +260,11 @@ Zasady:
   `flee: Vengard (Fix 1692…)` z długością drogi od obu bram, `ZS_Flee_GotoFleePoint to Vengard`. Gdy stoi po drodze: linia `held on the
   road to Vengard at X,Z`.
 - Fix 1702: gdy w logu `NO way to Vengard: away from Ardea instead`, ork ma uciec tam, a nie krążyć koło bram (kompiluje się, w grze nie sprawdzone).
+- Fix 1708–1710 (kompiluje się, w grze nie sprawdzone): (1) trzask przy ognisku i kominku, w nocy (20:00–6:00) przy pochodniach i z
+  pochodnią w ręce; cichnie z odległością; czy głośność jest dobra. Log: `sound emitter: template … has eCAudioEmitter_PS` (które
+  efekty mają dźwięk w plikach), `sound emitter: sfx_env_fire_01… of eff_…: … volume` z końcówką `eCAudioEmitter_PS` albo `ours`,
+  co 30 s `sound emitters: N near, N heard, N playing`. Gdy cisza: `no audio file for SFX_Env_Fire_01.wav` z listą plików `sfx_env_*`;
+  (2) czy przy wczytaniu w mieście nie ma naraz wielu dźwięków zapalania (efekty świata grają teraz swoje `PlaySound`).
 - Fix 1706–1707 (kompiluje się, w grze nie sprawdzone): (1) mewy: z łukiem w ręce brak `focus Seagull…`, strzała przelatuje, mewa nie
   atakuje. (2) teleport i inne czary: słychać ładowanie i rzut. Log: w linii `eff_magic_teleport_load_01 … (cast load)` ma być `sound …`
   (gdy brak – efekt gry nie ma dźwięku), `teleport: N sounds of the cast taken along`, `fx sound: sfx_magic_… volume … ms long`.

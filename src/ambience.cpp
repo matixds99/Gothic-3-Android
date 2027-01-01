@@ -26,7 +26,6 @@ Ambience::Ambience(SoundDevice& dev, Read read, Find find, Log log)
   wind.file       = "wind_forest_01.ogg";
   musicDay.file   = "myrtana_explore_day_01.ogg";
   musicNight.file = "myrtana_explore_night_01.ogg";
-  crackle.file    = "sfx_env_fire_01.ogg";
   waterCoast.file = "water_coast_01.ogg";
   waterOcean.file = "water_oceanwaves_01.ogg";
   waterRiver.file = "water_river_01.ogg";
@@ -325,8 +324,7 @@ void Ambience::update(float dt, float hour, const float lis[3], const float fwd[
   for(Loop* l:{&day,&night,&wind})
     updateLoop(*l,dt,lis);
   if(!on)
-    crackle.target = weather.target = 0;
-  updateLoop(crackle,dt,firePos);
+    weather.target = 0;
   if(!weather.file.empty()) updateLoop(weather,dt,lis);
 
   if(!on || !own)
@@ -419,16 +417,6 @@ void Ambience::step(int gait, int surface, const float feet[3]) {
       return;
       }
     }
-  }
-
-void Ambience::fire(bool has, const float at[3], float distance) {
-  if(has) {
-    for(int i=0; i<3; ++i)
-      firePos[i] = at[i];
-    crackle.target = std::clamp(1.f-distance/1500.f,0.f,1.f)*0.7f;
-    }
-  else
-    crackle.target = 0;
   }
 
 // gCAmbientModule::Process (Game.dll 0x101b7ba0) and gCAmbientSequencer::Process (0x101ba9a0):

@@ -63,6 +63,18 @@ uint32_t Particles::start(const g3::ParticleTemplate& t, int texture, const V3& 
   return list.back().id;
   }
 
+uint32_t Particles::anchor(const V3& p) {
+  static const g3::ParticleTemplate none;
+  Emitter e;
+  e.t = &none;
+  e.pos = p;
+  e.id = nextId++;
+  if(nextId==0) nextId = 1;
+  e.persistent = true;
+  list.push_back(std::move(e));
+  return list.back().id;
+  }
+
 void Particles::setAttached(uint32_t id, bool on) {
   for(auto& e:list) if(e.id==id) { e.attached = on; return; }
   }

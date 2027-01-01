@@ -1150,8 +1150,9 @@ Spis sekcji: Walka: śmierć, ogłuszenie, ciosy, wartości · Statusy i ochrony
   przelatują, `enlist` ich nie przyjmuje. Co gra robi z trafioną mewą, nieodczytane (`gCBoid` nie ma walki, ma `IsDead`).
 - **[nasze]** (Fix 1707) Dźwięk rzutu teleportu przeniesiony do nowego miejsca (`World::moveEffectSounds`). W grze
   `EffectCasterCast` rusza tuż przed `MagicTeleport`, jeszcze w starym miejscu.
-- **[brak]** (Fix 1707) Dźwięki efektów świata (`gCEffect_PS` ognisk i pochodni) i pochodni bohatera: gra gra je raz przy
-  starcie efektu, port nie.
+- **[nasze]** (Fix 1709) Ogniska, kominki, misy i pochodnie, których efekt nie ma w plikach własnego `eCAudioEmitter_PS`, dostają trzask
+  ze źródła ognia gry (`SFX_Env_Fire_01.wav`, pętla, 1 / 25 / 25000). Źródła dźwięku: najwyżej 8 naraz, wejście i wyjście przez 0,5 s,
+  nowy głos co 0,13 s, a słuchacz to bliższe z dwojga: kamera (jak w grze) albo klatka piersiowa bohatera.
 - **[zgad]** (Fix 1633) Ślady efektów (`eCDecal_PS`): nazwy właściwości szablonu przyjęte jak nazwy pól `Engine.dll`
   bez `m_` i liter typu (log wypisuje, które znalazł); kolejność kątów `DirectionOffset` (yaw, pitch, roll);
   `UseEntityDirection` w porcie: obrót postaci (gdy efekt go podaje) albo normalna dotkniętej powierzchni (broń o świat),

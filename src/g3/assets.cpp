@@ -1187,7 +1187,7 @@ std::vector<PlacedObject> g3::loadSectorObjects(const std::vector<uint8_t>& d, S
     }
 
   // effects (gCEffect_PS: Effect) and lights (eCStaticPointLight_PS: Color, bCFloatColor)
-  struct Extra { size_t at; std::string effect; float effectOffset[3] = {}; bool waterZone = false;
+  struct Extra { size_t at; std::string effect; float effectOffset[3] = {}; AudioEmitter audio; bool waterZone = false;
                  float waterRadiusOffset[3] = {}, waterSquareRadius = 0; bool light = false; float color[3] = {1,1,1};
                  float range = -1, intensity = -1;
                  int useType = -1, lockStatus = -1, lockDifficulty = -1, keyAmount = -1; std::string key;
@@ -1211,6 +1211,7 @@ std::vector<PlacedObject> g3::loadSectorObjects(const std::vector<uint8_t>& d, S
     bool any = false;
     int blockEnabled = -1;        // IsEnabled of this block (Fix 1161: kept for the trigger of a mover)
     uint8_t waterProperties = 0;
+    if(readAudioEmitter(props,S,e.audio) && e.audio.any()) any = true;     // (Fix 1708)
     // (Fix 1400) a gCDamage_PS block: DamageType, DamageAmount, DamageManaMultiplier, DamageHitMultiplier, ManaUsed (the
     // block of gCDamageReceiver_PS has a DamageAmount too, but no DamageHitMultiplier)
     bool damageBlock = false;
@@ -1426,6 +1427,7 @@ std::vector<PlacedObject> g3::loadSectorObjects(const std::vector<uint8_t>& d, S
         o.waterSquareRadius = x.waterSquareRadius;
         }
       if(x.zone.any)          o.weatherZone = x.zone;
+      if(x.audio.any())       o.audio = x.audio;
       if(x.useType>=0)        o.useType = x.useType;
       if(x.shapeMaterial>=0 && o.shapeMaterial<0) o.shapeMaterial = x.shapeMaterial;
       if(x.hasUseFunc)        o.useFunc = x.useFunc;
