@@ -120,7 +120,10 @@ Napisy zapisane bezpośrednio (u16 długość + znaki). Nagłówek klasy: `u16 1
 Gdy `verA == 1` (większość siatek z `_compiledMesh.pak`), dalej jest nazwa obiektu, GUID (16 B) i u32.
 Trzeci wariant jest opakowany w GENOMFLE: wszystkie napisy (klasa, właściwości, materiały) są wtedy indeksami u16 do tablicy napisów.
 Po nagłówku klasy i właściwościach
-(`BoundingBox`, `ResourcePriority`) lista submeshy. Każdy submesh:
+(`BoundingBox`, `ResourcePriority`) część klasy, `eCResourceMeshComplex_PS::Read` (`Engine.dll` 0x101cd960, Fix 1700):
+`u16` wersja klasy, `eCResourceBase_PS::Read` (0x101b19f0: `u16` wersja; od 0x17 `u32`; poniżej 0x1E jeszcze `u16`, a gdy ono > 1 – bool),
+`float`, `u32` liczba. Wersja klasy od 0x22: submeshe w pliku; poniżej: same nazwy plików siatek (`AddMeshFile`). Gdy nagłówka nie da się
+odczytać, port szuka pierwszego submesha po jego budowie (nasze). Każdy submesh:
 
 ```
 u16, u32, bCBox (6 × float), u32 size, str material (.xshmat)

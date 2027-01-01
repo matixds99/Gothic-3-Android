@@ -109,7 +109,7 @@ std::string hexAt(const Stream& s, size_t q, size_t n) {
 
 }
 
-Mesh g3::loadMesh(const std::vector<uint8_t>& data) {
+Mesh g3::loadMesh(const std::vector<uint8_t>& data, const std::function<std::vector<uint8_t>(const std::string&)>& read) {
   std::vector<std::string> table;
   size_t tableOff = 0;
   Stream s(data);
@@ -121,6 +121,7 @@ Mesh g3::loadMesh(const std::vector<uint8_t>& data) {
   s.skip(6);                       // u16 1, u8 1, u16 1, u8 1
   if(s.str()!="eCResourceMeshComplex_PS")
     throw std::runtime_error("mesh: not eCResourceMeshComplex_PS");
+  const size_t head = s.pos();
   s.get<uint16_t>(); s.get<uint8_t>();
   uint16_t verA = s.get<uint16_t>();
   s.get<uint16_t>(); s.get<uint32_t>();
@@ -135,12 +136,57 @@ Mesh g3::loadMesh(const std::vector<uint8_t>& data) {
     uint32_t sz = s.get<uint32_t>();
     s.skip(sz);
     }
-  s.skip(2+2+4+4);                 // class version, 0x1E, size, ?
+  // (Fix 1700) eCResourceMeshComplex_PS::Read (Engine.dll 0x101cd960): u16 class version, eCResourceBase_PS::Read
+  // (0x101b19f0: u16 version; from 0x17 on a u32; before 0x1E one more u16 and, when that is above 1, a bool), float,
+  // u32 count. The magic barrier of Vengard and the gallows are of such an older version
+  const size_t   classAt = s.pos();
+  const uint16_t classVer = s.get<uint16_t>(), baseVer = s.get<uint16_t>();
+  if(baseVer>0x16) s.skip(4);
+  if(baseVer<0x1E && s.get<uint16_t>()>1) s.skip(1);
+  s.skip(4);
   uint32_t count = s.get<uint32_t>();
-  if(!s.ok() || count>256)
-    throw std::runtime_error("mesh: bad header");
 
   Mesh mesh;
+  // a class version below 0x22: no submeshes in the file, only the names of the mesh files they are taken from (AddMeshFile)
+  if(s.ok() && classVer<0x22 && count>0 && count<=256) {
+    Stream t = s;
+    std::vector<std::string> names;
+    for(uint32_t i=0; i<count && t.ok(); ++i) {
+      names.push_back(t.str());
+      const auto& n = names.back();
+      if(n.size()<7 || n.size()>200 || n.rfind('.')==std::string::npos) { names.clear(); break; }
+      }
+    if(t.ok() && names.size()==count) {
+      for(auto& n:names) {
+        const auto d = read ? read(n) : std::vector<uint8_t>{};
+        if(d.empty() || d==data) { mesh.note += " no file " + n + ";"; ++mesh.lost; continue; }
+        Mesh part = loadMesh(d);
+        for(int a=0; a<3; ++a) {
+          mesh.bboxMin[a] = mesh.subMeshes.empty() ? part.bboxMin[a] : std::min(mesh.bboxMin[a],part.bboxMin[a]);
+          mesh.bboxMax[a] = mesh.subMeshes.empty() ? part.bboxMax[a] : std::max(mesh.bboxMax[a],part.bboxMax[a]);
+          }
+        for(auto& sm:part.subMeshes) mesh.subMeshes.push_back(std::move(sm));
+        }
+      mesh.declared = uint32_t(mesh.subMeshes.size()+mesh.lost);
+      if(mesh.subMeshes.empty()) throw std::runtime_error("mesh: only names of other files:" + mesh.note);
+      return mesh;
+      }
+    }
+  // the header not understood: the first submesh looked for by its shape, then the ones after it till there is none
+  bool searched = false;
+  if(!s.ok() || count>256 || (count>0 && baseVer<0x1E && !isSubMesh(s,s.pos()))) {
+    const size_t q = findSubMesh(s,head);
+    if(q==size_t(-1))
+      throw std::runtime_error("mesh: bad header (class " + std::to_string(classVer) + ", base " + std::to_string(baseVer) + ", count " +
+                               std::to_string(count) + " at " + std::to_string(classAt) + " of " + std::to_string(data.size()) + "; from " +
+                               std::to_string(head) + ": " + hexAt(s,head,48) + "; there: " + hexAt(s,classAt,48) + ")");
+    Stream t(s.data(),s.size(),q);
+    t.table  = s.table;
+    s        = t;
+    count    = 256;
+    searched = true;
+    }
+
   mesh.declared = count;
   bool first = true;
   size_t afterMaterial = s.pos();   // of the previous submesh: a search from there when the end of its streams is wrong
@@ -159,6 +205,7 @@ Mesh g3::loadMesh(const std::vector<uint8_t>& data) {
         if(q!=size_t(-1))
           mesh.note += "; submesh " + std::to_string(i) + " found before the end of the streams " + streamsOf;
         }
+      if(q==size_t(-1) && searched) break;
       if(q==size_t(-1)) {
         mesh.note += "; submesh " + std::to_string(i) + " not found; after the streams" + streamsOf + " (at " +
                       std::to_string(s.pos()) + " of " + std::to_string(s.size()) + "): " + hexAt(s,s.pos(),40);
@@ -260,6 +307,10 @@ Mesh g3::loadMesh(const std::vector<uint8_t>& data) {
       }
     first = false;
     mesh.subMeshes.push_back(std::move(sm));
+    }
+  if(searched) {
+    mesh.declared = uint32_t(mesh.subMeshes.size());
+    mesh.note     = "old header (class " + std::to_string(classVer) + ", base " + std::to_string(baseVer) + "): its submeshes searched for";
     }
   mesh.lost = mesh.declared-std::min<uint32_t>(mesh.declared,uint32_t(mesh.subMeshes.size()));
   return mesh;

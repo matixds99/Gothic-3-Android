@@ -1,6 +1,7 @@
 #pragma once
 
 #include <cstdint>
+#include <functional>
 #include <string>
 #include <vector>
 
@@ -46,6 +47,7 @@ bool loadVertexLightmap(const std::vector<uint8_t>& data, VertexLightmap& out, s
 
 // Reads a compiled static mesh (.xcmsh, eCResourceMeshComplex_PS) in all three known variants.
 // Throws std::runtime_error on data it does not understand.
-Mesh loadMesh(const std::vector<uint8_t>& data);
+// 'read' gives the data of another mesh file by its name: the old meshes that only name their parts (Fix 1700)
+Mesh loadMesh(const std::vector<uint8_t>& data, const std::function<std::vector<uint8_t>(const std::string&)>& read = {});
 
 }

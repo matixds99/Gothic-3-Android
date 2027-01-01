@@ -12,6 +12,9 @@
 9. Ogień i światła nocą, dźwięki świata, kroki bohatera
 
 ## Historia
+- Fix 1702: gdyby drogi od bram Ardei nie dochodziły do Vengardu, orkowie nie krążą koło bram, tylko biegną przez bramę do miejsca przy drodze co najmniej 150 m od wsi, w stronę Vengardu, i tam zostają (życzenie użytkownika).
+- Fix 1701: orkowie wypędzeni z Ardei znowu mają drogę pod Vengard. Trasa (Fix 1692) prowadziła do ludzi w mieście, a drogi za barierą nie łączą się z drogami na zewnątrz (log: `the roads of the start and of the goal do not meet`), więc nigdy nie ruszali. Teraz liczy się droga do najbliższego miejsca przed barierą; przerwy między drogami przechodzą na wprost.
+- Fix 1700: bariera Vengardu jest znajdowana i wczytywana. Szukana była w pliku edytora w starym formacie, a stoi w zwykłej komórce świata; jej siatka ma starszą wersję nagłówka (`mesh: bad header`), którą port czyta teraz jak `eCResourceMeshComplex_PS::Read` (`Engine.dll` 0x101cd960). Ten sam błąd zgłaszała siatka szubienicy `g3_object_gallows_01`.
 - Fix 1699: w ścianie bariery Vengardu ubywa 10 życia na sekundę, jak w `OnTick` gry (0x100b0360): bohaterowi i postaciom w walce. Sama bariera nie zabija – życie nie spada poniżej 1.
 - Fix 1698: w ścianie bariery (kula o jej promieniu ± `Thickness` 500, `gCMagicBarrier_PS::OnProcess`) na postaci działa efekt gry `eff_magic_barriere`, a po wyjściu gaśnie.
 - Fix 1697: bariera Vengardu zatrzymuje wszystkich: bohatera, NPC, strzały, pociski czarów i wzrok. Kto jej dotknie, zatacza się do tyłu z efektem `eff_touch_magic_barriere` (`OnToucheBarrier` 0x1005ed60: `FullStop`, `ZS_Stumble`). Do miasta wchodzi się runą teleportu.

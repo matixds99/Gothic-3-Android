@@ -1225,7 +1225,7 @@ struct World::FightImpl : combat::ICombatWorldQuery, combat::ICombatEvents {
         try {
           const auto data = w.vfs.read(key);
           if(!data.empty()) {
-            const g3::Mesh m = g3::loadMesh(data);
+            const g3::Mesh m = g3::loadMesh(data,[&](const std::string& f2) { return w.vfs.read(g3::lowerName(f2)); });
             b.second.min = {m.bboxMin[0],m.bboxMin[1],m.bboxMin[2]};
             b.second.max = {m.bboxMax[0],m.bboxMax[1],m.bboxMax[2]};
             b.first = combat::length(b.second.max-b.second.min)>1.f;

@@ -1,8 +1,10 @@
 #include "g3/assets.h"
 #include "g3/actor.h"
+#include "g3/mesh.h"
 
 #include <cstdio>
 #include <cstring>
+#include <exception>
 #include <string>
 #include <vector>
 
@@ -10,6 +12,48 @@ namespace {
 template<class T> void append(std::vector<uint8_t>& out, T value) {
   const auto* p = reinterpret_cast<const uint8_t*>(&value);
   out.insert(out.end(),p,p+sizeof(value));
+  }
+
+void text(std::vector<uint8_t>& out, const std::string& v) {
+  append(out,uint16_t(v.size()));
+  out.insert(out.end(),v.begin(),v.end());
+  }
+
+// (Fix 1700) a mesh of one triangle with the header of eCResourceMeshComplex_PS::Read for these versions; 'part' given: only
+// the name of the file it is taken from
+std::vector<uint8_t> meshFile(uint16_t classVer, uint16_t baseVer, const std::string& part = {}, bool spoilt = false) {
+  std::vector<uint8_t> d{1,0,1,1,0,1};
+  text(d,"eCResourceMeshComplex_PS");
+  append(d,uint16_t(1)); append(d,uint8_t(0)); append(d,uint16_t(83)); append(d,uint16_t(83)); append(d,uint32_t(0));
+  append(d,uint16_t(0x1e)); append(d,uint32_t(0));
+  append(d,classVer); append(d,baseVer);
+  if(baseVer>0x16) append(d,uint32_t(0));
+  if(baseVer<0x1e) { append(d,uint16_t(2)); append(d,uint8_t(1)); }
+  append(d,1.f);
+  if(spoilt) append(d,uint16_t(7));
+  append(d,uint32_t(1));
+  if(!part.empty()) { text(d,part); return d; }
+  append(d,uint16_t(1)); append(d,uint32_t(466));
+  for(float f:{0.f,0.f,0.f,100.f,100.f,0.f}) append(d,f);
+  append(d,uint32_t(0));
+  text(d,"Barrier.xshmat");
+  append(d,uint32_t(2));
+  append(d,uint32_t(0)); append(d,uint16_t(1)); append(d,uint8_t(1)); append(d,uint32_t(3));
+  for(uint32_t k:{0u,1u,2u}) append(d,k);
+  append(d,uint32_t(1)); append(d,uint16_t(1)); append(d,uint8_t(1)); append(d,uint32_t(3));
+  for(float f:{0.f,0.f,0.f,100.f,0.f,0.f,0.f,100.f,0.f}) append(d,f);
+  return d;
+  }
+
+bool meshRead(const char* what, const std::vector<uint8_t>& d) {
+  try {
+    const auto m = g3::loadMesh(d,[](const std::string& f) { return f=="Part.xcmsh" ? meshFile(0x23,0x1e) : std::vector<uint8_t>{}; });
+    if(m.subMeshes.size()==1 && m.subMeshes[0].indices.size()==3 && m.subMeshes[0].material=="Barrier.xshmat" && m.lost==0 &&
+       m.bboxMax[1]==100.f) return true;
+    std::fprintf(stderr,"%s: %zu submeshes, lost %u\n",what,m.subMeshes.size(),unsigned(m.lost));
+    }
+  catch(const std::exception& e) { std::fprintf(stderr,"%s: %s\n",what,e.what()); }
+  return false;
   }
 
 std::vector<uint8_t> material(const std::vector<std::string>& images, bool indexed) {
@@ -173,5 +217,9 @@ int main() {
       return 1;
       }
     }
+  // (Fix 1700) the headers of the meshes, the newest one and the older ones
+  if(!meshRead("mesh 0x23/0x1e",meshFile(0x23,0x1e)) || !meshRead("mesh 0x22/0x1d",meshFile(0x22,0x1d)) ||
+     !meshRead("mesh 0x22/0x10",meshFile(0x22,0x10)) || !meshRead("mesh of a named part",meshFile(0x21,0x1e,"Part.xcmsh")) ||
+     !meshRead("mesh with an unknown header",meshFile(0x22,0x1d,{},true))) return 1;
   return 0;
   }

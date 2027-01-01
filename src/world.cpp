@@ -5665,7 +5665,7 @@ void World::addHeadPart(NpcChar& ch, const std::string& name, uint16_t headBone,
   auto data = vfs.read(g3::lowerName(meshName));
   if(data.empty()) { log += meshName + " missing; "; return; }
   g3::Mesh m;
-  try { m = g3::loadMesh(data); } catch(...) { log += meshName + " not read; "; return; }
+  try { m = g3::loadMesh(data,[&](const std::string& f2) { return vfs.read(g3::lowerName(f2)); }); } catch(...) { log += meshName + " not read; "; return; }
   // in the space of the model (about the height of the head) or of the bone of the head
   const bool local = m.bboxMax[1]<100.f;
   g3::Affine at;
@@ -11894,7 +11894,7 @@ const World::GpuMesh* World::mesh(const std::string& name) {
       else if(pre)
         m = std::move(*pre);
       else
-        m = g3::loadMesh(data);
+        m = g3::loadMesh(data,[&](const std::string& f2) { return vfs.read(g3::lowerName(f2)); });
       if(m.fileBoxOff>100.f && onLog && boxLogged<20) {
         ++boxLogged;
         onLog("mesh " + key + ": its vertices reach " + std::to_string(int(m.fileBoxOff)) + " cm out of the box in the file (box from the vertices)");
@@ -12445,7 +12445,7 @@ void World::addObject(Cell& cell, const std::string& name, const float* m, float
   if(name.empty())
     return;           // an entity with only a light or an effect
   const GpuMesh* gm = mesh(name);
-  if(gm==nullptr)
+  if(gm==nullptr || gm==barrier.mesh)          // (Fix 1700: the magic barrier is drawn and solid by itself, src/barrier.cpp)
     return;
   Instance in;
   in.mesh   = gm;
@@ -12953,7 +12953,7 @@ static void readMeshFiles(const g3::Vfs& vfs, const std::vector<std::string>& na
       }
     if(data.empty()) continue;
     g3::Mesh m;
-    try { m = g3::loadMesh(data); } catch(...) { continue; }
+    try { m = g3::loadMesh(data,[&](const std::string& f2) { return vfs.read(g3::lowerName(f2)); }); } catch(...) { continue; }
     for(auto& sm:m.subMeshes)
       readMaterialFiles(vfs,g3::lowerName(sm.material),known,done,f.files);
     f.meshes[key] = std::move(m);
@@ -12964,7 +12964,7 @@ static void readMeshFiles(const g3::Vfs& vfs, const std::vector<std::string>& na
       auto ld = vfs.read(lk);
       if(ld.empty()) continue;
       g3::Mesh lm;
-      try { lm = g3::loadMesh(ld); } catch(...) { continue; }
+      try { lm = g3::loadMesh(ld,[&](const std::string& f2) { return vfs.read(g3::lowerName(f2)); }); } catch(...) { continue; }
       for(auto& sm:lm.subMeshes)
         readMaterialFiles(vfs,g3::lowerName(sm.material),known,done,f.files);
       f.meshes[lk] = std::move(lm);

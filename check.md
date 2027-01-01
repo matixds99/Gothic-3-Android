@@ -259,6 +259,11 @@ Zasady:
 - Fix 1692 (kompiluje się, w grze nie sprawdzone): po zwycięstwie w Ardei ocalały ork wychodzi bramą i biegnie do Vengardu. Log:
   `flee: Vengard (Fix 1692…)` z długością drogi od obu bram, `ZS_Flee_GotoFleePoint to Vengard`. Gdy stoi po drodze: linia `held on the
   road to Vengard at X,Z`.
+- Fix 1702: gdy w logu `NO way to Vengard: away from Ardea instead`, ork ma uciec tam, a nie krążyć koło bram (kompiluje się, w grze nie sprawdzone).
+- Fix 1700–1701 (kompiluje się, w grze nie sprawdzone): test z 1.01 pokazał, że bariery nie było (`not found`, `bad header`), a orkowie nie mieli
+  drogi (`no way`). Log: `magic barrier (Fix 1696): … in g3_world_01_x…_cstat.node … drawn`, a gdy nie: `bad header (class …, base …)` z bajtami
+  nagłówka; `flee: Vengard … by the roads from the west gate of Ardea N m (… separate pieces of the roads, … gaps crossed)`; szubienica
+  `g3_object_gallows_01` bez `not loaded`. Wygląd i zachowanie: punkty Fix 1695 i 1696–1699 niżej.
 - Fix 1696–1699 (kompiluje się, w grze nie sprawdzone): bariera Vengardu – wygląd (porównać z PC), nie da się przejść, odrzut i efekt przy
   dotyku, runa teleportu do środka, czy ludzie w mieście nie stoją w jej ścianie. Log: `magic barrier (Fix 1696): … radius N`, `of N people of
   Vengard M start within its wall`, `magic barrier material … graph`, `touched it at … ZS_Stumble (StumbleR, carried back)`, `within its wall`.

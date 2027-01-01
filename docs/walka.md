@@ -760,7 +760,11 @@ z ruchu sprintu w plikach animacji). Punkty to współrzędne z ruchu, nie z dan
   **Nasze, życzenie użytkownika (Fix 1692, nie usuwać):** za bramą ork nie biega między punktami gry, tylko biegnie do
   Vengardu: `roadRoute` od bramy do środka miasta (`vangard`, środek ludzi z plików świata), sprint `_AI_Goto_Ext`. Z bram
   brana jest ta na trasie (dłuższa droga liczy się na minus). Poza zasięgiem bohatera (ROI) idzie po drodze z tą samą
-  prędkością bez kolizji. **Fix 1695:** droga kończy się przed barierą magiczną – środek i promień z granic jej modelu
+  prędkością bez kolizji. **Fix 1701:** cel to nie
+  środek miasta, tylko pierwsze miejsce dróg do 50 m przed barierą, osiągalne od bramy (drogi za barierą nie łączą się z zewnętrznymi);
+  przerwy między kawałkami dróg do 15, 40, 100 m na wprost (nasze).
+  **Nasze, życzenie użytkownika (Fix 1702, nie usuwać):** gdy drogi tam nie dochodzą, celem jest punkt dróg co najmniej 150 m od bramy,
+  najbliższy Vengardu; tam ork biega między miejscami do 50 m. **Fix 1695:** droga kończy się przed barierą magiczną – środek i promień z granic jej modelu
   (`G3_Myrtana_Vanguard_Magic_Barrier_01.xcmsh` w węźle `…Vangard_Magic_Barrier_01_SpG.node`), + `Thickness` 500 i nasze 500 cm.
   Stamtąd biega między miejscami wokół bariery: punkty ucieczki gry i punkty dróg do 50 m od niej, co najmniej 10 m od
   siebie; następne to jedno z czterech najbliższych od 10 m, z drogą omijającą barierę (gra brałaby zawsze najbliższe, więc
@@ -5228,6 +5232,8 @@ Kiedy silnik woła zdarzenia (`Game.dll`):
 
 **Port (Fix 1696–1699, `src/barrier.cpp`, `World::barrierTick`):**
 - `GetMaxExtend` to **połowa** najdłuższego boku: `eCAOTreeNode::Build` (`Engine.dll` 0x100f973e) dzieli nim pudełko na dwie części. Promień = połowa najdłuższego boku pudełka modelu w świecie.
+- Miejsce (Fix 1700): siatka `G3_Myrtana_Vanguard_Magic_Barrier_01.xcmsh` w komórce świata pod Vengardem (`_cstat.node`); plik
+  `g3_myrtana_city_vangard_magic_barrier_01_spg.node` to pozostałość edytora w starszym formacie.
 - Rysowanie: BlendMode 7 jak wodospady (dodawane przed krzywą tonów), przy `DisableLighting` własnym światłem. Graf materiału – w logu.
 - Kolizja: trójkąty modelu (siatki `.xnvmsh` port nie czyta). Zatrzymuje też pociski, kamerę i wzrok; które grupy fizyki gra tu liczy – nieodczytane. Kopuła nie jest podłożem.
 - Dotyk: `ZS_Stumble` bez napastnika = `StumbleR`, cofa od kierunku patrzenia na odległość z ruchu (bez połowienia z Fix 1519), efekt na dotykającym. Nasze: 30 cm zapasu, najwyżej raz na sekundę. Nieprzeniesione: zerowanie napastnika.

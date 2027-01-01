@@ -3454,6 +3454,7 @@ class World {
       std::vector<Float3>                 pos;
       std::vector<uint32_t>               idx, none;
       std::vector<Instance>               drawn;
+      const GpuMesh*                      mesh = nullptr;
       };
     MagicBarrier                       barrier;
     static constexpr uint16_t          kBarrierTri = 0xffff;       // Collision::dmg of its triangles
@@ -3467,6 +3468,7 @@ class World {
     void                               barrierTick(float dt, const Float3& heroPos, float heroYaw, bool god);
     struct VengardRun {
       bool                                tried = false, ok = false;
+      bool                                away = false;    // (Fix 1702) no way to Vengard: a place far from Ardea instead, its middle the centre
       Float3                              centre;
       float                               radius = 0;      // of the barrier
       float                               edge = 0;        // nobody nearer to the middle than this
@@ -3474,6 +3476,7 @@ class World {
       std::array<float,2>                 len = {-1.f,-1.f};
       std::vector<Float3>                 spots;
       };
+    bool                               vengardRoads(const Float3& gate, std::vector<Float3>& way, std::vector<char>& reached, bool& away, std::string& how);   // (Fix 1701)
     VengardRun                         vengardRun;
     bool                               vengardLook();
     bool                               vengardPick(Npc& n);
