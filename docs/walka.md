@@ -4590,6 +4590,19 @@ nieużywane), `0x101074cc` = 360. Port czyta je w czasie działania (`scriptdll:
 - `Entity::Decay` (broń Demona): wywołuje wirtualne `Decay` encji, które przestawia zbiory właściwości na zanikanie bez licznika czasu -
   port usuwa broń od razu.
 - `ZS_FetchWeapon`: NPC idzie po upuszczoną broń zwykłym krokiem i ją podnosi (limit 40 s jest nasz).
+
+### Dobijanie leżącego (Fix 1740–1741)
+
+- `_AI_FinishingAttack` (0x10041400): akcja 15, `AniState` 4 (`Parade`), fazy `Raise`, `Hit`, `Recover`. Nazwę ruchu składa `GetAniName`; gdy
+  pliku nie ma, `sAICombatMoveStart` (0x1016abb0) próbuje tylko kierunku `Fwd`, potem `AddMissingAnimation` i faza przepada. Para 1H i pochodnia mają
+  pliki tylko `Hit` i `Recover`. **[wniosek z nagrania]** Jedna broń 1H też nie ma `Raise`: zamach jest w samym `Hit`, a `Raise` portu był oburęczny.
+- `OnAI_FinishingAttack` (0x10041900) działa od fazy `Hit`; gdy `StateTime` > 1,2 s (0x101077a0), a cel ma `AIMode` 8: efekt `eff_col_wh_03_me_fl` na broni,
+  `FullStop` celu, cel bez `CurrentTarget`, napastnik jako `CurrentAttacker`, powiadomienie widzących (0x10032720), zadanie `ZS_Dead`.
+- `ZS_Dead` (0x1001b770) gra `_AI_Die` w stanie, w którym postać jest, więc leżący nie wstaje. Port: `LieKnockDown_…_Die_Begin`; dla `LieKnockOut` i `LiePiercedKO`
+  zostaje poza leżenia (**[zgad]**: ich ruch umierania nieodczytany).
+- Krok 200 cm z nazwy `Hit` idzie do celu (`EnableCombatMovementFromSPU` 0x100ea0c0) i staje przy zetknięciu z nim, także martwym (+0x394). Port staje
+  `lungeStopGap` (10 cm, nasze) przed obrysem ciała.
+
 ## Ruchy specjalne w SI NPC (Fix 769)
 
 `FAI_Active` (0x1004ee00) zwraca także ruchy 6 (`SimpleWhirl`), 10 (`WhirlAttack`), 11 (`PierceAttack`), 14 (`HackAttack`),

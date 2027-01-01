@@ -416,6 +416,7 @@ void CombatSystem::enter(Fighter& f, State s, const MoveData* m, bool loop) {
     }
   f.carryTotal = f.carryDone = 0;
   f.carryEase  = false;
+  f.carryLeft  = -1.f;
   if(f.anim) f.anim->play(f.move ? f.move->clip : -1,(f.move ? f.move->rate : 1.f)*rate,loop);
   }
 
@@ -449,6 +450,7 @@ bool CombatSystem::startAction(Fighter& f, Action a) {
           ", rate " + std::to_string(f.rate));
     f.action = a;
     f.struck.clear();
+    f.finishDone = false;
     f.spared.clear();
     f.bladePrev = false; f.offPrev = false;
     ++f.attackInstance;            // a new swing: its blade is not swept from the last one
@@ -833,6 +835,7 @@ void CombatSystem::carry(Fighter& f, float dt) {
         step = std::min(step,std::max(0.f,room));
         }
       }
+  if(f.carryLeft>=0.f) { step = std::min(step,f.carryLeft); f.carryLeft -= step; }
   f.moveAcc = f.moveAcc+f.carryDir*step;          // moved with the push in one step (commitMove)
   f.carryDone += step;
   }
@@ -1175,14 +1178,23 @@ void CombatSystem::strikes(Fighter& f) {
   // is finished off (FUN_10032720 - read as the kill); a foe on his feet is not touched by it. The target: the
   // fighter's own, else the nearest downed one in reach before it
   if(f.action==Action::FinishingAttack) {
-    if((f.blowT>tuning_.finishKillAfter || f.t>=f.dur*0.9f) && f.body && f.struck.empty()) {
+    if((f.blowT>tuning_.finishKillAfter || f.t>=f.dur*0.9f) && f.body && !f.finishDone) {
+      f.finishDone = true;
       Fighter* victim = downedFoe(f,false);
       f.struck.insert(victim ? victim->id : kNone);
       if(victim) {
         log("fight: " + f.data.name + " FinishingAttack kills " + victim->data.name + " lying down (OnAI_FinishingAttack 0x10041900, FUN_10032720)");
+        // (Fix 1740) the step of the blow (200 cm in the name of the Hit) still ends at the body it killed: the engine holds
+        // the one striking as long as he touches his target, dead too (ProcessControledTranslation 0x100e2410, +0x394).
+        // Before, he slid over it and struck the ground behind it
+        Vec3 apart;
+        f.carryLeft = victim->body ? std::max(0.f,bodyGap(outlineOf(f.data,*f.body),outlineOf(victim->data,*victim->body),apart)-tuning_.lungeStopGap) : 0.f;
+        const Vec3 at = blade ? b : victim->body ? victim->body->position() : f.body->position();
+        const FighterId dead = victim->id;
         victim->res.setHp(0);
         die(*victim,f.id);
         f.target = kNone;
+        events_.onFinished(f.id,dead,at);
         }
       else log("fight: " + f.data.name + " FinishingAttack: no foe lying down in reach");
       }
@@ -1955,11 +1967,12 @@ void CombatSystem::stagger(Fighter& f, Reel r, const Vec3& dir, char side, bool 
   }
 
 void CombatSystem::die(Fighter& f, FighterId killer) {
+  f.diedLying = f.state==State::KnockDown && f.lieKind>=0 && f.knockDownPhase==1;      // (Fix 1741)
   f.action = Action::None;
   f.in.clear();
   f.comboInput.clear();
   f.in.releaseBlock();
-  enter(f,State::Dead,&f.moves.fall);
+  enter(f,State::Dead,f.diedLying && f.moves.dead.valid ? &f.moves.dead : &f.moves.fall);
   events_.onDeath(f.id,killer);
   }
 
@@ -2028,6 +2041,7 @@ FighterView CombatSystem::view(FighterId id) const {
   v.push = f->kb.vel;
   v.lieKind = f->lieKind;
   v.downPhase = f->knockDownPhase;
+  v.diedLying = f->state==State::Dead && f->diedLying;
   return v;
   }
 

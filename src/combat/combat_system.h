@@ -43,6 +43,7 @@ struct FighterView {
   bool      token = true;            // may strike now (the tokens of attacking); false: keep distance, circle
   Vec3      push;                    // the push going on (cm/s)
   int       lieKind = -1;            // (Fix 1655) down: 0 LieKnockDown, 1 LieKnockOut, 2 LiePiercedKO, -1 sitting
+  bool      diedLying = false;       // (Fix 1741) dead: killed while it lay
   int       downPhase = 0;           // (Fix 1655) down: 0 falling, 1 lying, 2 and 3 getting up
   };
 
@@ -187,6 +188,9 @@ class CombatSystem {
       Vec3             carryDir;
       float            carryTotal = 0, carryDone = 0;
       bool             carryEase = false;
+      float            carryLeft = -1.f;       // (Fix 1740) cm the step may still carry it, -1 no limit
+      bool             finishDone = false;     // (Fix 1740) the FinishingAttack has struck
+      bool             diedLying = false;      // (Fix 1741) killed while it lay
       int              knockDownPhase = 0; // 0 down, 1 held on the ground, 2 getting up, 3 getting up with a blow, 4 (Fix 1397) the stumble before ZS_PiercedKO
       FighterId        lastAttacker = kNone;
       float            sinceFought = 99.f; // since it last struck or was struck (the HUD, the music)

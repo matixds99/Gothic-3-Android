@@ -2332,6 +2332,7 @@ class World {
       float                                 fallU = 0;        // (Fix 1501) 0..1 of the fall (1: on the ground)
       Float3                                fallPush{};       // (Fix 1501) the throw of its body by the killing blow (cm/s, world)
       Float3                                fallDir{};        // (Fix 1501) the way the blow went (world, flat)
+      int                                   deathLie = -1;      // (Fix 1741) killed lying: 0 LieKnockDown, 1 LieKnockOut, 2 LiePiercedKO
       int                                   fallLogged = 0;
       float                                 fallThrown = 0;   // (Fix 1502) cm so far
       bool                                  musclesOn = false; // (Fix 1503) its ragdoll from the blow, held by its fall motion

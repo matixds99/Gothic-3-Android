@@ -9644,7 +9644,7 @@ void World::updateNpcs(const Float3& hero, float dt, uint8_t frame) {
     // a new sword fight is being made.)
     if(n.hitReq==2 && !n.down()) {
       n.hitReq = 0; n.knocked = n.knockedInCombat = false; n.deathPierced = false; n.knockPhase = 0; n.knockTimer = 0;
-      n.fight = 5; n.fightT = 0;
+      n.fight = 5; n.fightT = 0; n.deathLie = -1;
       }
     if(n.fight!=0 && n.fight!=1 && !n.down()) { n.fight = 0; c.cur = 0; c.t = 0; c.rag = {}; n.musclesOn = false; }   // (Fix 1510) alive again
     if(fs && n.down() && dt>0) {
@@ -9661,6 +9661,14 @@ void World::updateNpcs(const Float3& hero, float dt, uint8_t frame) {
         else if(c.cur==pFall && pFall>=0) { if(c.t>=mdur(pFall)) n.fight = 6; }
         else { c.cur = pStum>=0 ? pStum : pFall; c.t = 0;
                if(onLog) onLog("ZS_PiercedDead " + n.e.name + ": " + (pStum>=0 ? "PierceStumble, " : "") + (pFall>=0 ? "LiePiercedDead" : "the fall of dying") + " (Fix 1465)"); }
+        }
+      else if(n.fight==5 && n.deathLie>=0) {
+        // (Fix 1741) killed lying (FinishingAttack): ZS_Dead (0x1001b770) -> _AI_Die in the state it is in, so
+        // LieKnockDown_..._Die_Begin at once. Before, it stood up in one frame and fell a second time. The other two ways
+        // of lying: it stays in the pose it lies in (their own Die is not read)
+        if(n.deathLie>0 || fs->die<0) n.fight = 6;
+        else if(c.cur!=fs->die) { c.cur = fs->die; c.t = 0; n.fallPush = {}; n.fallDir = {}; }
+        else if(c.t>=mdur(fs->die)) n.fight = 6;
         }
       else if(n.fight==5) {
         // (Fix 1501, ours - asked for) the killed body thrown back by the force of the blow (the game: the impulse of
@@ -9741,6 +9749,7 @@ void World::updateNpcs(const Float3& hero, float dt, uint8_t frame) {
       int last = fs->die>=0 ? fs->die : fs->fall;
       // (Fix 1465) killed from behind: lying as LiePiercedDead ends (ZS_Dead_Loop)
       if(n.deathPierced && fs->moves.piercedDeadFall.valid) last = fs->moves.piercedDeadFall.clip;
+      if(n.deathLie>0 && fs->moves.lie[size_t(std::min(n.deathLie,2))].hold.valid) last = fs->moves.lie[size_t(std::min(n.deathLie,2))].hold.clip;   // (Fix 1741)
       if(last>=0) { c.cur = last; c.t = motions[size_t(last)]->duration; }
       else if(fs->dead>=0) { c.cur = fs->dead; c.t = 0.f; }
       }

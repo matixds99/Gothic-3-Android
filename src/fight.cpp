@@ -163,6 +163,7 @@ combat::MoveSet World::fightMoves(const std::string& k, const std::vector<std::u
   {
     static const char* names[5] = {"pierceattack","hackattack","twirlattack","whirlattack","finishingattack"};
     int found = 0;
+    std::string specialLog;
     for(int i=0; i<5; ++i) {
       std::vector<std::string> pre;
       for(auto& w:ws) {
@@ -177,12 +178,29 @@ combat::MoveSet World::fightMoves(const std::string& k, const std::vector<std::u
         return v;
         };
       auto& b = ms.special[size_t(i)];
-      b.raise   = data(first(phase("raise")));
-      b.hit     = data(first(phase("hit")),true);
-      b.recover = data(first(phase("recover")));
-      if(b.hit.valid) ++found;
+      // (Fix 1740) the Raise and the Recover of the same name as the Hit: the engine asks for them by GetAniName (the
+      // actor, the state, both hands, the pose, the action) and a file missing is no command (AddMissingAnimation) - never the
+      // one of another weapon. Before, the 1H FinishingAttack, whose Hit has its own raising of the blade and which has no
+      // Raise, got a two-handed one before it: the blow lasted a second too long and the foe died a second before the thrust
+      std::string hitName;
+      b.hit = data(first(phase("hit"),&hitName),true);
+      const auto at = hitName.find("_hit_n_");
+      auto sameName = [&](const char* ph, std::string& name) {
+        if(!b.hit.valid || at==std::string::npos) return combat::MoveData();
+        return data(first({hitName.substr(0,at)+"_"+ph+"_n_fwd_"},&name));
+        };
+      std::string raiseName, recoverName;
+      b.raise   = sameName("raise",raiseName);
+      b.recover = sameName("recover",recoverName);
+      if(b.hit.valid) {
+        ++found;
+        auto part = [](const combat::MoveData& m, const std::string& name) {
+          return m.valid ? name + " " + std::to_string(int(m.duration*1000.f)) + " ms" : std::string("none"); };
+        specialLog += std::string("\n  ") + names[i] + ": Raise " + part(b.raise,raiseName) + ", Hit " + part(b.hit,hitName) + ", Recover " +
+                      part(b.recover,recoverName) + " (Fix 1740)";
+        }
       }
-    log += k+": special attacks with a motion: "+std::to_string(found)+"/5 (Pierce, Hack, SimpleWhirl, Whirl, Finishing)\n";
+    log += k+": special attacks with a motion: "+std::to_string(found)+"/5 (Pierce, Hack, SimpleWhirl, Whirl, Finishing)"+specialLog+"\n";
     }
   // the Recovers by the pose they begin in, as written (P1, P10, P22...) and the side: the engine names the Recover
   // after a Hit by the end pose of the Hit (sAICombatMoveStartRecover)
@@ -1843,6 +1861,12 @@ struct World::FightImpl : combat::ICombatWorldQuery, combat::ICombatEvents {
       n.knockPhase = 0;
       n.knockTimer = 0;
       n.hp = 0; n.fight = 5; n.fightT = 0; n.fClip = -1;      // the dying of World: fall, dying on the ground, lying
+      // (Fix 1741) killed lying (FinishingAttack): it dies as it lies, no second fall from standing
+      const auto v = cs->view(victim);
+      n.deathLie = v.diedLying ? std::max(0,v.lieKind) : -1;
+      if(n.deathLie>=0 && w.onLog)
+        w.onLog("fall: " + nameOf(victim) + " killed lying (" + (n.deathLie==0 ? "LieKnockDown" : n.deathLie==1 ? "LieKnockOut" : "LiePiercedKO") +
+                "): no fall from standing (ZS_Dead 0x1001b770, _AI_Die in the state it is in, Fix 1741)");
       gone.push_back(victim);
       // its LastFightTimestamp: the time it died (Respawn 0x100ac3c0 counts from it - Fix 848)
       n.deathStamp = std::max(0.2f,w.playingHours);
@@ -1853,6 +1877,11 @@ struct World::FightImpl : combat::ICombatWorldQuery, combat::ICombatEvents {
       else if(auto* ks = slotOf(killer)) k = int(ks->npc);
       w.killedNow.emplace_back(s->npc,k);
       }
+    }
+  // (Fix 1740) OnAI_FinishingAttack (0x10041900): eff_col_wh_03_me_fl on the weapon as the lying foe dies
+  void onFinished(combat::FighterId by, combat::FighterId victim, const combat::Vec3& point) override {
+    const bool fx = w.startEffect("eff_col_wh_03_me_fl",fv(point),"FinishingAttack of " + nameOf(by) + " on " + nameOf(victim) + ", OnAI_FinishingAttack");
+    if(!fx && w.onLog) w.onLog("fx: no eff_col_wh_03_me_fl for the FinishingAttack (Fix 1740)");
     }
   // ZS_Unconscious_End (0x10027360): the viewer says its line (OhMyHead / NextTimeYoureInForIt) after this frame
   void onWokeUp(combat::FighterId who, combat::FighterId attacker) override {

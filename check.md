@@ -11,6 +11,10 @@ Zasady:
 
 ## Postacie i walka
 
+- Fix 1740–1741 (kompiluje się, w grze nie sprawdzone): dobić leżącego orka i człowieka jedną bronią, dwuręczną i dwiema. Jeden ruch z pchnięciem w ciało, przeciwnik ginie w chwili pchnięcia i nie
+  wstaje. Log przy starcie: `FinishingAttack: Raise … Hit … ms, Recover … (Fix 1740)` (czy 1H naprawdę nie ma `Raise`); w walce `killed lying (LieKnockDown)`, `FinishingAttack of … OnAI_FinishingAttack`.
+  Potwierdzić plikami `*FinishingAttack*.xmot` pozę startu `Hit` i chwilę pchnięcia (1,2 s).
+  Ta sama reguła zmienia `Raise`/`Recover` `PierceAttack`, `SimpleWhirl` i `WhirlAttack`: obejrzeć je z jedną bronią, dwuręczną i u orków.
 - Fix 1713 (kompiluje się, w grze nie sprawdzone): ognik w domu, na podwórku i w Reddock niczego nie bierze; poza osadą, siarkę w kopalni i rośliny na
   dworze bierze dalej. Log: `wisp: leaves <rzecz>, someone's: in the room … / where <kto> sleeps (… cm)`. Czy nie zostawia za dużo (podwórka miast).
 - ~~Fix 1714: skrobanie pióra przy ukończonym zadaniu~~ – odrzucone przez użytkownika, usunięte w Fix 1715.
@@ -251,7 +255,7 @@ Zasady:
 - ~~Fix 1368, części postaci fabularnych~~ (log 21.12: 553 postacie z częściami, Hamlar i bohater dobrze na zrzutach): w logu `people of the story (sysdyn): N with their parts …` – Lares, Marius, Hamlar,
   Harek… z `head`/`hair`/`beard`; zrzut ich twarzy z bliska; czy nikt nie dostał cudzych włosów (tak było w Fix 104).
 - ~~Fix 1369, Gotha: `Gotha_Hang` / `Gotha_Patrol_Down` leżą martwi; kobiece ciało z męską głową~~ – wyjaśnione (log 1.01.2027): to punkty, nie ludzie. Usunięte w Fix 1739.
-- Fix 1739 (kompiluje się, w grze nie sprawdzone): w Gocie nie ma tej postaci; w logu obie nazwy na liście `entities without gCNPC_PS`. Stary zapis wczytuje się z tymi samymi poległymi.
+- ~~Fix 1739~~ (potwierdzone: „Z Gotha naprawione”): w Gocie nie ma tej postaci; w logu obie nazwy na liście `entities without gCNPC_PS`. Stary zapis wczytuje się z tymi samymi poległymi.
 - ~~Szare oczy (Fix 1370)~~ (zrzuty 21.12: oczy dobre; materiał oczu bez odczytanych źródeł, 0,55 zostaje): obrazek oczu ciemny (biel 0,41) × nasze 0,55 – w linii `head pixels … eyes` źródła `Diffuse` /
   `SelfIllumination` / `Specular` materiału `G3_Animation_Head_Eyes_01`; potem zdecydować o 0,55.
 - ~~Szare oczy bez tęczówki: linie `head pixels … eyes: … iris …` i `head pixels … transparent texels …, BlendMode …` z logu,

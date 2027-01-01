@@ -100,6 +100,7 @@ class ICombatEvents {
     virtual void onStagger(FighterId, Reel, const Vec3& /*dir*/) {}
     virtual void onResourcesChanged(FighterId, float /*hp*/, float /*hpMax*/, float /*sp*/, float /*spMax*/) {}
     virtual void onDeath(FighterId /*victim*/, FighterId /*killer*/) {}
+    virtual void onFinished(FighterId /*by*/, FighterId /*victim*/, const Vec3& /*point*/) {}   // (Fix 1740) FinishingAttack kills one lying
     virtual void onEnemyKilled(FighterId /*victim*/, int /*xpReward*/) {}  // killed by the hero (GiveXP)
     virtual void onKill(const HitEvent&) {}                               // the killing blow (any killer)
     virtual void onKnockedOut(const HitEvent&) {}                         // down unconscious (ZS_Unconscious)

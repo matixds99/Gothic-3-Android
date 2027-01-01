@@ -2275,6 +2275,31 @@ int main() {
     f1.run(1.5f);
     expect(f1.ev.deaths==1 && f1.cs.resources(otherId)->hp()==200.f,
            "FinishingAttack stays on the fallen foe even with a standing target in front");
+    {
+      // (Fix 1740/1741) the finishing thrust of the files: only a Hit (200 cm in its name). It kills at 1.2 s of the blow,
+      // he stays before the body - also after it is dead - and the one lying dies as it lies
+      MoveSet lm; lm.sitDown.valid = lm.sitUp.valid = true;
+      lm.lie[0].fall.valid = true; lm.lie[0].fall.duration = 0.5f;
+      lm.lie[0].hold.valid = true; lm.lie[0].hold.duration = 1.f;
+      lm.lie[1] = lm.lie[0];
+      MoveSet hm; auto& fb = hm.special[4];
+      fb.hit.valid = true; fb.hit.duration = 2.4f; fb.hit.moveLength = 200.f;
+      Duel g(100,80.f,false,lm,false,hm);
+      g.cs.missileHit(g.hero,g.orc,blunt,1.f,false,Vec3{0,100,120},Vec3{0,0,1});
+      g.run(1.f);
+      const auto before = g.cs.view(g.orc);
+      expect(before.unconscious && before.downPhase==1 && before.lieKind>=0,"Fix 1741: the foe lies unconscious");
+      g.cs.input(g.hero,Action::FinishingAttack);
+      g.run(1.1f);
+      expect(g.ev.deaths==0,"Fix 1740: the foe lives until the thrust (1.2 s, 0x101077a0)");
+      g.run(0.2f);
+      expect(g.ev.deaths==1 && g.cs.view(g.orc).diedLying,"Fix 1741: killed lying - no fall from standing");
+      const float z1 = g.hb.p.z;
+      g.run(1.5f);
+      std::printf("  he stands at %.0f, %.0f after, the body at %.0f\n",z1,g.hb.p.z,g.ob.p.z);
+      expect(g.hb.p.z<g.ob.p.z-30.f,"Fix 1740: the step of the thrust ends at the body, he does not slide over it");
+      expect(g.ev.logged("no foe lying down in reach")==0,"Fix 1740: one thrust strikes once");
+    }
     f2.cs.input(f2.hero,Action::FinishingAttack); f2.run(1.5f);
     expect(f2.ev.deaths==0 && f2.cs.resources(f2.orc)->hp()==5000.f,"FinishingAttack does nothing to one on his feet");
     // the touch mapping: the attack key held with the parade -> PierceAttack (a 1H weapon)
