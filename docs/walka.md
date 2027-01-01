@@ -662,6 +662,11 @@ Port (Fix 562): `Viewer::takeItem` po podniesieniu woła `SendPerceptionTakeItem
 `crimesUpdate` – nasze). Log: `theft: SendPerceptionTakeItem It_… (Script_Game.dll): room … ; did: […]` i
 `crime: Theft of … in …, seen by N; count …, level …`. Port nie miał wcześniej kradzieży.
 
+**Co wolno wziąć (Fix 1684):** tylko powyższe reguły; sam dach nic nie znaczy. Strefa = `Entity::GetIndoorOwnerZone` (Script.dll
+0x10019510) w miejscu bohatera: `gCAIZone_PS` typu 1 (wnętrze), `SecurityLevel` > 0, istniejący właściciel. `FUN_1000af20` (strefa
+licznika `FUN_10060930`) to ta sama funkcja, więc licznik miasta też rośnie tylko w pokojach. Kopalnia pod Geldern i domy Reddock takich
+stref nie mają. Konsola: `theft [metry]`.
+
 **Źródła kradzieży (Fix 583–584):** w `Script_Game.dll` przestępstwo kradzieży powstaje przez:
 - `SendPerceptionTakeItem` (0x10032840) – woła ją `PS_Normal_Take` (0x10082240, podnoszenie, także złota) i
   `MagicTelekinesis` (0x10056170); port: `Viewer::takeItem` → `theftPerception`;

@@ -57,6 +57,7 @@ const ConCommand kCommands[] = {
   {"scripts","[początek] [all]",      "funkcje skryptu: zrobione (all: także te z DLL, jeszcze nie zrobione)"},
   {"later",  "<ms> <Funkcja> [arg]",  "funkcja skryptu gry po czasie (jak opóźnione wywołania NB)"},
   {"test",   "[scenarios|raid|calm|quicksave|rune|campfire|perception|dual] [postać] | story [here] | dialogs", "testy scenariuszy na kopii gry (scenarios.txt); story: przejście fabuły bez grania (story.txt); dialogs: tester rozmów - utracone rozmowy i jak kończą się zadania (dialogs.txt)"},
+  {"theft",  "[metry]",              "co wokół wolno wziąć, a co jest cudze (pokoje z właścicielem z plików gry; domyślnie 30 m)"},
   {"clear",  "",                      "czyści konsolę"},
 };
 
@@ -283,6 +284,40 @@ void Viewer::conExec(const std::string& line) {
       conPrint("give " + (t!=nullptr ? t->name : std::string("It_Gold")) + " x " + std::to_string(int(n)) + ", ma teraz " +
                std::to_string(itemCount(t!=nullptr ? t->name : std::string("It_Gold"))),2);
       }
+    }
+  else if(cmd=="theft") {
+    // (Fix 1684) what the game itself would call a theft here: IsBotheredByPlayerTheftOf (Script_Game.dll 0x10030840) minds a thing
+    // only in an indoor room with an owner and a SecurityLevel (GetIndoorOwnerZone). The game looks at the room of the hero, who
+    // stands beside the thing; here the room of the thing
+    float m = 30.f;
+    if(!arg(1).empty() && (!num(arg(1),m) || m<1.f)) m = 30.f;
+    m = std::min(m,200.f);
+    auto roomOf = [&](const Float3& p) -> std::string {
+      const long z = world->indoorOwnerZoneAt(p);
+      const auto* r = z>=0 ? world->ownerZone(size_t(z)) : nullptr;
+      if(r==nullptr || r->security<=0 || r->owner.empty()) return {};
+      return r->owner + (r->city.empty() ? std::string() : " (" + r->city + ")") + ", ochrona " + std::to_string(r->security);
+      };
+    std::map<std::string,std::map<std::string,int>> owned;
+    std::map<std::string,int> open;
+    int nOwned = 0, nOpen = 0;
+    for(auto& f:world->itemsNear(heroPos,m*100.f,true,1500.f)) {
+      const auto* t = world->focusTemplate(f);
+      if(t==nullptr) continue;
+      const std::string room = g3::rules::theftExempt(t->name,world->itemDropped(f)) ? std::string() : roomOf(f.pos);
+      if(room.empty()) { ++open[f.title]; ++nOpen; }
+      else             { ++owned[room][f.title]; ++nOwned; }
+      }
+    auto list = [](const std::map<std::string,int>& l) {
+      std::string s;
+      for(auto& [n,k]:l) s += (s.empty() ? "" : ", ") + n + (k>1 ? " x" + std::to_string(k) : std::string());
+      return s;
+      };
+    const std::string here = roomOf(heroPos);
+    conPrint(here.empty() ? std::string("tu, gdzie stoisz: wolno brać (żaden pokój z właścicielem)") : "tu, gdzie stoisz: cudzy pokój - " + here,here.empty() ? 2 : 3);
+    conPrint("wolno wziąć w promieniu " + std::to_string(int(m)) + " m: " + std::to_string(nOpen) + (open.empty() ? std::string() : " - " + list(open)),2);
+    conPrint("cudze: " + std::to_string(nOwned),nOwned>0 ? 3 : 2);
+    for(auto& [room,l]:owned) conPrint("  " + room + ": " + list(l),3);
     }
   else if(cmd=="xp") {
     float n = 0;

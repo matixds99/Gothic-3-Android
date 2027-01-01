@@ -4606,12 +4606,18 @@ void Viewer::takeItem(const World::Focus& what) {
   g3::ItemTemplate it;
   bool dropped = false;
   const Float3 at = what.pos;
+  // (Fix 1685) the hero picks up himself what the wisp beside him left: why, for the log
+  std::string left;
+  if(world!=nullptr && wisp.shown && what.valid)
+    left = wispLeaves(what,Float3{wisp.pos.x,wisp.pos.y+135.953f,wisp.pos.z},2000.f);
   if(world==nullptr || !world->takeItem(what,it,&dropped))
     return;
+  if(wisp.shown && world->onLog)
+    world->onLog("wisp: the hero took " + it.name + " himself; the wisp " + (left.empty() ? std::string("would have taken it (another thing was nearer)") : "left it: " + left) + " (Fix 1685)");
   // PS_Normal_Take (0x10082240): an item other than It_Bradley_SlaveList counts as a theft (FUN_10060930, amount 1:
   // in an AI zone with a SecurityLevel), then SendPerceptionTakeItem, then _AI_TakeItem
   if(g3::lowerName(it.name)!="it_bradley_slavelist")
-    theftCount(1,"PS_Normal_Take " + it.name,-1,true,theftPlant(it.name));
+    theftCount(1,"PS_Normal_Take " + it.name,-1,true);
   theftPerception(it,at,dropped);
   addTaken(it,"taken");
   aiTakeItemEquip(it);
@@ -4774,7 +4780,12 @@ void Viewer::wispUpdate(float dt) {
         float len = step, t = 0;
         Float3 n;
         const Float3 at{w.pos.x,w.pos.y+75.f,w.pos.z};
-        if(world->raycast(at,dir,step+25.f,t,&n)) {
+        const bool met = world->raycast(at,dir,step+25.f,t,&n);
+        // (Fix 1685, ours) what is lower than the middle of its body, from where it saw the thing (a fence, a table, a crate):
+        // over it. Before it slid along it and gave up after 2 s
+        float t2 = 0;
+        if(met && !world->raycast(origin(),dir,step+25.f,t2)) w.over = 0.35f;
+        else if(met) {
           n.y = 0;
           const float nl = n.length();
           if(nl>0.01f) {
@@ -4812,17 +4823,21 @@ void Viewer::wispUpdate(float dt) {
       world->onLog(std::string("wisp: put behind the hero (0x10010d90: ") + (far>kLeash ? std::to_string(int(far)) + " cm from him" : "2 s without moving") +
                    (w.kind!=0 ? ", left: " + (w.kind==1 ? w.itemName : world->npcEntity(w.body)) : std::string()) + ")");
     // [nasze] the thing it could not reach is not looked at for 30 s (the mod goes for it again at once)
-    if(w.kind!=0) { w.skip = w.goal; w.skipT = 30.f; }
+    // (Fix 1685) each of them, not the last one alone: with two such things it went from one to the other and took nothing
+    if(w.kind!=0) w.skips.push_back(Wisp::Skip{w.goal,heroPos,30.f});
     drop();
     behindHero();
     }
-  w.skipT = std::max(0.f,w.skipT-dt);
+  for(auto& s:w.skips) s.t -= dt;
+  w.skips.erase(std::remove_if(w.skips.begin(),w.skips.end(),[&](const Wisp::Skip& s) { return s.t<=0.f || (s.hero-heroPos).length()>500.f; }),w.skips.end());
+  w.over = std::max(0.f,w.over-dt);
+  w.lift = std::clamp(w.lift+(w.over>0.f ? 1.f : -1.f)*kSpeed*0.5f*dt,0.f,70.f);
   // the light: S_FISTRUN of OGNIKKING_G2 moves its only bone up and down between 64 and 87 cm over the ground, 50 frames at
   // 25 a second (top at frame 14, bottom at 37)
   w.anim = std::fmod(w.anim+dt*25.f,50.f);
   const float f = w.anim<14.f ? w.anim+50.f : w.anim;            // 14 .. 64
   const float c = f<37.f ? std::cos((f-14.f)/23.f*3.14159265f) : -std::cos((f-37.f)/27.f*3.14159265f);
-  Float3 shown{w.pos.x,w.pos.y+75.75f+11.65f*c,w.pos.z};
+  Float3 shown{w.pos.x,w.pos.y+75.75f+11.65f*c+w.lift,w.pos.z};
   // [nasze] never nearer the camera than 1.5 m (Fix 992: a light a few cm from the lens filled the screen)
   {
     const Float3 v = shown-camPos;
@@ -4841,20 +4856,15 @@ void Viewer::wispUpdate(float dt) {
 // 0x10010120: the thing the wisp goes for
 void Viewer::wispSearch(const Float3& from, float range) {
   auto& w = wisp;
-  auto skipped = [&](const Float3& p) { return w.skipT>0.f && (p-w.skip).length()<30.f; };
+  auto skipped = [&](const Float3& p) {
+    for(auto& s:w.skips) if((p-s.at).length()<30.f) return true;
+    return false;
+    };
   float best = range;
   // the items (those lying in the world and those dropped); it has to see them (0x7418e0, a free line)
   for(auto& f:world->itemsNear(from,range,true)) {
     const float d = (f.pos-from).length();
-    if(d>=best || skipped(f.pos)) continue;
-    const auto* t = world->focusTemplate(f);
-    if(t==nullptr || !wispWants(*t)) continue;
-    if(!((settings.wispTake>>8)&1)) {
-      const long z = world->ownerZoneAt(f.pos);
-      const auto* zz = z>=0 ? world->ownerZone(size_t(z)) : nullptr;
-      if(zz!=nullptr && zz->security>0) continue;             // someone's room: only with "Zbiera z pomieszczeń"
-      }
-    if(!world->focusVisible(from,f.pos+Float3{0,15.f,0})) continue;
+    if(d>=best || !wispLeaves(f,from,range).empty()) continue;
     best = d; w.kind = 1; w.goal = f.pos; w.itemName = f.title;
     }
   // the bodies (TakeDead), dead or unconscious (0x736740 / 0x736750), with something on them
@@ -4867,6 +4877,26 @@ void Viewer::wispSearch(const Float3& from, float range) {
       best = d; w.kind = 2; w.body = i; w.goal = p; w.itemName.clear();
       }
     }
+  }
+
+// (Fix 1685) why the wisp at `from` leaves an item; empty: it goes for it. 0x10010120: the options (gEItemCategory), not in
+// someone's room (the option "Zbiera z pomieszczeń"; indoor rooms alone, as GetIndoorOwnerZone - before, the owned streets and
+// yards of a town too), a free line to it with the item itself left out (0x7418e0 is asked with the item)
+std::string Viewer::wispLeaves(const World::Focus& f, const Float3& from, float range) const {
+  const auto* t = world->focusTemplate(f);
+  if(t==nullptr) return "no template";
+  if(!wispWants(*t)) return "its option is off (category " + std::to_string(t->category) + ", UseType " + std::to_string(t->useType) + ")";
+  const float d = (f.pos-from).length();
+  if(d>range) return std::to_string(int(d)) + " cm away, over " + std::to_string(int(range));
+  for(auto& s:wisp.skips)
+    if((f.pos-s.at).length()<30.f) return "it could not get there " + std::to_string(int(30.f-s.t)) + " s ago";
+  if(!((settings.wispTake>>8)&1)) {
+    const long z = world->indoorOwnerZoneAt(f.pos);
+    const auto* zz = z>=0 ? world->ownerZone(size_t(z)) : nullptr;
+    if(zz!=nullptr && zz->security>0) return "in the room " + zz->name + " of " + zz->owner + ", the option of the rooms is off";
+    }
+  if(!world->itemVisible(from,f)) return "no free line to it from " + std::to_string(int(d)) + " cm";
+  return {};
   }
 
 // 0x10010590: the item, or everything the body does not wear, to the hero; each told by 0x1000fa00

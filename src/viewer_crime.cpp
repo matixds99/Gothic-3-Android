@@ -72,15 +72,11 @@ bool Viewer::setAttackReason(size_t npc, int reason, const char* why) {
   return true;
   }
 
-bool Viewer::theftPlant(const std::string& item) {
-  const std::string n = g3::lowerName(item);
-  return n.starts_with("it_plant") || n.find("mushroom")!=std::string::npos;
-  }
-
-void Viewer::theftCount(int amount, const std::string& what, long npc, bool looseItem, bool plant) {
+void Viewer::theftCount(int amount, const std::string& what, long npc, bool looseItem) {
   // FUN_10060930 (Script_Game.dll; self the player): the engine setup flag 0x1ea (the alternative balancing) with
-  // Perk_MasterThief - no crime; the other a person: its enclave; else the AI zone at the hero (FUN_1000af20) with a
-  // SecurityLevel: the enclave of its owner (GetAIZoneOwner; here the town of the zone); CrimeCount(Theft 3) +=
+  // Perk_MasterThief - no crime; the other a person: its enclave; else the AI zone at the hero (FUN_1000af20:
+  // Entity::GetIndoorOwnerZone - Fix 1684: indoor rooms alone, before any owned zone, the streets too) with a SecurityLevel:
+  // the enclave of its owner (GetAIZoneOwner; here the town of the zone); CrimeCount(Theft 3) +=
   // amount - no witness needed
   auto log = [this](const std::string& s) { if(world && world->onLog) world->onLog(s); };
   if(amount<=0 || world==nullptr) return;
@@ -96,21 +92,13 @@ void Viewer::theftCount(int amount, const std::string& what, long npc, bool loos
     where = "enclave of " + world->npcEntity(size_t(npc));
     }
   else {
-    const long z = world->ownerZoneAt(heroPos);
+    const long z = world->indoorOwnerZoneAt(heroPos);
     const auto* zz = z>=0 ? world->ownerZone(size_t(z)) : nullptr;
     if(zz!=nullptr && zz->security>0) {
       town  = zz->city.empty() ? world->cityAt(heroPos) : zz->city;
       where = "zone " + zz->name + " of " + (zz->owner.empty() ? "?" : zz->owner) + ", SecurityLevel " + std::to_string(zz->security);
       }
-    else if(looseItem && plant && underRoof(heroPos)) {
-      // (Fix 1606) a herb or a mushroom: FUN_10060930 counts a theft only in an AI zone with a SecurityLevel - none here,
-      // so none (the user, 27.12: the guards of Reddock went for him for a plant picked under a roof)
-      log("theft count (FUN_10060930): " + what + " - a plant under a roof, no AI zone with a SecurityLevel: no theft (Fix 1606; Fix 1349 not for plants)");
-      return;
-      }
-    else if(!looseItem || underRoof(heroPos)) {
-      // (Fix 1349) an item taken indoors (a roof above the hero) counts like a chest - the user's rule [nasze]; outdoors not
-      if(looseItem) log("theft count: " + what + " taken under a roof - counted like a chest (Fix 1349, ours)");
+    else if(!looseItem) {
       // Keep the existing chest fallback where the port has no owned AI zone.
       std::string nearbyTown;
       float best = 1000.f*1000.f;
@@ -129,6 +117,8 @@ void Viewer::theftCount(int amount, const std::string& what, long npc, bool loos
       if(town.empty()) town = world->cityAt(heroPos);
       where = town.empty() ? std::string("open terrain, no AI zone") : std::string("nearby/open-terrain enclave ") + town;
       }
+    else
+      where = "no indoor room with an owner here";            // (Fix 1684) so no theft, a roof or not
     }
   if(town.empty()) {
     // (Fix 1336) where he took it: the AI zone at the hero even without a SecurityLevel (FUN_1000af20 counts only those above 0)
@@ -377,44 +367,10 @@ void Viewer::theftPerception(const g3::ItemTemplate& it, const Float3& at, bool 
   // (Fix 836: the count of the theft is FUN_10060930 of PS_Normal_Take - theftCount - not the witnesses)
   // A completed perception can deliberately ignore the item (e.g. a teleport stone or an outdoor pickup).
   // Do not manufacture a crime from nearby witnesses when the original script found none.
-  // Fix 1349 [nasze, the user's rule]: indoors (a roof above the hero) an item taken where the game's data has no owned
-  // AI zone (Reddock) is a theft the people in the house see - like the chest's fallback (10 m, 3 m in height, a free
-  // line of sight), the reason Theft 4 (DirtyThief). Outdoors, a dropped item and ammunition (UseType 4 / 7, as
-  // IsBotheredByPlayerTheftOf leaves arrows and bolts): nobody minds, as the script says
-  // (Fix 1606) not for herbs and mushrooms: the script's answer stands (the user, 27.12: a plant picked by the guards of Reddock)
-  if(witnesses==0 && !dropped && zone<0 && it.useType!=4 && it.useType!=7 && !theftPlant(it.name) && underRoof(heroPos)) {
-    for(size_t i=0; i<world->npcCount(); ++i) {
-      if(!world->npcAlive(i) || !world->npcPerson(i) || world->npcPartyMember(i) ||
-         world->npcHostile(i) || world->npcFleeing(i) || world->heroFriend(i)) continue;
-      const Float3 p = world->npcPos(i);
-      const float dx = p.x-at.x, dz = p.z-at.z;
-      if(!g3::rules::theftWitnessRange(dx,p.y-at.y,dz)) continue;
-      const Float3 o{p.x,p.y+135.f,p.z};
-      const Float3 q{at.x,at.y+50.f,at.z};
-      const float xv=q.x-o.x, yv=q.y-o.y, zv=q.z-o.z;
-      const float len=std::sqrt(xv*xv+yv*yv+zv*zv);
-      if(len<1.f) continue;
-      float hit=0;
-      if(world->raycast(o,{xv/len,yv/len,zv/len},len-20.f,hit)) continue;
-      setAttackReason(i,4,"Theft indoors (Fix 1349, ours)");
-      world->npcAttackHero(i);
-      if(world->attackStarted) world->attackStarted(i,-1,4);
-      if(std::find(attackSays.begin(),attackSays.end(),i)==attackSays.end()) attackSays.push_back(i);
-      ++witnesses;
-      log("theft indoors: " + world->npcEntity(i) + " saw " + it.name + " taken at " + std::to_string(int(std::sqrt(dx*dx+dz*dz))) +
-          " cm; reason Theft 4 (Fix 1349, ours)");
-      }
-    }
+  // (Fix 1684) The port's own rule of Fix 1349 - under a roof without an owned room the people in sight attacked - is gone: it took
+  // trees, awnings (Fix 1606) and the mine of Geldern for a house (the user, 1.1.: the slaves went for him for sulfur)
   if(witnesses>0) log("theft: " + it.name + " seen by " + std::to_string(witnesses));
   sayAttackReasons();
-  }
-
-// (Fix 1349) indoors: something solid above the point within 10 m (a roof or a ceiling) [nasze: the port's test; a
-// market roof or a tree crown over the point counts too]
-bool Viewer::underRoof(const Float3& at) const {
-  if(world==nullptr) return false;
-  float t = 0;
-  return world->raycast(Float3{at.x,at.y+200.f,at.z},Float3{0,1,0},1000.f,t);
   }
 
 // SendPerceptionMurder (Script_Game.dll 0x10032720; self the one killed): each person that can perceive it

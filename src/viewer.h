@@ -686,7 +686,6 @@ class Viewer final : public Tempest::Window {
     // SendPerceptionTakeItem of Script_Game.dll when the hero takes an item (who saw it, who minds, who attacks);
     // scriptActs: the tasks the scripts set (ZS_Attack ...) are carried out only during it
     void                     theftPerception(const g3::ItemTemplate& it, const Float3& at, bool dropped);
-    bool                     underRoof(const Float3& at) const;   // (Fix 1349) a roof / ceiling within 10 m above
     // SendPerceptionMurder of Script_Game.dll when the hero killed a person: its witnesses judge it (AssessMurder)
     void                     murderPerception(size_t victim, size_t killer = SIZE_MAX);
     bool                     lockpickPerception(const std::string& chest, const Float3& at);
@@ -1009,10 +1008,14 @@ class Viewer final : public Tempest::Window {
       float                 lookT = 0;           // the next search for something to take
       size_t                taken = 0;
       float                 stuck = 0;           // the time it has not moved (2 s: behind the hero)
-      Float3                skip;                // what it could not reach, not looked at for skipT seconds
-      float                 skipT = 0;
+      // (Fix 1685) the things it could not reach: each left alone for t seconds, or until the hero went 5 m from hero
+      struct Skip { Float3 at, hero; float t = 0; };
+      std::vector<Skip>     skips;
+      float                 over = 0;            // (Fix 1685) how long it still rises over what is lower than itself
+      float                 lift = 0;            // ... and by how much (cm)
       } wisp;
     void                     wispSearch(const Float3& from, float range);
+    std::string              wispLeaves(const World::Focus& f, const Float3& from, float range) const;   // (Fix 1685) why; empty: it takes it
     void                     wispTakeGoal();
     void                     paintWispText(Tempest::Painter& p);
     bool                     wispWants(const g3::ItemTemplate& t) const;   // (Fix 1020) the options of what it takes
@@ -1168,9 +1171,7 @@ class Viewer final : public Tempest::Window {
     void                     useArrive(const World::Focus& f);
     void                     interactUpdate(float dt);
     void                     interactEnd(const std::string& why);
-    void                     theftCount(int amount, const std::string& what, long npc = -1, bool looseItem = false, bool plant = false);
-    // (Fix 1606) herbs and mushrooms (It_Plant_*, *Mushroom*, as World::focusIsPlant): no theft of Fix 1349 under a roof
-    static bool              theftPlant(const std::string& item);
+    void                     theftCount(int amount, const std::string& what, long npc = -1, bool looseItem = false);
     void                     itemReceived(const std::string& name);
     std::vector<std::pair<std::string,int>> fryList() const;
     Tempest::SoundEffect     jingle;             // a piece once over the music (the won revolution)

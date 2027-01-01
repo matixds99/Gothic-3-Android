@@ -3906,7 +3906,7 @@ std::vector<World::Focus> World::weaponsNear(const Float3& at, float radius) con
   return out;
   }
 
-std::vector<World::Focus> World::itemsNear(const Float3& at, float radius, bool withDropped) const {
+std::vector<World::Focus> World::itemsNear(const Float3& at, float radius, bool withDropped, float height) const {
   std::vector<std::pair<float,Focus>> found;
   for(auto& [k,c]:cells) {
     if(!c.loaded) continue;
@@ -3914,7 +3914,7 @@ std::vector<World::Focus> World::itemsNear(const Float3& at, float radius, bool 
       const auto& it = c.items[i];
       if((it.dropped && !withDropped) || it.tmpl==nullptr) continue;
       const Float3 d = it.pos-at;
-      if(std::fabs(d.y)>400.f) continue;
+      if(std::fabs(d.y)>height) continue;
       const float dist = std::sqrt(d.x*d.x+d.z*d.z);
       if(dist>radius) continue;
       Focus f;
@@ -3942,6 +3942,26 @@ bool World::nearestUse(int useType, const Float3& from, float radius, Float3& po
       }
     }
   return found;
+  }
+
+// (Fix 1685) the look at an item: to 15 cm over its place as before, else to the middle of its model - what it meets within the
+// model's own radius of it is the thing (a big nugget is solid and hid itself)
+bool World::itemVisible(const Float3& from, const Focus& f) const {
+  if(focusVisible(from,f.pos+Float3{0,15.f,0})) return true;
+  auto c = cells.find(f.cell);
+  if(c==cells.end() || f.item>=c->second.items.size()) return false;
+  const size_t n = c->second.items[f.item].instance;
+  if(n>=c->second.instances.size()) return false;
+  const auto& in = c->second.instances[n];
+  const Float3 way = in.center-from;
+  const float dist = way.length();
+  float hit = 0.f;
+  return dist<=1.f || !raycast(from,way*(1.f/dist),dist,hit) || g3::rules::lineMeetsThing(dist,hit,in.radius);
+  }
+
+bool World::itemDropped(const Focus& f) const {
+  auto c = cells.find(f.cell);
+  return c!=cells.end() && f.item<c->second.items.size() && c->second.items[f.item].dropped;
   }
 
 bool World::focusVisible(const Float3& from, const Float3& to) const {

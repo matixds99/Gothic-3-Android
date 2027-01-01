@@ -472,7 +472,7 @@ Spis sekcji: Walka: śmierć, ogłuszenie, ciosy, wartości · Statusy i ochrony
   portu. Od Fix 1140 bez drugiego liczenia, gdy strefy startu i celu leżą w różnych sieciach (status 9).
 
 ## Prawo i porządek: przestępstwa, kradzież, pokoje, miasta
-- **[nasze]** (Fix 1349) Przedmiot zabrany pod dachem (strop do 10 m nad bohaterem) bez strefy SI z właścicielem liczy się jako kradzież; świadkowie w 10 m z linią wzroku atakują (Theft 4). Skrypt gry tego nie robi (Reddock: brak stref z `SecurityLevel`). Od Fix 1606 nie dotyczy roślin i grzybów (`It_Plant_*`, `*Mushroom*`): łapała rośliny pod drzewami.
+- **[nasze]** (Fix 904–905, 1314) Skrzynia bez strefy SI z właścicielem nadal ma naszą regułę zastępczą: kto ją widzi z 10 m, atakuje (powód 5). Skrypt gry (`IsBotheredByPlayerTheftOf` 0x10030840) tam nikogo nie wzywa. Taka sama reguła dla przedmiotów (Fix 1349) usunięta w Fix 1684.
 - **[nasze]** (Fix 1348) Podpowiedzi wymagań po odpowiedziach na wieści strażnika (przekupstwo/tłumaczenie/prowokacja) i brak „Koniec” w tej chwili rozmowy (odczyt `ChildMode` – zgadywany).
 - **[zgad]** (Fix 1347) Odpowiedzi bohatera na wieści strażnika (`DIA_BRIBE`/`DIA_EXCUSE`/`DIA_PROVOKE`) pokazywane tylko w rozmowie ze strażnikiem albo szefem (`NpcType` 1/2).
 - **[zgad]** (Fix 1346) Z ważnych rozmów bohatera (`PC_Hero`, typ 1) do każdej postaci dołączane są tylko te z warunkiem 31/32 (wieści o przestępstwach). Co dokładnie `GetInfoList` dołącza – nieodczytane.
@@ -623,8 +623,8 @@ Spis sekcji: Walka: śmierć, ogłuszenie, ciosy, wartości · Statusy i ochrony
   robią, a co robi silnik z członkami daleko – nieodczytane. Od Fix 686 nie dzieje się to w zasięgu wzroku.
 - **[nasze]** Fix 976, 1643–1645: ognik (opcja) nie należy do Gothic 3 – odtwarza `Union_Ognik.vdf` (`docs/formats.md`). Nasze w nim:
   przedmiot u Sebastiana (5000 złota, sprzedaż 1500) zamiast klawiszy LSHIFT+F5; miękka kropka zamiast `AURA.TGA` / `GROUNDFOG.TGA`
-  i przygaszenie cząsteczek pod HDR; brak dźwięków `WSP_*`; kolizja promieniem 25 cm; 30 s pomijania rzeczy, do której nie
-  doleciał; odsunięcie od kamery na 1,5 m; „Złoto i inne” jako opcja. **[zgad]** wysokość środka ciała bohatera 90 cm, `shpDim` kuli jako promień.
+  i przygaszenie cząsteczek pod HDR; brak dźwięków `WSP_*`; kolizja promieniem 25 cm; przelot nad tym, co niższe od 136 cm, i 30 s (albo
+  do odejścia bohatera o 5 m) pomijania każdej rzeczy, do której nie doleciał (Fix 1685); odsunięcie od kamery na 1,5 m; „Złoto i inne” jako opcja. **[zgad]** wysokość środka ciała bohatera 90 cm, `shpDim` kuli jako promień.
 - Fix 942: klucze linii strażnika bramy (`DontGoFurther`, `ISaidDontGoFurther`) dopasowane po nazwach do opisu użytkownika `[zgad]`; podział na 2 ostrzeżenia też. Fix 938: dobijanie bohatera przy powodach 12/13/19/20 wg `HasAttackReasonToKill`; strażnik bramy (10) nadal tylko powala `[nasze]` (PC). Fix 936: koniec ataku od razu po wyjściu ze strefy `[nasze]` (PC: czekają w WaitForFlee ok. 6 s). Fix 934: GetZone nie sprawdza wysokości dla stref z `UnlimitedHeight`, ale w logu każda strefa ma `no` (czytnik albo znaczenie do sprawdzenia); limit ±250 cm `[zgad]`. 
 
 ## Rozmowy i zadania

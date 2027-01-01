@@ -234,6 +234,19 @@ inline bool theftWitnessRange(float dx, float dy, float dz) {
   return dx*dx+dz*dz<=1000.f*1000.f && std::fabs(dy)<=300.f;
   }
 
+// (Fix 1684) The things whose taking no one minds wherever they lie: IsBotheredByPlayerTheftOf (Script_Game.dll 0x10030840) by
+// the name - the teleport stones, bolts, arrows, It_Bacon, It_Gancka_Wood, It_WeaponPack (the last minded by the people of the
+// alignment 3 alone) - and AssessTakeItem (0x10030620) what was dropped. Everything else only in an indoor room with an owner
+inline bool theftExempt(std::string name, bool dropped) {
+  for(auto& c:name) if(c>='A' && c<='Z') c = char(c-'A'+'a');
+  return dropped || name.find("_teleport_")!=std::string::npos || name.find("bolt")!=std::string::npos ||
+         name.find("arrow")!=std::string::npos || name=="it_bacon" || name=="it_gancka_wood" || name=="it_weaponpack";
+  }
+
+// (Fix 1685) A free line to a thing that is solid itself: what the look meets at `hit` cm of the `dist` cm to its middle is the
+// thing when it is no farther from the middle than its own radius (FreeLineOfSight of a thing leaves the thing itself out)
+inline bool lineMeetsThing(float dist, float hit, float radius) { return hit>=dist-std::max(radius,0.f)-2.f; }
+
 // A blow of the hero (AssessHit, the hero hitting): the damage of the weapon x its hit multiplier (doubled at the
 // head), plus the bonus of the quality and of his skills, plus half his strength (half his dexterity with a bow).
 inline int heroBlow(int weaponDamage, float hitMultiplier, int strength, int qualityBonus = 0, int skillBonus = 0) {

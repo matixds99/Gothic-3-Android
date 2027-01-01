@@ -11,6 +11,13 @@ Zasady:
 
 ## Postacie i walka
 
+- Fix 1684 (kradzież, log 1.01): kompiluje się, w grze nie sprawdzone. Podnieść bryłę siarki w kopalni pod Geldern przy niewolnikach –
+  nikt nie atakuje; w logu `theft: SendPerceptionTakeItem it_sulfurnugget … nobody minds` i `no indoor room with an owner here`, bez
+  `theft indoors`. W domu w Geldern przy świadku kradzież nadal działa (`room … SecurityLevel 1; did: […]`). Konsola `theft` w obu
+  miejscach: lista „wolno” / „cudze” – porównać z PC.
+- Fix 1685 (ognik): bierze bryły siarki i inne duże rzeczy (`wisp took it_sulfurnugget`); przelatuje nad płotem i stołem; co zostawił,
+  a bohater podniósł sam – linia `wisp: the hero took … the wisp left it: <powód>`. Skrzynie i żyły rudy: ognik ich nie otwiera (w modzie też nie).
+
 - Fix 1625–1627 (potknięcia w paradzie, dobijanie 10/11 i `FinishingMove`, przeszukiwanie z ruchem `Take`, 30.12):
   kompiluje się, w grze nie sprawdzone. Do sprawdzenia (odesłać `Gothic3-log.txt`):
   - parowanie ciosów przeciwnika: na początku walki `parade +++(+)` w linii ruchów (czwarty plus – `ParadeStumbleR`);
@@ -59,7 +66,7 @@ Zasady:
 
 - Fix 1606 (kradzież, log 27.12): zerwać roślinę w Reddock obok strażników, także pod drzewem lub daszkiem – nikt nie
   atakuje; w logu `a plant under a roof, no AI zone with a SecurityLevel: no theft (Fix 1606 …)` zamiast `theft indoors: …`.
-  Przedmiot (nie roślina) zabrany w domu nadal widziany jak dotąd (Fix 1349).
+  ~~Przedmiot (nie roślina) zabrany w domu nadal widziany jak dotąd (Fix 1349).~~ Reguła usunięta w Fix 1684.
 
 - Fix 1603–1604 (arena, tester 25.12): walka na arenie (zadanie typu Arena). Sprawdzić:
   - Fix 1603: przeciwnik, który posadzi bohatera mocnym ciosem, zostaje przy nim i walczy po wstaniu (log `keeps PC_Hero as

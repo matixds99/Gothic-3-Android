@@ -43,6 +43,14 @@ int main() {
   check(g3::rules::theftWitnessRange(999.f,299.f,0.f),"theft witness accepted inside 10 m");
   check(!g3::rules::theftWitnessRange(1001.f,0.f,0.f),"theft witness not rejected beyond 10 m");
   check(!g3::rules::theftWitnessRange(0.f,301.f,0.f),"theft witness not rejected beyond the height window");
+  // Fix 1684: what IsBotheredByPlayerTheftOf / AssessTakeItem leave alone by the name or because it was dropped
+  check(g3::rules::theftExempt("It_Teleport_Geldern",false) && g3::rules::theftExempt("it_ammo_poisonarrow",false) &&
+        g3::rules::theftExempt("It_Ammo_Bolt",false) && g3::rules::theftExempt("It_Bacon",false),"Fix 1684: a thing no one minds was judged");
+  check(!g3::rules::theftExempt("It_SulfurNugget",false) && !g3::rules::theftExempt("It_Gold",false),"Fix 1684: a thing of a room was let go");
+  check(g3::rules::theftExempt("It_SulfurNugget",true),"Fix 1684: a dropped thing was judged");
+  // Fix 1685: the wisp sees a big nugget (its own surface 30 cm before its middle), not through a wall
+  check(g3::rules::lineMeetsThing(500.f,470.f,35.f),"Fix 1685: a solid thing hid itself");
+  check(!g3::rules::lineMeetsThing(500.f,400.f,35.f),"Fix 1685: a thing seen through a wall");
 
   {
     auto b = g3::bookReading("bs_ancientwisdom",{0,0,0});

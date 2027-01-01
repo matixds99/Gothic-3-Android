@@ -278,7 +278,9 @@ class World {
     // takes it out of the world; false when it is no more there
     bool  takeItem(const Focus& f, g3::ItemTemplate& out, bool* dropped = nullptr);
     // Fix 976 (the wisp, ours): the items lying within radius of a point (not those the player dropped), nearest first
-    std::vector<Focus> itemsNear(const Float3& at, float radius, bool withDropped = false) const;
+    std::vector<Focus> itemsNear(const Float3& at, float radius, bool withDropped = false, float height = 400.f) const;
+    bool               itemVisible(const Float3& from, const Focus& f) const;   // (Fix 1685) a free line, the thing itself left out
+    bool               itemDropped(const Focus& f) const;
     // (Fix 1524) weapons lying within radius (flat) of a place, the dropped ones too (gEUseType 2 1H, 3 2H, 5 bow,
     // 6 crossbow, 9 shield, 12 staff, 51 halberd, 52 axe - as _AI_TakeItem 0x1004adb0 sorts them), nearest first
     std::vector<Focus> weaponsNear(const Float3& at, float radius) const;
