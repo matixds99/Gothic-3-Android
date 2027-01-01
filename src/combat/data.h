@@ -82,6 +82,9 @@ struct FighterData {
   bool  boss       = false;    // IsBoss (0x10010bd0: an enclave and gENPCType 2 Political) or the name Xardas
   int   attitudeToHero = 2;    // gEAttitude of this NPC to the player (GetAttitude 0x1000e3b0; 4 Hostile, 6 Panic).
                                // The port has no attitudes: 4 for its enemies, else 2 (OURS)
+  // (Fix 1748) the same as the scripts give it (GetAttitude of the DLL, asked about once a second), -1 not known: whom
+  // the hero's blade and focus leave alone (combat/friends.h)
+  int   attitudeToPlayer = -1;
   float unconsciousTime = 30.f;// FUN_10007790: the player and his party 5 s, LastPlayerAR 18 (Arena) 20 s, else 30 s
   float unconsciousHpBonus = 0.f;// ZS_Unconscious_Loop: +5 more life a second (15) with LastPlayerAR 18 Arena
   int   level      = 1, levelMax = 1;   // the template (NPC); the hero: his level

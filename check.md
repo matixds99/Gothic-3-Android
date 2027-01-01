@@ -11,7 +11,10 @@ Zasady:
 
 ## Postacie i walka
 
-- Fix 1743–1747 (kompiluje się, w grze nie sprawdzone): jęk, parada i tarcza.
+- Fix 1748–1750 (kompiluje się, w grze nie sprawdzone): walczyć z orkami obok Gorna, także mierząc w niego. Log: `PC_Hero -> Gorn: the blade passes, no blow - …`,
+  brak `target of the hero -> Gorn`; po strzale w niego `AssessAgressor …: it goes on against its foe`. Czy orka stojącego obok da się normalnie trafić. Spokojny Gorn bez wrogów
+  w pobliżu: pierwszy cios `ZS_ReactToDamage`, drugi – walka. Łuk i czary: `ranged/magic: focus …` nie na walczącym przyjacielu.
+- Fix 1743–1747: ~~parada bohatera i orka~~ – działa według użytkownika (1.01.2027). Jęk: w logu przy każdym z 5 dobić (`StartSaySVM dead`, 1 plik). Zostaje tarcza i pochodnia.
   - dobity ork jęczy: `<ork> StartSaySVM dead`; przy `sounds svm_…_dead: 0 files` trzeba listy plików głosu;
   - parada bohatera: `raises the parade from P0: it holds at once`, potem `holds the blow of …`; gdy cios przejdzie, `does not stop the HackAttack … only with a shield`;
   - `HackAttack` orka ma zamach (`hackattack: Raise … Hit …` przy starcie, także w zestawie orka);

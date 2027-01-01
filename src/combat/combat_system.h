@@ -234,6 +234,8 @@ class CombatSystem {
     float speedOf(const Fighter& f, Action a, bool powerHit) const;   // 0x100042a0
     bool targetVisible(const Fighter& from, const Fighter& to) const;
     void  softLock(Fighter& f);                    // the player: his target chosen
+    int   playerAttitude(const Fighter& f) const;  // (Fix 1748) AttitudeToPlayer2
+    const char* heroSpares(const Fighter& f, const Fighter& v, bool spell = false) const;   // (Fix 1748) combat/friends.h
     void  setTargetOf(Fighter& f, FighterId t);
     bool  inCone(const Fighter& f, const Fighter& t) const;
     void  assignTokens();

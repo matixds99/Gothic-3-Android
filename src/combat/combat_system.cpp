@@ -1,6 +1,7 @@
 #include "combat/combat_system.h"
 #include "combat/body_shape.h"
 #include "combat/damage.h"
+#include "combat/friends.h"
 #include "combat/hit_detection.h"
 #include "combat/targeting.h"
 #include "g3/rules.h"
@@ -1042,6 +1043,32 @@ bool CombatSystem::targetVisible(const Fighter& from, const Fighter& to) const {
   return dist<=1.f || !world_.raycast(eye,offset*(1.f/dist),dist,hit);
   }
 
+// (Fix 1748) AttitudeToPlayer2 of a person. An enemy of the port (team 1) counts as Hostile whatever the scripts say
+// (OURS: whoever the port lets fight the hero must be struck), without the scripts: the friends' team 1 Friendly
+int CombatSystem::playerAttitude(const Fighter& f) const {
+  if(f.data.partyMember) return 1;
+  if(f.data.team==1) return 4;
+  if(f.data.attitudeToPlayer>=0) return f.data.attitudeToPlayer;
+  return f.data.attitudeToHero;
+  }
+
+const char* CombatSystem::heroSpares(const Fighter& f, const Fighter& v, bool spell) const {
+  if(!f.data.hero) return nullptr;
+  HeroTouch t;
+  const Fighter* focus = find(f.target);
+  const Fighter* foe   = find(v.target);
+  t.party = v.data.partyMember;
+  t.inFocus = f.target==v.id;
+  t.focus = focus!=nullptr;
+  if(focus) t.focusAttitude = playerAttitude(*focus);
+  t.attitude = playerAttitude(v);
+  t.fights = v.data.aiMode==3 || foe!=nullptr;
+  t.foe = foe!=nullptr;
+  if(foe) { t.foeIsHero = foe->data.hero; t.foeOfHeroParty = foe->data.partyMember; t.foeAttitude = playerAttitude(*foe); }
+  t.spell = spell;
+  return heroBlowSpares(t);
+  }
+
 void CombatSystem::softLock(Fighter& f) {
   if(!f.body) return;
   std::vector<TargetCandidate> cands;
@@ -1056,6 +1083,17 @@ void CombatSystem::softLock(Fighter& f) {
     TargetCandidate c;
     c.id = v.id; c.pos = bodyNearest(outlineOf(v.data,*v.body),f.body->position()); c.radius = v.data.radius;
     c.hostile = v.target==f.id || (v.data.team!=f.data.team && v.data.team!=kBystanders);
+    // (Fix 1749) the focus of PS_Melee (GetFocusEntityPriority 0x100aa4a0): never a friend who does not fight him, nor one
+    // fighting the same foe; the hostile ones first. One lying down: as before (the finishing blow takes its own target)
+    if(f.data.hero && !v.unconscious && v.state!=State::KnockDown) {
+      HeroFocus h;
+      h.party = v.data.partyMember; h.attitude = playerAttitude(v);
+      h.fights = v.data.aiMode==3 || v.target!=kNone;
+      h.foeIsHero = v.target==f.id;
+      h.sameFoe = v.target!=kNone && v.target==f.target;
+      c.priority = focusPriorityMelee(h);
+      if(c.priority<0) continue;
+      }
     cands.push_back(c);
     }
   SoftLockParams p;
@@ -1258,7 +1296,7 @@ void CombatSystem::strikes(Fighter& f) {
     bool targetInReach = false;
     if(single)
       if(const Fighter* t = find(f.target); t && t->body && t->state!=State::Dead && !t->unconscious &&
-         !protectedFromHero(t->data) && !f.struck.count(t->id)) {
+         !protectedFromHero(t->data) && !heroSpares(f,*t) && !f.struck.count(t->id)) {
         const Capsule body{bodyNearest(outlineOf(t->data,*t->body),pos),t->data.radius,t->data.height};
         // (Fix 1172) the blade against the WeaponTrigger of the target (the bones only give where it met)
         const Capsule cap = blade ? weaponTrigger(*t,pos) : body;
@@ -1348,6 +1386,14 @@ void CombatSystem::strikes(Fighter& f) {
           }
         }
       if(!met) continue;
+      // (Fix 1748) OnTouchDamage / DoLogicalDamage: the friends and the neutral ones busy with a fight of their own are
+      // not struck by the hero's blade, nor anyone less hostile than the one he has in his focus
+      if(const char* why = heroSpares(f,v)) {
+        if(f.spared.insert(v.id).second)
+          log("fight: " + f.data.name + " -> " + v.data.name + ": the blade passes, no blow - " + why + ", attitude " +
+              std::to_string(playerAttitude(v)) + " (Fix 1748)");
+        continue;
+        }
       // (Fix 1515) the WeaponTrigger touched, not a bone: the hit waits for the blade to reach the bones (below)
       if(blade && !byBones && tuning_.hitOnBones && tuning_.boneHits && f.pendVic==kNone && !missile_) {
         float gap = 0.f; Vec3 pt; HitContactResult hc;
@@ -1400,6 +1446,7 @@ void CombatSystem::strikes(Fighter& f) {
 void CombatSystem::getUpBlow(Fighter& f) {
   Fighter* v = find(f.target);
   if(v==nullptr || !f.body || !v->body || v->state==State::Dead || v->unconscious) { log("fight: " + f.data.name + " get-up blow: no target in front"); return; }
+  if(heroSpares(f,*v)) return;
   const Capsule cap{bodyNearest(outlineOf(v->data,*v->body),f.body->position()),v->data.radius,v->data.height};
   if(!inReachAndArc(f.body->position(),f.body->yaw(),ownReach(f.data,reach(f)),tuning_.hitArc,cap)) {
     log("fight: " + f.data.name + " get-up blow (GetUpAttack 0x1e) misses: " + v->data.name + " out of reach");

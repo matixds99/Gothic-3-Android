@@ -20,6 +20,9 @@ Zasady:
 - Ciosy specjalne z pozy P1 (`Hero_Parade_1H_1H_P1_PierceAttack_…`, `…_P1_FinishingAttack_…`, tarcza `Shield_1H_P1`): gra bierze ruch z pozy, w której bohater stoi, port zawsze P0. Tarcza: Fix 1747 (najpierw P1).
 - Parada: w zwykłej SI (`AIMode` wyłączone) parują też `PierceAttack` / `WhirlAttack` / `FinishingAttack` w trakcie ruchu, a `SprintAttack` przy włączonej nie daje się sparować (`CanParade` 0x1000d480). Postawa bohatera z tarczą po paradzie (P1) – port wraca do P0, więc każda parada zaczyna się od `Parade_Begin`.
 - `SimpleWhirl` (akcja 6): `Game.dll` nazywa go `WhirlAttack`, port gra pliki `TwirlAttack`, których żadna DLL nie woła po nazwie. Sprawdzić, co gra pokazuje na PC.
+- `OnTouchDamage` (0x100b47b0) dla ciosów NPC: gra porównuje nastawienia celu i dotkniętego (równe 2 → bez ciosu), port używa swoich stron walki.
+- `DoLogicalDamage` (0x100b4f50): gracz bije w walce gatunek 2, gdy jego `GetLastHitTimestamp` > 180 → cios bez skutku i stempel zerowany. Sens nieodczytany, port tego nie ma.
+- Ruchy bohatera z tarczą: z 246 plików `Hero_*_Shield_1H_*` port nie używa 170 (log 1.01.2027, `hero shield motions`), m.in. upadki i leżenie (`LieKnockDown_Shield_1H`), pozy P1–P3.
 - NPC z tarczą i z dwiema broniami: port nie zna ich lewej ręki (parada tarczą, `SimpleWhirl`, ruchy `Shield_1H` / `1H_1H`).
 - ~~Powieszeni w Gocie (`Gotha_Hang`): szubienica i poza powieszonego~~ – to nie ludzie, tylko punkty świata (Fix 1739).
 - ~~Oczy NPC jako szare owale bez tęczówki~~ (Fix 1368: głowy z wariantem; zrzuty 21.12 z tęczówkami).

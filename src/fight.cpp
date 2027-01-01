@@ -10,6 +10,7 @@
 #include "g3/mesh.h"
 #include "combat/game_data.h"
 #include "combat/targeting.h"
+#include "combat/friends.h"
 #include "combat/damage.h"
 #include "combat/move_names.h"
 
@@ -1600,6 +1601,12 @@ struct World::FightImpl : combat::ICombatWorldQuery, combat::ICombatEvents {
           // AssessAgressor would turn it on him - the user's wish: not)
           if(w.onLog) w.onLog("fight: " + n.e.name + " struck by the hero during the raid on Ardea: no AssessAgressor, it does not turn on him (Fix 1489, ours)");
           }
+        else if(const auto own = cs->target(s->id); combat::keepsOwnFoe(w.npcAiMode(s->npc)==3,own!=combat::kNone && own!=hero,w.npcType(s->npc),companion(n))) {
+          // (Fix 1750) AssessAgressor (0x10024490), AIMode 3, struck by the player: a Friend (gENPCType 3: Gorn, Milten...)
+          // or one of his party goes on against its own target (AssessTarget of it, reason 9)
+          if(w.onLog) w.onLog("AssessAgressor (0x10024490): " + n.e.name + " struck by the hero in a fight against " + nameOf(own) + ", gENPCType " +
+                              std::to_string(w.npcType(s->npc)) + " (3 Friend)" + (companion(n) ? ", of his party" : "") + ": it goes on against its foe (Fix 1750)");
+          }
         else if(!n.hostile && !companion(n) && !protectedRaidDefender(n) && w.assessAgressor && w.assessAgressor(s->npc)) {
           // Fix 808: AssessAgressor - calm and friendly to him (or watching a fight): ZS_ReactToDamage, no fight yet
           if(w.onLog) w.onLog("fight: " + n.e.name + " struck by the hero: AssessAgressor gives ZS_ReactToDamage (no fight)");
@@ -1983,6 +1990,7 @@ struct World::FightImpl : combat::ICombatWorldQuery, combat::ICombatEvents {
     // CanBeKilled: Immortal; a Friend (gENPCType 3) like the player on Easy/Medium below level 3
     d.canBeKilled = !n.immortal && !(n.npcType==3 && w.difficulty<=1 && w.heroLevel<3);
     d.aiMode = w.npcAiMode(i);           // (Fix 1464) AssessHit: blows from behind on one in its routine
+    d.attitudeToPlayer = n.attPlayer;      // (Fix 1748)
     // gEAttitude to the player: the port's enemies Hostile (4), everyone else Neutral (2) - OURS
     d.attitudeToHero = (n.hostile || n.raider) && !n.nonlethal ? 4 : 2;
     // FUN_10007790: the party of the player 5 s, LastPlayerAR 18 (Arena) 20 s and +15 life a second
@@ -2758,6 +2766,23 @@ void World::heroSetStatus(const std::string& what, bool on, const std::string& w
 // gCProjectile_PS OnTouch -> AssessHit (Script_Game.dll 0x1002b580) of an arrow or a bolt of the hero in a person:
 // the person joins the fight (when it was not in it), CombatSystem::missileHit gives the blow; kept in the fight a
 // while though far (ours). true: struck (the projectile sticks)
+// (Fix 1749) GetFocusEntityPriority (0x100aa4a0) in PS_Ranged and PS_Magic for the focus and the lock of the port
+int World::focusPriority(size_t i) const {
+  if(i>=npcs.size()) return -1;
+  const auto& n = npcs[i];
+  combat::HeroFocus f;
+  f.party = npcCompanion(i);
+  f.attitude = n.hostile ? 4 : f.party ? 1 : n.attPlayer>=0 ? n.attPlayer : n.ally ? 1 : 2;
+  if(heroSpellHealsOther) return f.attitude<4 ? 0 : -1;      // Spl_HealOther: everyone but the hostile
+  f.fights = npcAiMode(i)==3;
+  if(fightImpl && n.fid!=combat::kNone && fightImpl->cs->has(n.fid)) {
+    const auto foe = fightImpl->cs->target(n.fid);
+    f.foeIsHero = foe!=combat::kNone && foe==fightImpl->hero;
+    f.fights = f.fights || foe!=combat::kNone;
+    }
+  return combat::focusPriorityRanged(f);
+  }
+
 bool World::missileStrike(size_t i, const Projectile& p, const Float3& at, bool head) {
   if(i>=npcs.size()) return false;
   if(!fightImpl) fightImpl.reset(new FightImpl(*this));
@@ -2767,6 +2792,22 @@ bool World::missileStrike(size_t i, const Projectile& p, const Float3& at, bool 
   if(n.fid==combat::kNone) F.enlist(i);
   if(n.fid==combat::kNone) return false;
   n.shotKeep = 30.f;
+  // (Fix 1748) DoLogicalDamage (0x100b4f50): the hero's spell passes a friend (attitude 1) in a fight that is not against
+  // him or his party; his arrows strike anyone (OnTouchDamage lets the player's projectiles by)
+  if(p.spell && !p.area && p.shooter<0) {
+    combat::HeroTouch t;
+    const auto foe = F.cs->target(n.fid);
+    const auto* fs = F.slotOf(foe);
+    t.spell = true;
+    t.attitude = n.hostile ? 4 : n.attPlayer>=0 ? n.attPlayer : 2;
+    t.fights = npcAiMode(i)==3 || foe!=combat::kNone;
+    t.foe = foe!=combat::kNone; t.foeIsHero = foe==F.hero && t.foe;
+    t.foeOfHeroParty = fs && F.companion(npcs[fs->npc]);
+    if(const char* why = combat::heroBlowSpares(t)) {
+      if(onLog) onLog("magic: " + p.name + " passes " + n.e.name + ": " + why + " (Fix 1748)");
+      return false;
+      }
+    }
   combat::WeaponData wd;
   wd.fist = false;
   wd.damage = p.damage;
@@ -3545,6 +3586,12 @@ void World::fightUpdate(float dt, Float3& heroPos, float& heroYaw, HeroFight& hf
       s.brain->active = s.brain->fireNow = s.brain->castNow = false;
       n.path.clear();
       n.pathT = n.detourT = n.fStuckT = 0.f;
+      }
+    // (Fix 1748) GetAttitude (0x1000e3b0) to the hero, once a second for those near him
+    if(auto& an = npcs[s.npc]; npcAttitudeToHero && (an.attPlayerT -= dt)<=0.f &&
+       (an.pos-heroPos).length()<3000.f) {
+      an.attPlayerT = 1.f;
+      an.attPlayer = npcAttitudeToHero(s.npc);
       }
     auto d = F.dataOf(s.npc);
     s.brain->extended = aiModeCP;

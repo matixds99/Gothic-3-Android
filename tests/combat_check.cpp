@@ -6,6 +6,7 @@
 #include "combat/hit_detection.h"
 #include "combat/body_shape.h"
 #include "combat/targeting.h"
+#include "combat/friends.h"
 #include "combat/move_names.h"
 #include "grounding.h"
 #include "g3/rules.h"
@@ -477,6 +478,55 @@ int main() {
     d.cs.setData(d.orc,orc);
     expect(!d.cs.knockDown(d.orc) && d.cs.view(d.orc).state!=State::KnockDown,
            "the Knocked rule does not work on a raid orc");
+  }
+  // Fix 1748-1750, the user's report: struck by mistake beside an orc, Gorn turned on the hero and knocked him out
+  std::printf("-- Fix 1748-1750: friends and the focus (OnTouchDamage, DoLogicalDamage, GetFocusEntityPriority, AssessAgressor)\n");
+  {
+    HeroTouch t;
+    t.attitude = 1; t.fights = t.foe = true; t.foeAttitude = 4; t.focus = true; t.focusAttitude = 4;
+    expect(heroBlowSpares(t)!=nullptr,"a friend fighting an orc beside the orc in the focus: no blow");
+    t.inFocus = true; t.focusAttitude = 1;
+    expect(heroBlowSpares(t)!=nullptr,"the friend himself in the focus: still none while he fights an enemy of the hero");
+    t.foeIsHero = true;
+    expect(heroBlowSpares(t)==nullptr,"a friend fighting the hero is struck");
+    HeroTouch calm; calm.attitude = 1;
+    expect(heroBlowSpares(calm)==nullptr,"a calm friend with no one in the focus is struck (ZS_ReactToDamage follows)");
+    calm.focus = true; calm.focusAttitude = 4; calm.attitude = 2;
+    expect(heroBlowSpares(calm)!=nullptr,"a calm neutral one while an enemy is in the focus: no blow");
+    calm.focusAttitude = 2;
+    expect(heroBlowSpares(calm)==nullptr,"a calm neutral one beside another neutral one in the focus: struck");
+    HeroTouch orc; orc.attitude = 4; orc.fights = orc.foe = true; orc.foeAttitude = 1; orc.focus = true; orc.focusAttitude = 4;
+    expect(heroBlowSpares(orc)==nullptr,"an enemy fighting Gorn, not in the focus: struck");
+    HeroTouch fire; fire.spell = true; fire.attitude = 1; fire.fights = fire.foe = true; fire.foeAttitude = 4;
+    expect(heroBlowSpares(fire)!=nullptr,"a spell passes a friend in a fight of his own");
+    HeroFocus f; f.attitude = 1; f.fights = true;
+    expect(focusPriorityMelee(f)==-1 && focusPriorityRanged(f)==-1,"a fighting friend is never in the focus");
+    f.foeIsHero = true;
+    expect(focusPriorityMelee(f)==3,"unless he fights the hero");
+    f = HeroFocus(); f.attitude = 1;
+    expect(focusPriorityMelee(f)==-1 && focusPriorityRanged(f)==1,"a calm friend: not in PS_Melee, 1 in PS_Ranged / PS_Magic");
+    f = HeroFocus(); f.attitude = 4; f.fights = true;
+    expect(focusPriorityMelee(f)==3 && focusPriorityRanged(f)==2,"a hostile one: 3 and 2");
+    expect(keepsOwnFoe(true,true,3,false) && !keepsOwnFoe(true,true,0,false) && !keepsOwnFoe(false,false,3,false),
+           "AssessAgressor: a Friend (gENPCType 3) keeps his own foe");
+  }
+  {
+    // the fight of the log: Gorn in front of the hero, the orc he fights behind the hero's shoulder
+    Duel d(1000,80.f,false);
+    FighterData gorn; gorn.name = "Gorn"; gorn.team = kBystanders; gorn.hpMax = 1000; gorn.spMax = 100; gorn.attitudeToPlayer = 1; gorn.aiMode = 3;
+    d.cs.setData(d.orc,gorn);
+    Body ob; Anim oa; ob.p = {300,0,0};
+    FighterData o; o.name = "Narkan"; o.kind = "orc"; o.species = 5; o.team = 1; o.hpMax = 600; o.spMax = 100; o.attitudeToHero = 4;
+    const FighterId narkan = d.cs.add(o,WeaponData{},MoveSet{},&ob,&oa);
+    d.cs.setTarget(d.hero,kNone);
+    d.cs.setTarget(d.orc,narkan);
+    d.cs.setTarget(narkan,d.orc);
+    for(int i=0; i<2; ++i) { d.cs.input(d.hero,Action::Attack); d.run(1.f); }
+    expect(d.cs.target(d.hero)!=d.orc,"Fix 1749: the soft lock does not take a friend fighting an orc");
+    expect(d.cs.resources(d.orc)->hp()==1000.f,"Fix 1748: the hero's blows pass him");
+    d.cs.setTarget(d.orc,d.hero);
+    d.cs.input(d.hero,Action::Attack); d.run(1.f);
+    expect(d.cs.resources(d.orc)->hp()<1000.f,"once he fights the hero they strike");
   }
   std::printf("-- companions are protected from the player\n");
   {

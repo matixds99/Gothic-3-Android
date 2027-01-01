@@ -13436,6 +13436,7 @@ void Viewer::fightTick(float dt) {
   {
     const auto tFa = pclk::now();
     world->heroSpellAim = attackCasts();   // (Fix 1018) the target lock kept for a spell in the hand
+    world->heroSpellHealsOther = world->heroSpellAim && g3::lowerName(magicSel).find("healother")!=std::string::npos;
     world->updateSpellFocus(camPos,forward());   // (Fix 1104) the person in the middle of the view, when nothing is locked
     World::RangedTick rt;
     rt.camPos = camPos; rt.camDir = forward(); rt.camYaw = yaw;

@@ -219,6 +219,7 @@ void World::updateSpellFocus(const Float3& camPos, const Float3& camDir) {
   const Float3 dir = normalize(camDir);
   const Float3 origin = translationOf(heroModel);
   float best = 0.f;
+  int bestPrio = 0;
   for(size_t i=0; i<npcs.size(); ++i) {
     const auto& n = npcs[i];
     if(n.down() || n.knocked || n.follow!=0 || (n.hp<=0.f && n.hpMax>0.f)) continue;
@@ -226,9 +227,12 @@ void World::updateSpellFocus(const Float3& camPos, const Float3& camDir) {
     const float distance = offset.length();
     if(distance<=1.f) continue;
     const float score = g3::rules::rangedLockScore(dot(dir,offset)*(1.f/distance),(n.pos-origin).length());
+    if(score<=0.f) continue;
+    // (Fix 1749) GetFocusEntityPriority (0x100aa4a0): never a friend in a fight of his own, the foes before the calm ones
+    const int prio = focusPriority(i);
     Float3 point;
-    if(score<=best || !rangedTargetPoint(i,point)) continue;
-    best = score;
+    if(prio<0 || prio<bestPrio || (prio==bestPrio && score<=best) || !rangedTargetPoint(i,point)) continue;
+    best = score; bestPrio = prio;
     spellFocus = int(i);
     }
   if(onLog && spellFocus!=before && spellFocus>=0)
@@ -246,7 +250,7 @@ void World::toggleRangedTarget(const Float3& camPos, const Float3& camDir) {
     if(distance<=1.f) continue;
     const float score = g3::rules::rangedLockScore(dot(dir,offset)*(1.f/distance),(npcs[i].pos-origin).length());
     Float3 point;
-    if(score<=best || !rangedTargetPoint(i,point)) continue;
+    if(score<=best || focusPriority(i)<0 || !rangedTargetPoint(i,point)) continue;      // (Fix 1749)
     best = score;
     ranged.lock = int(i);
     }

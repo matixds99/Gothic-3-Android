@@ -6840,3 +6840,39 @@ Nazwy ruchów: `g_pstrActionString` (`Game.dll` 0x103f75c0, wypełniana od 0x102
 
 **Tarcza:** trzecie słowo nazwy ruchu to lewa ręka: `Hero_Stand_Shield_1H_*`, `Hero_Parade_Shield_1H_P1_*`. Koszt parady z tarczą ¾ połowy ciosu,
 z `Perk_Shield_2` połowa (`AssessHit` 0x1002c656).
+
+## Kogo cios bohatera omija i kogo bierze fokus (Fix 1748–1750)
+
+Cel bohatera w walce wręcz to postać z fokusu: `PS_Melee_Loop` (0x1007e750) co obieg `SetCurrentTarget(GetFocusEntity)`.
+
+**`OnTouchDamage` (0x100b47b0)** – dotknięty przez broń bohatera, po kolei:
+
+1. członek drużyny napastnika (`PSParty::GetMembers`), który nie jest jego celem → bez ciosu (0x100b48b6);
+2. celem dotkniętego jest napastnik → cios; pocisk gracza → cios;
+3. dotknięty w walce (`AIMode` 3):
+   - w fokusie ktoś inny: `AttitudeToPlayer2` fokusu > dotkniętego, a jego nastawienie 1–3 → bez ciosu; jeden z nich jest przywódcą drużyny drugiego → bez ciosu;
+   - dotknięty jest w fokusie albo fokus pusty: jego cel ma do gracza 4 (Hostile), a on sam < 4 → bez ciosu (0x100b4c8f);
+4. dotknięty nie walczy, w fokusie ktoś inny: `GetAttitude` dotkniętego < fokusu i < 4 → bez ciosu (0x100b4e1b).
+
+**`DoLogicalDamage` (0x100b4f50)**, broń wręcz gracza (też `IsInFOV`), dotknięty w `AIMode` 3: nastawienie 1 → cios tylko, gdy walczy z graczem
+albo jego drużyną; nastawienie 2 i nie jest celem gracza → tak samo. Pocisk czaru: to samo dla nastawienia 1. Strzały: bez warunku.
+
+**`GetFocusEntityPriority` (0x100aa4a0)**, −1 = nigdy:
+
+| Postać | `PS_Melee` | `PS_Ranged`, `PS_Magic` |
+|---|---|---|
+| martwa | −1 | −1 |
+| leżąca (`AIMode` 8) | 3, gdy gracz trzyma paradę, inaczej −1 | −1 |
+| nastawienie 1, nie walczy z graczem | −1 | 1 spokojna, −1 w walce |
+| spokojna (nie `AIMode` 3) | 1 | 1 |
+| bije ten sam cel co gracz, drużyna | −1 | −1 |
+| walczy z graczem | 3 | 3 |
+| w walce, nastawienie 4 / 3 / 2 i 6 | 3 / 2 / 1 | 2 / 2 / 1 (6: 2) |
+
+`Spl_HealOther`: 0 dla każdego, kto nie ma nastawienia 4–6.
+
+**`AssessAgressor` (0x10024490)**, `AIMode` 3, uderzył gracz: `gENPCType` 3 (Friend) albo przywódca drużyny = gracz → `AssessTarget` własnego celu (9).
+Spokojny: `GetAttitude` 1 → `ZS_ReactToDamage`, inaczej `AssessTarget` gracza (9).
+
+**Port** (`combat/friends.h`): fokus = miękki cel (`softLock`). [nasze]: wróg portu (strona 1) liczy się jako Hostile, także gdy skrypty dają mniej;
+leżący w wyborze celu jak dotąd (dobijanie ma własny cel); ciosy NPC – dotychczasowe strony portu, nie warunki z `OnTouchDamage`.

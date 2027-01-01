@@ -639,6 +639,8 @@ class World {
     // (Fix 1018) the lock of the target button for a spell in the hand too (the viewer sets heroSpellAim each frame):
     // the person locked, -1 none
     bool heroSpellAim = false;
+    bool heroSpellHealsOther = false;      // (Fix 1749) Spl_HealOther in the hand: its focus takes the friends
+    int  focusPriority(size_t i) const;    // (Fix 1749) GetFocusEntityPriority in PS_Ranged / PS_Magic (fight.cpp)
     // (Fix 1104) with a spell in the hand and nothing locked: the person in the middle of the view (the score of the lock
     // of the target button), its name and life on the HUD and the target of the cast; -1 none
     int  spellFocus = -1;          // (Fix 1488: also with a bow / crossbow drawn) the person in the middle of the view
@@ -2380,6 +2382,8 @@ class World {
       } flk;
       int                                   gender = -1;        // gEGender of its template (0 Male, 1 Female)
       int                                   tradeCategory = -1; // gETradeCategory of its template (gCDialog_PS)
+      int                                   attPlayer = -1;     // (Fix 1748) GetAttitude to the hero (the scripts), -1 not asked
+      float                                 attPlayerT = 0;     // s till it is asked again
       int                                   npcType = -1;       // gENPCType of its template (Game.dll: 0 Personal,
                                                                 // 1 Enclave, 2 Political, 3 Friend)
       bool                                  immortal = false;   // gCNPC_PS Immortal of its template (CanBeKilled)
