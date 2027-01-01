@@ -5237,6 +5237,9 @@ Kiedy silnik woła zdarzenia (`Game.dll`):
 - Rysowanie: BlendMode 7 jak wodospady (dodawane przed krzywą tonów), przy `DisableLighting` własnym światłem. Graf materiału – w logu.
 - Kolizja: trójkąty modelu (siatki `.xnvmsh` port nie czyta). Zatrzymuje też pociski, kamerę i wzrok; które grupy fizyki gra tu liczy – nieodczytane. Kopuła nie jest podłożem.
 - Dotyk: `ZS_Stumble` bez napastnika = `StumbleR`, cofa od kierunku patrzenia na odległość z ruchu (bez połowienia z Fix 1519), efekt na dotykającym. Nasze: 30 cm zapasu, najwyżej raz na sekundę. Nieprzeniesione: zerowanie napastnika.
+- Wygląd (Fix 1704): materiał gry w `shader/barrier.frag` (opis `docs/formats.md`, graf koloru), rysowany w przebiegu wody nad głębią
+  świata. Na nim nasze ulepszenia (Fix 1705, życzenie użytkownika – nie usuwać): gładka kula, powłoka, krawędź, włókna, błyskawice, linia
+  styku z ziemią, kręgi po dotknięciu i po strzale, drżenie przed bohaterem; `BarrierUbo.look.w` = 0 zostawia sam materiał gry.
 - Strefa `UpdateStatus` = status 0x100: efekt `eff_magic_barriere`, w `OnTick` −10 życia/s. `OnTick` zabija tylko zatrutych i płonących, więc bariera nie (port: nie niżej niż 1). Życie tracą bohater i postacie w walce portu.
 
 **Skrypty:**

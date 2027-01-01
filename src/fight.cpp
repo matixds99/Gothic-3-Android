@@ -2139,6 +2139,8 @@ void World::barrierTick(float dt, const Float3& heroPos, float heroYaw, bool god
   auto& F = *fightImpl;
   auto& cs = *F.cs;
   const float reach = barrier.radius+barrier.thickness;
+  for(float& a:barrier.hitAge) if(a>=0.f && (a+=dt)>5.f) a = -1.f;       // (Fix 1705)
+  barrier.heroAt = heroPos+Float3{0,90.f,0}; barrier.heroHere = true;
   if(!heroBarrierOn && !barrierNpcs && std::fabs((heroPos-barrier.centre).length()-reach)>2.f*barrier.thickness+roi+3000.f) return;      // far from it
   auto drain = [&](combat::FighterId id, const std::string& who) {
     const auto* r = cs.resources(id);
@@ -2150,6 +2152,7 @@ void World::barrierTick(float dt, const Float3& heroPos, float heroYaw, bool god
   auto touched = [&](combat::FighterId id, const Float3& at, float yaw, const std::string& who) {
     const bool reels = id!=combat::kNone && cs.stumble(id,combat::Vec3{-std::sin(yaw),0,-std::cos(yaw)},'R');
     const bool fx = startEffect("eff_touch_magic_barriere",at,"OnToucheBarrier " + who,false);
+    barrierHit(at+Float3{0,110.f,0});
     if(onLog) onLog("magic barrier: " + who + " touched it at " + std::to_string(int(at.x)) + "," + std::to_string(int(at.y)) + "," + std::to_string(int(at.z)) +
                     ": FullStop, ZS_Stumble " + (reels ? "(StumbleR, carried back)" : "NOT played") + ", eff_touch_magic_barriere " + (fx ? "started" : "not found") +
                     " (OnToucheBarrier 0x1005ed60, Fix 1697)");

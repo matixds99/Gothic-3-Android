@@ -1097,6 +1097,8 @@ Spis sekcji: Walka: śmierć, ogłuszenie, ciosy, wartości · Statusy i ochrony
   FogColor ≠ HazeColor). Cząsteczki i ogień bez mgły.
 - **[brak]** Burza piaskowa Varantu i mgła: stany bez cząsteczek (tylko dźwięk wiatru) – gra ma tu pewnie mgłę i
   chmury, których port nie rysuje.
+- **[nasze] Wygląd bariery Vengardu** (Fix 1705, życzenie użytkownika – nie usuwać): wszystko ponad materiał gry w `shader/barrier.frag`
+  (od znacznika „ours from here”) ma liczby dobrane na podglądzie. **[zgad]** składowa Opacity (port: czerwień; potrzebny `ge_default.fx`).
 - **[zgad/nasze] Bariera magiczna Vengardu** (zrobiona: Fix 1696–1699, opis `docs/walka.md`): dotyk liczony z odległości od trójkątów modelu (30 cm,
   raz na sekundę), nie z fizyki; blokowanie wzroku i kamery bez odczytanych grup kolizji; −10 życia tylko dla bohatera i postaci w walce; bez
   zerowania `CurrentAttacker`.

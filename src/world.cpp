@@ -14204,6 +14204,12 @@ void World::draw(Encoder<CommandBuffer>& enc, const RenderPipeline& pso, const R
       }
     drawCells(waterPass ? waterPso : basePso);
     drawList(horizon,true);
+    if(waterPass && barrierInView(planes,camPos,drawDistance)) {      // (Fix 1704) after the water
+      dbg::step("draw: the magic barrier (Fix 1704)");
+      drawBarrier(enc,viewProj,scene,shadowMap,*sceneDepth);
+      st.calls += 1; st.tris += barrier.ibo.size()/3;
+      bound0 = bound1 = bound4 = nullptr; bound9 = nullptr;
+      }
     if(!waterPass) {
       // (Fix 999) is there water to draw this frame: else the viewer leaves out the water pass (a render pass of its
       // own: the whole picture stored and loaded again on the phone's tiled GPU for nothing)
@@ -14213,6 +14219,8 @@ void World::draw(Encoder<CommandBuffer>& enc, const RenderPipeline& pso, const R
       if(!waterSeen)
         for(auto& in:horizon)
           if((passMaskOf(*in.mesh) & 8) && !culled(in,true)) { waterSeen = true; break; }
+      // (Fix 1704) the magic barrier is drawn in that pass, over the depth of the world
+      if(barrierInView(planes,camPos,drawDistance)) waterSeen = true;
       }
     // (Fix 1246) the hero drawn before the world (heroFirst) unless he is a ghost (his alpha needs the world behind)
     if(!waterPass && heroVisible && !form.active && heroMesh && soul.active) {
@@ -14317,7 +14325,8 @@ void World::draw(Encoder<CommandBuffer>& enc, const RenderPipeline& pso, const R
         enc.setBinding(2,scene);
         enc.setBinding(3,shadowMap,shadowSampler); enc.setBinding(11,envOk ? envTex : white);   // (Fix 1432)
         drawCells(*bp);
-        drawList(barrier.drawn,false);      // (Fix 1696) the magic barrier of Vengard
+        if(!barrier.shader || barrierPso==nullptr)
+          drawList(barrier.drawn,false);    // (Fix 1696) the magic barrier of Vengard; (Fix 1704) only when its material was not read
         }
       blendPass = 0;
       }

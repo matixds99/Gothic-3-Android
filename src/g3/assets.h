@@ -93,6 +93,7 @@ struct MaterialInfo {
     float oscAmp[2] = {0,0}, oscRate[2] = {0,0}, oscPhase[2] = {0,0}, oscFactor[2] = {0,0};
     int   uvSet = 0;                       // XFX_VS_INPUT_TEX0 or 1 (the component of the last coordinate proxy)
     bool  worldUv = false;                 // no graph read: laid on the world
+    float spin = 0, spinAt[2] = {0,0};     // (Fix 1704) eCTexCoordSrcRotator of type 1: turned by Angle x t (rad/s) round Offset, before the rest
     };
   struct Water {
     bool        on = false;
@@ -107,6 +108,15 @@ struct MaterialInfo {
     std::string note;                      // all it has (log)
     };
   Water       water;
+  // (Fix 1704) a picture read where two others say (eCTexCoordSrcColor, Engine.dll 0x1025c140: float2( ColorU, ColorV )), with a
+  // second picture as the SelfIllumination, the Opacity the sum of both: the magic barrier of Vengard
+  struct Warp {
+    bool        on = false;
+    std::string picture, glow;             // Diffuse, SelfIllumination
+    WaterTex    at[2];                     // the pictures of ColorU and ColorV, with their coordinates
+    int         chan[2] = {0,0};           // the channel taken of each
+    };
+  Warp        warp;
   };
 MaterialInfo loadMaterial(const std::vector<uint8_t>& data);
 // (Fix 1159) one line about the gloss of a material for the log

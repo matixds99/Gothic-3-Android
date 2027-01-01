@@ -21,10 +21,11 @@ void text(std::vector<uint8_t>& out, const std::string& v) {
 
 // (Fix 1700) a mesh of one triangle with the header of eCResourceMeshComplex_PS::Read for these versions; 'part' given: only
 // the name of the file it is taken from
-std::vector<uint8_t> meshFile(uint16_t classVer, uint16_t baseVer, const std::string& part = {}, bool spoilt = false) {
+std::vector<uint8_t> meshFile(uint16_t classVer, uint16_t baseVer, const std::string& part = {}, bool spoilt = false, uint16_t object = 83) {
   std::vector<uint8_t> d{1,0,1,1,0,1};
   text(d,"eCResourceMeshComplex_PS");
-  append(d,uint16_t(1)); append(d,uint8_t(0)); append(d,uint16_t(83)); append(d,uint16_t(83)); append(d,uint32_t(0));
+  append(d,uint16_t(1)); append(d,uint8_t(0)); append(d,object); append(d,object); append(d,uint32_t(0));
+  if(object==0x51) { d.insert(d.end(),16,uint8_t(7)); append(d,uint32_t(0)); }      // (Fix 1703) its GUID
   append(d,uint16_t(0x1e)); append(d,uint32_t(0));
   append(d,classVer); append(d,baseVer);
   if(baseVer>0x16) append(d,uint32_t(0));
@@ -45,12 +46,12 @@ std::vector<uint8_t> meshFile(uint16_t classVer, uint16_t baseVer, const std::st
   return d;
   }
 
-bool meshRead(const char* what, const std::vector<uint8_t>& d) {
+bool meshRead(const char* what, const std::vector<uint8_t>& d, bool exact = false) {
   try {
     const auto m = g3::loadMesh(d,[](const std::string& f) { return f=="Part.xcmsh" ? meshFile(0x23,0x1e) : std::vector<uint8_t>{}; });
     if(m.subMeshes.size()==1 && m.subMeshes[0].indices.size()==3 && m.subMeshes[0].material=="Barrier.xshmat" && m.lost==0 &&
-       m.bboxMax[1]==100.f) return true;
-    std::fprintf(stderr,"%s: %zu submeshes, lost %u\n",what,m.subMeshes.size(),unsigned(m.lost));
+       m.bboxMax[1]==100.f && (!exact || m.note.empty())) return true;
+    std::fprintf(stderr,"%s: %zu submeshes, lost %u %s\n",what,m.subMeshes.size(),unsigned(m.lost),m.note.c_str());
     }
   catch(const std::exception& e) { std::fprintf(stderr,"%s: %s\n",what,e.what()); }
   return false;
@@ -93,7 +94,8 @@ std::vector<uint8_t> material(const std::vector<std::string>& images, bool index
   }
 
 // (Fix 1672) a water material: the elements of its graph, each with its properties, its proxies and its guid at the end
-std::vector<uint8_t> waterMaterial() {
+// (Fix 1704) barrier: the magic barrier - Diffuse at ( ColorU, ColorV ), SelfIllumination, Opacity = the red of the one + the other
+std::vector<uint8_t> waterMaterial(bool barrier = false) {
   std::vector<std::string> S = {"-","float"};
   auto id = [&](const std::string& n) {
     for(size_t i=0; i<S.size(); ++i) if(S[i]==n) return uint16_t(i);
@@ -113,7 +115,7 @@ std::vector<uint8_t> waterMaterial() {
       }
     append(b,ver);
     for(int t:to) {
-      append(b,uint32_t(1));
+      append(b,uint32_t(t>255 ? t/256 : 1));      // (the component: 1 rgb, 2 red)
       b.insert(b.end(),16,uint8_t(t));
       append(b,uint8_t(t>0)); b.insert(b.end(),3,uint8_t(0));
       }
@@ -127,11 +129,28 @@ std::vector<uint8_t> waterMaterial() {
     };
   std::vector<uint8_t> image;
   append(image,id("Textures/G3_Water_Normal_01.tga"));
+  if(barrier) {
+    auto pic = [&](const char* n) { std::vector<uint8_t> v; append(v,id(n)); return v; };
+    auto type = [](uint32_t t) { std::vector<uint8_t> v; append(v,uint16_t(1)); append(v,t); return v; };
+    element("eCShaderDefault",1,{{"BlendMode",type(7)}},2,{2,4,3,0,0,0,0});
+    element("eCColorSrcSampler",2,{{"ImageFilePath",pic("Barrier_04.tga")}},1,{5});
+    element("eCColorSrcSampler",3,{{"ImageFilePath",pic("Barrier_05.tga")}},1,{0});
+    element("eCColorSrcCombiner",4,{{"CombinerType",type(0)}},1,{2*256+2,3});
+    element("eCTexCoordSrcColor",5,{},1,{2*256+6,2*256+7});
+    element("eCColorSrcSampler",6,{{"ImageFilePath",pic("Clouds_02.tga")}},1,{8});
+    element("eCColorSrcSampler",7,{{"ImageFilePath",pic("Clouds_01.tga")}},1,{10});
+    element("eCTexCoordSrcScale",8,{{"Scale",floats({2.f,2.f})}},1,{9});
+    element("eCTexCoordSrcRotator",9,{{"RotationType",type(1)},{"Angle",floats({0.f,0.f,0.0175f})},{"Offset",floats({0.5f,0.5f})}},1,{0});
+    element("eCTexCoordSrcScale",10,{{"Scale",floats({4.f,4.f})}},1,{11});
+    element("eCTexCoordSrcOscillator",11,{{"OscillatorTypeU",type(0)},{"Amplitude",floats({0.2f,0.2f})},{"Rate",floats({0.01f,0.01f})}},1,{0});
+    }
+  else {
   element("eCShaderWater",1,{{"FresnelConstant",floats({0.22f})},{"ShoreFadingScale",floats({40.f})},{"DepthGreenHalfLife",floats({0.044f})},
                              {"ReflectionColor",floats({1.f,0.25f,0.5f,0.75f})}},2,{0,0,2,0,0,0,0});
   element("eCColorSrcSampler",2,{{"ImageFilePath",image}},1,{3});
   element("eCTexCoordSrcScroller",3,{{"Direction",floats({0.f,1.f})},{"Rate",floats({0.02f})}},1,{4});
   element("eCTexCoordSrcScale",4,{{"Scale",floats({4.f,4.f})}},1,{0});
+  }
   const uint32_t offset = uint32_t(data.size());
   std::memcpy(data.data()+10,&offset,sizeof(offset));
   append(data,uint32_t(0xdeadbeef)); append(data,uint8_t(1)); append(data,uint32_t(S.size()));
@@ -190,6 +209,19 @@ int main() {
       return 1;
       }
   }
+  {
+    // (Fix 1704) the magic barrier: every picture, the channels, the turning of the one and the swing of the other (x its scale)
+    const auto m = g3::loadMaterial(waterMaterial(true));
+    const auto& w = m.warp;
+    auto near = [](float a, float b) { return a-b<1e-4f && b-a<1e-4f; };
+    if(!w.on || w.picture!="Barrier_04" || w.glow!="Barrier_05" || w.at[0].image!="Clouds_02" || w.at[1].image!="Clouds_01" ||
+       w.chan[0]!=0 || w.chan[1]!=0 || !near(w.at[0].m[0],2.f) || !near(w.at[0].spin,0.0175f) || !near(w.at[0].spinAt[1],0.5f) ||
+       !near(w.at[1].m[3],4.f) || !near(w.at[1].oscAmp[0],0.8f) || !near(w.at[1].oscRate[1],0.01f)) {
+      std::fprintf(stderr,"the material of the magic barrier not read: on %d %s %s %s %s scale %f spin %f osc %f |%s\n",int(w.on),w.picture.c_str(),
+                   w.glow.c_str(),w.at[0].image.c_str(),w.at[1].image.c_str(),double(w.at[0].m[0]),double(w.at[0].spin),double(w.at[1].oscAmp[0]),m.graph.c_str());
+      return 1;
+      }
+  }
   for(bool indexed:{false,true}) {
     const auto bloodfly = g3::loadMaterial(material({"G3_Bloodfly_Diffuse_Normal_S1.tga","G3_Bloodfly_Colour_S1.tga"},indexed));
     if(bloodfly.diffuse!="G3_Bloodfly_Colour_S1" || bloodfly.normal!="G3_Bloodfly_Diffuse_Normal_S1") {
@@ -220,6 +252,8 @@ int main() {
   // (Fix 1700) the headers of the meshes, the newest one and the older ones
   if(!meshRead("mesh 0x23/0x1e",meshFile(0x23,0x1e)) || !meshRead("mesh 0x22/0x1d",meshFile(0x22,0x1d)) ||
      !meshRead("mesh 0x22/0x10",meshFile(0x22,0x10)) || !meshRead("mesh of a named part",meshFile(0x21,0x1e,"Part.xcmsh")) ||
-     !meshRead("mesh with an unknown header",meshFile(0x22,0x1d,{},true))) return 1;
+     !meshRead("mesh with an unknown header",meshFile(0x22,0x1d,{},true)) ||
+     // (Fix 1703) the object header 0x51 with a GUID (the magic barrier, the gallows), read without a search
+     !meshRead("mesh of the object header 0x51",meshFile(0x23,0x1e,{},false,0x51),true)) return 1;
   return 0;
   }

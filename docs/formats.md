@@ -117,7 +117,8 @@ Port gra `Begin` i pętlę `Loop` (bez końca) przez cały czas, gdy okno stanow
 ## `.xcmsh` – siatka statyczna (`eCResourceMeshComplex_PS`)
 
 Napisy zapisane bezpośrednio (u16 długość + znaki). Nagłówek klasy: `u16 1, u8 0, u16 verA, u16 verB, u32 size`.
-Gdy `verA == 1` (większość siatek z `_compiledMesh.pak`), dalej jest nazwa obiektu, GUID (16 B) i u32.
+Gdy `verA == 1` (większość siatek z `_compiledMesh.pak`), dalej jest nazwa obiektu, GUID (16 B) i u32. Gdy `verA == 0x51` (bariera
+Vengardu, szubienica; Fix 1703), dalej GUID i u32 bez nazwy; 0x52 i 0x53 nie mają nic (odczytane z plików, nie z DLL).
 Trzeci wariant jest opakowany w GENOMFLE: wszystkie napisy (klasa, właściwości, materiały) są wtedy indeksami u16 do tablicy napisów.
 Po nagłówku klasy i właściwościach
 (`BoundingBox`, `ResourcePriority`) część klasy, `eCResourceMeshComplex_PS::Read` (`Engine.dll` 0x101cd960, Fix 1700):
@@ -975,6 +976,14 @@ po `bCVector::Invert` (od słońca), GroundLight z (0, −1, 0). Domyślne pół
   −v, ten sam obrazek 0,05/s w −v, alfa koloru wierzchołka); SelfIllumination = Diffuse × (alfa wierzchołka + stała
   0,196); Normal = lerp dwóch map normalnych tak samo przewijanych; Specular nieważny. `ge_default.fx` (Fix 1388): SelfIllumination
   dodawane do koloru po świetle i połysku (nie w dodatkowym przebiegu świateł), potem mgła.
+
+- Bariera Vengardu (`G3_Special_Magic_Barrier_01`, `eCShaderDefault`, BlendMode 7, z oświetleniem; Fix 1704): Diffuse = obraz
+  `…_04` czytany w miejscu z `eCTexCoordSrcColor` (pośredniki ColorU i ColorV, `Read` 0x1025c2f0; `GetPSImplementation` 0x1025c140:
+  współrzędne z dwóch kolorów) – czerwień `Wolkentest_02` (skala 2 × 2, `eCTexCoordSrcRotator` typu 1: 0,01745 rad/s wokół 0,5; 0,5)
+  i czerwień `Wolkentest_01` (skala 4 × 4, `eCTexCoordSrcOscillator` typu 0: amplituda 0,2, 0,01/s, faza 0,1). SelfIllumination =
+  obraz `…_05`, Opacity = `…_04`.r + `…_05` (`eCColorSrcCombiner` typ 0; składowa 0 = wszystkie). Którą składową tej sumy bierze
+  `ge_default.fx`, nie jest odczytane – port bierze pierwszą (czerwień), jak HLSL przy obcięciu do jednej liczby [zgad]. Siatka: dokładna
+  kula o promieniu 180 m, 252 punkty, 1000 trójkątów (dwie strony), UV: u = 5 · długość − 1,25, v = −3 · szerokość (0–1 od dołu).
 
 **Shadery gry (`.fx` w archiwach, Fix 550–553; tekst nie trafia do repozytorium):**
 

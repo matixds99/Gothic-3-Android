@@ -9,9 +9,14 @@
 #include "g3/mesh.h"
 
 #include <algorithm>
+#include <array>
 #include <chrono>
 #include <cmath>
+#include <cstdio>
+#include <cstring>
 #include <string_view>
+
+using namespace Tempest;
 
 // once, at the start: where it stands, how large it is, its triangles for the collision, its model for the picture
 void World::loadBarrier() {
@@ -88,6 +93,7 @@ void World::loadBarrier() {
       b.drawn = std::move(tmp.instances);
       b.mesh  = b.drawn.empty() ? nullptr : b.drawn.front().mesh;      // (the cell does not place it a second time)
       for(auto& in:b.drawn) in.smallCull = false;
+      if(!m.subMeshes.empty()) barrierLook(m.subMeshes.front().material,m,model);
       if(onLog) {
         size_t homes = 0, zone = 0;
         for(const auto& n:npcs) if(n.town=="vangard") { ++homes; if(inBarrierWall(n.start)) ++zone; }
@@ -149,4 +155,157 @@ bool World::touchesBarrier(const Float3& feet, float reach) const {
           if(near2(feet+Float3{0,h,0},col.tris[t*3],col.tris[t*3+1],col.tris[t*3+2])<=reach*reach) return true;
         }
   return false;
+  }
+
+// ---- its look (Fix 1704/1705, shader/barrier.frag) ----
+
+// Its material (G3_Special_Magic_Barrier_01) for the shader, and a ball of 128 x 64 pieces to draw it on: the mesh of the game is
+// a ball of 252 points (1000 triangles, both sides), whose corners were seen against the sky. Its texture coordinates are
+// u = 5 lon - 1.25, v = -3 lat (lon -0.5..0.5 round the axis, lat 0..1 from the bottom; measured on the mesh, checked here)
+void World::barrierLook(const std::string& material, const g3::Mesh& m, const Mat4& model) {
+  auto& b = barrier;
+  const auto info = [&] {
+    const auto d = vfs.read(g3::lowerName(material));
+    return d.empty() ? g3::MaterialInfo{} : g3::loadMaterial(d);
+    }();
+  const float map[4] = {5.f,-1.25f,-3.f,0.f};
+  constexpr float pi = 3.14159265f;
+  const Float3 mid{(m.bboxMin[0]+m.bboxMax[0])*0.5f,(m.bboxMin[1]+m.bboxMax[1])*0.5f,(m.bboxMin[2]+m.bboxMax[2])*0.5f};
+  float off = 0, uvOff = 0, r = 0;
+  size_t n = 0;
+  for(auto& sm:m.subMeshes)
+    for(auto& v:sm.vertices) { r += (Float3{v.pos[0],v.pos[1],v.pos[2]}-mid).length(); ++n; }
+  r /= float(std::max<size_t>(1,n));
+  for(auto& sm:m.subMeshes)
+    for(auto& v:sm.vertices) {
+      const Float3 d = Float3{v.pos[0],v.pos[1],v.pos[2]}-mid;
+      const float l = std::max(1.f,d.length());
+      off = std::max(off,std::fabs(l-r)/std::max(1.f,r));
+      if(std::hypot(d.x,d.z)<0.01f*l) continue;             // (the poles: any lon)
+      const float u = std::atan2(d.z,d.x)/(2.f*pi)*map[0]+map[1], w = (std::asin(std::clamp(d.y/l,-1.f,1.f))/pi+0.5f)*map[2]+map[3];
+      const float du = (v.uv[0]-u)/map[0];
+      uvOff = std::max({uvOff,std::fabs(du-std::round(du))*map[0],std::fabs(v.uv[1]-w)});
+      }
+  const auto& w = info.warp;
+  std::string why;
+  if(!w.on) why = "its material not read as the one of the game: " + (info.graph.empty() ? std::string("no graph") : info.graph);
+  else if(n==0 || off>0.02f) why = "not a ball (off by " + std::to_string(int(off*100.f)) + " %)";
+  std::string pics;
+  if(why.empty()) {
+    const std::string names[4] = {w.picture,w.glow,w.at[0].image,w.at[1].image};
+    for(int k=0; k<4; ++k) {
+      b.pic[k] = texture(names[k]);
+      pics += " " + names[k] + (b.pic[k]==&white ? " (MISSING)" : "");
+      }
+    if(b.pic[0]==&white || b.pic[1]==&white) why = "its pictures are missing:" + pics;
+    }
+  if(!why.empty()) {
+    if(onLog) onLog("magic barrier look: " + why + " - drawn as before, by mesh.frag (Fix 1704)");
+    return;
+    }
+  auto& u = b.look;
+  u = {};
+  u.ball[0] = b.centre.x; u.ball[1] = b.centre.y; u.ball[2] = b.centre.z; u.ball[3] = b.radius;
+  std::memcpy(u.uvMap,map,sizeof(map));
+  for(int k=0; k<2; ++k) {
+    const auto& t = w.at[k];
+    auto&       o = u.tex[k];
+    std::memcpy(o.m,t.m,sizeof(o.m));
+    for(int c=0; c<2; ++c) {
+      o.off[c]  = t.off[c];      o.off[2+c]  = t.scroll[c];
+      o.osc[c]  = t.oscAmp[c];   o.osc[2+c]  = t.oscRate[c];
+      o.osc2[c] = t.oscPhase[c]; o.osc2[2+c] = t.oscFactor[c];
+      }
+    u.spin[k][0] = t.spin; u.spin[k][1] = t.spinAt[0]; u.spin[k][2] = t.spinAt[1];
+    u.look[k] = float(w.chan[k]);
+    }
+  u.look[2] = info.lit ? 1.f : 0.f;
+  u.look[3] = 1.f;                      // (ours, the user's wish: Fix 1705)
+  for(auto& h:u.hit) h[3] = -1.f;
+  for(auto& x:b.ubo) x = device.ubo(u);
+  // the ball, in the world; the normal: the direction in the space of the model (for the texture coordinates)
+  constexpr uint32_t kRound = 128, kUp = 64;
+  std::vector<g3::Vertex> v;
+  std::vector<uint32_t>   idx;
+  v.reserve((kRound+1)*(kUp+1));
+  for(uint32_t j=0; j<=kUp; ++j)
+    for(uint32_t i=0; i<=kRound; ++i) {
+      const float la = (float(j)/float(kUp)-0.5f)*pi, lo = float(i)/float(kRound)*2.f*pi;
+      const Float3 d{std::cos(la)*std::cos(lo),std::sin(la),std::cos(la)*std::sin(lo)};
+      const Float3 p = model.transformPoint(mid+d*r);
+      g3::Vertex x = {};
+      x.pos[0] = p.x; x.pos[1] = p.y; x.pos[2] = p.z;
+      x.nrm[0] = d.x; x.nrm[1] = d.y; x.nrm[2] = d.z;
+      x.ao = 1.f;
+      v.push_back(x);
+      }
+  for(uint32_t j=0; j<kUp; ++j)
+    for(uint32_t i=0; i<kRound; ++i) {
+      const uint32_t a = j*(kRound+1)+i, c = a+kRound+1;
+      for(uint32_t q:{a,a+1,c,a+1,c+1,c}) idx.push_back(q);
+      }
+  b.vbo = device.vbo(v);
+  b.ibo = device.ibo(idx);
+  b.shader = true;
+  if(onLog) {
+    char t[360];
+    std::snprintf(t,sizeof(t),"; %s: scale %.2f turned %.4f rad/s, %s: scale %.2f oscillator %.2f x %.3f/s; its mesh off the ball by %.3f %%, its uv off "
+                  "u = 5 lon - 1.25, v = -3 lat by %.3f",w.at[0].image.c_str(),double(w.at[0].m[0]),double(w.at[0].spin),w.at[1].image.c_str(),double(w.at[1].m[0]),
+                  double(w.at[1].oscAmp[0]),double(w.at[1].oscRate[0]),double(off*100.f),double(uvOff));
+    onLog("magic barrier look: barrier.frag, " + w.picture + " at ( " + w.at[0].image + ", " + w.at[1].image + " ) in the light + " + w.glow +
+          ", x ( " + w.picture + ".r + " + w.glow + ".r ), added (eCTexCoordSrcColor 0x1025c140)" + t + "; pictures:" + pics +
+          "; ours on top: glass, edge, filaments, lightning, seam at the ground, rings (Fix 1704/1705)");
+    }
+  }
+
+bool World::barrierInView(const float planes[5][4], const Float3& camPos, float drawDistance) const {
+  const auto& b = barrier;
+  if(!b.shader || barrierPso==nullptr || (b.centre-camPos).length()>drawDistance+b.radius) return false;
+  for(int i=0; i<5; ++i)
+    if(planes[i][0]*b.centre.x+planes[i][1]*b.centre.y+planes[i][2]*b.centre.z+planes[i][3]<-b.radius) return false;
+  return true;
+  }
+
+void World::drawBarrier(Encoder<CommandBuffer>& enc, const Mat4& viewProj, const UniformBuffer<SceneUbo>& scene, const ZBuffer& shadowMap,
+                        const ZBuffer& sceneDepth) {
+  static const Sampler nearest = Sampler::nearest(ClampMode::ClampToEdge);
+  auto& b = barrier;
+  auto  u = b.look;
+  u.hero[0] = b.heroAt.x; u.hero[1] = b.heroAt.y; u.hero[2] = b.heroAt.z; u.hero[3] = b.heroHere ? 1.f : 0.f;
+  for(size_t k=0; k<b.hitAt.size(); ++k) {
+    u.hit[k][0] = b.hitAt[k].x; u.hit[k][1] = b.hitAt[k].y; u.hit[k][2] = b.hitAt[k].z; u.hit[k][3] = b.hitAge[k];
+    }
+  auto& ubo = b.ubo[std::min<size_t>(instSlot,b.ubo.size()-1)];
+  ubo.update(&u);
+  struct { float mvp[16], model[16]; } push;       // (shader/mesh.vert; its vertices are in the world)
+  std::memcpy(push.mvp,viewProj.m,sizeof(push.mvp));
+  const Mat4 one;
+  std::memcpy(push.model,one.m,sizeof(push.model));
+  push.model[3] = push.model[7] = push.model[15] = 0.f;
+  push.model[11] = 1.f;                             // the scale of the uv
+  enc.setPipeline(*barrierPso);
+  enc.setBinding(0,*b.pic[0],texSampler);
+  enc.setBinding(1,*b.pic[1],texSampler);
+  enc.setBinding(2,scene);
+  enc.setBinding(3,shadowMap,nearest);
+  enc.setBinding(4,sceneDepth,nearest);
+  enc.setBinding(8,*b.pic[2],texSampler);
+  enc.setBinding(11,*b.pic[3],texSampler);
+  enc.setBinding(9,ubo);
+  enc.setPushData(push);
+  enc.draw(b.vbo,b.ibo);
+  if(!b.logged && onLog) {
+    b.logged = true;
+    onLog("magic barrier drawn by barrier.frag (Fix 1704): " + std::to_string(b.ibo.size()/3) + " triangles, in the pass of the water");
+    }
+  }
+
+void World::barrierHit(const Float3& at) {
+  auto& b = barrier;
+  const Float3 d = at-b.centre;
+  const float  l = d.length();
+  if(!b.shader || l<1.f) return;
+  b.hitAt[b.hitNext]  = b.centre+d*(b.radius/l);
+  b.hitAge[b.hitNext] = 0.f;
+  b.hitNext = (b.hitNext+1)%b.hitAt.size();
   }

@@ -599,6 +599,8 @@ void World::rangedProjectiles(float dt) {
       Float3 nrm;
       uint8_t surf = 0;
       const bool wall = raycast(p.pos,d,len,tw,&nrm,&surf);
+      if(const Float3 at = p.pos+d*tw; wall && barrier.on && std::fabs((at-barrier.centre).length()-barrier.radius)<barrier.radius*0.02f)
+        barrierHit(at);                    // (Fix 1705, ours) a ring where it strikes the magic barrier
       float tp = 0; int who = -1; bool head = false;
       if(p.shooter>=0) {
         // the arrow of a person (ZS_Attack_Shoot): the hero's body first, then the others'

@@ -129,6 +129,8 @@ Mesh g3::loadMesh(const std::vector<uint8_t>& data, const std::function<std::vec
     s.str();
     s.skip(16+4);
     }
+  else if(verA==0x51)              // (Fix 1703) GUID, u32 without a name: the magic barrier of Vengard, the gallows
+    s.skip(16+4);
   s.get<uint16_t>();               // 0x1E
   uint32_t props = s.get<uint32_t>();
   for(uint32_t i=0; i<props && s.ok(); ++i) {
@@ -138,7 +140,7 @@ Mesh g3::loadMesh(const std::vector<uint8_t>& data, const std::function<std::vec
     }
   // (Fix 1700) eCResourceMeshComplex_PS::Read (Engine.dll 0x101cd960): u16 class version, eCResourceBase_PS::Read
   // (0x101b19f0: u16 version; from 0x17 on a u32; before 0x1E one more u16 and, when that is above 1, a bool), float,
-  // u32 count. The magic barrier of Vengard and the gallows are of such an older version
+  // u32 count
   const size_t   classAt = s.pos();
   const uint16_t classVer = s.get<uint16_t>(), baseVer = s.get<uint16_t>();
   if(baseVer>0x16) s.skip(4);

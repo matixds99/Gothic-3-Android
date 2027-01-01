@@ -136,6 +136,7 @@ class Viewer final : public Tempest::Window {
     bool                     feedbackInPost() const;
     Tempest::RenderPipeline  pso;
     Tempest::RenderPipeline  psoWater;
+    Tempest::RenderPipeline  psoBarrier;      // (Fix 1704) the magic barrier of Vengard, after the water
     Tempest::RenderPipeline  psoBlend, psoAdd;   // parts blended by their material (BlendMode 2, 7)
     // (Fix 1053) the same three for the world drawn instanced (shader/mesh_inst.vert)
     Tempest::RenderPipeline  psoInst, psoBlendInst, psoAddInst;

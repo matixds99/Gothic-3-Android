@@ -214,6 +214,7 @@ int graphProxies(const std::string& cls, uint16_t ver) {
   if(cls=="eCColorSrcBlend")       return 3;               // Color1, Color2, Blend (GetProxyAt 0x10264420)
   if(cls=="eCColorSrcSampler")     return 1;               // the texture coordinates
   if(cls=="eCTexCoordSrcScroller") return 1;               // Read 0x102629a0
+  if(cls=="eCTexCoordSrcColor")    return 2;               // (Fix 1704) Read 0x1025c2f0: ColorU, ColorV
   if(cls=="eCShaderWater")         return ver>1 ? 7 : 6;   // (Fix 1672) Read 0x10250230
   if(cls=="eCTexCoordSrcScale" || cls=="eCTexCoordSrcOscillator" || cls=="eCTexCoordSrcRotator") return 1;   // Read 0x102618c0
   return 0;
@@ -347,6 +348,10 @@ void waterCoords(const std::vector<GraphElem>& G, const GraphElem& smp, Material
       for(int k=0; k<2; ++k) { w.m[k] *= c.scale[k]; w.m[2+k] *= c.scale[k]; w.off[k] *= c.scale[k]; w.oscAmp[k] *= w.oscFactor[k]>0.f ? 1.f : c.scale[k]; w.scroll[k] *= c.scale[k]; }
     else if(c.cls=="eCTexCoordSrcScroller")
       for(int k=0; k<2; ++k) w.scroll[k] += c.dir[k]*c.rate;
+    else if(c.cls=="eCTexCoordSrcRotator" && i+1==way.size() && numOf(c,"RotationType",0)==1.f) {
+      // (Fix 1704) type 1: the angle grows with the time (the one of the magic barrier is the first on the way)
+      w.spin = numOf(c,"Angle",2); w.spinAt[0] = numOf(c,"Offset",0); w.spinAt[1] = numOf(c,"Offset",1);
+      }
     else if(c.cls=="eCTexCoordSrcRotator") {
       // SetTime 0x1025f910: type 2 = Angle + sin(2 pi (Rate t + Phase)) x Amplitude, round Offset; every Rate of the water is
       // 0: the angle alone (the third of the Euler angles turns the plane of the picture; its sign is a guess)
@@ -476,7 +481,7 @@ void readWaterShader(const std::vector<uint8_t>& d, const std::vector<std::strin
 // (Fix 1387) the diffuse and the SelfIllumination of eCShaderDefault, as far as the port can draw them
 void readColorGraph(const std::vector<uint8_t>& d, const std::vector<std::string>& S, size_t tableAt, MaterialInfo& ret) {
   bool any = false;
-  for(auto& s:S) any |= (s=="eCTexCoordSrcScroller" || s=="eCColorSrcCombiner");
+  for(auto& s:S) any |= (s=="eCTexCoordSrcScroller" || s=="eCColorSrcCombiner" || s=="eCTexCoordSrcColor");
   if(!any) return;
   const auto G = readGraph(d,S,tableAt);
   const GraphElem* shader = nullptr;
@@ -499,6 +504,33 @@ void readColorGraph(const std::vector<uint8_t>& d, const std::vector<std::string
   std::string note;
   // the diffuse: a sampler, or the blend of two samplers by the vertex colour
   const GraphElem* dif = find(shader->proxies[0]);
+  // (Fix 1704) Diffuse = a picture at ( ColorU, ColorV ), SelfIllumination = another picture, Opacity = the red of the first
+  // + the second (CombinerType 0): the magic barrier
+  if(dif!=nullptr && dif->cls=="eCColorSrcSampler" && !dif->proxies.empty()) {
+    const GraphElem* co = find(dif->proxies[0]);
+    const GraphElem* op = find(shader->proxies[1]);
+    const GraphElem* gl = find(shader->proxies[2]);
+    if(co!=nullptr && co->cls=="eCTexCoordSrcColor" && co->proxies.size()==2 && ret.blendMode==7 &&
+       gl!=nullptr && gl->cls=="eCColorSrcSampler" && op!=nullptr && op->cls=="eCColorSrcCombiner" && op->combiner==0 &&
+       op->proxies.size()==2 && find(op->proxies[0])==dif && chan(op->proxies[0].comp)==0 && find(op->proxies[1])==gl) {
+      bool ok = true;
+      for(int k=0; k<2; ++k) {
+        const GraphElem* c = find(co->proxies[size_t(k)]);
+        ok = ok && c!=nullptr && c->cls=="eCColorSrcSampler" && !c->image.empty();
+        if(!ok) break;
+        ret.warp.at[k].image = imageStem(c->image);
+        ret.warp.chan[k] = std::max(0,chan(co->proxies[size_t(k)].comp));
+        waterCoords(G,*c,ret.warp.at[k]);
+        }
+      if(ok) {
+        ret.warp.on = true;
+        ret.warp.picture = imageStem(dif->image); ret.warp.glow = imageStem(gl->image);
+        ret.graph = std::to_string(G.size()) + " elements: Diffuse " + graphText(G,dif,0) + ", SelfIllumination " + graphText(G,gl,0) +
+                    ", Opacity " + graphText(G,op,1);
+        return;
+        }
+      }
+    }
   if(dif!=nullptr && dif->cls=="eCColorSrcSampler") {
     if(layerOf(dif,ret.layer[0])) ret.layers = 1;
     }

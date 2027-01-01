@@ -48,6 +48,7 @@ int main(int argc, char** argv) {
         std::printf("%s:",argv[i]);
         for(auto& s:m.subMeshes)
           std::printf(" [%s %zu v %zu t]",s.material.c_str(),s.vertices.size(),s.indices.size()/3);
+        if(!m.note.empty()) std::printf(" (%s)",m.note.c_str());
         std::printf("\n");
         }
       else if(mode=="mat") {
@@ -55,6 +56,14 @@ int main(int argc, char** argv) {
         std::printf("%s: diffuse=%s diffuse2=%s normal=%s%s cutoff=%.2f uvScale=%.4f\n",argv[i],m.diffuse.c_str(),m.diffuse2.c_str(),
                     m.normal.c_str(),m.normalAmbiguous ? " (ambiguous)" : "",m.alphaCutoff,m.uvScale);
         if(!m.graph.empty()) std::printf("  graph %d layers:%s\n",m.layers,m.graph.c_str());
+        if(m.warp.on) {       // (Fix 1704) the magic barrier
+          const auto& w = m.warp;
+          std::printf("  warp: %s at ( %s ch %d, %s ch %d ), glow %s, lit %d\n",w.picture.c_str(),w.at[0].image.c_str(),w.chan[0],w.at[1].image.c_str(),
+                      w.chan[1],w.glow.c_str(),int(m.lit));
+          for(auto& t:w.at)
+            std::printf("  [%s] m %.3f %.3f %.3f %.3f osc amp %.3f rate %.3f phase %.3f spin %.5f round %.2f %.2f\n",t.image.c_str(),t.m[0],t.m[1],t.m[2],t.m[3],
+                        t.oscAmp[0],t.oscRate[0],t.oscPhase[0],t.spin,t.spinAt[0],t.spinAt[1]);
+          }
         if(m.water.on) {
           const auto& w = m.water;
           std::printf("  water:%s\n  fresnel %.3f shore %.1f depth %.2f half lives %.3f %.3f %.3f reflection %.2f diffuse %.2f a %.2f specular %.2f power %.2f distortion %d EnableSpecular %d blend %u\n",

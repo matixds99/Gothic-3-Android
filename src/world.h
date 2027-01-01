@@ -142,6 +142,17 @@ struct WaterMat {
   Tempest::UniformBuffer<WaterUbo> ubo;
   };
 
+// (Fix 1704/1705) the magic barrier of Vengard for shader/barrier.frag (binding 9)
+struct BarrierUbo {
+  float ball[4];     // its middle, its radius
+  float uvMap[4];    // u = lon x x + y, v = lat x z + w (the texture coordinates of its mesh)
+  WaterUbo::Tex tex[2];
+  float spin[2][4];  // x radians a second, yz round what
+  float look[4];     // x, y the channels of the two pictures, z 1 = lit, w our part on top of the material (0: the game's alone)
+  float hero[4];     // the middle of the hero, w 1 = there
+  float hit[4][4];   // where it was touched, w how long ago (s; < 0: not)
+  };
+
 // GPU side of the loaded part of the world: unique meshes, their textures and the placed instances.
 class World {
   public:
@@ -3233,6 +3244,7 @@ class World {
     // the instance buffer the next draw fills: the frame in flight (0, 1), or kInstSlotOffline for the pictures drawn
     // and waited for at once (a screenshot, the picture of a saved game) - not the buffer a frame may still read
     static constexpr uint8_t kInstSlotOffline = 2;
+    void setBarrierPipeline(const Tempest::RenderPipeline* p) { barrierPso = p; }     // (Fix 1704) shader/barrier.frag
     void setShadowInstPipeline(const Tempest::RenderPipeline* p) { shadowInstPso = p; }
     // (Fix 1267) the plants (eCVegetation_PS) instanced in two passes: the depth with the alpha test, then the colour on it
     void setGrassPipelines(const Tempest::RenderPipeline* depth, const Tempest::RenderPipeline* color) { grassDepthPso = depth; grassColorPso = color; }
@@ -3455,8 +3467,28 @@ class World {
       std::vector<uint32_t>               idx, none;
       std::vector<Instance>               drawn;
       const GpuMesh*                      mesh = nullptr;
+      // (Fix 1704/1705) drawn by shader/barrier.frag: a smooth ball in place of its coarse mesh, the pictures of its material
+      // (Diffuse, SelfIllumination, ColorU, ColorV); a buffer for each frame in flight and the pictures between
+      bool                                shader = false;
+      Tempest::VertexBuffer<g3::Vertex>   vbo;
+      Tempest::IndexBuffer<uint32_t>      ibo;
+      const Tempest::Texture2d*           pic[4] = {nullptr,nullptr,nullptr,nullptr};
+      std::array<Tempest::UniformBuffer<BarrierUbo>,3> ubo;
+      BarrierUbo                          look = {};
+      std::array<Float3,4>                hitAt;
+      std::array<float,4>                 hitAge = {-1.f,-1.f,-1.f,-1.f};
+      size_t                              hitNext = 0;
+      Float3                              heroAt;
+      bool                                heroHere = false, logged = false;
       };
     MagicBarrier                       barrier;
+    const Tempest::RenderPipeline*     barrierPso = nullptr;
+    void                               barrierLook(const std::string& material, const g3::Mesh& m, const Mat4& model);
+    bool                               barrierInView(const float planes[5][4], const Float3& camPos, float drawDistance) const;
+    void                               drawBarrier(Tempest::Encoder<Tempest::CommandBuffer>& enc, const Mat4& viewProj,
+                                                   const Tempest::UniformBuffer<SceneUbo>& scene, const Tempest::ZBuffer& shadowMap,
+                                                   const Tempest::ZBuffer& sceneDepth);
+    void                               barrierHit(const Float3& at);      // a ring on it (ours, Fix 1705)
     static constexpr uint16_t          kBarrierTri = 0xffff;       // Collision::dmg of its triangles
     void                               loadBarrier();
     bool                               inBarrierWall(const Float3& p) const;

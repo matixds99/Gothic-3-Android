@@ -148,6 +148,14 @@ Viewer::Viewer(Device& device, World* world, const Float3& start, float startYaw
   sw.setBlendDest(RenderState::BlendMode::OneMinusSrcAlpha);
   auto wfs = device.shader(AppShader::water_frag_sprv.data,AppShader::water_frag_sprv.len);
   psoWater = device.pipeline(Topology::Triangles,sw,vs,wfs);
+  // (Fix 1704) the magic barrier of Vengard: in the pass of the water, after it, its depth not written
+  {
+    RenderState sb = sw;
+    sb.setZWriteEnabled(false);
+    auto bfs = device.shader(AppShader::barrier_frag_sprv.data,AppShader::barrier_frag_sprv.len);
+    psoBarrier = device.pipeline(Topology::Triangles,sb,vs,bfs);
+    if(world!=nullptr) world->setBarrierPipeline(&psoBarrier);
+  }
   // the parts blended by the BlendMode of their material: tested against the depth, not written
   RenderState sbl = st;
   sbl.setZWriteEnabled(false);
