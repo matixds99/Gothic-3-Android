@@ -428,6 +428,8 @@ class World {
     // the person turns against the hero (Attack of the infos, _AI_Attack, ZS_Attack, a guard past its warnings):
     // only marked hostile - there is no fight yet (the new one of src/combat is not wired in)
     // ZS_Flee: the person runs from its attacker (from -1: the hero); revolution: its town rises (RunRevolution)
+    // from: who it flees from - an NPC, -1 the hero, kFleeFromNone: nobody (its current target is None, Fix 1686)
+    static constexpr int kFleeFromNone = -2;
     void           npcFlee(size_t i, int from, bool revolution);
     bool           npcUnconscious(size_t i) const;
     bool           npcLootable(size_t i) const;
@@ -823,6 +825,7 @@ class World {
     // each frame: the people coming into the processing range (OnEnterProcessingRange 0x100ab6c0: RefreshHitPoints,
     // Respawn of the dead)
     void           processingRangeTick();
+    bool           fleeFreedArdea(size_t i, const char* why);   // (Fix 1686) ContinueRoutine of an orc of a town at EnclaveStatus 2
     // the navigation zone a person (or the hero, -1) stands in changed: (who, old zone, new zone) - OnLeaveArea /
     // OnEnterArea (Script_Game 0x100ad9a0 / 0x100ab310), called from areaTick for the people given
     void           areaTick(const std::vector<size_t>& people);
@@ -1059,6 +1062,7 @@ class World {
         n.knocked = n.knockedInCombat = false; n.knockPhase = 0; n.knockTimer = 0; n.hitReq = 0;
         n.partyWaiting = false;
         n.embedLogged = n.embedRecovered = false;
+        n.inRangeWas = false;      // (Fix 1686) a loaded game: they enter the processing range again
         n.settled = false; n.fallV = 0; n.loadedAway = false;     // (Fix 1646/1647)
         // what the scripts of the towns changed (NotifyEnclave, ChangeEnclaveStatus): as the world files have it
         n.gone = false; n.typeSet = -1;
@@ -2193,13 +2197,12 @@ class World {
       bool                                  embedRecovered = false;
       // ZS_Flee (Script_Game.dll 0x1001da80): 0 none, 1 ZS_Flee_GotoFleePoint (to the point fleeTo, its entity
       // fleeName; fleePoint is its navigation index, or -1), 2 ZS_Flee_GoBack (away from the attacker), 3 ZS_Flee_ObserveFollower
-      // (stands and watches it); fleeFrom: the attacker (-1 the hero), fleeT: to the next look of its callback (every
+      // (stands and watches it); fleeFrom: the attacker (-1 the hero, -2 nobody), fleeT: to the next look of its callback (every
       // 0.5 s), fleeWatchT: watching it far
       int                                   flee = 0;
       int                                   fleeFrom = -1;
       bool                                  ardeaRetreat = false;
-      bool                                  ardeaGateReached = false;
-      bool                                  fleeViaArdeaGate = false;
+      bool                                  fleePointReached = false;   // (Fix 1686) its first flee point: out of the village
       int                                   fleePoint = -1;
       std::vector<int>                      blockedFleePoints;
       Float3                                fleeProgressOrigin;
@@ -3420,7 +3423,6 @@ class World {
     struct FleeSpot { Float3 pos; std::string name, file; int net = -1; bool netKnown = false; };
     std::vector<FleeSpot>             fleePoints;
     g3::FleePointIndex                fleeIndex;
-    std::array<int,2>                  ardeaGatePoints = {-1,-1};
     bool                              fleeIndexDirty = true;
     bool                              fleeWorldDone = false;
     void                              fleePointsWorld();

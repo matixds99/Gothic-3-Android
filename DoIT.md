@@ -485,10 +485,10 @@ Spis sekcji: Walka: śmierć, ogłuszenie, ciosy, wartości · Statusy i ochrony
 - **[brak]** ~~`FinishingAttack` (`Action` 15), `LastFightAgainstPlayer`~~ (bohater od Fix 1289, NPC – Fix 1610), efekty stanu
   (`HasStatusEffects`) i jakość przedmiotu (`GetQuality`). `IsDropped` rozpoznaje przedmioty upuszczone przez NPC,
   także po wczytaniu zapisu; pozostałe źródła upuszczania nie są jeszcze obsługiwane.
-- **[do sprawdzenia]** Ucieczka orków z Ardei (Fix 1221–1225): na PC biegną za wioskę na NE między punktami ok. (96430, −7620) i
-  (92720, −5920), pierwszy cel ok. (94260, −9360) (`docs/walka.md`). Port czyta punkty 115 z całego świata (Fix 1222) – porównać
-  linię `flee points: … nearest to Ardea` i cele `ZS_Flee_GotoFleePoint` z tymi pozycjami; jeśli ich tam nie ma, punkty leżą w
-  plikach, których port nie czyta (np. inne rozszerzenie niż `.lrentdat` / `.node`), albo `findUsables` ich nie rozpoznaje.
+- **[do sprawdzenia]** Ucieczka orków z Ardei (Fix 1221–1225, 1686): na PC biegną za wioskę na NE między punktami ok. (96430, −7620) i
+  (92720, −5920) (`docs/walka.md`) bez przerwy, od nikogo. Port bierze te same dwa punkty gry (Fix 1686) – do sprawdzenia w
+  logu, czy do nich dobiega. **[nasze]**: punkt nieosiągalny dla portu pomijany (gra tego nie ma), droga z `navRoute` / `roadRoute`,
+  ochrona ludzi Ardei do pierwszego punktu uciekającego.
 - **[zgad]** (Fix 1314) Reddock nie ma w plikach stref z właścicielem. Obserwowanie (`ZS_ObserveSuspect`) przy cudzej skrzyni robią
   ci, którzy widzieliby kradzież (zasięg i widoczność jak przy kradzieży), gdy bohater celuje w skrzynię z 3 m albo przy niej klęczy.
   Na PC tak było (Marlo, Sebastian), ale co to uruchamia w silniku, nie wiadomo. Atakujący czekają, aż bohater odejdzie

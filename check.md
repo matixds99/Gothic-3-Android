@@ -248,8 +248,14 @@ Zasady:
 - Pojedynek z Toporkiem: w logu po `AssessHit: last life of Topork` → `SendPerceptionDefeat` bez `AttackReason … 8`,
   potem `Defeat … AttackReason 17 -> 0`; orkowie nie atakują, Topork wraca do rutyny.
 - Najazd na Ardeę: w logu `-> Ardea [own ID …]`, `NotifyEnclave … reason 2 … = 1`, `IsDeadlyDamage PC_Hero -> Orc_GameStartRaider_* = 1`.
-- Ucieczka orków z Ardei (Fix 1221–1225): cele `ZS_Flee_GotoFleePoint` i linia `flee points: … nearest to Ardea`
-  w porównaniu z pozycjami z PC (ok. 96430, −7620 / 92720, −5920).
+- ~~Ucieczka orków z Ardei (Fix 1221–1225): cele `ZS_Flee_GotoFleePoint` w porównaniu z pozycjami z PC~~ – zrzut 1.01: dwaj
+  stali 20 m od wsi; przyczyna w porcie (własne „bramy Ardei”), poprawione w Fix 1686, test niżej.
+- Fix 1686: po śmierci bossa ocalali orkowie biegają bez przerwy między dwoma miejscami za wsią (ok. 92537, −5895 i 96640,
+  −7578), nikt nie staje w oddali. Log: `flee: … ZS_Flee from nobody`, `no attacker: the nearest at 1000 cm or more`, `at the flee
+  point`. Po zapisie i wczytaniu przy żywych orkach: `ContinueRoutine (0x100a5ea0) of freed Ardea …` i znowu biegną, nie atakują.
+- Fix 1687: zapis wczytany w trakcie walki – muzyka walki gra na ekranie ładowania i jeszcze chwilę po nim, potem ścisza się i
+  przechodzi w spokojną. Log: `music: loaded - the sequencer goes on from … fight …`, potem `trigger explore` i `transition …`.
+  To samo po śmierci bohatera i przy nowej grze z menu.
 - „Lewy miecz zwisa” przy dwóch broniach 1H – log: linia `hero two 1H in …` (Fix 1175).
 - Strzał w kogoś: kto to `self` i `other` w skrypcie trafienia pociskiem (`docs/walka.md`, wiązanie zgadywane).
 - Nagroda za zadanie z `It_Gold 300`, `GiveXP 50` (Fix 618/620) – sprawdzić w grze.
@@ -315,7 +321,8 @@ Zasady:
 - Fix 1599: na zapisie z Hamlarem `test dialogs` – w „OTWARTE, ALE OSOBA ODMAWIA ROZMOWY” Hamlar (atak, LastPlayerCrime 2),
   w logu `DIALOGS refuses Hamlar …`.
 - Fix 1597, 1601–1602: nowa gra, walka o Ardeę do samego końca, także za uciekającymi orkami. W logu po uwolnieniu wsi
-  `raid: Ardea is free, but … still flees near it - its people stay the hero's friends of the raid` i na końcu `raid: no
+  `raid: Ardea is free, but … still flees near it - its people stay the hero's friends of the raid` (od Fix 1686 tylko do
+  pierwszego punktu ucieczki danego orka) i na końcu `raid: no
   raider fights or flees near Ardea any more`; przy ciosie obok Hamlara albo niewolnika żadnego `PC_Hero hits Hamlar` /
   `Slave_…`, za to (gdy ostrze otrze się o strefę broni kogoś postronnego) `the blade touches the WeaponTrigger only - not
   his foe, it passes (Fix 1602)`. Gdyby jednak kogoś powalił: `beaten by the hero during the raid on Ardea - no

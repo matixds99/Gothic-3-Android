@@ -1318,6 +1318,14 @@ przejścia, +0x2c stop, +0x2d czekanie na początek. Konstruktor domyślny FUN_1
   przy zamknięciu bez świata `SetSituation("explore")`, auto-aktualizacja z powrotem. `gCHUDMenu::Mute` 0x1009ea50
   wycisza grupy kanałów 1, 3, 4 (muzyka to grupa 2 – gra dalej). Muzykę (grupa 2) wyciszają tylko strony 0xb/0xc
   (FUN_1008cf00, FUN_1008ebf0). Port gra w menu przed grą własną pętlę pliku `myrtana_title_day_01` (nie przez sekwencer).
+- **Wczytywanie zapisu i nowa gra (Fix 1687, odczyt).** `gCHUDFileManager::LoadGame` (0x100a9a10) i `NewGame` (0x100a9740)
+  nie zatrzymują ani nie zerują sekwencera: `gCMusicSequencer::Invalidate` / `Destroy` nie są tam wołane, `gCSession::Stop`
+  (0x101741c0) muzyki nie dotyka. Na czas ładowania świat (+200) dostaje funkcję 0x100a9560 (pasek postępu), która za
+  każdym razem woła `StartDueEvents` i `UpdateChannels` – utwór gra dalej, ze swoją pętlą i zaczętym przejściem. Nowych
+  wyzwalaczy nie ma, bo skrypty stoją. Po wczytaniu `HandleMusicSituation` (0x100b4070) prosi o `Explore`, gdy nikt w 30 m
+  nie walczy z bohaterem: tryb 1, czas 1 (najbliższe wyjście) – muzyka walki dogrywa do wyjścia i ścisza się według
+  `FadeOutBegin`–`FadeOutEnd` przejścia. Port: bez `reset()` i bez zapętlania jednego utworu na ekranie ładowania;
+  log `music: loaded - the sequencer goes on from …`.
 - Pozycja stref pogody: `eCWeatherAdmin::SetPlayerPosition` 0x1028c390 z `gCCameraAI_PS::OnProcess` (pozycja
   bohatera), inaczej kamera aplikacji. Udział strefy do progu 0,5 liczony po przycięciu do 1 − suma (Fix 1178).
 

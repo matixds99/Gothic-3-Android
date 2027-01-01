@@ -1831,7 +1831,12 @@ void Viewer::render() {
           deathMusic = SoundEffect();
           jingle = SoundEffect();
           if(ambience) ambience->resetMusic();
-          if(musicSeq) musicSeq->reset();
+          // (Fix 1687) the sequencer is not touched: gCHUDFileManager::LoadGame (Game.dll 0x100a9a10) and NewGame
+          // (0x100a9740) never stop or reset it, so what played (a fight) goes on into the loaded game, where
+          // HandleMusicSituation asks for Explore and the sequencer crosses over at the next exit of the piece
+          if(musicSeq && world->onLog)
+            world->onLog("music: loaded - the sequencer goes on from " + musicSeq->stateText() +
+                         " (LoadGame 0x100a9a10 does not reset it, Fix 1687)");
           musicDayTime.clear();
           musicPlaceT = 0.f;
           }
@@ -7673,8 +7678,6 @@ bool Viewer::loadGame(int i, const std::string& path) {
     }
   if(!complete)
     return false;   // cut short: not used
-  if(started && settings.music && musicSeq)
-    musicSeq->keepLoadingPlayback();  // Before restoring sectors and NPCs, which can take time.
   gold = g; inventory = std::move(inv); quick = q; invSel = -1; stats = st; gameDay = day;
   gateFightReinforcements.clear();
   intruderTowns.clear(); intruderSince.clear(); intruderGate.clear(); intruderGateD.clear(); intruderWasIn.clear();   // Fix 1010: a loaded game starts with no intruder
@@ -7793,7 +7796,7 @@ bool Viewer::loadGame(int i, const std::string& path) {
   stopBookSpeech(true);
   gathered = false;
   toastUntil = 0;
-  // Keep the outgoing game music until the loading screen finishes.
+  // the music goes on over the loading screen (Fix 1687); the port's own pieces (the death's, the jingle) end with it
   resetMusicAfterLoad = true;
   musicVictory = false;
   musicVictoryDue.clear();
@@ -12112,8 +12115,15 @@ void Viewer::scriptSelfTest() {
       log("scriptdll: " + world->npcEntity(n) + " ZS_RevolutionSuccess -> ZS_Applaud: the town fell, cheers to the hero");
       }
     else if(task=="ZS_Flee") {
-      world->npcFlee(n,-1,revolution);
-      log("scriptdll: " + world->npcEntity(n) + " ZS_Flee: runs from the hero");
+      // (Fix 1686) ContinueRoutine (0x100a5ea0) empties the current target before the ZS_Flee of a freed town
+      // (EnclaveStatus 2, its own side): it runs from nobody, not from the hero
+      bool nobody = false;
+      if(scriptDll) {
+        const auto it = scriptDll->targetsSet.find(ScriptDll::npcHandle(n));
+        nobody = it!=scriptDll->targetsSet.end() && it->second==ScriptDll::kNone;
+        }
+      world->npcFlee(n,nobody ? World::kFleeFromNone : -1,revolution);
+      log("scriptdll: " + world->npcEntity(n) + " ZS_Flee: runs from " + (nobody ? "nobody (SetCurrentTarget None)" : "the hero"));
       }
     // Fix 876: one chain with the states above (a ZS_Flee carried out was also logged "not carried out"), and the
     // watching is carried out once the house allows it - before, the check of Fix 671 took the branch and the
@@ -16098,7 +16108,9 @@ void Viewer::updateSounds(float dt) {
   const float  lis[3] = {camPos.x,camPos.y,camPos.z};
   const float  fw[3]  = {f.x,f.y,f.z};
   if(screen==Screen::Loading) {
-    // Don't choose new tracks from the partially loaded world. Keep the old playback running.
+    // (Fix 1687) the callback of the loading bar (Game.dll 0x100a9560, set at the world while it loads) runs only
+    // StartDueEvents and UpdateChannels of the sequencer: the piece goes on with its loops and a transition begun,
+    // no new trigger comes (the triggers are of the scripts, and they stand still)
     ambience->update(dt,hour,lis,fw,false,started && settings.music!=0 && !musicSeq,true);
     if(musicSeq) musicSeq->process((started || menuMusicSeq) && settings.music!=0 ? 0.4f*volOf(2) : 0.f,lis);
     return;
@@ -16865,7 +16877,7 @@ void Viewer::engineEventsTick() {
     const bool was = world->npcHostile(n);
     // (a party member's routine is to follow the hero: its following goes on as it was)
     // (Fix 1290) ContinueRoutine: back to its place of the day - npcCalm alone left it hanging around where it got up
-    if(world->npcPartyType(n)==0) { world->npcCalm(n); world->npcContinueRoutine(n,"ZS_FetchWeapon done (after ZS_Unconscious_End)"); }
+    if(world->npcPartyType(n)==0) { world->npcCalm(n); world->npcContinueRoutine(n,"ZS_FetchWeapon done (after ZS_Unconscious_End)"); world->fleeFreedArdea(n,"after ZS_Unconscious_End"); }
     attackReasons[n] = 0;
     if(world->onLog) world->onLog("ZS_Unconscious_End (0x10027360): " + world->npcEntity(n) + " AIMode 1, target None" +
                                   (was ? " (was hostile)" : "") + ", ZS_FetchWeapon -> ContinueRoutine (0x1001fe70): out of the fight");

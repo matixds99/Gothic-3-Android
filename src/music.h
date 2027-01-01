@@ -59,17 +59,14 @@ class MusicSequencer {
     // gCMusicModule::Process: the due events, the fading of a transition. volume: the master volume (0: quiet,
     // the menus, the option off); listener: the music follows it (a source at the listener)
     void  process(float volume, const float listener[3]);
-    // all channels and events stopped, the state back to its defaults (a game loaded)
-    void  reset();
-    void  keepLoadingPlayback();
+    // what it plays and its state, for the log
+    std::string stateText() const;
 
     bool  hasLocation(const std::string& location) const;
     const std::string& location()  const { return stateLocation; }
     const std::string& situation() const { return stateSituation; }
 
   private:
-    bool loadingPlayback = false;
-
     struct STransition {
       uint32_t                  cur = 0;           // the time of the primary channel (ms)
       const g3::MusicFragment*  from = nullptr;

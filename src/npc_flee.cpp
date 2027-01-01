@@ -210,9 +210,11 @@ void World::npcFlee(size_t i, int from, bool revolution) {
   if(n.down() || n.knocked || n.off) return;
   const bool again = n.flee!=0;
   const bool retreat = revolution && n.e.kind=="orc" && g3::lowerName(n.town)=="ardea";
-  if(again && n.ardeaRetreat && (!retreat || n.fleeFrom==from)) return;
-  if(retreat && (!again || !n.ardeaRetreat)) {
-    n.ardeaGateReached = false;
+  // (Fix 1686) once in its flight it keeps its target: AssessFightSound, AssessDefeat and AssessMurder leave at AIMode 4
+  // (Flee), and AssessAgressor (0x10024490) of one struck in it sets ZS_Flee again without a SetCurrentTarget
+  if(again && n.ardeaRetreat) return;
+  if(retreat) {
+    n.fleePointReached = false;
     n.blockedFleePoints.clear();
     n.fleeEscapeAttempts = 0;
     }
@@ -236,7 +238,8 @@ void World::npcFlee(size_t i, int from, bool revolution) {
     if(onLog) onLog("flee: " + n.e.name + " StartSaySVM " + key + " (" + n.voice + ")");
     }
   if(onLog && !again)
-    onLog("flee: " + n.e.name + " ZS_Flee from " + (from<0 ? std::string("the hero") : npcs[size_t(from)].e.name));
+    onLog("flee: " + n.e.name + " ZS_Flee from " + (from==kFleeFromNone ? std::string("nobody (current target None: ContinueRoutine 0x100a5ea0, EnclaveStatus 2, Fix 1686)") :
+                                                    from<0 ? std::string("the hero") : npcs[size_t(from)].e.name));
   fleePick(n,heroAt);
   }
 
@@ -356,20 +359,6 @@ void World::fleeIndexBuild() {
     p.x = fp.pos.x; p.y = fp.pos.y; p.z = fp.pos.z; p.net = fp.net;
     fleeIndex.add(p);
     }
-  // Existing UseType 115 points beyond the two exits of Ardea: west towards Reddock, and east.
-  constexpr Float3 exits[] = {{85070,4834,-9745}, {96640,5084,-7578}};
-  ardeaGatePoints.fill(-1);
-  for(size_t gate=0; gate<ardeaGatePoints.size(); ++gate) {
-    float closest = 50.f;
-    for(size_t i=0; i<fleePoints.size(); ++i) {
-      const auto& fp = fleePoints[i];
-      if(fp.net<0) continue;
-      const float d = (fp.pos-exits[gate]).length();
-      if(d>=closest) continue;
-      closest = d;
-      ardeaGatePoints[gate] = int(i);
-      }
-    }
   fleeIndex.build();
   fleeIndexDirty = false;
   if(onLog) onLog("flee points: grid of " + std::to_string(fleePoints.size()) + " built (cells " + std::to_string(int(fleeIndex.cell)) +
@@ -428,16 +417,21 @@ void World::fleeEntities(std::vector<FleeEntity>& out) const {
 //     fleeing one is humanoid (IsHumanoid 0x10010f20: human or orc - it asks about itself) any of them, else only
 //     the points of UseType 109 Roam; farther from the attacker than itself and more than 500 cm (DAT_10107420)
 //     from itself. Of those nearer to it than to the attacker the farthest, else the farthest of all.
+// The attacker is the script's target, GetTargetEntity = the current target. ContinueRoutine (0x100a5ea0) empties it
+// before the ZS_Flee of a freed town (the PC's log: SetCurrentTarget -, SetTask ZS_Flee), so the orcs of Ardea run from
+// nobody: GetNearestFleePoint without an attacker takes the nearest point at 1000 cm or more (Fix 1686; before, the
+// hero was their attacker, and our choice of the two gates of Ardea stood in front of the game's)
 // With a point SetAlternativeTarget and ZS_Flee_GotoFleePoint (_AI_Goto_Ext sprint 3, type 1 to it), else
 // ZS_Flee_GoBack (_AI_Goto_Ext run 2, type 2 away from the current target). Distances: Entity::GetDistanceTo (3D)
 void World::fleePick(Npc& n, const Float3& hero) {
   Float3 a = hero;
+  const bool nobody = n.fleeFrom==kFleeFromNone;
+  if(nobody) a = Float3{};                                    // Entity::GetDirectionTo of None: the identity matrix, the origin
   if(n.fleeFrom>=0 && size_t(n.fleeFrom)<npcs.size()) a = npcs[size_t(n.fleeFrom)].pos;
   auto flat2 = [](const Float3& p, const Float3& q) { const float x = p.x-q.x, z = p.z-q.z; return x*x+z*z; };
   auto dist = [](const Float3& p, const Float3& q) { return (p-q).length(); };
   n.fleeT = 0; n.fleeWatchT = 0; n.fleeStuck = 0;
   n.fleePoint = -1;
-  n.fleeViaArdeaGate = false;
   n.fleeProgressT = n.fleeEscapeT = 0.f;
   n.fleeProgressOrigin = n.pos;
   n.fleeRetry = false;
@@ -458,53 +452,28 @@ void World::fleePick(Npc& n, const Float3& hero) {
     else if(fleeIndexDirty) how = "the flee points wait for the navigation";
     else {
       const std::span<const int> blocked = n.ardeaRetreat ? std::span<const int>(n.blockedFleePoints) : std::span<const int>{};
-      if(n.ardeaRetreat && !n.ardeaGateReached) {
-        // Prefer a short route. Spread the raiders out and penalize exits that are closer to their pursuer.
-        float best = std::numeric_limits<float>::infinity();
-        for(int i:ardeaGatePoints) {
-          if(i<0 || std::find(blocked.begin(),blocked.end(),i)!=blocked.end()) continue;
-          const auto& fp = fleePoints[size_t(i)];
-          if(fp.net!=net) continue;
-          const float travel = std::sqrt(flat2(n.pos,fp.pos));
-          const float threat = std::sqrt(flat2(a,fp.pos));
-          if(travel>9000.f) continue;
-          const auto sharing = std::count_if(npcs.begin(),npcs.end(),[&](const Npc& other) {
-            return &other!=&n && other.flee==1 && other.fleeViaArdeaGate && other.fleePoint==i && !other.down() && !other.off;
-            });
-          const float score = travel + std::max(0.f,travel-threat)*0.5f + 700.f*float(sharing);
-          if(score>=best) continue;
-          best = score;
-          n.fleePoint = i;
-          }
-        if(n.fleePoint>=0) {
-          found = n.fleeViaArdeaGate = true;
-          n.fleeTo = fleePoints[size_t(n.fleePoint)].pos;
-          n.fleeName = n.fleePoint==ardeaGatePoints[0] ? "Ardea west gate (towards Reddock)" : "Ardea east gate";
-          }
+      auto r = fleeIndex.nearest(n.pos.x,n.pos.z,net,!nobody,a.x,a.z,1000.f,blocked);
+      // OURS: every other point was given up as not reached by the port's walk - all of them may be tried again
+      if(r.index<0 && !blocked.empty()) {
+        n.blockedFleePoints.clear();
+        r = fleeIndex.nearest(n.pos.x,n.pos.z,net,!nobody,a.x,a.z,1000.f);
         }
-      if(!found && (!n.ardeaRetreat || !n.ardeaGateReached)) {
-        const float limit = n.ardeaRetreat ? 9000.f : std::numeric_limits<float>::infinity();
-        auto r = fleeIndex.nearest(n.pos.x,n.pos.z,net,true,a.x,a.z,1000.f,blocked,limit);
-        // After a blocked route, another exit can be safer even if it isn't directly away from the attacker.
-        const bool alternate = r.index<0 && n.ardeaRetreat;
-        if(alternate) r = fleeIndex.nearest(n.pos.x,n.pos.z,net,false,a.x,a.z,1000.f,blocked,limit);
-        if(r.index>=0 && size_t(r.index)<fleePoints.size()) {
-          found = true;
-          n.fleePoint = r.index;
-          const auto& fp = fleePoints[size_t(r.index)];
-          n.fleeTo = fp.pos;
-          n.fleeName = (fp.name.empty() ? std::string("?") : fp.name) + "@" + std::to_string(int(fp.pos.x)) + "," + std::to_string(int(fp.pos.y)) + "," +
-                       std::to_string(int(fp.pos.z)) + " (flee point, gCNavigationMap::GetNearestFleePoint: net " + std::to_string(net) + ", " +
-                       (alternate ? "another local exit; " :
-                        r.behind ? "the nearest beyond it from the attacker; " : "none beyond it, the nearest of the rest; ") +
-                       std::to_string(r.looked) + " of " + std::to_string(fleePoints.size()) + " looked at)";
-          }
-        else how = std::to_string(fleePoints.size()) + " flee points known, none in its net " + std::to_string(net) + " at 1000 cm or more nearer it than the attacker";
+      if(r.index>=0 && size_t(r.index)<fleePoints.size()) {
+        found = true;
+        n.fleePoint = r.index;
+        const auto& fp = fleePoints[size_t(r.index)];
+        n.fleeTo = fp.pos;
+        n.fleeName = (fp.name.empty() ? std::string("?") : fp.name) + "@" + std::to_string(int(fp.pos.x)) + "," + std::to_string(int(fp.pos.y)) + "," +
+                     std::to_string(int(fp.pos.z)) + " (flee point, gCNavigationMap::GetNearestFleePoint: net " + std::to_string(net) + ", " +
+                     (nobody ? "no attacker: the nearest at 1000 cm or more; " :
+                      r.behind ? "the nearest beyond it from the attacker; " : "none beyond it, the nearest of the rest; ") +
+                     std::to_string(r.looked) + " of " + std::to_string(fleePoints.size()) + " looked at)";
         }
+      else how = std::to_string(fleePoints.size()) + " flee points known, none in its net " + std::to_string(net) + " at 1000 cm or more nearer it than the attacker";
       }
   }
   // 2. the interactive entities of the ROI
-  if(!found && !n.ardeaRetreat) {
+  if(!found) {
     const bool humanoid = n.e.kind.empty() || n.e.kind=="orc";
     std::vector<FleeEntity> ents;
     fleeEntities(ents);
@@ -531,21 +500,18 @@ void World::fleePick(Npc& n, const Float3& hero) {
   if(found) {
     n.flee = 1;
     n.task = "ZS_Flee_GotoFleePoint";
-    if(n.ardeaRetreat) n.route = navRoute(n.pos,n.fleeTo);
-    if(n.fleeViaArdeaGate) {
-      // The room graph sees the street and the far side of the palisade as the same outdoor room.
-      // Follow the world nav paths through the gate; moveTo still checks the raider's body along each leg.
+    if(n.ardeaRetreat) {
+      // _AI_Goto_Ext walks the navigation (PSNavigation::SetCurrentDestinationPoint): out of the village by its gate and
+      // round the palisade by the nav paths; moveTo still checks the raider's body along each leg
+      n.route = navRoute(n.pos,n.fleeTo);
       const Float3 entry = n.route.empty() ? n.pos : n.route.back();
-      const auto viaGate = roadRoute(entry,n.fleeTo);
+      const auto way = roadRoute(entry,n.fleeTo);
+      n.route.insert(n.route.end(),way.begin(),way.end());
       float length = 0.f;
-      Float3 last = entry;
-      for(const auto& p:viaGate) {
-        length += std::sqrt(flat2(last,p));
-        last = p;
-        }
+      Float3 last = n.pos;
+      for(const auto& p:n.route) { length += std::sqrt(flat2(last,p)); last = p; }
       length += std::sqrt(flat2(last,n.fleeTo));
-      if(length<=2.f*std::sqrt(flat2(entry,n.fleeTo))+800.f)
-        n.route.insert(n.route.end(),viaGate.begin(),viaGate.end());
+      if(onLog) onLog("flee: " + n.e.name + " its way: " + std::to_string(n.route.size()) + " points, " + std::to_string(int(length)) + " cm");
       }
     std::string src;
     const float v = npcGotoSpeed(n,3,&src);
@@ -565,9 +531,13 @@ void World::fleePick(Npc& n, const Float3& hero) {
 
 // The parts of ZS_Flee: OnFlee_GotoFleePoint (0x1001dff0), OnFlee_GoBack (0x1001e470), ZS_Flee_ObserveFollower
 // (0x1001e130), each after 0.5 s in the state (DAT_10107468). At the flee point (within 500 cm, DAT_10107420):
-// with its attacker still there ZS_Flee again, else ObserveFollower. GoBack: the attacker farther than 2000 cm
+// ZS_Flee again, always: the one it compares with None is the flee point (GetAlternativeTarget, esp+0xb0), not the
+// current target it has just asked (esp+0x158) - read wrong until Fix 1686 - so one that flees runs from point to point
+// and never stands at one (the PC's log of Ardea: to and fro between two points behind the village). GoBack: the attacker farther than 2000 cm
 // (DAT_10107480) -> ObserveFollower. ObserveFollower: it watches the attacker (SetAlignmentTarget); nearer than
 // 2000 cm -> ZS_Flee again; else it stays in it (Fix 1225: no end after 30 s any more - the DLL has none).
+// Without a current target (the orcs of a freed town) its distance is the one to the world's origin: GoBack goes over to
+// ObserveFollower at once and that never ends by someone coming near.
 // Fix 1224: GotoFleePoint sprints (walk mode 3 -> SetSpeedByMode 5: ForwardSpeedMax x FastModifier), GoBack runs
 // (mode 2 -> 4: ForwardSpeedMax), npcGotoSpeed. Out of the hero's reach the flight ends with ContinueRoutine: the
 // game stops processing it there and OnEnterProcessingRange (0x100ab6c0) calls ContinueRoutine when he comes back.
@@ -652,12 +622,14 @@ bool World::fleeStep(Npc& n, float dt, const Float3& hero, bool near) {
     const auto& at = npcs[size_t(n.fleeFrom)];
     if(at.down() || at.off) {
       if(!n.ardeaRetreat) return end("the attacker is down");
-      n.fleeFrom = -1;
+      n.fleeFrom = kFleeFromNone;
       fleePick(n,hero);
       return true;
       }
     a = at.pos;
     }
+  const bool nobody = n.fleeFrom==kFleeFromNone;
+  if(nobody) a = Float3{};
   if(!near) return end("out of reach");
   auto d2 = [](const Float3& p, const Float3& q) { const float x = p.x-q.x, z = p.z-q.z; return std::sqrt(x*x+z*z); };
   const float dA = d2(n.pos,a);
@@ -691,12 +663,13 @@ bool World::fleeStep(Npc& n, float dt, const Float3& hero, bool near) {
     }
   if(n.flee==1) {
     const Float3 p = n.fleeTo;
-    // OnFlee_GotoFleePoint (0x1001dff0): within 500 cm of its point (Entity::GetDistanceTo); with its attacker still
-    // its current target ZS_Flee again (the next point), else ObserveFollower
-    if(look && (n.pos-p).length()<=(n.fleeViaArdeaGate ? 180.f : 500.f)) {
-      if(n.fleeViaArdeaGate) n.ardeaGateReached = true;
-      if(onLog) onLog("flee: " + n.e.name + " at its flee point " + n.fleeName + ", attacker " +
-                      std::to_string(int(dA)) + " cm away: ZS_Flee again");
+    // OnFlee_GotoFleePoint (0x1001dff0): within 500 cm of its point (Entity::GetDistanceTo) ZS_Flee again (the next one)
+    if(look && (n.pos-p).length()<=500.f) {
+      n.fleePointReached = true;
+      n.blockedFleePoints.clear();
+      if(onLog) onLog("flee: " + n.e.name + " at its flee point " + n.fleeName + ", " +
+                      (nobody ? std::string("no attacker") : "attacker " + std::to_string(int(dA)) + " cm away") + ", the hero " +
+                      std::to_string(int(d2(n.pos,hero))) + " cm: ZS_Flee again (OnFlee_GotoFleePoint 0x1001dff0: always, Fix 1686)");
       fleePick(n,hero);
       return true;
       }
@@ -721,14 +694,13 @@ bool World::fleeStep(Npc& n, float dt, const Float3& hero, bool near) {
         n.blockedFleePoints.push_back(n.fleePoint);
         if(onLog) onLog("flee: " + n.e.name + " cannot reach " + n.fleeName + "; trying another destination");
         fleePick(n,hero);
-        findRetreatEscape(n,a);
+        findRetreatEscape(n,nobody ? hero : a);
         }
       }
     return true;
     }
   if(n.flee==2) {
-    // Do not settle beside a house just because the attacker is over 20 m away.
-    if(look && dA>2000.f && (!n.ardeaRetreat || cityAt(n.pos)!="ardea")) {
+    if(look && dA>2000.f) {
       n.flee = 3; n.fleeWatchT = 0; n.walk = 2; n.action = 0; n.path.clear();
       n.task = "ZS_Flee_ObserveFollower";
       if(onLog) onLog("flee: " + n.e.name + " ZS_Flee_ObserveFollower, the attacker " + std::to_string(int(dA)) + " cm away");
@@ -747,7 +719,7 @@ bool World::fleeStep(Npc& n, float dt, const Float3& hero, bool near) {
   // ZS_Flee_ObserveFollower
   n.walk = 2; n.action = 0;
   const float y = std::atan2(a.x-n.pos.x,a.z-n.pos.z);
-  if(std::fabs(std::remainder(y-n.yaw,6.2831853f))>0.15f) { n.yawTarget = y; n.turning = true; }
+  if(!nobody && std::fabs(std::remainder(y-n.yaw,6.2831853f))>0.15f) { n.yawTarget = y; n.turning = true; }
   placeNpc(n);
   if(look && dA<=2000.f) { if(onLog) onLog("flee: " + n.e.name + " the attacker comes near again (" + std::to_string(int(dA)) + " cm): ZS_Flee"); fleePick(n,hero); return true; }
   n.fleeWatchT += dt;

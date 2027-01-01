@@ -184,6 +184,8 @@ bool World::ardeaFreed() {
   return freed;
   }
 
+// (Fix 1686) one that flees counts until its first flee point: after it the game lets it run from point to point behind
+// the village for good (OnFlee_GotoFleePoint), and the fight of the raid would never end
 bool World::raidFightGoesOn() {
   if(raidGoesOn()) return true;
   if(raiders.empty()) return false;
@@ -191,7 +193,7 @@ bool World::raidFightGoesOn() {
   const bool centre = cityCentre("ardea",c);
   for(size_t i:raiders) {
     const auto& n = npcs[i];
-    if(n.down() || n.off || (n.fight!=1 && n.flee!=1 && n.flee!=2)) continue;
+    if(n.down() || n.off || (n.fight!=1 && ((n.flee!=1 && n.flee!=2) || n.fleePointReached))) continue;
     const float dx = n.pos.x-c.x, dz = n.pos.z-c.z;
     if(centre && dx*dx+dz*dz>9000.f*9000.f) continue;
     if(onLog && !raidAftermathLogged) {

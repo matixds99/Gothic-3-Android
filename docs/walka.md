@@ -688,7 +688,8 @@ co najmniej 1000 cm, `DAT_100fcf48`; najbliższy, najpierw po drugiej stronie na
 ponad 500 cm od niej (`DAT_10107420`); spośród bliższych jej niż napastnikowi najdalszy, inaczej najdalszy w ogóle.
 Z punktem `SetAlternativeTarget` + `ZS_Flee_GotoFleePoint` (0x1001ddb0, `_AI_Goto_Ext`), bez – `ZS_Flee_GoBack`
 (0x1001e230). Reakcje co 0,5 s stanu (`DAT_10107468` = 0.5): `OnFlee_GotoFleePoint` (0x1001dff0) – do 500 cm od
-punktu: cel nadal jest → `ZS_Flee`, inaczej `ZS_Flee_ObserveFollower`; `OnFlee_GoBack` (0x1001e470) – napastnik
+punktu: punkt (`GetAlternativeTarget`) nie jest None → `ZS_Flee`, inaczej `ZS_Flee_ObserveFollower` (odczyt z asemblera,
+Fix 1686 – wcześniej błędnie „cel nadal jest”); `OnFlee_GoBack` (0x1001e470) – napastnik
 ponad 2000 cm (`DAT_10107480`) → `ObserveFollower`; `ZS_Flee_ObserveFollower` (0x1001e130) – napastnik do 2000 cm →
 `ZS_Flee`. `CanAttack` (0x10057ce0): ma dane NPC, nie `IsAmbientCreature` (0x10010140), gatunek ≠ 29 i spoza 33–34.
 **Punkty ucieczki (Fix 1215, odczyt):** `gCNavigationMap::GetNearestFleePoint` (Game.dll 0x10123120) bierze listę
@@ -702,7 +703,7 @@ Zapas `0x100086e0`: `Entity::GetEntities` (Script.dll 0x100145e0) to **encje int
 typ 5) i `gCItem_PS` (+0x28, typ 0x30) – **nie ludzi**. `IsHumanoid` jest pytany o samego uciekającego: człowiek / ork
 bierze dowolną taką encję, inny tylko punkty `UseType` 109. `GetDistanceTo` (3D). `_AI_Goto_Ext`: `GotoFleePoint` –
 tryb 3 (sprint), typ 1 (do punktu); `GoBack` – tryb 2 (bieg), typ 2 (od bieżącego celu). Po dojściu `GotoFleePoint`
-woła `ContinueRoutine`, ale `OnFlee_GotoFleePoint` (do 500 cm, bieżący cel jest) daje wcześniej `ZS_Flee` – kolejny punkt.
+woła `ContinueRoutine`, ale `OnFlee_GotoFleePoint` (do 500 cm) daje wcześniej `ZS_Flee` – kolejny punkt.
 Kwestia `RunAway` / `RunRevolution` tylko przy wejściu (AIMode ≠ 4).
 Port: `World::npcFlee` / `fleePick` / `fleeStep`; zgadywane rzeczy w `DoIT.md`. Log: `flee: <postać> ZS_Flee from …`,
 `flee: … StartSaySVM runaway (…)`, `flee: … ZS_Flee_GotoFleePoint to … at N cm`, `… ZS_Flee_GoBack …`,
@@ -713,8 +714,8 @@ Port: `World::npcFlee` / `fleePick` / `fleeStep`; zgadywane rzeczy w `DoIT.md`. 
 (`ZS_RevolutionAttack` → `SetTask ZS_Flee`) ocalali orkowie (`Orc_GameStartRaider_Warrior_01`, `_Scout_07`) wchodzą
 w `ZS_Flee_GotoFleePoint` → `_AI_Goto_Ext` → `PSNavigation::SetCurrentDestinationPoint(Entity)` (encja punktu, bez
 nazwy w logu) i biegną za wioskę na północny wschód. Pierwszy cel ok. (94260, 5160, −9360), potem na zmianę dwa
-punkty: ok. (96430, 5075, −7620) i (92720, 5110, −5920). Gdy dobiegną, a bohater jest blisko, wchodzą znowu w
-`ZS_Flee` i biorą drugi punkt – **bieganie w kółko za wioską to zachowanie oryginału**, gdy bohater goni. Nikt nie
+punkty: ok. (96430, 5075, −7620) i (92720, 5110, −5920). Gdy dobiegną, wchodzą znowu w `ZS_Flee` i biorą drugi
+punkt – **bieganie w kółko za wioską to zachowanie oryginału**, niezależnie od bohatera (Fix 1686). Nikt nie
 jest teleportowany (skoki ok. 2300–2550 cm w 5 s to bieg, nie przeskok), Milten zostaje w Ardei (`ZS_HangAround`).
 Prędkość biegu ucieczki z tych pozycji: co najmniej ok. 510 cm/s (port: 400 cm/s, [zgad]; prawdziwą wartość wziąć
 z ruchu sprintu w plikach animacji). Punkty to współrzędne z ruchu, nie z danych – port ma je znaleźć jako encje
@@ -740,13 +741,27 @@ z ruchu sprintu w plikach animacji). Punkty to współrzędne z ruchu, nie z dan
   siatki; test `npc_check` porównuje wynik z przejściem całej listy jak w grze.
 - Po dojściu: `ZS_Flee_GotoFleePoint` (0x1001ddb0) ustawia `OnFlee_GotoFleePoint`, `_AI_Goto_Ext` (encja punktu, tryb 3,
   typ 1), a po końcu polecenia `ContinueRoutine`. `OnFlee_GotoFleePoint` (0x1001dff0) co 0,5 s (`0x10107468`): dalej niż
-  500 cm (`0x10107420`, `GetDistanceTo` 3D) – czeka; bliżej: `StopAIGoto`, bieżący cel (`GetCurrentTarget`) jest →
-  `ZS_Flee` (następny punkt), nie ma → `SetAlignmentTarget` i `ZS_Flee_ObserveFollower`. Sprint pokonuje 500 cm w
+  500 cm (`0x10107420`, `GetDistanceTo` 3D) – czeka; bliżej: `StopAIGoto` i porównanie z None **punktu**
+  (`GetAlternativeTarget`, esp+0xb0), nie bieżącego celu (esp+0x158) – poprawka odczytu z Fix 1686. Punkt zawsze jest,
+  więc zawsze `ZS_Flee` (następny punkt); gałąź `SetAlignmentTarget` + `ZS_Flee_ObserveFollower` stąd nie pada. Sprint pokonuje 500 cm w
   < 1 s, więc `ContinueRoutine` z końca polecenia w praktyce nie pada – zgadza się z logiem PC (ciągła zmiana punktów).
   `ZS_Flee_ObserveFollower` (0x1001e130) co 0,5 s: cel skryptu bliżej niż 2000 cm (`0x10107480`) → `ZS_Flee`, inaczej
   zostaje – **bez limitu czasu** (Fix 1225 usuwa nasze 30 s). Poza zasięgiem przetwarzania gra nie liczy postaci, a
   `OnEnterProcessingRange` (0x100ab6c0) woła `ContinueRoutine` – port kończy ucieczkę z `ContinueRoutine`, gdy postać
   wypada z zasięgu bohatera.
+- **Orkowie z Ardei uciekają od nikogo (Fix 1686).** `ContinueRoutine` (0x100a5ea0) przy `EnclaveStatus` 2 i postawie 1:
+  postawa do gracza 6, `SetCurrentTarget(None)`, `ZS_Flee` (log PC: `SetCurrentTarget -`, `SetTask ZS_Flee`, dalej `target=-`).
+  `GetTargetEntity` (0x1016f0a0) to bieżący cel, więc `GetNearestFleePoint` nie ma napastnika i bierze po prostu najbliższy
+  punkt od 1000 cm w tej samej sieci. Za Ardeą są to na zmianę (92537, −5895) i (96640, −7578) – dokładnie dwa miejsca z logu
+  PC. Orkowie biegają więc między nimi **bez końca, także gdy bohater nie goni**; w ucieczce (AIMode 4) cel się nie zmienia
+  (`AssessFightSound`, `AssessDefeat`, `AssessMurder` wychodzą, `AssessAgressor` 0x10024490 daje `ZS_Flee` bez nowego celu).
+  `GetDistanceTo(None)` (Script.dll 0x10015540) to odległość do początku świata, więc `GoBack` bez celu od razu przechodzi w
+  `ObserveFollower`, z którego nikt go już nie wywoła.
+  Port miał przed wyborem gry własne „dwie bramy Ardei”, po których orkowie cofali się od bohatera i stawali 20 m dalej –
+  usunięte. Ocalały, który wchodzi w zasięg przetwarzania (także po wczytaniu zapisu) albo wstaje z powalenia, dostaje
+  `ZS_Flee` z tego samego `ContinueRoutine`. **Nasze:** punkt, do którego port nie umie dojść, jest pomijany, a gdy
+  zabraknie innych – wszystkie wracają; ochrona ludzi Ardei (`raidFightGoesOn`) trwa do pierwszego punktu uciekającego.
+  Log: `flee: … ZS_Flee from nobody`, `… no attacker: the nearest at 1000 cm or more`.
 - Prędkość (Fix 1224): tryb `_AI_Goto_Ext` 0–3 → tryb ruchu 2–5; `SetSpeedByMode` (0x100e9390): 3 `SlowModifier`,
   4 → 1, 5 `FastModifier`, mnożone przez `ForwardSpeedMax` szablonu (`gCCharacterMovement_PS`). `GotoFleePoint` (tryb 3)
   = `ForwardSpeedMax × FastModifier`, `GoBack` (tryb 2) = `ForwardSpeedMax`. Bez wartości w szablonie: 450 (ludzie,

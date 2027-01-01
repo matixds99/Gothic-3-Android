@@ -300,6 +300,18 @@ bool fleePointsCheck() {
   rest.build();
   auto r2 = rest.nearest(0,0,1,true,4000,0,1000.f);
   if(r2.index!=-1) { std::fprintf(stderr,"flee point: a point nearer the attacker was taken (%d)\n",r2.index); return false; }
+  // Fix 1686: the orcs of freed Ardea run from nobody (ContinueRoutine empties the current target): without an attacker the
+  // nearest point at 1000 cm or more - at the points around Ardea (the log of the game) they run to and fro between the two
+  // east of it, as the PC's log has them, and never come to a stop
+  g3::FleePointIndex ardea;
+  ardea.add(pt(92537,-5895,1)); ardea.add(pt(85070,-9745,1)); ardea.add(pt(96640,-7578,1)); ardea.add(pt(96909,-15336,1)); ardea.add(pt(84732,-16644,1));
+  ardea.build();
+  int at = ardea.nearest(87400,-4100,1,false,0,0,1000.f).index;
+  for(int leg=0; leg<6; ++leg) {
+    const int want = leg%2==0 ? 0 : 2;
+    if(at!=want) { std::fprintf(stderr,"flee point: the orcs of Ardea at leg %d run to %d, not %d\n",leg,at,want); return false; }
+    at = ardea.nearest(at==0 ? 92537.f : 96640.f,at==0 ? -5895.f : -7578.f,1,false,0,0,1000.f).index;
+    }
   // the grid gives what the list gives, over a large world (spread like the map: 100 km)
   g3::FleePointIndex big;
   uint32_t seed = 12345;

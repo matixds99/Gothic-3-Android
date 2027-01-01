@@ -508,6 +508,7 @@ void World::processingRangeTick() {
     n.inRangeWas = in;
     if(!entered) continue;
     if(n.fight==6 || n.fight==5) { respawnCheck(i); continue; }
+    if(fleeFreedArdea(i,"OnEnterProcessingRange 0x100ab6c0")) continue;
     if(n.fight!=0 || n.knocked || n.hostile) continue;      // (still fighting as it comes back: left to the fight)
     if(n.hpMax>0.f && n.hp<n.hpMax) {
       if(onLog) onLog("OnEnterProcessingRange (0x100ab6c0): " + n.e.name + " RefreshHitPoints " + std::to_string(int(n.hp)) + " -> " +
@@ -515,6 +516,19 @@ void World::processingRangeTick() {
       n.hp = n.hpMax;
       }
     }
+  }
+
+// (Fix 1686) ContinueRoutine (0x100a5ea0) of an orc of a town whose EnclaveStatus is 2 (Flee) and its attitude to the
+// player 1: the current target None and ZS_Flee. The raiders left alive of freed Ardea come to it as they enter the
+// processing range (also after a saved game is loaded: the saved game has the town freed) and after their
+// ZS_Unconscious_End; before, they fought again after a load (the world files have them hostile) or stood about
+bool World::fleeFreedArdea(size_t i, const char* why) {
+  if(i>=npcs.size() || !(freed || freedKnown)) return false;
+  auto& n = npcs[i];
+  if(!n.raider || n.e.kind!="orc" || g3::lowerName(n.town)!="ardea" || n.flee!=0 || n.down() || n.knocked || n.off || n.gone) return false;
+  if(onLog) onLog("flee: " + n.e.name + " ContinueRoutine (0x100a5ea0) of freed Ardea, EnclaveStatus 2 -> ZS_Flee (" + why + ", Fix 1686)");
+  npcFlee(i,kFleeFromNone,true);
+  return n.flee!=0;
   }
 
 // Respawn (0x100ac3c0) of a dead one coming into the range: its time from the first time it was found dead
