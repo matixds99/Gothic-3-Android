@@ -9664,11 +9664,13 @@ void World::updateNpcs(const Float3& hero, float dt, uint8_t frame) {
         }
       else if(n.fight==5 && n.deathLie>=0) {
         // (Fix 1741) killed lying (FinishingAttack): ZS_Dead (0x1001b770) -> _AI_Die in the state it is in, so
-        // LieKnockDown_..._Die_Begin at once. Before, it stood up in one frame and fell a second time. The other two ways
-        // of lying: it stays in the pose it lies in (their own Die is not read)
-        if(n.deathLie>0 || fs->die<0) n.fight = 6;
-        else if(c.cur!=fs->die) { c.cur = fs->die; c.t = 0; n.fallPush = {}; n.fallDir = {}; }
-        else if(c.t>=mdur(fs->die)) n.fight = 6;
+        // LieKnockDown_..._Die_Begin (LieKnockOut_..., Fix 1742) at once. Before, it stood up in one frame and fell a second
+        // time. A way of lying without one: it stays as it lies
+        const auto& L = fs->moves.lie[size_t(std::min(n.deathLie,2))];
+        const int die = L.die.valid ? L.die.clip : -1;
+        if(die<0) n.fight = 6;
+        else if(c.cur!=die) { c.cur = die; c.t = 0; n.fallPush = {}; n.fallDir = {}; }
+        else if(c.t>=mdur(die)) n.fight = 6;
         }
       else if(n.fight==5) {
         // (Fix 1501, ours - asked for) the killed body thrown back by the force of the blow (the game: the impulse of
@@ -9749,7 +9751,10 @@ void World::updateNpcs(const Float3& hero, float dt, uint8_t frame) {
       int last = fs->die>=0 ? fs->die : fs->fall;
       // (Fix 1465) killed from behind: lying as LiePiercedDead ends (ZS_Dead_Loop)
       if(n.deathPierced && fs->moves.piercedDeadFall.valid) last = fs->moves.piercedDeadFall.clip;
-      if(n.deathLie>0 && fs->moves.lie[size_t(std::min(n.deathLie,2))].hold.valid) last = fs->moves.lie[size_t(std::min(n.deathLie,2))].hold.clip;   // (Fix 1741)
+      if(n.deathLie>=0) {                                     // (Fix 1741, 1742) killed lying
+        const auto& L = fs->moves.lie[size_t(std::min(n.deathLie,2))];
+        if(L.die.valid) last = L.die.clip; else if(L.hold.valid) last = L.hold.clip;
+        }
       if(last>=0) { c.cur = last; c.t = motions[size_t(last)]->duration; }
       else if(fs->dead>=0) { c.cur = fs->dead; c.t = 0.f; }
       }

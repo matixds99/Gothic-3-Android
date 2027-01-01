@@ -4595,13 +4595,16 @@ nieużywane), `0x101074cc` = 360. Port czyta je w czasie działania (`scriptdll:
 
 - `_AI_FinishingAttack` (0x10041400): akcja 15, `AniState` 4 (`Parade`), fazy `Raise`, `Hit`, `Recover`. Nazwę ruchu składa `GetAniName`; gdy
   pliku nie ma, `sAICombatMoveStart` (0x1016abb0) próbuje tylko kierunku `Fwd`, potem `AddMissingAnimation` i faza przepada. Para 1H i pochodnia mają
-  pliki tylko `Hit` i `Recover`. **[wniosek z nagrania]** Jedna broń 1H też nie ma `Raise`: zamach jest w samym `Hit`, a `Raise` portu był oburęczny.
+  pliki tylko `Hit` i `Recover`. Jedna broń 1H też nie ma `Raise` (próbki, Fix 1742):
+  zamach jest w samym `Hit` (1,4 s), dłonie z mieczem dochodzą do ziemi ok. 180 cm przed bohaterem po 1,2 s. `Raise` mają tylko broń dwuręczna (0,96 s), kostur i orkowie.
 - `OnAI_FinishingAttack` (0x10041900) działa od fazy `Hit`; gdy `StateTime` > 1,2 s (0x101077a0), a cel ma `AIMode` 8: efekt `eff_col_wh_03_me_fl` na broni,
   `FullStop` celu, cel bez `CurrentTarget`, napastnik jako `CurrentAttacker`, powiadomienie widzących (0x10032720), zadanie `ZS_Dead`.
-- `ZS_Dead` (0x1001b770) gra `_AI_Die` w stanie, w którym postać jest, więc leżący nie wstaje. Port: `LieKnockDown_…_Die_Begin`; dla `LieKnockOut` i `LiePiercedKO`
-  zostaje poza leżenia (**[zgad]**: ich ruch umierania nieodczytany).
-- Krok 200 cm z nazwy `Hit` idzie do celu (`EnableCombatMovementFromSPU` 0x100ea0c0) i staje przy zetknięciu z nim, także martwym (+0x394). Port staje
-  `lungeStopGap` (10 cm, nasze) przed obrysem ciała.
+- `ZS_Dead` (0x1001b770) gra `_AI_Die` w stanie, w którym postać jest, więc leżący nie wstaje. Port: `LieKnockDown_…_Die_Begin`; `LieKnockOut_…_Die_Begin` też (Fix 1742);
+  bez pliku zostaje poza leżenia.
+- Krok fazy `Hit` (`sAICombatMoveStart` 0x1016b7ec, tylko akcja 15): (odległość 2D od celu − liczba z nazwy ruchu) / czas `Hit`, ze znakiem, w stronę celu. Liczba to
+  odległość, w której spada pchnięcie: 1H, para, tarcza i pochodnia 200, 2H 100, kostur 50, ork 50. Stojący bliżej się cofa (Fix 1742).
+- `Recover` (`sAICombatMoveStartRecover` 0x1016e360): `_Hit_` → `_Recover_`, a poza to bieżąca (koniec `Hit`): `Parade_None_2H_P0_FinishingAttack_Hit_…_P1` →
+  `Parade_None_2H_P1_FinishingAttack_Recover`, tak samo `PierceAttack` 1H. `TwirlAttack` 1H nie ma `Recover`.
 
 ## Ruchy specjalne w SI NPC (Fix 769)
 

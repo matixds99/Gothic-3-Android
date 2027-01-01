@@ -2294,11 +2294,17 @@ int main() {
       expect(g.ev.deaths==0,"Fix 1740: the foe lives until the thrust (1.2 s, 0x101077a0)");
       g.run(0.2f);
       expect(g.ev.deaths==1 && g.cs.view(g.orc).diedLying,"Fix 1741: killed lying - no fall from standing");
-      const float z1 = g.hb.p.z;
       g.run(1.5f);
-      std::printf("  he stands at %.0f, %.0f after, the body at %.0f\n",z1,g.hb.p.z,g.ob.p.z);
-      expect(g.hb.p.z<g.ob.p.z-30.f,"Fix 1740: the step of the thrust ends at the body, he does not slide over it");
+      std::printf("  he stands at %.0f after, the body at %.0f\n",g.hb.p.z,g.ob.p.z);
+      expect(std::fabs(g.ob.p.z-g.hb.p.z-200.f)<8.f,"Fix 1742: from too near he steps back to the 200 cm of the thrust");
       expect(g.ev.logged("no foe lying down in reach")==0,"Fix 1740: one thrust strikes once");
+      Duel far(100,80.f,false,lm,false,hm);
+      far.cs.missileHit(far.hero,far.orc,blunt,1.f,false,Vec3{0,100,120},Vec3{0,0,1});
+      far.run(1.f);
+      far.ob.p = {0,0,290};
+      far.cs.input(far.hero,Action::FinishingAttack); far.run(3.f);
+      std::printf("  from farther: he at %.0f, the body at %.0f\n",far.hb.p.z,far.ob.p.z);
+      expect(far.ev.deaths==1 && std::fabs(far.ob.p.z-far.hb.p.z-200.f)<8.f,"Fix 1742: from farther he steps up to the 200 cm");
     }
     f2.cs.input(f2.hero,Action::FinishingAttack); f2.run(1.5f);
     expect(f2.ev.deaths==0 && f2.cs.resources(f2.orc)->hp()==5000.f,"FinishingAttack does nothing to one on his feet");

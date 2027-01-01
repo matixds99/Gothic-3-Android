@@ -416,8 +416,28 @@ void CombatSystem::enter(Fighter& f, State s, const MoveData* m, bool loop) {
     }
   f.carryTotal = f.carryDone = 0;
   f.carryEase  = false;
-  f.carryLeft  = -1.f;
+  f.carryBack  = false;
   if(f.anim) f.anim->play(f.move ? f.move->clip : -1,(f.move ? f.move->rate : 1.f)*rate,loop);
+  }
+
+// The step of a Hit: the number in the name of its motion, forward. (Fix 1742) the FinishingAttack otherwise
+// (sAICombatMoveStart, Game.dll 0x1016b7ec: gEAction 15 and "_Hit_" in the name): the distance to the foe lying less that
+// number over the time of the Hit - the number is how far from its middle the thrust comes down (1H 200 cm, 2H 100, staff and
+// orcs 50), so one standing nearer steps back. Before, he went those 200 cm ahead, over the foe and past it
+void CombatSystem::stepOfHit(Fighter& f, const MoveData& hit) {
+  if(!f.body) return;
+  f.carryDir   = forwardOf(f.body->yaw());
+  f.carryTotal = hit.moveLength>0 ? hit.moveLength : float(std::max(0,g3::rules::combatMoveLength(gameAction(f.action))));
+  if(f.action!=Action::FinishingAttack || hit.moveLength<=0.f) return;
+  const Fighter* t = find(f.target);
+  const float dist = t && t->body ? length(flat(t->body->position()-f.body->position())) : hit.moveLength;
+  const float step = dist-hit.moveLength;
+  f.carryBack  = step<0.f;
+  f.carryDir   = f.carryDir*(f.carryBack ? -1.f : 1.f);
+  f.carryTotal = std::fabs(step);
+  log("fight: " + f.data.name + " FinishingAttack: " + std::to_string(int(dist)) + " cm from the one lying, the thrust comes down at " +
+      std::to_string(int(hit.moveLength)) + " cm: steps " + std::to_string(int(f.carryTotal)) + " cm " + (f.carryBack ? "back" : "forward") +
+      " over " + std::to_string(int(f.dur*1000.f)) + " ms (sAICombatMoveStart 0x1016b7ec, Fix 1742)");
   }
 
 bool CombatSystem::startAction(Fighter& f, Action a) {
@@ -495,8 +515,7 @@ bool CombatSystem::startAction(Fighter& f, Action a) {
     aimAt(f);
     if(f.state==State::Strike && f.body) {
       // the step of the blow forward: as far as its motion carries (the name of the motion; GetCombatMoveLength)
-      const float len = b.hit.moveLength>0 ? b.hit.moveLength : float(std::max(0,g3::rules::combatMoveLength(gameAction(a))));
-      f.carryDir = forwardOf(f.body->yaw()); f.carryTotal = len;
+      stepOfHit(f,b.hit);
       }
     f.sinceFought = 0;
     static const char* sideNames[3] = {"Fwd","Left","Right"};
@@ -607,8 +626,7 @@ void CombatSystem::advance(Fighter& f, float dt) {
         enter(f,State::Strike,&b.hit);
         aimAt(f);
         if(f.body) {
-          const float len = b.hit.moveLength>0 ? b.hit.moveLength : float(std::max(0,g3::rules::combatMoveLength(gameAction(f.action))));
-          f.carryDir = forwardOf(f.body->yaw()); f.carryTotal = len;
+          stepOfHit(f,b.hit);
           }
         }
       break;
@@ -835,7 +853,6 @@ void CombatSystem::carry(Fighter& f, float dt) {
         step = std::min(step,std::max(0.f,room));
         }
       }
-  if(f.carryLeft>=0.f) { step = std::min(step,f.carryLeft); f.carryLeft -= step; }
   f.moveAcc = f.moveAcc+f.carryDir*step;          // moved with the push in one step (commitMove)
   f.carryDone += step;
   }
@@ -925,7 +942,7 @@ void CombatSystem::turn(Fighter& f, float dt) {
   if(!t || t->state==State::Dead || !t->body) return;
   const Vec3 p = f.body->position();
   f.body->setYaw(turnTowards(f.body->yaw(),yawTo(p,t->body->position()),f.turnSpeed*dt));
-  if(f.state==State::Strike && f.carryTotal>0.f) f.carryDir = forwardOf(f.body->yaw());
+  if(f.state==State::Strike && f.carryTotal>0.f) f.carryDir = forwardOf(f.body->yaw())*(f.carryBack ? -1.f : 1.f);
   }
 
 // sAICombatMoveStart: the motion of an attack by where its target is - within 45 deg before it (cos >= 0.7071,
@@ -1184,11 +1201,6 @@ void CombatSystem::strikes(Fighter& f) {
       f.struck.insert(victim ? victim->id : kNone);
       if(victim) {
         log("fight: " + f.data.name + " FinishingAttack kills " + victim->data.name + " lying down (OnAI_FinishingAttack 0x10041900, FUN_10032720)");
-        // (Fix 1740) the step of the blow (200 cm in the name of the Hit) still ends at the body it killed: the engine holds
-        // the one striking as long as he touches his target, dead too (ProcessControledTranslation 0x100e2410, +0x394).
-        // Before, he slid over it and struck the ground behind it
-        Vec3 apart;
-        f.carryLeft = victim->body ? std::max(0.f,bodyGap(outlineOf(f.data,*f.body),outlineOf(victim->data,*victim->body),apart)-tuning_.lungeStopGap) : 0.f;
         const Vec3 at = blade ? b : victim->body ? victim->body->position() : f.body->position();
         const FighterId dead = victim->id;
         victim->res.setHp(0);

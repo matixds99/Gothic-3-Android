@@ -188,7 +188,7 @@ class CombatSystem {
       Vec3             carryDir;
       float            carryTotal = 0, carryDone = 0;
       bool             carryEase = false;
-      float            carryLeft = -1.f;       // (Fix 1740) cm the step may still carry it, -1 no limit
+      bool             carryBack = false;      // (Fix 1742) the step goes back (FinishingAttack from too near)
       bool             finishDone = false;     // (Fix 1740) the FinishingAttack has struck
       bool             diedLying = false;      // (Fix 1741) killed while it lay
       int              knockDownPhase = 0; // 0 down, 1 held on the ground, 2 getting up, 3 getting up with a blow, 4 (Fix 1397) the stumble before ZS_PiercedKO
@@ -219,6 +219,7 @@ class CombatSystem {
     void  advance(Fighter& f, float dt);
     void  finishStrike(Fighter& f);
     bool  startAction(Fighter& f, Action a);
+    void stepOfHit(Fighter& f, const MoveData& hit);
     void  carry(Fighter& f, float dt);
     void  turn(Fighter& f, float dt);              // turned to its target over the motion of the blow
     int   sideOf(Fighter& f, Action a);            // sAICombatMoveStart: Fwd / Left / Right to its target

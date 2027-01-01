@@ -11,10 +11,9 @@ Zasady:
 
 ## Postacie i walka
 
-- Fix 1740–1741 (kompiluje się, w grze nie sprawdzone): dobić leżącego orka i człowieka jedną bronią, dwuręczną i dwiema. Jeden ruch z pchnięciem w ciało, przeciwnik ginie w chwili pchnięcia i nie
-  wstaje. Log przy starcie: `FinishingAttack: Raise … Hit … ms, Recover … (Fix 1740)` (czy 1H naprawdę nie ma `Raise`); w walce `killed lying (LieKnockDown)`, `FinishingAttack of … OnAI_FinishingAttack`.
-  Potwierdzić plikami `*FinishingAttack*.xmot` pozę startu `Hit` i chwilę pchnięcia (1,2 s).
-  Ta sama reguła zmienia `Raise`/`Recover` `PierceAttack`, `SimpleWhirl` i `WhirlAttack`: obejrzeć je z jedną bronią, dwuręczną i u orków.
+- Fix 1740–1742 (kompiluje się, w grze nie sprawdzone): dobić leżącego orka i człowieka jedną bronią, dwuręczną i dwiema, z bliska i z 3 m. Jeden ruch, miecz w środek ciała, przeciwnik ginie w chwili
+  pchnięcia i nie wstaje. Log: `FinishingAttack: N cm from the one lying, the thrust comes down at 200 cm: steps N cm back/forward`, `killed lying (…)`. Przy starcie pliki ciosów: `(Fix 1740)`.
+  Obejrzeć też `PierceAttack`, `SimpleWhirl` i `WhirlAttack` (jedna broń, dwuręczna, orkowie): mają teraz `Raise`/`Recover` tylko ze swojej nazwy.
 - Fix 1713 (kompiluje się, w grze nie sprawdzone): ognik w domu, na podwórku i w Reddock niczego nie bierze; poza osadą, siarkę w kopalni i rośliny na
   dworze bierze dalej. Log: `wisp: leaves <rzecz>, someone's: in the room … / where <kto> sleeps (… cm)`. Czy nie zostawia za dużo (podwórka miast).
 - ~~Fix 1714: skrobanie pióra przy ukończonym zadaniu~~ – odrzucone przez użytkownika, usunięte w Fix 1715.

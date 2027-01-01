@@ -16,6 +16,8 @@ Zasady:
 - Stopy na stopniach (Fix 1731): na schodach ciało idzie po pochylni, więc stopa bywa do ok. 20–25 cm nad stopniem albo w nim. Brakuje stawiania stóp (kolano i kostka do wysokości stopnia).
 - Encje wyłączone w pliku świata (`Enabled` = 0, Fix 1676): log z 1.01.2027 ma dwie grupy, przy -75900,3200,38500 i -76600,3600,40500 (wóz, kufle, wiadra, beczki, skrzynie, worki, talerze). Gra ich nie rysuje, dopóki ktoś ich nie włączy: znaleźć w DLL, kto to robi, i dopiero wtedy ukryć.
 - ~~Morze: cienkie jasne kreski (słabsze po Fix 1677) – obejrzeć prawdziwe mapy `G3_Special_Water_01_Normal_01/03/04`.~~ Fix 1679: to fale przyboju z gry, `Normal_04`.
+- Padanie od ciosu w plecy: gra ma osobne ruchy `LieKnockDown_Begin_N_Back` i `LieKnockOut_Begin_N_Back` (ludzie i orkowie, próbki z 1.01.2027), port zawsze gra `N_Fwd`. Do nich `…_Die_Begin_N_Back`.
+- Ciosy specjalne z pozy P1 (`Hero_Parade_1H_1H_P1_PierceAttack_…`, `…_P1_FinishingAttack_…`, tarcza `Shield_1H_P1`): gra bierze ruch z pozy, w której bohater stoi, port zawsze P0.
 - ~~Powieszeni w Gocie (`Gotha_Hang`): szubienica i poza powieszonego~~ – to nie ludzie, tylko punkty świata (Fix 1739).
 - ~~Oczy NPC jako szare owale bez tęczówki~~ (Fix 1368: głowy z wariantem; zrzuty 21.12 z tęczówkami).
 - ~~Twarz Miltena: obrazek `…_New_S1` z materiału nie pasuje do siatki głowy~~ (Fix 1373: obrazek siatki).

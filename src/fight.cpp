@@ -187,7 +187,12 @@ combat::MoveSet World::fightMoves(const std::string& k, const std::vector<std::u
       const auto at = hitName.find("_hit_n_");
       auto sameName = [&](const char* ph, std::string& name) {
         if(!b.hit.valid || at==std::string::npos) return combat::MoveData();
-        return data(first({hitName.substr(0,at)+"_"+ph+"_n_fwd_"},&name));
+        std::string stem = hitName.substr(0,at);
+        // the Recover begins in the pose the Hit ends in (sAICombatMoveStartRecover 0x1016e360: GetPrimaryPoseExt), so after
+        // ..._P0_PierceAttack_Hit_..._P1 comes ..._P1_PierceAttack_Recover (Fix 1742)
+        if(ph==std::string("recover") && b.hit.endPose!=1)
+          if(const auto p0 = stem.find("_p0_"); p0!=std::string::npos) stem.replace(p0,4,"_p"+std::to_string(b.hit.endPose-1)+"_");
+        return data(first({stem+"_"+ph+"_n_fwd_"},&name));
         };
       std::string raiseName, recoverName;
       b.raise   = sameName("raise",raiseName);
@@ -413,7 +418,9 @@ combat::MoveSet World::fightMoves(const std::string& k, const std::vector<std::u
       L.hold = data(first({k+"_"+nm[q]+"_none_"+w+"_p0_ambient_loop_n_fwd_",k+"_"+nm[q]+"_none_none_p0_ambient_loop_n_fwd_"}));
       L.up   = data(first({k+"_"+nm[q]+"_none_"+w+"_p0_stand_begin_n_fwd_",k+"_"+nm[q]+"_shield_"+w+"_p0_stand_begin_n_fwd_",
                            k+"_"+nm[q]+"_"+w+"_"+w+"_p0_stand_begin_n_fwd_",k+"_"+nm[q]+"_none_none_p0_stand_begin_n_fwd_"}));
-      have += std::string(" ") + nm[q] + " " + (L.fall.valid ? "F" : "-") + (L.hold.valid ? "L" : "-") + (L.up.valid ? "U" : "-");
+      // (Fix 1742) killed lying: the Die of its way of lying
+      L.die  = data(first({k+"_"+nm[q]+"_none_"+w+"_p0_die_begin_n_fwd_",k+"_"+nm[q]+"_none_none_p0_die_begin_n_fwd_"}));
+      have += std::string(" ") + nm[q] + " " + (L.fall.valid ? "F" : "-") + (L.hold.valid ? "L" : "-") + (L.up.valid ? "U" : "-") + (L.die.valid ? "D" : "-");
       }
     log += "; ways down (Fix 1397):" + have;
     // (Fix 1465) ZS_PiercedDead: the fall of LiePiercedDead (gEAction 38) and lying in it

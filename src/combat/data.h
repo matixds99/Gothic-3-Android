@@ -170,7 +170,7 @@ struct MoveSet {
   // 0x10026cd0, ZS_PiercedKO 0x10026630, each sAICombatMoveInstr of its action, then ZS_Unconscious_Loop):
   // [0] LieKnockDown (gEAction 0x20), [1] LieKnockOut (0x21), [2] LiePiercedKO (0x25) - the fall from standing
   // (<Kind>_Stand_None_<W>_P0_<Lie...>_Begin), lying (<Kind>_<Lie...>_None_<W>_P0_Ambient_Loop), getting up (_Stand_Begin)
-  struct Lie { MoveData fall, hold, up; };
+  struct Lie { MoveData fall, hold, up, die; };
   std::array<Lie,3> lie;
   // (Fix 1465) ZS_PiercedDead (0x1001b2d0): _AI_PierceStumble, then sAICombatMoveInstr of gEAction 38 LiePiercedDead
   // (<Kind>_Stand_None_<W>_P0_LiePiercedDead_Begin) and ZS_Dead_Loop (<Kind>_LiePiercedDead_..._Ambient_Loop)
