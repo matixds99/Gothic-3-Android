@@ -529,4 +529,5 @@ Zasady:
 - ~~Fix 1676: plaża i wodospad bez płatów; nogi i trawa pod wodą bez bieli. Log: `depth pass only: …`, `entity … RenderingEnabled 0 …` (co gra trzyma wyłączone).~~ Test użytkownika (1.01.2027): płatów nie ma, trawa dobra, siatki głębi w logu; nogi nadal białe – Fix 1678.
 - ~~Fix 1677: morze z bliska i z góry bez długich linii. Log: `water mesh … a picture N x N cm` dla `ocean` i `river`.~~ Test użytkownika: przyjęte; zostały krótkie, słabsze kreski (`Future.md`).
 - Fix 1678: nogi w stawie ciemne pod taflą, bez bieli i pasków; po wyjściu z wody połysk jak dotąd; pływanie i NPC w wodzie.
+- Fix 1679: jasne grzbiety na morzu biegną wzdłuż brzegu i toczą się do plaży (nie od niej); otwarte morze bez nich, z miękkimi plamami. Czy nie są za jasne w porównaniu z PC.
 - Fix 1673: morze przy Ardei i z góry – fale, piana, odblaski; czy nie migocze w oddali, czy przy brzegu, filarach i bohaterze nie ma dziur ani schodków; płynący bohater nie wisi nad wodą; liczba klatek przy patrzeniu na morze (przed zmianą / po).

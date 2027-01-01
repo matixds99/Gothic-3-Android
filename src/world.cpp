@@ -4852,10 +4852,10 @@ const WaterMat* World::waterOf(const std::string& key, const g3::MaterialInfo& i
       o.osc[c]  = t.oscAmp[c];  o.osc[2+c]  = t.oscRate[c];
       o.osc2[c] = t.oscPhase[c]; o.osc2[2+c] = t.oscFactor[c];
       }
-    // (Fix 1677, ours) the sea: its pictures laid on the world, 5 m each. Its mesh has them at 10 m, here and there 20 x 10 (the
-    // log of the user, 1.1.2027: not much stretched, as first taken); with 5 m the white lines of their steep places are weaker
-    const bool onWorld = t.worldUv || (sea && w.on);
-    u.kind[k] = (have && dxt5Textures.count(wm->tex[k])==0 ? 1.f : 0.f) + (t.uvSet==1 ? 2.f : 0.f) + (onWorld ? 4.f : 0.f);
+    // (Fix 1679) the sea by the uv of its mesh again, as the game: G3_Special_Water_01_Normal_04 (FlowingBump) is a picture of
+    // the surf, long crests across it that roll along v - the first uv runs along the coast, so they come in to the shore
+    // (Fix 1677 laid it on the world: the crests stood across the beach)
+    u.kind[k] = (have && dxt5Textures.count(wm->tex[k])==0 ? 1.f : 0.f) + (t.uvSet==1 ? 2.f : 0.f) + (t.worldUv ? 4.f : 0.f);
     if(!have && k%2==1) u.mix[k/2] = 0.f;
     if(!t.image.empty()) pics += " " + t.image + (have ? dxt5Textures.count(wm->tex[k])>0 ? "(DXT5)" : "(not DXT5)" : "(MISSING)");
     }
@@ -11203,15 +11203,6 @@ const Texture2d* World::texture(const std::string& name) {
               " px, as imagequality.ini)");
       if(std::memcmp(img.fourcc,"DXT5",4)==0)
         dxt5Textures.insert(tex.get());
-      // (Fix 1675) how steep the bump maps of the water are: ge_water.fx whitens all that leans more than 0.2 (log)
-      if(onLog && key.find("water")!=std::string::npos && key.find("normal")!=std::string::npos) {
-        float sum = 0.f; int n = 0, steep = 0;
-        const uint32_t step = std::max(1u,std::min(img.width,img.height)/64);
-        for(uint32_t y=0; y<img.height; y+=step)
-          for(uint32_t x=0; x<img.width; x+=step) { const float a = std::fabs(dxtAlpha(img,x,y)*2.f-1.f); sum += a; ++n; if(a>0.2f) ++steep; }
-        onLog("water bump map " + key + ": " + img.fourcc + " " + std::to_string(img.width) + "x" + std::to_string(img.height) + ", leaning " +
-              std::to_string(sum/float(std::max(n,1))).substr(0,5) + " on average, " + std::to_string(steep*100/std::max(n,1)) + "% over 0.2 (Fix 1675)");
-        }
       ++drawGen;
       if(q!=nullptr) {
         ++texQUsed[q->group];

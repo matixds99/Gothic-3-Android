@@ -1002,6 +1002,11 @@ po `bCVector::Invert` (od słońca), GroundLight z (0, −1, 0). Domyślne pół
   (do 1/e po 132 / 176 / 160 cm). Fresnel = F + (1 − F)(1 − N·V)^5. Kolor = lerp(lerp(dno × zanik, odbicie nieba ×
   ReflectionColor, Fresnel), Diffuse × słońce × N·L × 0,5, alfa Diffuse); bez `Distortion` dno nie jest mieszane. Odblask =
   Specular × (N·H^(SpecularPower × 128) + smoothstep(1; 0,98; z mapy fal)). Mapy cienia shader nie ma. Na końcu mgła.
+- Mapy fal (Fix 1679, zmierzone na plikach gry; x w alfie, y w zieleni): `G3_Special_Water_01_Normal_01`, `_02`, `_03` – drobne
+  fale bez kierunku, `_04` (1024 x 1024) – przybój: dwa pasy długich poziomych grzbietów, między nimi gładko. Średnie
+  nachylenie 0,05–0,07, największe 0,2–0,4. Człon `smoothstep( 1, 0.98, z )` daje pełną biel od nachylenia 0,2, a połowę od
+  0,14, więc białe są głównie grzbiety `_04`. W `G3_Myrtana_Water_Ocean_01_A` `_04` jest w `FlowingBump` (alfa wierzchołka 0,
+  przy brzegu), `_01` i `_03` w `StaticBump` (alfa 1, otwarte morze).
 - Flagi encji (Fix 1676, `eCEntity::ReadV63` 0x10225840, `ReadV83` 0x10225f40): po GUID (16) i PropertyID (4) bajty
   Enabled, RenderingEnabled, ProcessingDisabled, dwa dalsze, Picking, Collision, alfa (float), u16, u8, Locked, osobny
   przebieg głębi, jeden dalszy, nazwa (u16), macierze. Bity w +0x3c: RenderingEnabled 4, Enabled 8, głębia 0x2000000.
