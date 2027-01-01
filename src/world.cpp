@@ -4852,8 +4852,8 @@ const WaterMat* World::waterOf(const std::string& key, const g3::MaterialInfo& i
       o.osc[c]  = t.oscAmp[c];  o.osc[2+c]  = t.oscRate[c];
       o.osc2[c] = t.oscPhase[c]; o.osc2[2+c] = t.oscFactor[c];
       }
-    // (Fix 1677, ours) the sea: its pictures laid on the world, 5 m each - by the uv of its mesh they are long along the coast
-    // (the white of their steep places came out as straight lines over the whole bay)
+    // (Fix 1677, ours) the sea: its pictures laid on the world, 5 m each. Its mesh has them at 10 m, here and there 20 x 10 (the
+    // log of the user, 1.1.2027: not much stretched, as first taken); with 5 m the white lines of their steep places are weaker
     const bool onWorld = t.worldUv || (sea && w.on);
     u.kind[k] = (have && dxt5Textures.count(wm->tex[k])==0 ? 1.f : 0.f) + (t.uvSet==1 ? 2.f : 0.f) + (onWorld ? 4.f : 0.f);
     if(!have && k%2==1) u.mix[k/2] = 0.f;
@@ -8224,8 +8224,10 @@ bool World::gaitMotion(Npc& n, NpcChar& c, float dt, int stand, int walk, int ru
 void World::wetStep(Wet& w, const Float3& feet, float scale, bool under, float dt, const std::string& who, bool always) {
   constexpr float kAll = 220.f, kDry = 90.f;       // over the head; seconds till dry
   float wy = 0, depth = 0;
+  const bool inWater = waterHeight(feet.x,feet.z,feet.y+200.f,wy) && wy>feet.y+2.f;
+  w.water = inWater ? wy-feet.y : 0.f;
   if(under) depth = kAll;
-  else if(waterHeight(feet.x,feet.z,feet.y+200.f,wy) && wy>feet.y+2.f) depth = std::min(kAll,(wy-feet.y)/std::max(scale,0.1f));
+  else if(inWater) depth = std::min(kAll,(wy-feet.y)/std::max(scale,0.1f));
   const bool was = w.amount>0.f;
   const float before = w.line;
   if(depth>0.f && depth>=w.line-2.f) {
@@ -13783,10 +13785,11 @@ void World::draw(Encoder<CommandBuffer>& enc, const RenderPipeline& pso, const R
       push.model[15] = in.noRelief && part.drawMode<0.f ? 0.f : part.drawMode;
       if(in.ghost>=0.f) push.model[15] += 100.f+std::clamp(in.ghost,0.f,0.99f);   // (mesh.vert: the mode + 100 + the alpha)
       push.model[11] = part.uvScale;
-      // (Fix 1656) a wet body: 1000 + the line (cm) + 512 x how wet (0..63) in place of the scale of the picture (1 for the
+      // (Fix 1656) a wet body: 1000 + the line (cm) + 256 x how wet (0..63) + 16384 x the water now (x 4 cm, Fix 1678) in place of the scale of the picture (1 for the
       // people and the hero; taken apart in mesh_skin.vert)
       if(in.wet>0.f && in.mesh->skinBones!=nullptr && part.uvScale==1.f)
-        push.model[11] = 1000.f+std::floor(std::clamp(in.wetLine,0.f,511.f))+512.f*std::ceil(std::clamp(in.wet,0.f,1.f)*63.f);
+        push.model[11] = 1000.f+std::floor(std::clamp(in.wetLine,0.f,255.f))+256.f*std::ceil(std::clamp(in.wet,0.f,1.f)*63.f)+
+                         16384.f*(in.wetWater>0.f ? std::clamp(std::round(in.wetWater/4.f),1.f,63.f) : 0.f);
       const Texture2d* t1 = part.tex2!=nullptr ? part.tex2 : part.tex;
       const Texture2d* t0 = part.tex;
       if(waterPass) {      // (Fix 1672) the two bump maps of the water and its values
@@ -14084,7 +14087,7 @@ void World::draw(Encoder<CommandBuffer>& enc, const RenderPipeline& pso, const R
       h.model  = heroModel;
       h.center = heroModel.transformPoint(heroMesh->center);
       h.radius = heroMesh->radius;
-      h.wet = heroWet.amount; h.wetLine = heroWet.line;     // (Fix 1656)
+      h.wet = heroWet.amount; h.wetLine = heroWet.line; h.wetWater = heroWet.water;     // (Fix 1656)
       drawHeroBody(h,basePso);
       if(Instance wpn; heroWeaponInstance(wpn))
         drawList({wpn},false);
@@ -14120,7 +14123,7 @@ void World::draw(Encoder<CommandBuffer>& enc, const RenderPipeline& pso, const R
       h.center = heroModel.transformPoint(heroMesh->center);
       h.radius = heroMesh->radius;
       if(soul.active) h.ghost = transformConst.ghostAlpha;   // Entity::SetAlpha(DAT_10107558) of MagicSoulTravel
-      h.wet = heroWet.amount; h.wetLine = heroWet.line;     // (Fix 1656)
+      h.wet = heroWet.amount; h.wetLine = heroWet.line; h.wetWater = heroWet.water;     // (Fix 1656)
       drawHeroBody(h,basePso);
       if(Instance wpn; heroWeaponInstance(wpn))
         drawList({wpn},false);
@@ -14161,7 +14164,7 @@ void World::draw(Encoder<CommandBuffer>& enc, const RenderPipeline& pso, const R
           in.center = n.model.transformPoint(in.mesh->center);
           in.radius = in.mesh->radius;
           in.noRelief = true;
-          in.wet = n.wet.amount; in.wetLine = n.wet.line;     // (Fix 1656)
+          in.wet = n.wet.amount; in.wetLine = n.wet.line; in.wetWater = n.wet.water;     // (Fix 1656)
           // (Fix 1262) behind the depth of the world: not drawn, nor its weapon and tools
           if(hizOn && hizHidden(in.center,in.radius*1.2f)) { if(solidStep!=2) ++st.occludedPeople; continue; }
           people.push_back(in);

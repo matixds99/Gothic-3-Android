@@ -295,6 +295,9 @@ void main() {
     }
   // (Fix 1656, 1665) the film of water, ours: the sky by the angle (Fresnel), the sun as a glint - the first version again,
   // the user's choice (1661 and 1664, without the reflection at the edges, were hardly seen), the sky with a third of its colour
+  // (Fix 1678) none on what is under the water now: no film of water there, and the sky it mirrored came out as white legs
+  // through the surface
+  wet *= smoothstep(-1.0, 6.0, inLm.z);
   if(wet > 0.01) {
     vec3  we  = normalize(scene.camera.xyz - inWorld);
     float wf  = 0.03 + 0.40 * pow(1.0 - max(dot(n, we), 0.0), 4.0);

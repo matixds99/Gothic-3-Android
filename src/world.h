@@ -1543,9 +1543,10 @@ class World {
       uint32_t       lmFile = 0;         // (Fix 1393) 1 + its .xlmp in lmNames (the pool built anew), 0 none
       uint16_t       envDamage = 0;      // (Fix 1400) 1 + its gCDamage_PS in envDamages (lava), 0 none
       float          wet = 0, wetLine = 0;   // (Fix 1656, ours) a skinned body: how wet (0..1), up to where (cm of its bind pose)
+      float          wetWater = 0;           // (Fix 1678) how high the water stands over its feet now (cm), 0: none
       };
     // (Fix 1656, ours) how wet a body is: up to where the water stood on it, 1 just out of it .. 0 dry
-    struct Wet { float line = 0, amount = 0; };
+    struct Wet { float line = 0, amount = 0, water = 0; };
     Wet  heroWet;
     int  wetLogged = 0;
     void wetStep(Wet& w, const Float3& feet, float scale, bool under, float dt, const std::string& who, bool always);

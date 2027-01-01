@@ -73,13 +73,17 @@ void main() {
   if(mode > 50.0) { float raw = mode - 100.0; mode = floor(raw); ghost = raw - mode; }
   gl_Position = push.mvp * vec4(p, 1.0);
   outNormal   = mat3(push.model) * n;
-  // (Fix 1656, ours) a wet body: 1000 + the line of the water (cm) + 512 x how wet (0..63), the uv scale is 1 then
+  // (Fix 1656, ours) a wet body: 1000 + the line of the water (cm) + 256 x how wet (0..63) + 16384 x the height of the water
+  // over its feet now (x 4 cm, Fix 1678), the uv scale is 1 then
   float scale = push.model[2][3];
   vec4  wet   = vec4(0.0);
   if(scale > 999.0) {
     float r = scale - 1000.0;
-    float a = floor(r / 512.0);
-    wet   = vec4(inPos.y, r - a * 512.0, 0.0, -a / 63.0);   // the height in the bind pose: wet stays wet whatever the pose
+    float s = floor(r / 16384.0);
+    r -= s * 16384.0;
+    float a = floor(r / 256.0);
+    // the height in the bind pose: wet stays wet whatever the pose; z: how high over the water it is now
+    wet   = vec4(inPos.y, r - a * 256.0, s > 0.5 ? (push.model * vec4(p, 1.0)).y - push.model[3].y - s * 4.0 : 1000.0, -a / 63.0);
     scale = 1.0;
     }
   outUV       = inUV * scale;

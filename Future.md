@@ -11,7 +11,8 @@ Zasady:
 
 - ~~Wygląd NPC: twarze i włosy~~ (Fix 1368: postacie fabularne z `sysdyn` dostają swoje części – wariant twarzy, włosy, brodę; test w `check.md`).
 - ~~Woda: wzór shadera `ge_water.fx`~~ (Fix 1675). Zostało: załamanie dna na falach (`Distortion`, potrzebna kopia obrazu) i kopuła nieba gry w odbiciu (`eCColorSrcSkydomeSampler`). Nasze fale nie podnoszą linii horyzontu, łodzi ani pływających.
-- Encje wyłączone w pliku świata (`Enabled`, `RenderingEnabled` = 0, Fix 1676): przejrzeć listę z logu i ukryć te, których żaden skrypt nie włącza.
+- Encje wyłączone w pliku świata (`Enabled` = 0, Fix 1676): log z 1.01.2027 ma dwie grupy, przy -75900,3200,38500 i -76600,3600,40500 (wóz, kufle, wiadra, beczki, skrzynie, worki, talerze). Gra ich nie rysuje, dopóki ktoś ich nie włączy: znaleźć w DLL, kto to robi, i dopiero wtedy ukryć.
+- Morze: cienkie jasne kreski (słabsze po Fix 1677) – obejrzeć prawdziwe mapy `G3_Special_Water_01_Normal_01/03/04`.
 - Powieszeni w Gocie (`Gotha_Hang`): szubienica i poza powieszonego (port kładzie ich na ziemi, Fix 1369).
 - ~~Oczy NPC jako szare owale bez tęczówki~~ (Fix 1368: głowy z wariantem; zrzuty 21.12 z tęczówkami).
 - ~~Twarz Miltena: obrazek `…_New_S1` z materiału nie pasuje do siatki głowy~~ (Fix 1373: obrazek siatki).
