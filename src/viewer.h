@@ -1487,6 +1487,15 @@ class Viewer final : public Tempest::Window {
     // (Fix 1728) the height of both over stairs; the lift of the camera over water (+) or under a beam (-)
     walkview::Height heroHeight;
     bool     heroHeightSet = false;
+    void     placeHero();                                 // (Fix 1731)
+    void     cameraWatch(float dt);
+    struct Seen { float t = 0, heroJolt = 0, eyeJolt = 0, onScreen = 0, ahead = 0, off = 0, longest = 0, dist = 0, climb = 0; int frames = 0, slow = 0; bool turned = false; } seen;
+    bool     seenOk = false;
+    Float3   seenHero, seenCam, seenRel;
+    float    seenUp = 0, seenOn = 0, seenEye = 0, seenDist = 0, seenPitch = 0;
+    int      seenTold = 0, soundSlowTold = 0;
+    float    cameraRoom(const Float3& target, const Float3& back) const;      // (Fix 1732)
+    float    camSeenYaw = -100.f, camYawRate = 0.f;
     float    camLift = 0, camLiftV = 0, camEyeRate = 0;
     walkview::Distance  camDist;                          // (Fix 1729) how far behind him the camera is
     walkview::FrameTime frameTime;                        // (Fix 1726)

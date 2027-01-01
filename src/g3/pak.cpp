@@ -256,11 +256,23 @@ std::vector<std::string> Vfs::find(std::string_view contains) const {
       return it->second;
   }
   std::vector<std::string> out;
-  for(auto& i:index)
-    if(i.first.find(c)!=std::string::npos)
-      out.push_back(i.first);
-  std::sort(out.begin(),out.end());
+  // (Fix 1733) all the names one after the other in one piece of memory, looked through with jumps of the length of the text
+  // (Horspool): before, each new text went through 146 thousand names all over the memory - ~30 ms on the phone for every sound
+  // not heard yet, a picture held at nearly every step on stairs of another material
   std::lock_guard<std::mutex> g(findLock);
+  if(namesOf!=index.size()) {
+    std::vector<std::string_view> v;
+    v.reserve(index.size());
+    size_t all = 1;
+    for(auto& i:index) { v.push_back(i.first); all += i.first.size()+1; }
+    std::sort(v.begin(),v.end());
+    names.clear(); names.reserve(all);
+    names += '\n';
+    for(auto& s:v) { names.append(s); names += '\n'; }
+    namesOf = index.size();
+    }
+  if(c.empty()) { for(auto& i:index) out.push_back(i.first); std::sort(out.begin(),out.end()); return out; }
+  findInNames(names,c,out);
   if(findCacheOf==index.size() && findCache.size()<20000)
     findCache.emplace(c,out);
   return out;

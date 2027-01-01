@@ -18,12 +18,15 @@ Zasady:
 - ~~Fix 1723: kamera na schodach~~ – gorzej: bohater skacze na ekranie i zostaje 60 cm niżej. Zastąpione przez Fix 1725.
 - ~~Fix 1724: numer wersji w logu~~ – jest (`port: up to Fix 1724`).
 - ~~Fix 1725: kamera na schodach~~ – nadal skakała (log 1.01, do 44 cm w klatce): zacięcia gry, szpary między stopniami, przybliżanie kamery. Zastąpione przez Fix 1726–1729.
-- Fix 1726–1729 (kompiluje się, w grze nie sprawdzone): schody w Geldern i Ardei w górę i w dół, także bardzo wolno, z zatrzymaniem i obrotem na stopniu. Log `camera: …`:
-  `its rise changed by at most` ma być ok. 1–2 cm, `its distance changed by at most` kilka cm, `the longest frame` mówi o zacięciach. Kamera przy słupkach i poręczach nie skacze,
-  a w pokoju nie wychodzi za ścianę. Linie `slow frame: …` i `profile: the infos of … / AssessActivePerception of …` pokażą, co jeszcze zacina grę.
+- ~~Fix 1726–1730: schody i ostrze przy ścianie~~ – nie zadziałały (log i nagranie 1.01): wygładzona wysokość ciała była nadpisywana przed rysowaniem (Fix 1731), nowe dźwięki zacinały
+  obraz na ok. 30 ms (Fix 1733), a obrócone ostrze wchodziło w trofeum i w głowę (Fix 1735).
+- Fix 1731–1734 (kompiluje się, w grze nie sprawdzone): schody w Geldern i Ardei w górę i w dół, biegiem, chodem i z zatrzymaniem. Log `picture on stairs: …`: `his body changes its speed`
+  i `the camera` po ok. 1–2 cm, `he moves on the screen` ok. 1 cm (więcej tylko przy obracaniu widoku), `off the height asked for` 0,0. `slow frame: … fight 30` ma zniknąć;
+  `profile: the sound … took` powie, jeśli nie.
+- Fix 1732: wejście na górę w domu w Geldern i obrót plecami do ściany – kamera podjeżdża płynnie. Przez ok. 0,1 s może być widać wnętrze ściany.
 - Fix 1727: po awarii log nadal kończy się liniami sprzed niej i `CRASH: …` (zapis z osobnego wątku).
-- Fix 1730 (kompiluje się, w grze nie sprawdzone): broń w ręku tuż przy ścianie, belce, trofeum w Geldern; obrót przy ścianie, ciosy w ścianę (iskry i dźwięk są), broń dwuręczna
-  i dwie bronie. Nadgarstek nie wygina się dziwnie. Log: `blade stop: … cm in a wall: … out of it`.
+- Fix 1735 (kompiluje się, w grze nie sprawdzone): to samo miejsce przy trofeum w Geldern, obrót przy ścianie, cios w ścianę (iskry i dźwięk), broń dwuręczna i dwie bronie. Log
+  `blade room: … drawn beside something for N frames: in it in 0, through himself in 0, no free place in 0`. Nadgarstek może być mocno wygięty (`turned by at most`).
 - Fix 1718 (kompiluje się, w grze nie sprawdzone): podejść do szamana orków w Geldern przy księdze albo stole alchemicznym i zagadać – bez awarii. Log:
   nie powinno być `motion: … is not of its … motions`; jeśli jest, wskazuje następne takie miejsce.
 - Fix 1719–1720 (kompiluje się, w grze nie sprawdzone): ork przy szopie w Geldern nie wchodzi na daszek, a stojący tam z zapisu schodzi. Log: `npc: … stands on a

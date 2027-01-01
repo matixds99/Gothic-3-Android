@@ -20,9 +20,10 @@ Spis sekcji: Walka: śmierć, ogłuszenie, ciosy, wartości · Statusy i ochrony
 - **[nasze]** (Fix 1728) Schody jako pochylnia dla ciała bohatera i kamery: średnia podłogi na 70 cm w przód i w tył, szpary do 30 cm zamknięte, uskoki oddawane sprężyną 9/s
   (`src/walkview.h`). Gra: ciało po stopniu `PutToGround` (0x100e94f0). W ruchu stopy są do ok. 25 cm od stopnia wysokiego na 40 cm: brakuje stawiania stóp na stopniach.
 - **[nasze]** (Fix 1726) Czas klatki: medianą 9 klatek, nadmiar ponad 1,5 zwykłej klatki pominięty, wygładzanie 0,2.
-- **[nasze]** (Fix 1729) Odległość kamery: sprężyna 12/s i 6/s, najbliższe miejsce trzymane 0,7 s, rzeczy wąskie (45 cm obok wolne z obu stron) przepuszczane.
-- **[nasze]** (Fix 1730) Ostrze przed ścianą: 4 cm zapasu, ręka do 25 cm, reszta nadgarstek; jeden promień od nadgarstka do czubka, podłoga pominięta. Nie dotyczy broni schowanej,
-  tarczy, łuku ani postaci poza walką.
+- **[nasze]** (Fix 1729, 1732) Odległość kamery: sprężyna 12/s i 6/s, przed ścianą 30/s, najbliższe miejsce trzymane 0,7 s, patrzenie 0,15 i 0,35 s naprzód, rzeczy wąskie (45 cm obok
+  wolne z obu stron) przepuszczane.
+- **[nasze]** (Fix 1735) Miejsce dla ostrza przy ścianie (`src/combat/blade_room.h`): ręka do 30 cm bliżej ciała, ostrze obrócone do 150°, zapas 3–5 cm, nowe miejsce co 50 ms, przejście
+  60 ms, powrót 0,2 s. Postać stoi wtedy spokojnie, bez `Ambient_Loop`. Nie dotyczy broni schowanej, tarczy, łuku ani postaci poza walką; przedramię nie pomaga nadgarstkowi.
 - **[brak]** (Fix 1723) Kamera gry (`gCCameraAI_PS`): punkt patrzenia (0x10025410), pozycja kamery goniona stałą 20 (`UpdateCameraPosition` 0x10026350), odległość stałą
   75 (0x10026860), obrót 10 i 5, zapas od ścian 17,5 cm (`MaintainWallDistance` 0x1002aa10). Działa tylko w całości, bo gra obraca kamerę za głową bohatera; sama
   wysokość z tych wzorów wygląda źle (Fix 1725). **[zgad]** stałe z konstruktora (0x10030a78–0x10030aca); szablon `PC_Camera` nie sprawdzony.

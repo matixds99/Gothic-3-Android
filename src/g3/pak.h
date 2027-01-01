@@ -79,7 +79,28 @@ class Vfs {
     mutable std::mutex                    findLock;
     mutable std::unordered_map<std::string,std::vector<std::string>> findCache;
     mutable size_t                        findCacheOf = size_t(-1);   // the size of index it was made for
+    mutable std::string                   names;                       // (Fix 1733) all names, sorted, '\n' before and after each
+    mutable size_t                        namesOf = size_t(-1);
   };
+
+// (Fix 1733) the names in which the text c is, from names: '\n' name '\n' name '\n' ... (Horspool: jumps of the length of the text)
+inline void findInNames(const std::string& names, const std::string& c, std::vector<std::string>& out) {
+  const size_t m = c.size();
+  if(m==0) return;
+  size_t jump[256];
+  for(auto& j:jump) j = m;
+  for(size_t i=0; i+1<m; ++i) jump[uint8_t(c[i])] = m-1-i;
+  for(size_t at=0; at+m<=names.size();) {
+    const char e = names[at+m-1];
+    if(e==c.back() && names.compare(at,m,c)==0) {
+      const size_t b = names.rfind('\n',at)+1, f = names.find('\n',at);
+      out.push_back(names.substr(b,f-b));
+      at = f;                                   // the next name
+      continue;
+      }
+    at += jump[uint8_t(e)];
+    }
+  }
 
 std::string lowerName(std::string_view path); // file name without folders, lower case
 

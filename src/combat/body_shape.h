@@ -105,27 +105,6 @@ inline Vec3 tipOutOfWall(const Vec3& from, const Vec3& tip, float hit, const Vec
   return f*((len-hit)*-into);
   }
 
-// (Fix 1730) The blade against a wall: turned about the wrist until its tip lies margin cm before the surface - along the wall it
-// stays as it is, straight into it it turns up. at: a point of the surface, n0: its normal, either way round (the side of inside
-// counts). The new tip, as far from the wrist as before
-inline Vec3 bladeAlongWall(const Vec3& wrist, const Vec3& tip, const Vec3& at, const Vec3& n0, const Vec3& inside, float margin) {
-  const Vec3 d = tip-wrist;
-  const float len = length(d);
-  if(len<1.f || length(n0)<1e-3f) return tip;
-  Vec3 n = normalize(n0);
-  if(dot(inside-at,n)<0.f) n = n*-1.f;
-  const Vec3 u = d*(1.f/len);
-  const float want = std::clamp((margin-dot(wrist-at,n))/len,-1.f,0.9f);   // the least part of the blade along the normal
-  if(dot(u,n)>=want) return tip;
-  Vec3 along = u-n*dot(u,n);
-  const Vec3 rise = Vec3{0,1,0}-n*n.y;
-  // the nearer to straight into it the more it turns up: round from one side to the other it goes over the top, not at once. As
-  // much as it is in the wall: just touching it, it stays
-  along = along+rise*(std::max(0.f,0.6f-length(along))*std::clamp((want-dot(u,n))*4.f,0.f,1.f));
-  if(length(along)<1e-3f) return tip;
-  return wrist+(normalize(along)*std::sqrt(std::max(0.f,1.f-want*want))+n*want)*len;
-  }
-
 // The two ends together: the deeper one where they agree, the difference where they are against each other (a gap shorter
 // than the body: it stays in the middle)
 inline Vec3 bothEnds(const Vec3& a, const Vec3& b) {

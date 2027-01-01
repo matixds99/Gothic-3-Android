@@ -923,6 +923,56 @@ void Viewer::openChestNow(const World::Focus& focus, bool quick) {
     }
   }
 
+// (Fix 1731) his body where it is drawn: at heroPos, on stairs at the height of the ramp (Fix 1728). The only place that gives it to
+// the world - before, fightTick put him back on the bare step right after the walk of the same frame, so the camera went evenly and
+// he jumped on the screen by every step; the log measured the height asked for, not the one drawn. After a change of place (a bed, a
+// chest, a teleport) at once at his feet
+void Viewer::placeHero() {
+  if(!heroHeightSet || std::fabs(heroBodyY-heroPos.y)>60.f) heroBodyY = heroPos.y;
+  world->setHero(true,Float3{heroPos.x,heroBodyY,heroPos.z},heroYaw);
+  }
+
+// (Fix 1731) what the picture shows, measured on what is drawn, at the end of a frame of the game: how much his place on the screen
+// jumps (his body against the camera) and the picture over the ground
+void Viewer::cameraWatch(float dt) {
+  if(world==nullptr || !walk || !placed || screen!=Screen::Game || dt<=0.f) { seenOk = false; return; }
+  const Float3 at = world->heroDrawnAt(), rel = at-camPos;
+  const float  fwd = std::max(50.f,std::sqrt(rel.x*rel.x+rel.z*rel.z));
+  if(seenOk) {
+    auto& q = seen;
+    const float up = at.y-seenHero.y, eye = camPos.y-seenCam.y;
+    q.t += dt; ++q.frames;
+    // the change of the speed from one frame to the next (cm a frame): an even climb is 0
+    q.heroJolt = std::max(q.heroJolt,std::fabs(up-seenUp));
+    q.eyeJolt  = std::max(q.eyeJolt,std::fabs(eye-seenEye));
+    q.onScreen = std::max(q.onScreen,std::fabs(rel.y-seenRel.y)/fwd*330.f);
+    q.off      = std::max(q.off,std::fabs(at.y-heroBodyY));
+    q.longest  = std::max(q.longest,frameRawMs);
+    q.slow    += frameRawMs>33.f;
+    q.dist     = std::max(q.dist,std::fabs(camDist.cur-seenDist));
+    q.turned   = q.turned || std::fabs(pitch-seenPitch)>0.002f;
+    q.climb   += std::fabs(up);
+    const float on = std::hypot(at.x-seenHero.x,at.z-seenHero.z);       // a step that holds him back for a frame
+    q.ahead    = std::max(q.ahead,std::fabs(on-seenOn)); seenOn = on;
+    seenUp = up; seenEye = eye;
+    if(q.t>=2.f) {
+      if(q.climb>120.f && onGround && world->onLog && seenTold<40) {
+        ++seenTold;
+        char b[520];
+        std::snprintf(b,sizeof(b),"picture on stairs: %.0f cm of height in %.1f s as drawn: his body changes its speed by at most %.1f cm a frame, the camera by %.1f, "
+                      "he moves on the screen by at most %.1f cm a frame%s, his way ahead changes by at most %.1f cm a frame, drawn %.1f cm off the height asked for; the distance changes by at most %.1f cm a frame; "
+                      "%d of %d frames over 33 ms, the longest %.0f ms (Fix 1731-1734)",
+                      double(q.climb),double(q.t),double(q.heroJolt),double(q.eyeJolt),double(q.onScreen),q.turned ? " (the view turned up or down meanwhile)" : "",
+                      double(q.ahead),double(q.off),double(q.dist),q.slow,q.frames,double(q.longest));
+        world->onLog(b);
+        }
+      q = {};
+      }
+    }
+  else { seenUp = seenEye = seenOn = 0; seen = {}; }
+  seenOk = true; seenHero = at; seenCam = camPos; seenRel = rel; seenDist = camDist.cur; seenPitch = pitch;
+  }
+
 void Viewer::setWalk(bool on) {
   walk = on;
   if(on) {
@@ -950,6 +1000,17 @@ void Viewer::trackMoveMode() {
   if(m==moveModeNow) return;
   moveModeLast = moveModeNow;
   moveModeNow  = m;
+  }
+
+// (Fix 1732) the room behind a place along back, what is narrow let by (walkview::pastNarrow)
+float Viewer::cameraRoom(const Float3& target, const Float3& back) const {
+  const float hard = cameraClearance(*world,target,back,camDistWanted,26.f,12.f,10.f);
+  if(hard>=camDistWanted-5.f) return hard;
+  const Float3 r0 = cross(back,Float3{0,1,0}), side = r0.length()>1e-3f ? normalize(r0) : Float3{1,0,0}, high = cross(side,back);
+  auto v = [](const Float3& p) { return combat::Vec3{p.x,p.y,p.z}; };
+  return walkview::pastNarrow(v(target),v(back),v(side),v(high),camDistWanted,hard,[&](const combat::Vec3& o, const combat::Vec3& d, float l, float& t) {
+    return world->raycast(Float3{o.x,o.y,o.z},Float3{d.x,d.y,d.z},l,t);
+    });
   }
 
 void Viewer::tickWalk(float dt, float mx, float mz, bool run) {
@@ -1063,7 +1124,7 @@ void Viewer::tickWalk(float dt, float mx, float mz, bool run) {
           if(dist<=18.f && (use==80 || use==83 || use==84)) {
             heroPos = chestWalk.at;
             heroYaw = chestWalk.yaw;
-            world->setHero(true,heroPos,heroYaw);
+            placeHero();
             }
           useArrive(chestWalk.focus);
           }
@@ -1533,8 +1594,30 @@ void Viewer::tickWalk(float dt, float mx, float mz, bool run) {
   // wall, at once). A narrow thing between the two (a post, a rail, a beam, a lamp) is let go by: before, it took the camera in
   // by 39 and 61 cm in one frame on the stairs of Geldern
   float soft = cameraClearance(*world,target,f*-1.f,camDistWanted), hard = cameraClearance(*world,target,f*-1.f,camDistWanted,26.f,12.f,10.f);
+  // (Fix 1732, ours) where he and the view will be in 0.15 and 0.35 s: the camera begins to come nearer before the wall is between
+  {
+    const float yawRate = camSeenYaw>-10.f && dt>1e-4f ? std::clamp(wrap(yaw-camSeenYaw)/dt,-3.f,3.f) : 0.f;
+    camSeenYaw = yaw;
+    camYawRate += (yawRate-camYawRate)*std::min(1.f,dt*10.f);
+    const Float3 vel = dt>1e-4f ? Float3{(heroPos.x-before.x)/dt,camEyeRate,(heroPos.z-before.z)/dt} : Float3{};
+    const float  sp  = vel.length();
+    if(placed && sp<1200.f && (sp>30.f || std::fabs(camYawRate)>0.2f))
+      for(float ahead:{0.15f,0.35f}) {
+        Float3 to = target;
+        if(sp>30.f) {
+          const Float3 d = vel*(1.f/sp);
+          float way = sp*ahead, t = 0;
+          if(world->raycast(target,d,way+30.f,t)) way = std::max(0.f,t-30.f);
+          to = target+d*way;
+          }
+        const float a = camYawRate*ahead, c = std::cos(a), s = std::sin(a);
+        const Float3 back{-(f.x*c+f.z*s),-f.y,-(f.z*c-f.x*s)};
+        soft = std::min(soft,std::max(60.f,cameraRoom(to,back)));
+        }
+  }
   const float distWas = camDist.cur;
   if(hard<camDistWanted-5.f) {
+    // (the same as cameraRoom, with the gentle way before a thing near the camera)
     const Float3 back = f*-1.f, r0 = cross(back,Float3{0,1,0});
     const Float3 side = r0.length()>1e-3f ? normalize(r0) : Float3{1,0,0}, high = cross(side,back);
     auto v = [](const Float3& p) { return combat::Vec3{p.x,p.y,p.z}; };
@@ -1551,7 +1634,7 @@ void Viewer::tickWalk(float dt, float mx, float mz, bool run) {
   camDist.step(std::max(40.f,soft),std::max(40.f,hard),dt);
   if(distWas>=0.f) stairNear = std::max(stairNear,std::fabs(camDist.cur-distWas));      // for the log
   camPos = target - f*camDist.cur;
-  world->setHero(true,Float3{heroPos.x,heroBodyY,heroPos.z},heroYaw);      // (Fix 1728)
+  placeHero();
   if(takeWhat.valid && world->heroGrabs()!=takeGrab) {
     takeItem(takeWhat);
     takeWhat = World::Focus{};
@@ -2232,7 +2315,7 @@ void Viewer::render() {
       restAt(8);
       dbg::step("update: fight");
       if(walk && worldRunning && settings.worldOnly==0) { const auto tF = pclk::now(); fightTick(dt); profSplit.fight += usSince(tF); restMark = std::chrono::steady_clock::now(); }
-      else if(walk && worldRunning) world->setHero(true,heroPos,heroYaw);   // (Fix 1051) without the fight: the hero still where he is
+      else if(walk && worldRunning) placeHero();   // (Fix 1051) without the fight: the hero still where he is
       // the sounds of effects started outside the walk (a level reached in a talk): played at once
       else if(world!=nullptr)
         for(auto& fs:world->takeFightSounds()) {
@@ -2241,6 +2324,7 @@ void Viewer::render() {
           }
       }
     restAt(9);
+    cameraWatch(dt);      // (Fix 1731) what is drawn, after all that moves him
     if(world!=nullptr && walk && (screen==Screen::Game || screen==Screen::Dialog || screen==Screen::Hint ||
                                   screen==Screen::Loot || screen==Screen::Smithing))      // the hero animates while using a station
       {
@@ -10507,7 +10591,7 @@ void Viewer::alignWorkPose(const World::Focus& f, int use) {
      !world->focusVisible(heroPos+Float3{0,65.f,0},at+Float3{0,65.f,0})) return;
   heroPos = at;
   heroYaw = facing;
-  world->setHero(true,heroPos,heroYaw);
+  placeHero();
   }
 
 void Viewer::useArrive(const World::Focus& f) {
@@ -13071,7 +13155,7 @@ void Viewer::heroSleep(const World::Focus& f) {
   if(world->startHeroKneel(7)) {
     sleepFrom = heroPos; sleepFromYaw = heroYaw;
     heroPos = sleepBedPos; heroYaw = sleepBedYaw;
-    world->setHero(true,heroPos,heroYaw);
+    placeHero();
     sleepStep = 10; sleepStepAt = Application::tickCount();
     sleepWhy = why;
     if(world->onLog) world->onLog("sleep: " + why + ": lies down first (PS_Interact_SleepBed, gEAction 83) at " +
@@ -13109,7 +13193,7 @@ void Viewer::heroSleepTo(int hourTo, const std::string& why) {
   if(sleepBedOn && world->startHeroKneel(7)) {
     sleepFrom = heroPos; sleepFromYaw = heroYaw;
     heroPos = sleepBedPos; heroYaw = sleepBedYaw;
-    world->setHero(true,heroPos,heroYaw);
+    placeHero();
     sleepStep = 1; sleepStepAt = Application::tickCount();
     if(world->onLog) world->onLog("sleep: lies down at " + std::to_string(int(heroPos.x)) + "," + std::to_string(int(heroPos.y)) + "," +
                                   std::to_string(int(heroPos.z)) + " (hero bed motions)");
@@ -13418,7 +13502,7 @@ void Viewer::fightTick(float dt) {
     world->rangedUpdate(dt,rt,heroYaw);
     profSplit.fightRanged += usSince(tFr);
   }
-  world->setHero(true,heroPos,heroYaw);
+  placeHero();
   stats.hp  = hf.hp;
   if(heroKeepStaminaT<=0.f) stats.sta = hf.sp;   // (MagicKeepStamina: AddStamina changes nothing while GuardStatus is 0)
   // Fix 884: the change of OnTick after the fight's own (blows, jumps back): the fight takes it over in the next
@@ -14995,7 +15079,9 @@ void Viewer::dialogCamera(float dt) {
     const float want = std::atan2(dx,dz);
     heroYaw += std::clamp(std::remainder(want-heroYaw,6.2831853f),-4.f*dt,4.f*dt);
     }
-  world->setHero(true,heroPos,heroYaw);
+  heroBodyY += (heroPos.y-heroBodyY)*std::min(1.f,dt*6.f);      // (Fix 1731) standing in a talk on stairs: down onto the step
+  heroHeight.snap(heroBodyY);
+  placeHero();
   }
 
 void Viewer::talkEnd() {
@@ -16749,7 +16835,8 @@ void Viewer::playEffectSound(const World::FightSound& event) {
   const size_t dot = sample.rfind('.');
   const std::string stem = dot==std::string::npos ? sample : sample.substr(0,dot);
   std::string file;
-  for(const auto& candidate:world->findFiles(stem)) {
+  const auto tSound = std::chrono::steady_clock::now();
+  for(const auto& candidate:world->findPrefix(stem)) {          // (Fix 1733) the names that begin so, a jump into the sorted ones
     const std::string lower = g3::lowerName(candidate);
     if(lower==stem+".ogg") { file=candidate; break; }
     if(file.empty() && lower==stem+".wav") file=candidate;
@@ -16804,6 +16891,10 @@ void Viewer::playEffectSound(const World::FightSound& event) {
       return;
       }
     fightPlaying.push_back(sound->load(*decoded));
+    if(const auto ms = std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now()-tSound).count(); ms>=8 && world->onLog && soundSlowTold<30) {
+      ++soundSlowTold;
+      world->onLog("profile: the sound " + file + " took " + std::to_string(ms) + " ms to find, read and decode (Fix 1733)");
+      }
     auto& playing = fightPlaying.back();
     playing.setPosition(event.pos.x,event.pos.y,event.pos.z);   // (Fix 1631) only for the side: its distance is in volume
     playing.setVolume(volume*volOf(3));   // (Fix 1318) effects
@@ -16990,7 +17081,7 @@ float Viewer::playShout(const std::string& voice, const std::string& keyIn, cons
     return 0.f;
   const std::string lip = file.substr(0,file.size()-4) + ".xlip";
   std::vector<std::pair<float,int>> keys;
-  for(const auto& f:world->findFiles(lip))
+  for(const auto& f:world->findPrefix(lip))
     if(f==lip) { keys = g3::loadLipSync(world->readFile(f)); break; }
   if(world->onLog && svmLipLogged.insert(voice+"/"+key).second)
     world->onLog("svm lips: " + (who<0 ? std::string("hero") : world->npcEntity(size_t(who))) + " says " + file + ", " +
@@ -17007,7 +17098,7 @@ std::string Viewer::playFrom(const std::string& pre, const std::string& tail, co
     return {};
   auto& list = shoutFiles[pre];
   if(list.empty()) {
-    for(auto& f:world->findFiles(pre)) {
+    for(auto& f:world->findPrefix(pre)) {
       if(!f.starts_with(pre) || !f.ends_with(tail) || f.size()<pre.size()+tail.size()) continue;
       // an SVM key: the key alone or with a number (NeedKey_01), not a longer key (NeedKeyOrLockpick)
       if(svm) {

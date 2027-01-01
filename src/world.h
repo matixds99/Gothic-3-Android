@@ -35,6 +35,7 @@
 #include "g3/mesh.h"
 #include "g3/pak.h"
 #include "mat.h"
+#include "combat/blade_room.h"
 #include "combat/combat_system.h"
 #include "combat/body_shape.h"
 #include "particles.h"
@@ -1312,6 +1313,7 @@ class World {
     // any file of the archives (music of the menu); empty: not found
     std::vector<uint8_t> readFile(const std::string& name) const { return vfs.read(g3::lowerName(name)); }
     std::vector<std::string> findFiles(std::string_view contains) const { return vfs.find(contains); }
+    std::vector<std::string> findPrefix(std::string_view begin) const { return vfs.findPrefix(begin); }
     // (Fix 1334) the effects of the work at the anvil and the saw horse (g3.efm, "effects of motions" of the log:
     // eff_ani_anvil_01, eff_ani_saw_push_01 / _pull_01) for a person at its step k of the loop: the game starts them by
     // the frame effects of the motion (Engine.dll UpdateFrameEffects, not read) - the port: the anvil once a loop, the
@@ -1334,6 +1336,7 @@ class World {
 
     // The hero (a stand-in figure until the character models are read): feet position and direction
     void setHero(bool visible, const Float3& feet, float yaw);
+    Float3 heroDrawnAt() const { return Float3{heroModel.m[12],heroModel.m[13],heroModel.m[14]}; }   // (Fix 1731) where his body is drawn
     // What the hero does, for his motions
     struct HeroState {
       float speed  = 0;        // cm/s over the ground
@@ -1625,9 +1628,11 @@ class World {
       bool         looked = false;
       int          right[3] = {-1,-1,-1}, left[3] = {-1,-1,-1};   // the shoulder (*_Arm_Arm_1), the elbow, the wrist (-1 none)
       combat::Vec3 pull;         // (Fix 1668) how far the hand is drawn back now (world, cm)
-      // (Fix 1730) the tip turned out of a wall: how far now (world, cm); while it is, where the blade of the motion is (in the
-      // wall: its touch is that of OnItemTouchesLevel)
-      combat::Vec3 tip, freeA, freeB;
+      // (Fix 1735) its free place beside a wall; while the blade of the motion is in the wall, where it is (its touch is that of
+      // OnItemTouchesLevel)
+      combat::BladeRoom room;
+      struct Seen { float t = 0, deep = 0, turn = 0; int frames = 0, in = 0, him = 0, none = 0, looks = 0, told = 0; } seen;   // for the log
+      combat::Vec3 freeA, freeB;
       bool   atWall = false;
       int    wallLogged = 0;
       int    logged = 0;

@@ -2194,6 +2194,8 @@ void World::animateHero(float dt, const HeroState& st, uint8_t frame) {
       }
     else if(st.turn!=0 && a.turn[st.turn>0 ? 1 : 0]>=0)
       want = a.turn[st.turn>0 ? 1 : 0];
+    else if(a.inHand && a.stop.room.held && a.stand>=0)
+      want = a.stand;         // (Fix 1735, ours) the blade beside a wall: he stands calm, no motion that swings it about
     else if(!a.loops.empty()) {
       // (Fix 1475) gCCharacterMovement_PS::ProcessMovementAnimation (Game.dll 0x100e1a50): not moving and not turning ->
       // 0x100d9940: GetAni of gEAction 122 in his AniState, uses and pose, the AmbientAction of gCScriptRoutine_PS (0

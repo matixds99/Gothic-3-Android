@@ -1,6 +1,7 @@
 #include <limits>
 // The fight module against stand-in bodies on a flat floor: two fighters a step apart, the outcomes of a blow
 // (parry, block, broken parade, jump back, hit with a reel, kill with XP). Prints what happened; exit 1 on failure.
+#include "combat/blade_room.h"
 #include "combat/combat_system.h"
 #include "combat/hit_detection.h"
 #include "combat/body_shape.h"
@@ -2627,25 +2628,55 @@ int main() {
     expect(length(far-S)<=length(E-S)+length(W-E),"Fix 1668: no farther than the arm reaches");
   }
   {
-    // Fix 1730: a wall 50 cm before the wrist, a blade of 90 cm turned round through it: never in the wall, its length kept, no jump
-    const Vec3 wrist{0,120,0}, wall{0,120,50}, inside{0,120,-30};
-    bool in = false, len = true;
-    float jump = 0;
+    // Fix 1735: Geldern - a wall 38 cm beside him, a trophy on it 20 cm deep, a second wall before him, a table; the blade swung round
+    // for 44 s: never drawn in any of it nor through himself, free of it the motion is left as it is
+    struct Box { Vec3 a, b; };
+    const std::vector<Box> level{{{38,-10,-400},{60,300,400}},{{26,110,25},{38,200,75}},{{-400,-10,45},{400,300,70}},{{-80,0,-60},{-40,85,60}}};
+    auto crosses = [](const Box& x, const Vec3& p, const Vec3& q) {       // the surface of the box between the two
+      float t0 = 0, t1 = 1; bool from = false;
+      auto slab = [&](float o, float d, float lo, float hi) {
+        if(std::fabs(d)<1e-9f) return o>=lo && o<=hi;
+        float a = (lo-o)/d, b = (hi-o)/d;
+        if(a>b) std::swap(a,b);
+        if(a>t0) { t0 = a; from = true; }
+        t1 = std::min(t1,b);
+        return t0<=t1;
+        };
+      const Vec3 d = q-p;
+      return slab(p.x,d.x,x.a.x,x.b.x) && slab(p.y,d.y,x.a.y,x.b.y) && slab(p.z,d.z,x.a.z,x.b.z) && (from || t1<1.f);
+      };
+    bool walls = true;
+    auto ray = [&](const Vec3& a, const Vec3& b, bool) { if(walls) for(auto& x:level) if(crosses(x,a,b)) return true; return false; };
+    std::vector<BoneHitCapsule> own(3);
+    own[0].a = {0,90,0};  own[0].b = {0,140,0}; own[0].radius = 17;
+    own[1].a = {0,160,0}; own[1].b = {0,175,0}; own[1].radius = 12; own[1].part = BodyPart::Head;
+    own[2].a = {0,10,0};  own[2].b = {0,85,0};  own[2].radius = 13; own[2].part = BodyPart::Leg;
+    BladeRoom r;
+    int in = 0, him = 0, held = 0, fast = 0, changed = 0;
     Vec3 last;
-    for(int k=-90; k<=90; ++k) {
-      const float a = float(k)*0.0174533f;
-      const Vec3 tip = wrist+Vec3{std::sin(a)*90.f,-10.f,std::cos(a)*90.f};
-      const Vec3 t = bladeAlongWall(wrist,tip,wall,{0,0,k%2 ? 1.f : -1.f},inside,4.f);
-      if(t.z>46.01f) in = true;
-      if(std::fabs(length(t-wrist)-length(tip-wrist))>0.01f) len = false;
-      if(k>-90) jump = std::max(jump,length(t-last));
-      last = t;
+    for(int i=0; i<2000; ++i) {
+      const float t = float(i)*0.022f;
+      const Vec3 w{34+8*std::sin(t*1.3f),105+25*std::sin(t*0.9f),20+12*std::cos(t*1.7f)};
+      const Vec3 u = normalize(Vec3{std::sin(t*2.1f),0.6f*std::sin(t*1.1f)+0.3f,std::cos(t*2.1f)});
+      r.step({0,0,0},w,w+u*92.f,own,130,0.022f,ray);
+      const Vec3 d = r.drawn(u), h = w+r.hand;
+      int looks = 0;
+      in   += !BladeRoom::free({0,std::clamp(h.y,60.f,150.f),0},h,d,92.f,0.5f,false,ray,looks);
+      him  += r.held && BladeRoom::throughHim(h,d,92.f,own);
+      held += r.held;
+      fast += i>0 && angleOf(d,last)>0.7f;
+      last = d;
       }
-    std::printf("  Fix 1730: the tip at most %.0f cm between two degrees of the turn\n",jump);
-    expect(!in && len && jump<12.f,"Fix 1730: the blade turns along the wall");
-    const Vec3 freeTip{40,120,30};
-    expect(length(bladeAlongWall(wrist,freeTip,wall,{0,0,-1},inside,4.f)-freeTip)<0.01f,"Fix 1730: a blade before the wall is left");
-    expect(bladeAlongWall(wrist,{0,120,90},wall,{0,0,-1},inside,4.f).y>180.f,"Fix 1730: straight into it: it turns up");
+    std::printf("  Fix 1735: held in %d of 2000 frames, in the wall %d, through himself %d, turned over 40 degrees at once %d\n",held,in,him,fast);
+    expect(in==0 && him==0 && held>200,"Fix 1735: the blade drawn neither in a wall, a trophy, a table nor through himself");
+    expect(fast<40,"Fix 1735: it seldom turns at once");
+    walls = false;
+    for(int i=0; i<100; ++i) {
+      const Vec3 w{34,105,20}, u{0,0,1};
+      r.step({0,0,0},w,w+u*92.f,own,130,0.022f,ray);
+      if(i>40 && (angleOf(r.drawn(u),u)>0.001f || length(r.hand)>0.01f || r.looks>6)) ++changed;
+      }
+    expect(changed==0,"Fix 1735: away from the walls the motion is as it was");
   }
   {
     // the snouts and the tails in the walls: a wall 100 cm ahead, a snout reaching 140

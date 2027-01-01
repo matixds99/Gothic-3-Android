@@ -648,7 +648,7 @@ bool Viewer::svmSample(const std::string& prefix) {
   if(world==nullptr) return false;
   if(!svmNamesRead) {
     svmNamesRead = true;
-    for(auto& f:world->findFiles("svm_")) if(f.starts_with("svm_") && f.ends_with(".ogg")) svmNames.push_back(f);
+    for(auto& f:world->findPrefix("svm_")) if(f.starts_with("svm_") && f.ends_with(".ogg")) svmNames.push_back(f);
     std::sort(svmNames.begin(),svmNames.end());
     }
   const auto it = std::lower_bound(svmNames.begin(),svmNames.end(),prefix);

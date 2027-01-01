@@ -1957,8 +1957,9 @@ wszystkich tych wyjątków ani fizyki PhysX.
 - **Ostrze (Fix 1668, nasze, zamiast obrotu barku z Fix 1499):** odcinek ostrza (grubość 2 cm) cofany w stronę bijącego do
   powierzchni kapsuł każdego ciała w pobliżu (dotyk 2 cm, najwyżej 60 cm, 15 m/s w tył, 4 m/s z powrotem); dłoń zachowuje obrót,
   łokieć liczony z długości kości; druga ręka idzie razem, gdy trzyma rękojeść (16 cm). Log: `blade stop: … held out of …`.
-- **Ostrze przed ścianą (Fix 1730, nasze):** promień od nadgarstka do czubka; gdy trafi w ścianę, ręka cofa się o połowę głębokości (do 25 cm), a ostrze
-  obraca się wokół nadgarstka, aż czubek jest 4 cm przed powierzchnią (`combat::bladeAlongWall`). `OnItemTouchesLevel` dostaje ostrze tam, gdzie prowadzi je ruch.
+- **Ostrze przy ścianie (Fix 1735, nasze):** promienie od środka ciała do nadgarstka i od nadgarstka wzdłuż ostrza (środek i cztery obok). Gdy coś trafią, `combat::BladeRoom` bierze
+  najbliższe wolne miejsce: ręka bliżej ciała i inny kierunek ostrza, koszt to kąt od ruchu, droga ręki i kąt od tego, co już jest rysowane; własny tułów, głowa i nogi też je zajmują.
+  `OnItemTouchesLevel` dostaje ostrze tam, gdzie prowadzi je ruch.
 - **Lewe ostrze (Fix 1669):** przy dwóch broniach 1H lewa ręka cofa się osobno tym samym sposobem; ostrze lewej broni
   (`eCStrip_PS` jej szablonu) także przy trafieniach (`offWeaponSegment`). Dotyczy bohatera: NPC z drugą bronią port nie rysuje.
 - **Pysk i ogon o ściany (Fix 1670, nasze):** `World::endsOffWalls` po ruchu i ułożeniu kości: od środka ciała po dwie linie

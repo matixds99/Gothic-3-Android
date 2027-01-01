@@ -4,6 +4,7 @@
 #include "g3/items.h"
 #include "grounding.h"
 #include "walkview.h"
+#include "g3/pak.h"
 #include "bodywall.h"
 #include "combat/types.h"
 #include "g3/fleepoints.h"
@@ -623,6 +624,21 @@ int main() {
       }
   }
   {
+    // Fix 1733: the look through the names gives what a look at each of them gives
+    std::vector<std::string> all;
+    for(int i=0; i<400; ++i) all.push_back("eff_step_human_"+std::string(i%3 ? "run" : "sprint")+(i%2 ? "_left_" : "_right_")+"stone_"+std::to_string(i)+(i%5 ? ".wav" : ".ogg"));
+    all.push_back("a"); all.push_back("stone_1"); all.push_back("zz_stone_12_stone_12");
+    std::sort(all.begin(),all.end());
+    std::string names = "\n";
+    for(auto& s:all) names += s+"\n";
+    for(const char* c:{"stone_1","right_stone_12",".ogg","a","eff_step_human_run","zz_stone_12_stone_12","nothing","g","stone_12"}) {
+      std::vector<std::string> want, got;
+      for(auto& s:all) if(s.find(c)!=std::string::npos) want.push_back(s);
+      g3::findInNames(names,c,got);
+      if(want!=got) { std::fprintf(stderr,"findInNames %s: %zu names, %zu expected\n",c,got.size(),want.size()); return 1; }
+      }
+  }
+  {
     // Fix 1726: a frame held for 85 ms is not a jump, a slower game goes on at its own time
     walkview::FrameTime t;
     float most = 0, sum = 0;
@@ -640,7 +656,10 @@ int main() {
       last = c;
       }
     if(most>0.5f) { std::fprintf(stderr,"camera distance pumps by %g cm a frame\n",double(most)); return 1; }
-    if(d.step(120.f,120.f,0.022f)>120.01f) { std::fprintf(stderr,"camera in a wall\n"); return 1; }
+    // (Fix 1732: before, in one frame - a cut of 2.1 m) before the wall within 0.2 s, no frame over 80 cm
+    most = 0;
+    for(int i=0; i<9; ++i) { const float c = d.step(120.f,120.f,0.022f); most = std::max(most,std::fabs(c-last)); last = c; }
+    if(last>130.f || most>80.f) { std::fprintf(stderr,"a wall behind him: the camera at %g cm after 0.2 s, %g cm in a frame\n",double(last),double(most)); return 1; }
     for(int i=0; i<200; ++i) last = d.step(330.f,330.f,0.022f);
     if(last<320.f) { std::fprintf(stderr,"camera stays at %g cm\n",double(last)); return 1; }
     // a post 10 cm wide 150 cm behind him is let by, a wall there and a post right before a wall are not

@@ -131,8 +131,9 @@ struct Distance {
     if(soft<=held+3.f) { held = std::min(held,soft); wait = 0.7f; }
     else if(wait>0.f) wait -= dt;
     else held += (soft-held)*std::min(1.f,dt*3.f);
-    spring(cur,v,held,held<cur ? 12.f : 6.f,dt);
-    if(cur>hard) { cur = hard; v = std::min(v,0.f); }
+    // (Fix 1732) a wall between: in ~0.1 s, not in one frame (a cut of 2.5 m: log 1.01); mostly it was seen coming (soft)
+    const float to = std::min(held,hard);
+    spring(cur,v,to,cur>hard ? 30.f : to<cur ? 12.f : 6.f,dt);
     return cur;
     }
   };
