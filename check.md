@@ -13,15 +13,15 @@ Zasady:
 
 - ~~Fix 1751 (kompiluje się, w grze nie sprawdzone): blokada celu w walce (Ustawienia → Rozgrywka). Walka z 2–3 wrogami: cel nie zmienia się sam, kamera wraca za bohatera,
   obrót kamery palcem na innego przełącza, daleko w bok – puszcza; sprint nie ciągnie kamery. Log: `focus lock on …`, `focus lock off … - powód`. Wyłączona: jak przed 1751.~~ – działa według użytkownika (1.01.2027).
-- Fix 1748–1750 (kompiluje się, w grze nie sprawdzone): walczyć z orkami obok Gorna, także mierząc w niego. Log: `PC_Hero -> Gorn: the blade passes, no blow - …`,
+- ~~Fix 1748–1750: walczyć z orkami obok Gorna, także mierząc w niego. Log: `PC_Hero -> Gorn: the blade passes, no blow - …`,
   brak `target of the hero -> Gorn`; po strzale w niego `AssessAgressor …: it goes on against its foe`. Czy orka stojącego obok da się normalnie trafić. Spokojny Gorn bez wrogów
-  w pobliżu: pierwszy cios `ZS_ReactToDamage`, drugi – walka. Łuk i czary: `ranged/magic: focus …` nie na walczącym przyjacielu.
-- Fix 1743–1747: ~~parada bohatera i orka~~ – działa według użytkownika (1.01.2027). Jęk: w logu przy każdym z 5 dobić (`StartSaySVM dead`, 1 plik). Zostaje tarcza i pochodnia.
+  w pobliżu: pierwszy cios `ZS_ReactToDamage`, drugi – walka.~~ – ciosy przechodzą przez Gorna i nie atakuje (użytkownik, 1.01.2027). Zostaje: łuk i czary, `ranged/magic: focus …` nie na walczącym przyjacielu.
+- Fix 1743–1747: ~~parada bohatera i orka~~ – działa według użytkownika (1.01.2027). Jęk: w logu przy każdym z 5 dobić (`StartSaySVM dead`, 1 plik). Parowanie tarczą działa (użytkownik, 1.01.2027). Zostaje pochodnia.
   - dobity ork jęczy: `<ork> StartSaySVM dead`; przy `sounds svm_…_dead: 0 files` trzeba listy plików głosu;
   - parada bohatera: `raises the parade from P0: it holds at once`, potem `holds the blow of …`; gdy cios przejdzie, `does not stop the HackAttack … only with a shield`;
   - `HackAttack` orka ma zamach (`hackattack: Raise … Hit …` przy starcie, także w zestawie orka);
   - ork paruje co któryś cios: `Orc_… raises the parade` i `Orc_… holds the blow of PC_Hero`. Jeśli dalej rzadziej niż na PC – log loggera z PC;
-  - tarcza: `hero shield motions (Fix 1747)`, ile plików i które nieużyte; jak wygląda chód, ciosy i parada z tarczą; z pochodnią i mieczem to samo.
+  - ~~tarcza: `hero shield motions (Fix 1747)`, ile plików i które nieużyte; parada z tarczą~~ – działa, 170 z 246 plików nieużytych (`Future.md`); z pochodnią i mieczem to samo do sprawdzenia.
 - ~~Fix 1740–1742, jedna broń~~ – działa według użytkownika (1.01.2027). Zostają dwuręczna, dwie bronie i ludzie: dobić leżącego orka i człowieka jedną bronią, dwuręczną i dwiema, z bliska i z 3 m. Jeden ruch, miecz w środek ciała, przeciwnik ginie w chwili
   pchnięcia i nie wstaje. Log: `FinishingAttack: N cm from the one lying, the thrust comes down at 200 cm: steps N cm back/forward`, `killed lying (…)`. Przy starcie pliki ciosów: `(Fix 1740)`.
   Obejrzeć też `PierceAttack`, `SimpleWhirl` i `WhirlAttack` (jedna broń, dwuręczna, orkowie): mają teraz `Raise`/`Recover` tylko ze swojej nazwy.
