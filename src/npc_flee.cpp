@@ -209,15 +209,7 @@ void World::npcFlee(size_t i, int from, bool revolution) {
   auto& n = npcs[i];
   if(n.down() || n.knocked || n.off) return;
   const bool again = n.flee!=0;
-  bool retreat = revolution && n.e.kind=="orc" && g3::lowerName(n.town)=="ardea";
-  // (Fix 1692) its flight ended at Vengard: nobody after it - it stays there; struck or frightened there it flees as any other
-  if(retreat && !again && n.raider && atVengard(n)) {
-    if(from==kFleeFromNone) { settleAtVengard(n,"told to flee again"); return; }
-    retreat = false;
-    }
-  // (Fix 1686) once in its flight it keeps its target: AssessFightSound, AssessDefeat and AssessMurder leave at AIMode 4
-  // (Flee), and AssessAgressor (0x10024490) of one struck in it sets ZS_Flee again without a SetCurrentTarget
-  if(again && n.ardeaRetreat) return;
+  const bool retreat = revolution && n.e.kind=="orc" && g3::lowerName(n.town)=="ardea";
   if(retreat) {
     n.fleePointReached = beyondArdeaGate(n.pos);     // (Fix 1692) loaded or met again outside: on to Vengard, not back to a gate
     n.blockedFleePoints.clear();
@@ -457,6 +449,7 @@ void World::fleePick(Npc& n, const Float3& hero) {
   n.fleePoint = -1;
   n.fleeViaArdeaGate = false;
   n.fleeVengard = false;
+  n.fleeSpot = -1;
   n.fleeProgressT = n.fleeEscapeT = 0.f;
   n.fleeProgressOrigin = n.pos;
   n.fleeRetry = false;
@@ -676,35 +669,94 @@ bool World::findRetreatEscape(Npc& n, const Float3& attacker) {
   return true;
   }
 
-// ---- (Fix 1692) the orcs driven out of Ardea run to Vengard ----
+// ---- (Fix 1692/1695) the orcs driven out of Ardea run to Vengard and round its barrier ----
 // OURS, by the user's wish - not to be taken out: the game gives such an orc no goal, it runs from the nearest flee point to
-// the next behind the village for good (OnFlee_GotoFleePoint 0x1001dff0). From the game's files: where Vengard is (the
-// people of its world files), the roads (NavigationMap.xnav, roadRoute), the speed (_AI_Goto_Ext sprint)
+// the next behind the village for good (OnFlee_GotoFleePoint 0x1001dff0). Here it runs so round Vengard, outside the magic
+// barrier nobody walks through. From the game's files: the place and the size of the barrier, the roads
+// (NavigationMap.xnav, roadRoute), the spots (points of the roads and flee points), the speed (_AI_Goto_Ext sprint)
+
+// The barrier (gCMagicBarrier_PS, Shape 0: a ball; one in the whole game): its model where its node puts it. OnProcess
+// (Game.dll 0x100d3080) takes the middle and the extent of the entity's box, Thickness 500 to both sides
+bool World::barrierOfVengard(Float3& centre, float& radius, std::string& from) {
+  for(auto& f:vfs.find("magic_barrier")) {
+    if(!g3::lowerName(f).ends_with(".node")) continue;
+    for(auto& o:g3::loadSectorObjects(vfs.read(f))) {
+      std::string key = g3::lowerName(o.mesh);
+      if(key.find("magic_barrier")==std::string::npos) continue;
+      auto data = vfs.read(key);
+      if(!data.empty() && key.ends_with(".xlmsh")) {
+        const auto lods = g3::loadLodList(data);
+        data.clear();
+        for(size_t i=0; i<lods.size() && data.empty(); ++i) data = vfs.read(g3::lowerName(lods[i]));
+        }
+      if(data.empty()) { from += key + " not in the archives; "; continue; }
+      g3::Mesh m;
+      try { m = g3::loadMesh(data); } catch(...) { from += key + " not read; "; continue; }
+      float lo[2] = {1e30f,1e30f}, hi[2] = {-1e30f,-1e30f}, y = 0;
+      for(int c=0; c<8; ++c) {
+        const float x = c&1 ? m.bboxMax[0] : m.bboxMin[0], h = c&2 ? m.bboxMax[1] : m.bboxMin[1], z = c&4 ? m.bboxMax[2] : m.bboxMin[2];
+        const float wx = x*o.m[0]+h*o.m[4]+z*o.m[8]+o.m[12], wz = x*o.m[2]+h*o.m[6]+z*o.m[10]+o.m[14];
+        y += (x*o.m[1]+h*o.m[5]+z*o.m[9]+o.m[13])/8.f;
+        lo[0] = std::min(lo[0],wx); hi[0] = std::max(hi[0],wx);
+        lo[1] = std::min(lo[1],wz); hi[1] = std::max(hi[1],wz);
+        }
+      const float r = 0.5f*std::max(hi[0]-lo[0],hi[1]-lo[1]);
+      if(r<500.f) { from += key + " only " + std::to_string(int(r)) + " cm; "; continue; }
+      centre = Float3{0.5f*(lo[0]+hi[0]),y,0.5f*(lo[1]+hi[1])};
+      radius = r;
+      from = key + " in " + f;
+      return true;
+      }
+    }
+  return false;
+  }
+
 bool World::vengardLook() {
   auto& v = vengardRun;
   if(v.tried) return v.ok;
   if(ardeaGatePoints[0]<0 && ardeaGatePoints[1]<0) return false;        // (the gates not known yet: asked again)
   v.tried = true;
   const auto t0 = std::chrono::steady_clock::now();
-  if(!cityCentre("vangard",v.centre)) { if(onLog) onLog("flee: no people of Vengard in the world files: the orcs of Ardea keep the game's flee points (Fix 1692)"); return false; }
-  // its edge: nine in ten of its people live within it (ours)
+  Float3 town;
+  if(!cityCentre("vangard",town)) { if(onLog) onLog("flee: no people of Vengard in the world files: the orcs of Ardea keep the game's flee points (Fix 1692)"); return false; }
+  // nine in ten of its people live within this
   std::vector<float> r;
-  for(const auto& n:npcs) if(n.town=="vangard") r.push_back(std::hypot(n.start.x-v.centre.x,n.start.z-v.centre.z));
-  if(!r.empty()) { const size_t k = r.size()*9/10; std::nth_element(r.begin(),r.begin()+long(k),r.end()); v.radius = r[k]; }
+  for(const auto& n:npcs) if(n.town=="vangard") r.push_back(std::hypot(n.start.x-town.x,n.start.z-town.z));
+  float people = 0;
+  if(!r.empty()) { const size_t k = r.size()*9/10; std::nth_element(r.begin(),r.begin()+long(k),r.end()); people = r[k]; }
+  std::string from;
+  const bool barrier = barrierOfVengard(v.centre,v.radius,from);
+  if(!barrier) { v.centre = town; v.radius = people; }                   // (ours: no barrier read - the edge of the town)
+  v.edge = v.radius+500.f+500.f;                                        // Thickness, and 5 m more (ours)
+  auto flat = [](const Float3& a, const Float3& b) { return std::hypot(a.x-b.x,a.z-b.z); };
   for(size_t g=0; g<2; ++g) {
     if(ardeaGatePoints[g]<0) continue;
-    const Float3 from = fleePoints[size_t(ardeaGatePoints[g])].pos;
-    v.way[g] = roadRoute(from,v.centre);
+    const Float3 gate = fleePoints[size_t(ardeaGatePoints[g])].pos;
+    v.way[g] = roadRoute(gate,town);
     if(v.way[g].empty()) continue;
-    float len = 0; Float3 last = from;
-    for(const auto& p:v.way[g]) { len += std::hypot(p.x-last.x,p.z-last.z); last = p; }
-    v.len[g] = len+std::hypot(v.centre.x-last.x,v.centre.z-last.z);
+    float len = 0; Float3 last = gate;
+    for(const auto& p:v.way[g]) { len += flat(p,last); last = p; }
+    v.len[g] = len+flat(town,last);
     v.ok = true;
     }
-  if(onLog) onLog("flee: Vengard (Fix 1692, ours): its middle " + std::to_string(int(v.centre.x)) + "," + std::to_string(int(v.centre.z)) + ", its edge at " +
-                  std::to_string(int(v.radius)) + " cm (" + std::to_string(r.size()) + " people); by the roads from the west gate of Ardea " +
+  // where they run about: the game's flee points and the points of the roads up to 50 m from there, 10 m apart (ours)
+  size_t flee = 0;
+  auto spot = [&](const Float3& p) {
+    const float d = flat(p,v.centre);
+    if(d<v.edge || d>v.edge+5000.f) return false;
+    for(const auto& q:v.spots) if(flat(p,q)<1000.f) return false;
+    v.spots.push_back(p);
+    return true;
+    };
+  for(const auto& fp:fleePoints) if(fp.net>=0 && spot(fp.pos)) ++flee;
+  for(const auto& p:roads.pts) spot(p);
+  if(onLog) onLog("flee: Vengard (Fix 1692/1695, ours): " + (barrier ? "its magic barrier " + from : "no barrier read (" + from + "), the edge of its people") +
+                  ", middle " + std::to_string(int(v.centre.x)) + "," + std::to_string(int(v.centre.z)) + ", radius " + std::to_string(int(v.radius)) +
+                  " cm (its people round " + std::to_string(int(town.x)) + "," + std::to_string(int(town.z)) + ", nine in ten within " +
+                  std::to_string(int(people)) + " cm); by the roads from the west gate of Ardea " +
                   std::to_string(int(v.len[0]/100.f)) + " m (" + std::to_string(v.way[0].size()) + " points), from the east gate " +
-                  std::to_string(int(v.len[1]/100.f)) + " m (" + std::to_string(v.way[1].size()) + " points); looked for in " +
+                  std::to_string(int(v.len[1]/100.f)) + " m (" + std::to_string(v.way[1].size()) + " points); " + std::to_string(v.spots.size()) +
+                  " spots round it to run between (" + std::to_string(flee) + " flee points, the rest of the roads); looked for in " +
                   std::to_string(std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now()-t0).count()) + " ms" +
                   (v.ok ? "" : " - no way: the game's flee points"));
   return v.ok;
@@ -724,16 +776,53 @@ bool World::beyondArdeaGate(const Float3& p) const {
   return gate>0.f && std::hypot(p.x-c.x,p.z-c.z)>gate+500.f;
   }
 
-bool World::atVengard(const Npc& n) {
-  if(!vengardRun.ok) { fleeIndexBuild(); if(!vengardLook()) return false; }
+// (Fix 1695) round the barrier: one of the four nearest spots at 10 m or more (the game's GetNearestFleePoint: the nearest at
+// 1000 cm or more - then all of them would run to and fro between the same two), the way to it clear of the barrier
+bool World::vengardRoam(Npc& n, const char* why) {
   const auto& v = vengardRun;
-  return std::hypot(n.pos.x-v.centre.x,n.pos.z-v.centre.z)<=v.radius+150.f*float(raiders.size())+600.f;
+  auto flat = [](const Float3& a, const Float3& b) { return std::hypot(a.x-b.x,a.z-b.z); };
+  auto clear = [&](const Float3& a, const Float3& b) {
+    const float dx = b.x-a.x, dz = b.z-a.z, l2 = dx*dx+dz*dz;
+    const float t = l2>0.f ? std::clamp(((v.centre.x-a.x)*dx+(v.centre.z-a.z)*dz)/l2,0.f,1.f) : 0.f;
+    // (one already nearer than the edge: any way that does not lead it farther in)
+    return std::hypot(a.x+dx*t-v.centre.x,a.z+dz*t-v.centre.z)>=std::min(v.radius+500.f,flat(a,v.centre)-1.f);
+    };
+  std::vector<std::pair<float,int>> c;
+  for(int pass=0; pass<2 && c.empty(); ++pass) {
+    if(pass==1) { if(n.blockedFleePoints.empty()) break; n.blockedFleePoints.clear(); }
+    for(size_t k=0; k<v.spots.size(); ++k) {
+      const float d = flat(v.spots[k],n.pos);
+      if(d<1000.f || !clear(n.pos,v.spots[k])) continue;
+      if(std::find(n.blockedFleePoints.begin(),n.blockedFleePoints.end(),int(k))!=n.blockedFleePoints.end()) continue;
+      c.push_back({d,int(k)});
+      }
+    }
+  if(c.empty()) return false;
+  std::sort(c.begin(),c.end());
+  const size_t k = std::min(size_t(lifeRnd()*float(std::min<size_t>(4,c.size()))),std::min<size_t>(4,c.size())-1);
+  const bool first = n.fleeSpot<0;
+  n.fleeSpot = c[k].second;
+  n.fleeTo = v.spots[size_t(n.fleeSpot)];
+  n.fleePoint = -1;
+  n.fleeVengard = true;
+  n.fleeRetry = false;
+  n.fleeProgressT = 0.f; n.fleeProgressOrigin = n.pos;
+  n.route.clear(); n.routeAt = 0;
+  n.path.clear(); n.pathT = n.detourT = 0.f;
+  n.fleeName = "a spot round the barrier of Vengard (ours, the user's wish: Fix 1695), " + std::to_string(int(n.fleeTo.x)) + "," + std::to_string(int(n.fleeTo.z)) + ",";
+  if(onLog && first)
+    onLog("flee: " + n.e.name + " at Vengard (" + why + "), " + std::to_string(int(flat(n.pos,v.centre)-v.radius)) +
+          " cm outside its barrier: runs about there from spot to spot, the first " + std::to_string(int(c[k].first)) + " cm away (Fix 1695, ours)");
+  return true;
   }
 
 bool World::vengardPick(Npc& n) {
   if(!vengardLook()) return false;
   const auto& v = vengardRun;
   auto flat = [](const Float3& a, const Float3& b) { return std::hypot(a.x-b.x,a.z-b.z); };
+  // there already (a saved game, a blow on the way)
+  if(flat(n.pos,v.centre)<=v.edge+6000.f && vengardRoam(n,"there already")) return true;
+  if(flat(n.pos,v.centre)<=v.edge+150.f*float(raiders.size())+300.f) return false;      // at its barrier and no spot to run to
   // the way of the gate whose road runs nearest to it, from the nearest point of it on
   size_t gate = 0, from = 0;
   float best = std::numeric_limits<float>::infinity();
@@ -741,65 +830,52 @@ bool World::vengardPick(Npc& n) {
     for(size_t k=0; k<v.way[g].size(); ++k)
       if(const float d = flat(v.way[g][k],n.pos); d<best) { best = d; gate = g; from = k; }
   if(!std::isfinite(best)) return false;
-  // it stops before the town, each one 150 cm farther back on the road than the one before it
+  // up to the barrier, each one 150 cm farther back on the road than the one before it
   const auto it = std::find(raiders.begin(),raiders.end(),size_t(&n-npcs.data()));
-  const float stop = v.radius+150.f*float(it-raiders.begin());
+  const float stop = v.edge+150.f*float(it-raiders.begin());
   n.route.clear(); n.routeAt = 0;
-  n.fleeTo = v.centre;
+  n.fleeTo = n.pos;
   Float3 last = n.pos;
   float len = 0;
-  auto leg = [&](const Float3& p) {
+  for(size_t k=from; k<v.way[gate].size(); ++k) {
+    const Float3& p = v.way[gate][k];
     const float dl = flat(last,v.centre), dp = flat(p,v.centre);
     if(dp<=stop) {
       const float t = dl>stop && dl-dp>1.f ? (dl-stop)/(dl-dp) : 0.f;
-      n.fleeTo = last+(p-last)*t;
-      len += flat(last,n.fleeTo);
-      return true;
+      last = last+(p-last)*t;
+      n.fleeTo = last;
+      len += flat(n.route.empty() ? n.pos : n.route.back(),last);
+      break;
       }
     len += flat(last,p);
     last = p;
-    return false;
-    };
-  bool there = false;
-  for(size_t k=from; k<v.way[gate].size() && !there; ++k) {
-    there = leg(v.way[gate][k]);
-    if(!there) n.route.push_back(v.way[gate][k]);
+    n.route.push_back(p);
+    n.fleeTo = p;
     }
-  if(!there) leg(v.centre);
   n.fleePoint = -1;
   n.fleeVengard = true;
-  n.fleeName = "Vengard (ours, the user's wish: Fix 1692), before the town at " + std::to_string(int(n.fleeTo.x)) + "," + std::to_string(int(n.fleeTo.z)) +
+  n.fleeSpot = -1;
+  n.fleeName = "Vengard (ours, the user's wish: Fix 1692), up to its barrier at " + std::to_string(int(n.fleeTo.x)) + "," + std::to_string(int(n.fleeTo.z)) +
                ", " + std::to_string(int(len/100.f)) + " m by the road of the " + (gate==0 ? "west" : "east") + " gate (" +
                std::to_string(n.route.size()) + " points),";
   return true;
   }
 
-// (Fix 1692) there: the flight is over, it stays - its home is here now (also after a saved game is loaded)
-void World::settleAtVengard(Npc& n, const char* why) {
-  const bool first = !n.stayed;
-  n.flee = 0; n.fleePoint = -1;
-  n.ardeaRetreat = n.fleeVengard = false;
-  n.hostile = false;
-  n.loadedAway = false;
-  n.route.clear(); n.routeAt = 0; n.path.clear(); n.pathT = n.detourT = 0;
-  n.walk = 2; n.action = 0;
-  n.task = "ZS_HangAround"; n.taskSub = "Stand";
-  if(first) stayHere(size_t(&n-npcs.data()));
-  if(first && onLog) onLog("flee: " + n.e.name + " at Vengard, " + std::to_string(int(n.pos.x)) + "," + std::to_string(int(n.pos.z)) + " (" + why +
-                           "): its flight is over, it stays here (Fix 1692, ours)");
-  }
-
-// On the road to Vengard: true when the step is done here (there, or out of the hero's sight - along the road at the same
-// speed, without the walls, and put on the floor when he comes near: no wait for him and no jump he could see)
-bool World::vengardStep(Npc& n, float dt, const Float3& hero, bool near, bool look) {
+// On the road to Vengard and round it: true when the step is done here - out of the hero's sight (along the road at the same
+// speed, without the walls, put on the floor when he comes near; round the barrier it waits for him), or a new goal taken
+bool World::vengardStep(Npc& n, float dt, const Float3& hero, bool near) {
   auto flat = [](const Float3& a, const Float3& b) { return std::hypot(a.x-b.x,a.z-b.z); };
-  (void)look;
+  auto there = [&](const char* why) {
+    n.blockedFleePoints.clear();
+    if(!vengardRoam(n,why)) { n.fleeVengard = false; fleePick(n,hero); }        // (no spot: the game's flee points)
+    return true;
+    };
   if(near) {
     while(n.routeAt<n.route.size() && flat(n.pos,n.route[n.routeAt])<120.f) { ++n.routeAt; n.path.clear(); n.pathT = 0.f; }
-    if(n.routeAt>=n.route.size() && flat(n.pos,n.fleeTo)<=150.f) { settleAtVengard(n,"walked there"); return true; }
+    if(n.routeAt>=n.route.size() && flat(n.pos,n.fleeTo)<=150.f) return there("ran there");
     return false;
     }
-  if(flat(n.pos,hero)<=roi) return true;               // near, but not made yet: it waits for its body
+  if(n.fleeSpot>=0 || flat(n.pos,hero)<=roi) return true;
   float left = npcGotoSpeed(n,3,nullptr)*dt;
   while(left>0.f) {
     const bool   lastLeg = n.routeAt>=n.route.size();
@@ -807,7 +883,7 @@ bool World::vengardStep(Npc& n, float dt, const Float3& hero, bool near, bool lo
     const float  d = flat(n.pos,goal);
     if(d<=left) {
       n.pos = goal; left -= d;
-      if(lastLeg) { placeNpc(n); settleAtVengard(n,"out of the hero's sight"); return true; }
+      if(lastLeg) { placeNpc(n); return there("out of the hero's sight"); }
       ++n.routeAt;
       continue;
       }
@@ -832,7 +908,7 @@ bool World::fleeStep(Npc& n, float dt, const Float3& hero, bool near) {
     return false;
     };
   if(n.hostile) { n.flee = 0; return false; }
-  if(n.fleeVengard && !near) return vengardStep(n,dt,hero,false,false);   // (Fix 1692) its way goes on out of sight
+  if(n.fleeVengard && !near) return vengardStep(n,dt,hero,false);   // (Fix 1692) its way goes on out of sight
   // (Fix 1692) left behind in the village out of the hero's sight: on to Vengard as well, by the nearest point of the road
   if(n.ardeaRetreat && !near && std::hypot(n.pos.x-hero.x,n.pos.z-hero.z)>roi && vengardPick(n)) {
     n.flee = 1; n.fleePointReached = true; n.fleeViaArdeaGate = false; n.fleeEscapeT = 0.f; n.walk = 3;
@@ -887,7 +963,7 @@ bool World::fleeStep(Npc& n, float dt, const Float3& hero, bool near) {
     n.detourT = n.pathT = 0.f; n.path.clear();
     }
   if(n.flee==1 && n.fleeVengard) {
-    if(vengardStep(n,dt,hero,true,look)) return true;
+    if(vengardStep(n,dt,hero,true)) return true;
     run(n.routeAt<n.route.size() ? n.route[n.routeAt] : n.fleeTo,3);
     if((n.fleeProgressT+=dt)>=3.f) {
       const bool stuck = d2(n.pos,n.fleeProgressOrigin)<120.f;
@@ -896,8 +972,11 @@ bool World::fleeStep(Npc& n, float dt, const Float3& hero, bool near) {
       if(!stuck) n.fleeRetry = false;
       else {
         // the local way only, a few steps aside; held again: on to the next point of the road
-        if(n.fleeRetry && n.routeAt+1<n.route.size()) ++n.routeAt;
+        // (Fix 1695: round the barrier to another spot)
+        const bool again = n.fleeRetry;
+        if(again && n.routeAt+1<n.route.size()) ++n.routeAt;
         n.fleeRetry = true;
+        if(again && n.fleeSpot>=0) { n.blockedFleePoints.push_back(n.fleeSpot); vengardRoam(n,"another spot"); }
         n.detourT = n.pathT = 0.f; n.path.clear();
         const bool aside = findRetreatEscape(n,hero);
         if(onLog) onLog("flee: " + n.e.name + " held on the road to Vengard at " + std::to_string(int(n.pos.x)) + "," + std::to_string(int(n.pos.z)) +

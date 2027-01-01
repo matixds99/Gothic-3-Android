@@ -2209,6 +2209,7 @@ class World {
       bool                                  fleePointReached = false;   // (Fix 1686/1688) out of the village: beyond a gate of Ardea
       bool                                  fleeViaArdeaGate = false;   // on its way to one of the two gates (ardeaGatePoints)
       bool                                  fleeVengard = false;        // (Fix 1692) beyond the gate: on the road to Vengard (route)
+      int                                   fleeSpot = -1;              // (Fix 1695) running round its barrier: the spot of vengardRun it runs to
       int                                   talkWalk = 0;               // (Fix 1694) its walk when the hero began to talk to it (taken up again after)
       bool                                  talkPoseLogged = false;     // (Fix 1694)
       int                                   fleePoint = -1;
@@ -3434,22 +3435,25 @@ class World {
     std::vector<FleeSpot>             fleePoints;
     g3::FleePointIndex                fleeIndex;
     std::array<int,2>                  ardeaGatePoints = {-1,-1};
-    // (Fix 1692, ours - the user's wish) where the orcs driven out of Ardea run: Vengard - its middle and its edge (from the
-    // people of its world files), the way by the roads from each gate of Ardea and its length
+    // (Fix 1692/1695, ours - the user's wish) where the orcs driven out of Ardea run: the country round Vengard, outside its
+    // magic barrier (the place and the size of its model), the way by the roads from each gate of Ardea and its length, and
+    // the spots round the barrier they run between
     struct VengardRun {
       bool                                tried = false, ok = false;
       Float3                              centre;
-      float                               radius = 0;
+      float                               radius = 0;      // of the barrier
+      float                               edge = 0;        // nobody nearer to the middle than this
       std::array<std::vector<Float3>,2>   way;
       std::array<float,2>                 len = {-1.f,-1.f};
+      std::vector<Float3>                 spots;
       };
     VengardRun                         vengardRun;
     bool                               vengardLook();
     bool                               vengardPick(Npc& n);
     bool                               beyondArdeaGate(const Float3& p) const;
-    bool                               atVengard(const Npc& n);
-    void                               settleAtVengard(Npc& n, const char* why);
-    bool                               vengardStep(Npc& n, float dt, const Float3& hero, bool near, bool look);
+    bool                               barrierOfVengard(Float3& centre, float& radius, std::string& from);
+    bool                               vengardRoam(Npc& n, const char* why);
+    bool                               vengardStep(Npc& n, float dt, const Float3& hero, bool near);
     bool                              fleeIndexDirty = true;
     bool                              fleeWorldDone = false;
     void                              fleePointsWorld();

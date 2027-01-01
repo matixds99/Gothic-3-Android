@@ -488,8 +488,8 @@ Spis sekcji: Walka: śmierć, ogłuszenie, ciosy, wartości · Statusy i ochrony
 - **[do sprawdzenia]** Ucieczka orków z Ardei (Fix 1221–1225, 1686): na PC biegną za wioskę na NE między punktami ok. (96430, −7620) i
   (92720, −5920) (`docs/walka.md`) bez przerwy, od nikogo. Port bierze te same dwa punkty gry (Fix 1686) – do sprawdzenia w
   logu, czy do nich dobiega. **[nasze]**: punkt nieosiągalny dla portu pomijany (gra tego nie ma), droga z `navRoute` / `roadRoute`,
-  wyjście najpierw jedną z dwóch bram (życzenie użytkownika, Fix 1688 – nie usuwać), a za bramą bieg do Vengardu i postój tam
-  zamiast biegania między punktami (życzenie użytkownika, Fix 1692 – nie usuwać), ochrona ludzi Ardei, aż ork wyjdzie ze wsi.
+  wyjście najpierw jedną z dwóch bram (życzenie użytkownika, Fix 1688 – nie usuwać), a za bramą bieg do Vengardu i bieganie wokół
+  jego bariery magicznej, po zewnętrznej stronie (życzenie użytkownika, Fix 1692/1695 – nie usuwać; 50 m, 10 m i 4 miejsca – nasze), ochrona ludzi Ardei, aż ork wyjdzie ze wsi.
 - **[zgad]** (Fix 1314) Reddock nie ma w plikach stref z właścicielem. Obserwowanie (`ZS_ObserveSuspect`) przy cudzej skrzyni robią
   ci, którzy widzieliby kradzież (zasięg i widoczność jak przy kradzieży), gdy bohater celuje w skrzynię z 3 m albo przy niej klęczy.
   Na PC tak było (Marlo, Sebastian), ale co to uruchamia w silniku, nie wiadomo. Atakujący czekają, aż bohater odejdzie

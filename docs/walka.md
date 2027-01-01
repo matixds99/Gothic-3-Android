@@ -759,9 +759,12 @@ z ruchu sprintu w plikach animacji). Punkty to współrzędne z ruchu, nie z dan
   `ObserveFollower`, z którego nikt go już nie wywoła.
   **Nasze, życzenie użytkownika (Fix 1692, nie usuwać):** za bramą ork nie biega między punktami gry, tylko biegnie do
   Vengardu: `roadRoute` od bramy do środka miasta (`vangard`, środek ludzi z plików świata), sprint `_AI_Goto_Ext`. Z bram
-  brana jest ta na trasie (dłuższa droga liczy się na minus). Staje przed miastem: w odległości, w której mieszka 9 na 10
-  jego ludzi, każdy następny 150 cm dalej. Poza zasięgiem bohatera (ROI) idzie po drodze z tą samą prędkością bez kolizji.
-  Na miejscu koniec ucieczki (`ZS_HangAround` Stand); po wczytaniu rozpoznawany po miejscu. Bez drogi: wybór gry jak niżej.
+  brana jest ta na trasie (dłuższa droga liczy się na minus). Poza zasięgiem bohatera (ROI) idzie po drodze z tą samą
+  prędkością bez kolizji. **Fix 1695:** droga kończy się przed barierą magiczną – środek i promień z granic jej modelu
+  (`G3_Myrtana_Vanguard_Magic_Barrier_01.xcmsh` w węźle `…Vangard_Magic_Barrier_01_SpG.node`), + `Thickness` 500 i nasze 500 cm.
+  Stamtąd biega między miejscami wokół bariery: punkty ucieczki gry i punkty dróg do 50 m od niej, co najmniej 10 m od
+  siebie; następne to jedno z czterech najbliższych od 10 m, z drogą omijającą barierę (gra brałaby zawsze najbliższe, więc
+  wszyscy biegaliby między tymi samymi dwoma). Poza zasięgiem bohatera stoi i czeka na niego. Bez drogi: wybór gry jak niżej.
   **Nasze, życzenie użytkownika (Fix 1688):** zanim port użyje wyboru gry, ork wychodzi ze wsi jedną z dwóch bram (za każdą jest
   punkt ucieczki gry: (85070, −9745) i (96640, −7578)), do 180 cm od niego. Bez tego najbliższy punkt jest w linii prostej za
   palisadą i chód portu krąży po wsi. Za bramą nie staje już w oddali (to był błąd sprzed Fix 1686), tylko bierze punkty gry;

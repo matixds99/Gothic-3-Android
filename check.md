@@ -257,8 +257,10 @@ Zasady:
   szukał bramy; poprawione w Fix 1688.
 - ~~Fix 1688: każdy ocalały ork wybiega ze wsi bramą, a za nią biega między punktami i nie staje. Log: `ZS_Flee_GotoFleePoint to Ardea west/east gate`, `its way: N points …`, `is out of Ardea (Fix 1688)`, potem `no attacker: the nearest …`. Gdy któryś krąży: linie `stalled` i `cannot reach`. Po zapisie i wczytaniu: `ContinueRoutine (0x100a5ea0) of freed Ardea …`.~~ – log 1.01 i użytkownik: naprawione (dalej cel Vengard, Fix 1692).
 - Fix 1692 (kompiluje się, w grze nie sprawdzone): po zwycięstwie w Ardei ocalały ork wychodzi bramą i biegnie do Vengardu. Log:
-  `flee: Vengard (Fix 1692…)` z długością drogi od obu bram, `ZS_Flee_GotoFleePoint to Vengard`, na końcu `at Vengard … its flight is
-  over`. Gdy stoi po drodze: linia `held on the road to Vengard at X,Z`. Jak przyjmą go paladyni z Vengardu – do zobaczenia.
+  `flee: Vengard (Fix 1692…)` z długością drogi od obu bram, `ZS_Flee_GotoFleePoint to Vengard`. Gdy stoi po drodze: linia `held on the
+  road to Vengard at X,Z`.
+- Fix 1695 (kompiluje się, w grze nie sprawdzone): ork biega wokół bariery Vengardu, nie wchodzi do środka. Log: `its magic barrier … radius
+  N cm` (albo `no barrier read` – wtedy granica miasta), `N spots round it`, `at Vengard …, N cm outside its barrier: runs about there`.
 - Fix 1694 (kompiluje się, w grze nie sprawdzone): zagadać kogoś smażącego przy ognisku, na ławce, na stołku – nie rusza się z
   miejsca, po rozmowie mięso nadal nad ogniem. Log: `talk: … seated (AniState 6..9): stays in its pose`, `roasting: the meat …`.
 - Fix 1687: zapis wczytany w trakcie walki – muzyka walki gra na ekranie ładowania i jeszcze chwilę po nim, potem ścisza się i
