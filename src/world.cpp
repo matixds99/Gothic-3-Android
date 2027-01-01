@@ -6844,6 +6844,54 @@ long World::ownerZoneAt(const Float3& p) const {
   return best;
   }
 
+// (Fix 1713, ours: the player's wish - the wisp leaves the houses and what has an owner) whose is a thing lying at p. The game itself
+// knows an owner of a thing only by the zone it lies in (gCInteraction_PS Owner of the things of the world is empty):
+//  - an owned zone (gCAIZone_PS with an owner and a SecurityLevel): a room (Type 1, as GetIndoorOwnerZone) or a yard, a street (Type 0);
+//  - a room of a town's navigation files without an owner;
+//  - the places without such files (Reddock, Braga, Mora Sul, Okara ...): where a living person that is no foe sleeps (8 m), works at
+//    something of a house or trades (4 m), by the points of its day (WorkingPoint, RelaxingPoint, SleepingPoint).
+// A plant growing under the open sky is nobody's (gEUseType 17 is no theft for IsBotheredByPlayerTheftOf 0x10030840 either), nor is one
+// in a yard. The margin of 1 m at the walls and the 8 and 4 m: our numbers
+std::string World::ownedPlace(const Float3& p, bool plant) const {
+  auto in = [&](const auto& r, float margin) {
+    return p.x>=r.minX-margin && p.x<=r.maxX+margin && p.z>=r.minZ-margin && p.z<=r.maxZ+margin && g3::rules::nearRoom(r.poly,p.x,p.z,margin);
+    };
+  for(const auto& r:ownerZones) {
+    if(r.security<=0 || (r.type!=1 && plant)) continue;
+    if(!r.unlimited && std::fabs(p.y-r.y)>250.f) continue;
+    if(in(r,r.type==1 ? 100.f : 0.f))
+      return std::string(r.type==1 ? "in the room " : "in the zone ") + r.name + " of " + (r.owner.empty() ? r.ownerGuid.substr(0,8) : r.owner);
+    }
+  const auto open = [&]() { float t = 0; return !raycast(p+Float3{0,30.f,0},Float3{0,1.f,0},1500.f,t); };   // no roof over it
+  int sky = -1;
+  auto freePlant = [&]() {
+    if(!plant) return false;
+    if(sky<0) sky = open() ? 1 : 0;
+    return sky==1;
+    };
+  for(const auto& r:navRooms)
+    if(std::fabs(p.y-r.y)<=250.f && in(r,100.f)) {
+      if(freePlant()) return {};
+      return "in a house of a town (a room of its navigation, no owner named)";
+      }
+  for(const auto& n:npcs) {
+    if(n.gone || n.down() || n.hostile || n.follow!=0 || !(n.e.kind.empty() || n.e.kind=="orc")) continue;
+    for(int k=0; k<3; ++k) {
+      const auto& pl = n.place[k];
+      if(!pl.ok) continue;
+      // 57..64 the forge, the kitchen, the alchemy table, the books, 71..72 wood, 74..75 beds, 79..80 the boss, 83..86 stools and benches, 96 a trader
+      const int u = pl.use;
+      const bool sleep = k==2 || u==74 || u==75;
+      if(!sleep && !((u>=57 && u<=64) || u==71 || u==72 || u==79 || u==80 || (u>=83 && u<=86) || u==96)) continue;
+      const float dx = pl.pos.x-p.x, dz = pl.pos.z-p.z, r = sleep ? 800.f : 400.f;
+      if(dx*dx+dz*dz>r*r || std::fabs(pl.pos.y-p.y)>250.f) continue;
+      if(freePlant()) return {};
+      return "where " + n.e.name + (sleep ? " sleeps" : " works") + " (" + std::to_string(int(std::hypot(dx,dz))) + " cm)";
+      }
+    }
+  return {};
+  }
+
 int World::navRoomOf(const Float3& p) const {
   int best = -1;
   for(size_t i=0; i<navRooms.size(); ++i) {

@@ -244,6 +244,23 @@ inline bool theftExempt(std::string name, bool dropped) {
          name.find("arrow")!=std::string::npos || name=="it_bacon" || name=="it_gancka_wood" || name=="it_weaponpack";
   }
 
+// (Fix 1713, ours) is the point within `margin` cm of a room of the navigation (a polygon seen from above), or inside it? The things
+// on the shelves and tables stand along the walls, a little outside the floor the people walk on
+template<class V>
+inline bool nearRoom(const std::vector<V>& poly, float x, float z, float margin) {
+  bool in = false;
+  float best = std::numeric_limits<float>::max();
+  for(size_t i=0, j=poly.size()-1; i<poly.size(); j=i++) {
+    const float ax = poly[i].x, az = poly[i].z, bx = poly[j].x, bz = poly[j].z;
+    if((az>z)!=(bz>z) && x<(bx-ax)*(z-az)/(bz-az)+ax) in = !in;
+    const float ex = bx-ax, ez = bz-az, l = ex*ex+ez*ez;
+    const float k = l>0.f ? std::clamp(((x-ax)*ex+(z-az)*ez)/l,0.f,1.f) : 0.f;
+    const float dx = ax+ex*k-x, dz = az+ez*k-z;
+    best = std::min(best,dx*dx+dz*dz);
+    }
+  return in || (!poly.empty() && best<=margin*margin);
+  }
+
 // (Fix 1685) A free line to a thing that is solid itself: what the look meets at `hit` cm of the `dist` cm to its middle is the
 // thing when it is no farther from the middle than its own radius (FreeLineOfSight of a thing leaves the thing itself out)
 inline bool lineMeetsThing(float dist, float hit, float radius) { return hit>=dist-std::max(radius,0.f)-2.f; }

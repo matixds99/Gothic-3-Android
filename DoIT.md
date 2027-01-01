@@ -626,6 +626,9 @@ Spis sekcji: Walka: śmierć, ogłuszenie, ciosy, wartości · Statusy i ochrony
   przedmiot u Sebastiana (5000 złota, sprzedaż 1500) zamiast klawiszy LSHIFT+F5; miękka kropka zamiast `AURA.TGA` / `GROUNDFOG.TGA`
   i przygaszenie cząsteczek pod HDR; brak dźwięków `WSP_*`; kolizja promieniem 25 cm; przelot nad tym, co niższe od 136 cm, i 30 s (albo
   do odejścia bohatera o 5 m) pomijania każdej rzeczy, do której nie doleciał (Fix 1685); odsunięcie od kamery na 1,5 m; „Złoto i inne” jako opcja. **[zgad]** wysokość środka ciała bohatera 90 cm, `shpDim` kuli jako promień.
+- **[nasze]** Fix 1713: ognik zostawia cudze. Strefy `gCAIZone_PS` z danych; poza nimi nasze: pokoje miast bez właściciela, 8 m od miejsca
+  spania i 4 m od domowego miejsca pracy / straganu żyjącej niewrogiej postaci (punkty dnia), 1 m zapasu przy ścianie. Gra sama takich
+  miejsc (Reddock, Braga, Mora Sul, Okara) za cudze nie uważa – kradzież bohatera bez zmian.
 - Fix 942: klucze linii strażnika bramy (`DontGoFurther`, `ISaidDontGoFurther`) dopasowane po nazwach do opisu użytkownika `[zgad]`; podział na 2 ostrzeżenia też. Fix 938: dobijanie bohatera przy powodach 12/13/19/20 wg `HasAttackReasonToKill`; strażnik bramy (10) nadal tylko powala `[nasze]` (PC). Fix 936: koniec ataku od razu po wyjściu ze strefy `[nasze]` (PC: czekają w WaitForFlee ok. 6 s). Fix 934: GetZone nie sprawdza wysokości dla stref z `UnlimitedHeight`, ale w logu każda strefa ma `no` (czytnik albo znaczenie do sprawdzenia); limit ±250 cm `[zgad]`. 
 
 ## Rozmowy i zadania
@@ -864,9 +867,8 @@ Spis sekcji: Walka: śmierć, ogłuszenie, ciosy, wartości · Statusy i ochrony
   Bez nich: znak namalowany rozpoznawany po kolorach (próg 0,08 zgadnięty), a nienamalowany stoi w środku ludzi miasta.
   Pozycje okienka miejsca z reputacją pod zegarem (Y 532 / 566) wzięte z nagrania.
 - **[nasze]** (Fix 1229, 1234) Złota ramka wokół znaku wybranego miejsca.
-- **[nasze]** (Fix 1235) Dźwięk awansu (`sfx_event_levelup_01`) przy ukończonym zadaniu – życzenie użytkownika. Gra przy zmianie
-  stanu zadania nie odtwarza dźwięku.
-
+- **[nasze]** (Fix 1235, 1714) Dźwięk przy ukończonym zadaniu – życzenie użytkownika: wyliczone skrobanie pióra albo plik gracza
+  `Gothic3Android/zadanie.wav`. Gra przy zmianie stanu zadania nie odtwarza dźwięku.
 - **[nasze]** Fix 1189: przy powalonym (nieprzytomnym) albo martwym bohaterze wszystkie przyciski i pasek szybkiego wyboru są
   zablokowane i wyszarzone, działa tylko pauza (reguła użytkownika; na PC klawisze po prostu nic nie robią w
   `ZS_Unconscious`/śmierci). Siedzący po powaleniu (`ZS_SitKnockDown`) nie jest blokowany – wstaje klawiszem ataku/parady.

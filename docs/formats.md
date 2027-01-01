@@ -1575,3 +1575,4 @@ Nie jest to plik Gothic 3; opis służy opcji „Ognik” portu (Fix 1643–1645
 - Wolna linia (0x7418e0) jest pytana z samym przedmiotem jako argumentem; to, że pomija jego własną bryłę, jest **[zgad]** (kod `Gothic2.exe` nieczytany). Port: trafienie w promień modelu przedmiotu liczy się jak on sam (Fix 1685).
 - Powrót 200 cm za bohatera (0x10010d90): dalej niż 3500 cm (0x100171b0) albo 2000 ms postoju.
 - Napisy: 0x1000fb20 (prawa krawędź 0x1f38 z 0x2000, środek wysokości) „Szukanie.” / „Coś znaleziono!”; 0x1000fa00 „nazwa: przedmiot xN”.
+- Port (Fix 1713, nasze): opcja pomieszczeń nazywa się „Kradnie (domy, cudze)”; wyłączona zostawia to, co `World::ownedPlace` uzna za cudze (strefy `gCAIZone_PS` z właścicielem, pokoje miast, okolice łóżek i domowych miejsc pracy żyjących, niewrogich postaci), oraz nieprzytomnych niebędących wrogami.

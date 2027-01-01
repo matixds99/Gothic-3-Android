@@ -947,7 +947,7 @@ class Viewer final : public Tempest::Window {
       int wisp = 0;
       // (Fix 1020) what it takes - the options of the wisp of Union_Ognik.vdf (Ognik: TakeWeapons, TakePotions, TakeFood,
       // TakeArmor, TakeMagic, TakeRunes, TakeDocs, TakeDead, TakeRooms) and ours: the rest (gold and the other things).
-      // A bit for each, in that order; all on but TakeRooms (what belongs to someone)
+      // A bit for each, in that order; all on but TakeRooms (what belongs to someone: World::ownedPlace, Fix 1713)
       int wispTake = 0x2FF;
       } settings;
     using Opts = decltype(settings);
@@ -1001,6 +1001,7 @@ class Viewer final : public Tempest::Window {
     void                     rtestCheck(size_t step);
 
     struct Wisp {
+      std::set<std::pair<int,int>> owned;          // (Fix 1713) the things of others it left, told in the log already
       bool                  shown = false;
       Float3                pos;                 // on the ground (or the water) under it
       uint32_t              fx = 0, star = 0;    // its particles OGNIKKING, the star LIGHTSTAR_WISP at the thing found
@@ -1195,7 +1196,10 @@ class Viewer final : public Tempest::Window {
     std::unique_ptr<Tempest::Sound> levelUpSound;
     Tempest::SoundEffect     levelUpEffect;
     bool                     levelUpPending = false;
-    bool                     levelUpSoundOnly = false;   // (Fix 1235) only the sound (a quest done), not the effect
+    std::unique_ptr<Tempest::Sound> questSound;          // (Fix 1714) a quill writing, for a quest done
+    Tempest::SoundEffect     questSoundEffect;
+    bool                     questSoundPending = false;
+    void                     updateQuestSound();
     void                     updateLevelUpSound();
     Tempest::SoundEffect     music;
     bool                     musicTried = false;

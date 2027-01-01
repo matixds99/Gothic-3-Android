@@ -12,6 +12,7 @@
 #include "g3/rules.h"
 #include "g3/pcsave.h"
 #include "g3/bookstand.h"
+#include "g3/quill_sound.h"
 
 #include <Tempest/Application>
 #include <Tempest/Log>
@@ -3540,7 +3541,9 @@ void Viewer::setSettingsFile(const std::string& file) {
     if(k=="altbalance") settings.altBalance = std::clamp(v,0,1);
     if(k=="partyteleport") settings.partyTeleport = std::clamp(v,0,1);
     if(k=="wisp") settings.wisp = std::clamp(v,0,1);
-    if(k=="wisptake") settings.wispTake = v & 0x3FF;
+    // (Fix 1713) the stealing (bit 8) off once more for everyone: what is someone's is known better now and the option has a new name
+    if(k=="wisptake")  settings.wispTake = v & 0x2FF;
+    if(k=="wisptake2") settings.wispTake = v & 0x3FF;
     if(k=="difficulty") settings.difficulty = std::clamp(v,0,2);
     if(k=="quality")  settings.quality  = std::clamp(v,-1,4);   // (Fix 1301) 4: Ultra
     if(k=="bright")   settings.bright   = std::clamp(v,0,4);
@@ -3648,7 +3651,7 @@ void Viewer::saveSettings() const {
       << "altbalance=" << settings.altBalance << "\n"
       << "partyteleport=" << settings.partyTeleport << "\n"
       << "wisp=" << settings.wisp << "\n"
-      << "wisptake=" << settings.wispTake << "\n"
+      << "wisptake2=" << settings.wispTake << "\n"
       << "difficulty=" << settings.difficulty << "\n"
       << "quality=" << settings.quality << "\n"
       << "bright="  << settings.bright  << "\n"
@@ -4888,7 +4891,13 @@ void Viewer::wispSearch(const Float3& from, float range) {
   // the items (those lying in the world and those dropped); it has to see them (0x7418e0, a free line)
   for(auto& f:world->itemsNear(from,range,true)) {
     const float d = (f.pos-from).length();
-    if(d>=best || !wispLeaves(f,from,range).empty()) continue;
+    if(d>=best) continue;
+    if(const std::string why = wispLeaves(f,from,range); !why.empty()) {
+      // (Fix 1713) what it leaves as someone's: in the log once each (by its place)
+      if(why.rfind("someone's",0)==0 && world->onLog && w.owned.size()<300 && w.owned.emplace(int(f.pos.x/10.f),int(f.pos.z/10.f)).second)
+        world->onLog("wisp: leaves " + f.title + ", " + why + " (Fix 1713)");
+      continue;
+      }
     best = d; w.kind = 1; w.goal = f.pos; w.itemName = f.title;
     }
   // the bodies (TakeDead), dead or unconscious (0x736740 / 0x736750), with something on them
@@ -4897,15 +4906,17 @@ void Viewer::wispSearch(const Float3& from, float range) {
       if(!world->npcLootable(i) || !(world->npcDeadBody(i) || world->npcUnconscious(i))) continue;
       const Float3 p = world->npcPos(i);
       const float d = (p-from).length();
-      if(d>=best || skipped(p) || world->lootNpc(i).empty()) continue;
+      if(d>=best || skipped(p)) continue;
+      // (Fix 1713) one that lives and is no foe (beaten in a duel, in the arena) owns what it carries
+      if(!((settings.wispTake>>8)&1) && !world->npcDeadBody(i) && world->npcPerson(i) && !world->npcHostile(i)) continue;
+      if(world->lootNpc(i).empty()) continue;
       best = d; w.kind = 2; w.body = i; w.goal = p; w.itemName.clear();
       }
     }
   }
 
 // (Fix 1685) why the wisp at `from` leaves an item; empty: it goes for it. 0x10010120: the options (gEItemCategory), not in
-// someone's room (the option "Zbiera z pomieszczeń"; indoor rooms alone, as GetIndoorOwnerZone - before, the owned streets and
-// yards of a town too), a free line to it with the item itself left out (0x7418e0 is asked with the item)
+// someone's place (World::ownedPlace, Fix 1713; the option "Kradnie (domy, cudze)" lets it), a free line to it with the item itself left out (0x7418e0 is asked with the item)
 std::string Viewer::wispLeaves(const World::Focus& f, const Float3& from, float range) const {
   const auto* t = world->focusTemplate(f);
   if(t==nullptr) return "no template";
@@ -4915,9 +4926,9 @@ std::string Viewer::wispLeaves(const World::Focus& f, const Float3& from, float 
   for(auto& s:wisp.skips)
     if((f.pos-s.at).length()<30.f) return "it could not get there " + std::to_string(int(30.f-s.t)) + " s ago";
   if(!((settings.wispTake>>8)&1)) {
-    const long z = world->indoorOwnerZoneAt(f.pos);
-    const auto* zz = z>=0 ? world->ownerZone(size_t(z)) : nullptr;
-    if(zz!=nullptr && zz->security>0) return "in the room " + zz->name + " of " + zz->owner + ", the option of the rooms is off";
+    // (Fix 1713) the yards of an owner, the rooms without one and the homes of the places without zones too; not what was thrown down
+    const std::string whose = world->itemDropped(f) ? std::string() : world->ownedPlace(f.pos,t->useType==17);
+    if(!whose.empty()) return "someone's: " + whose;
     }
   if(!world->itemVisible(from,f)) return "no free line to it from " + std::to_string(int(d)) + " cm";
   return {};
@@ -10886,7 +10897,6 @@ void Viewer::giveXp(int amount) {
   if(levels>0) {
     printGameMessage(text("GO_LevelUp","AWANS NA NASTĘPNY POZIOM"),0);
     levelUpPending = true;
-    levelUpSoundOnly = false;    // (Fix 1235) a level reached: the whole effect, not the sound of a quest
     if(world!=nullptr && world->onLog)
       world->onLog("experience: +" + std::to_string(amount) + ", level " + std::to_string(attr.level) +
                    ", learning points " + std::to_string(attr.lp));
@@ -11203,9 +11213,10 @@ bool Viewer::questStatus(const std::string& quest, int to, const std::string& wh
     // who gives it - SetStatus allows it from Open) gets its place in the log too
     if(std::find(talkState.order.begin(),talkState.order.end(),quest)==talkState.order.end()) talkState.order.push_back(quest);
     printGameMessage(text("GO_QuestSuccess","Zadanie wypełnione") + ": " + questTitle(quest),1);
-    // (Fix 1235) [nasze] the sound of the level up (sfx_event_levelup_01) for a quest done: the game plays no sound here
+    // (Fix 1235) [nasze] a sound for a quest done (then the one of the level up): the game plays no sound here
     // (gCQuest_PS::SetStatus / PrintGameMessage have none) - the user's wish
-    if(!levelUpPending) { levelUpPending = true; levelUpSoundOnly = true; }
+    // (Fix 1714) now a quill writing, as the entry of the log of Gothic 2 had
+    questSoundPending = true;
     if(d!=nullptr) {
       // PoliticalSuccess + Amount (the fame of the side up, to 100 at most; GO_PoliticalFame_<side>, message 11),
       // PoliticalFailure + Amount (down, not below 0; 13), AttribSuccess + Amount (the base value; 15), EnclaveSuccess /
@@ -15990,9 +16001,9 @@ void Viewer::paintOptions(Painter& p) {
       // (Fix 1020) the wisp: the switch (Sebastian of Reddock sells it) and what it takes - the menu of Union_Ognik.vdf
       add("Ognik (Sebastian, Reddock)",onoff,&st.wisp,ActWisp);
       static const char* what[10] = {"Bronie","Mikstury","Rośliny i jedzenie","Pancerze","Pierścienie i amulety","Zwoje i runy",
-                                     "Dokumenty","Z martwych","Z pomieszczeń","Złoto i inne"};
+                                     "Dokumenty","Z martwych","Kradnie (domy, cudze)","Złoto i inne"};
       for(int k=0; k<10; ++k)
-        add(std::string("Zbiera: ")+what[k],onoff,nullptr,ActWispTake+k,k==0,k);
+        add((k==8 ? std::string() : std::string("Zbiera: "))+what[k],onoff,nullptr,ActWispTake+k,k==0,k);
       break;
       }
     }
@@ -16212,6 +16223,7 @@ void Viewer::updateSounds(float dt) {
       }
     }
   updateLevelUpSound();
+  updateQuestSound();
   const Float3 f   = forward();
   const float  lis[3] = {camPos.x,camPos.y,camPos.z};
   const float  fw[3]  = {f.x,f.y,f.z};
@@ -16489,11 +16501,53 @@ void Viewer::drawEffects(bool draw) {
     playSfx(draw ? "sfx_ani_fight_draw_sword_" : "sfx_ani_fight_undraw_sword_",heroPos);
   }
 
+// (Fix 1714, ours: the player's wish) the sound of a quest done: a quill writing. Gothic 3 has none among its files and the one of
+// Gothic 2 may not go with the port: computed (g3::quillWav), or the player's own file beside the log (Gothic3Android/zadanie.wav or
+// .ogg; the LogEntry.wav of his own Gothic 2 under its own name too)
+void Viewer::updateQuestSound() {
+  if(!questSoundPending || !sound || world==nullptr)
+    return;
+  questSoundPending = false;
+  std::string what;
+  try {
+    if(!questSound) {
+      if(!saveDir.empty())
+        for(const char* n:{"zadanie.wav","zadanie.ogg","LogEntry.wav","LOGENTRY.WAV","logentry.wav"}) {
+          const auto f = std::filesystem::path(saveDir)/n;
+          std::error_code ec;
+          if(!std::filesystem::is_regular_file(f,ec) || std::filesystem::file_size(f,ec)>8u*1024u*1024u) continue;
+          std::ifstream in(f,std::ios::binary);
+          std::vector<uint8_t> d((std::istreambuf_iterator<char>(in)),std::istreambuf_iterator<char>());
+          try {
+            MemReader rd(d.data(),d.size());
+            auto s = std::make_unique<Sound>(rd);
+            if(!s->isEmpty()) { questSound = std::move(s); what = std::string("the player's ") + n; break; }
+            }
+          catch(const std::exception& e) { if(world->onLog) world->onLog(std::string("quest sound: ") + n + ": " + e.what()); }
+          }
+      if(!questSound) {
+        const auto d = g3::quillWav();
+        MemReader rd(d.data(),d.size());
+        questSound = std::make_unique<Sound>(rd);
+        what = "the port's own quill (no zadanie.wav / .ogg in Gothic3Android)";
+        }
+      }
+    if(questSound->isEmpty()) return;
+    questSoundEffect = sound->load(*questSound);
+    questSoundEffect.setVolume(volOf(3));
+    questSoundEffect.play();
+    if(!what.empty() && world->onLog) world->onLog("quest sound: " + what + ", " + std::to_string(questSound->timeLength()) + " ms (Fix 1714)");
+    }
+  catch(const std::exception& e) {
+    if(world->onLog) world->onLog(std::string("quest sound: ") + e.what());
+    }
+  }
+
 void Viewer::updateLevelUpSound() {
   if(!levelUpPending || !sound || world==nullptr)
     return;
   // GiveXP (Script_Game.dll 0x1004e160): eff_event_levelup_01 on the level reached; the file alone without the map
-  if(!levelUpSoundOnly && world->startEffect("eff_event_levelup_01",heroPos,"GiveXP: level up")) {
+  if(world->startEffect("eff_event_levelup_01",heroPos,"GiveXP: level up")) {
     levelUpPending = false;
     return;
     }
@@ -16529,8 +16583,7 @@ void Viewer::updateLevelUpSound() {
     levelUpEffect.setVolume(volOf(3));
     levelUpEffect.play();
     levelUpPending = false;
-    if(world->onLog) world->onLog(std::string("level-up sound: playing ") + file + (levelUpSoundOnly ? " for a quest done (Fix 1235)" : ""));
-    levelUpSoundOnly = false;
+    if(world->onLog) world->onLog(std::string("level-up sound: playing ") + file);
     }
   catch(const std::exception& e) {
     levelUpPending = false;

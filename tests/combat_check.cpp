@@ -2635,6 +2635,15 @@ int main() {
     expect(nextAmmo(false,bag,"SharpArrow")=="ModArrow" && nextAmmo(false,bag,"ModArrow")=="arrow","Fix 1712: round to the first");
     expect(nextAmmo(true,{"Bolt_Sharp"},"Bolt_Sharp")=="Bolt_Sharp" && nextAmmo(true,{},"Bolt").empty(),"Fix 1712: one kind stays, none gives none");
   }
+  {
+    // the wisp: a shelf stands at the wall, outside the floor of the room
+    struct P { float x, z; };
+    const std::vector<P> room{{0,0},{400,0},{400,300},{0,300}};
+    using g3::rules::nearRoom;
+    expect(nearRoom(room,200,150,0) && nearRoom(room,-60,150,100) && nearRoom(room,460,360,100),"Fix 1713: in the room and along its walls");
+    expect(!nearRoom(room,-60,150,0) && !nearRoom(room,-150,150,100) && !nearRoom(room,490,390,100) && !nearRoom(std::vector<P>{},0,0,100),
+           "Fix 1713: the street before the house is not the room");
+  }
   std::printf(failures ? "%d failed\n" : "all passed\n",failures);
   return failures ? 1 : 0;
   }

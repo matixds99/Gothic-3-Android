@@ -3618,6 +3618,9 @@ class World {
       };
     long             indoorOwnerZoneAt(const Float3& p) const;          // -1: none (Type 1 only)
     long             ownerZoneAt(const Float3& p) const;                // -1: none (any Type: GetZone, Fix 622)
+    // (Fix 1713, ours) whose is a thing lying there: the owned zones, the rooms of the towns, the places of the day of the
+    // people; empty: nobody's. plant: one that grows (gEUseType 17) - free under the open sky
+    std::string      ownedPlace(const Float3& p, bool plant) const;
     // Fix 671: the private house the hero stands in (an indoor owned zone, Type 1, with an owner; -1 none) and
     // whether a person stands in the same one: the port limits the reactions to the hero's weapon and the watching
     // (ZS_ReactToWeapon, ZS_ObserveSuspect, ZS_ReactToZone) to the private houses - a choice of the port, the DLL
