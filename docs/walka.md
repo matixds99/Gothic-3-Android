@@ -2008,6 +2008,8 @@ Zdejmują truciznę: `MagicCurePoison` (0x10053970, `IsPoisoned` → `EnablePois
 `Defeat` (0x10027510, powody 0/15/17/18), utrata przytomności z `OnTick`. **Mikstura z czarem** (`UseType` 16):
 `PS_MagicPotion` (0x1007d870) – `_AI_HoldInventoryItems`, `PSItem::GetSpell`, `_AI_Cast` czaru (ruch `AnimActionCast`).
 
+Zatrucie nie uruchamia żadnego efektu na trafionym (`eff_inv_poison_01` ma tylko `ApplyQuality`, 0x10068040, zatruwanie broni; Fix 1717).
+
 Port (Fix 1405–1408): tabela w `rules::naturalWeapon`, zatrucie bohatera w `fightUpdate` (obsługa trafienia), tykanie
 `CombatSystem::statusDamage` + `World::statusDeadly`, mikstura z czarem przez `heroCastStart` (kategoria 4, bez many).
 

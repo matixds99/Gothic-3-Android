@@ -1198,6 +1198,7 @@ class World {
     bool startEffect(const std::string& name, const Float3& at, const std::string& why, bool logEach = true,
                      std::vector<uint32_t>* persistent = nullptr, const std::string& voice = {}, bool* soundQueued = nullptr,
                      bool smokeOnly = false, bool silent = false);
+    std::string startEffectSounds(const std::string& name, const Float3& at, float scale);   // (Fix 1716) its sounds alone
     // (Fix 1708) the sounds standing in the world (eCAudioEmitter_PS; src/sound_emitters.cpp). id: the particle emitter (or the
     // anchor) of its entity - it sounds as long as that lives; ours: a fire without a sound of its own in the files
     struct SoundEmitter { uint32_t id = 0; g3::AudioEmitter a; Float3 pos; std::string owner; bool ours = false; };

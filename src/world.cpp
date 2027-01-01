@@ -2975,6 +2975,23 @@ bool World::hasEffect(const std::string& name) {
   return effectMap.find(g3::lowerName(name))!=effectMap.end();
   }
 
+// (Fix 1716) only the sounds of an effect, `scale` x as loud as it has them in g3.efm; what was queued, empty without any
+std::string World::startEffectSounds(const std::string& name, const Float3& at, float scale) {
+  if(effectMapState==0) loadEffectMap();
+  const auto it = effectMap.find(g3::lowerName(name));
+  std::string what;
+  if(it==effectMap.end()) return what;
+  for(const auto& s:it->second.sounds) {
+    if(s.files.empty()) continue;
+    const std::string sample = g3::lowerName(s.files.front().first);
+    fightSounds.push_back(FightSound{sample,at,{},s.volume*scale,s.minDistance,s.maxDistance,false,true});
+    char b[64];
+    std::snprintf(b,sizeof(b)," at volume %.2f x %.2f",double(s.volume),double(scale));
+    what += (what.empty() ? "" : ", ") + sample + b;
+    }
+  return what;
+  }
+
 bool World::startEffect(const std::string& name, const Float3& at, const std::string& why, bool logEach,
                         std::vector<uint32_t>* persistent, const std::string& voice, bool* soundQueued, bool smokeOnly, bool silent) {
   if(soundQueued) *soundQueued = false;

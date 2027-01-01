@@ -10896,6 +10896,7 @@ void Viewer::giveXp(int amount) {
   if(levels>0) {
     printGameMessage(text("GO_LevelUp","AWANS NA NASTĘPNY POZIOM"),0);
     levelUpPending = true;
+    levelUpAt = Application::tickCount();
     if(world!=nullptr && world->onLog)
       world->onLog("experience: +" + std::to_string(amount) + ", level " + std::to_string(attr.level) +
                    ", learning points " + std::to_string(attr.lp));
@@ -11214,7 +11215,7 @@ bool Viewer::questStatus(const std::string& quest, int to, const std::string& wh
     printGameMessage(text("GO_QuestSuccess","Zadanie wypełnione") + ": " + questTitle(quest),1);
     // (Fix 1235) [nasze] a sound for a quest done (then the one of the level up): the game plays no sound here
     // (gCQuest_PS::SetStatus / PrintGameMessage have none) - the user's wish
-    // (Fix 1715) now the jingle of the game (updateQuestSound)
+    // (Fix 1716) the one of the level up, half as loud (updateQuestSound)
     questSoundPending = true;
     if(d!=nullptr) {
       // PoliticalSuccess + Amount (the fame of the side up, to 100 at most; GO_PoliticalFame_<side>, message 11),
@@ -16500,14 +16501,21 @@ void Viewer::drawEffects(bool draw) {
     playSfx(draw ? "sfx_ani_fight_draw_sword_" : "sfx_ani_fight_undraw_sword_",heroPos);
   }
 
-// (Fix 1715, ours: the player's wish) the sound of a quest done: sfx_event_jingle_01.ogg of Gothic 3 (it lies beside the one of the
-// level up and nothing read of the game plays it), or the player's own file beside the log (Gothic3Android/zadanie.wav or .ogg; the
-// LogEntry.wav of his own Gothic 2 under its own name too)
+// (Fix 1716, ours: the player's wish) the sound of a quest done: the one of the level up (eff_event_levelup_01 of the game), half
+// as loud - or the player's own file beside the log (Gothic3Android/zadanie.wav or .ogg; the LogEntry.wav of his own Gothic 2 under
+// its own name too). A quest whose experience gave a level: that sound alone, not both at once
 void Viewer::updateQuestSound() {
   if(!questSoundPending || !sound || world==nullptr)
     return;
-  constexpr const char* file = "sfx_event_jingle_01.ogg";
-  auto log = [this](const std::string& s) { if(world->onLog) world->onLog("quest sound: " + s + " (Fix 1715)"); };
+  constexpr const char* effect = "eff_event_levelup_01";
+  constexpr const char* file   = "sfx_event_levelup_01.ogg";
+  constexpr float       kPart  = 0.5f;
+  auto log = [this](const std::string& s) { if(world->onLog) world->onLog("quest sound: " + s + " (Fix 1716)"); };
+  if(levelUpPending || (levelUpAt!=0 && Application::tickCount()-levelUpAt<1500)) {
+    questSoundPending = false;
+    log("not played: the level up sounds now");
+    return;
+    }
   try {
     if(!questSound && !questSoundJob.valid()) {
       std::vector<uint8_t> data;
@@ -16521,8 +16529,14 @@ void Viewer::updateQuestSound() {
           questSoundName = n;
           break;
           }
-      if(data.empty()) { data = world->readFile(file); questSoundName = file; }
-      if(data.empty()) { questSoundPending = false; log(std::string("missing ") + file); return; }
+      if(data.empty()) {
+        questSoundPending = false;
+        const std::string what = world->startEffectSounds(effect,heroPos,kPart);
+        if(!what.empty()) { log("playing " + std::string(effect) + ": " + what); return; }
+        playEffectSound(World::FightSound{file,heroPos,{},kPart,0,0,false,true});   // without the map of the effects
+        log(std::string("playing ") + file + " at volume 0.50, no " + effect + " in the map");
+        return;
+        }
       questSoundJob = decodeLater(std::move(data));
       return;
       }
@@ -16533,11 +16547,10 @@ void Viewer::updateQuestSound() {
       if(!questSound || questSound->isEmpty()) {
         questSound.reset();
         log(questSoundName + ": " + err);
-        if(questSoundName==file) questSoundPending = false;
-        else                     questSoundOwnBad = true;      // the one of the game in place of it
+        questSoundOwnBad = true;      // the one of the game in place of it
         return;
         }
-      log("playing " + questSoundName + ", " + std::to_string(questSound->timeLength()) + " ms");
+      log("playing the player's own " + questSoundName + ", " + std::to_string(questSound->timeLength()) + " ms");
       }
     questSoundPending = false;
     questSoundEffect = sound->load(*questSound);

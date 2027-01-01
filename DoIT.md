@@ -183,7 +183,7 @@ Spis sekcji: Walka: śmierć, ogłuszenie, ciosy, wartości · Statusy i ochrony
   napastnik” = osoba walki portu celująca w bohatera. Leżący nieprzytomny nie traci życia od statusu (nasze).
 - **[zgad]** Fix 1408: mikstura z czarem zużywana od razu na początku rzutu (kiedy znika w `PS_MagicPotion`, nieodczytane);
   rzut jak czar portu (ruch rzucania, nie ruch picia). Który szablon to odtrutka i jaki ma czar – z danych gry (log `use …`).
-- **[nasze]** Fix 1409: efekt `eff_inv_poison_01` na zatrutej postaci i turkusowy pulsujący pasek życia bohatera.
+- **[nasze]** Fix 1409: turkusowy pulsujący pasek życia zatrutego bohatera i zielone krawędzie ekranu (efekt na postaci usunięty w Fix 1717).
 - **[zgad]** Fix 1410: ramka `IP_Feedback.fx` – kształt to nasza maska z szumu dopasowana do zrzutów PC (tekstur i kodu
   shadera gry nie użyto), narastanie od progu `Render.FeedbackHPThreshold` do zera życia, szarość już 35 % przy progu,
   bicie ~1/s; kto co klatkę ustawia natężenia (`SetFeedbackIntensity1/2`) – `Game.dll`. Gdy `ge3.ini` nie ma kluczy:
@@ -867,7 +867,7 @@ Spis sekcji: Walka: śmierć, ogłuszenie, ciosy, wartości · Statusy i ochrony
   Bez nich: znak namalowany rozpoznawany po kolorach (próg 0,08 zgadnięty), a nienamalowany stoi w środku ludzi miasta.
   Pozycje okienka miejsca z reputacją pod zegarem (Y 532 / 566) wzięte z nagrania.
 - **[nasze]** (Fix 1229, 1234) Złota ramka wokół znaku wybranego miejsca.
-- **[nasze]** (Fix 1235, 1715) Dźwięk przy ukończonym zadaniu – życzenie użytkownika: `sfx_event_jingle_01.ogg` z gry albo plik gracza
+- **[nasze]** (Fix 1235, 1716) Dźwięk przy ukończonym zadaniu – życzenie użytkownika: dźwięk awansu ściszony o połowę albo plik gracza
   `Gothic3Android/zadanie.wav`. Gra przy zmianie stanu zadania nie odtwarza dźwięku.
 - **[nasze]** Fix 1189: przy powalonym (nieprzytomnym) albo martwym bohaterze wszystkie przyciski i pasek szybkiego wyboru są
   zablokowane i wyszarzone, działa tylko pauza (reguła użytkownika; na PC klawisze po prostu nic nie robią w
