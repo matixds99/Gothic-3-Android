@@ -328,17 +328,26 @@ void World::creaturePrints(Npc& n, NpcChar& c, float now) {
   const float ex = n.pos.x-heroAt.x, ez = n.pos.z-heroAt.z;
   if(ex*ex+ez*ez>kPrintFar*kPrintFar) return;
   Float3 g, up;
-  if(printGroundAt(n.pos,n.pos.y,g,up)==0) return;
+  // (Fix 1683) in water it leaves no print, but throws it up
+  float wy = 0;
+  const bool water = waterHeight(n.pos.x,n.pos.z,n.pos.y+400.f,wy) && wy>n.pos.y+1.f;
+  const std::string& motion = (*c.motions)[size_t(clip)]->name;
+  const int gait = motion.find("_sprint_")!=std::string::npos ? 2 : motion.find("_run_")!=std::string::npos ? 1 : 0;
+  if(water ? gait==0 : printGroundAt(n.pos,n.pos.y,g,up)==0) return;
   const auto& cf = creatureFeet(c,n.e.kind);
   if(cf.feet.empty()) return;
   for(auto& fx:(*c.motions)[size_t(clip)]->frameFx)
-    if(fx.second.size()>8 && g3::lowerName(fx.second).starts_with("eff_step") && stepLeavesMark(fx.second)) return;
+    if(!water && fx.second.size()>8 && g3::lowerName(fx.second).starts_with("eff_step") && stepLeavesMark(fx.second)) return;
   const float scale = std::max(0.01f,n.scale);
   for(auto& w:footfalls(c,clip,cf)) {
     const bool crossed = was<=now ? was<w.t && now>=w.t : w.t>was || w.t<=now;
     if(!crossed) continue;
     const auto&  f  = cf.feet[size_t(w.foot)];
     const Float3 at = n.model.transformPoint(w.at);
+    if(water) {
+      stepSplash(Float3{at.x,n.pos.y,at.z},gait,std::clamp(std::max(f.longs,f.wide)*scale/16.f,0.45f,1.6f),"a " + n.e.kind);
+      continue;
+      }
     const Float3 to = n.model.transformPoint(w.at+w.dir);
     Float3 dir{to.x-at.x,0,to.z-at.z};
     const float l = std::sqrt(dir.x*dir.x+dir.z*dir.z);

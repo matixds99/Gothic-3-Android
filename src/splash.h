@@ -13,6 +13,33 @@
 
 namespace fx {
 
+// (Fix 1683, ours) The middle of a body seen from frame to frame: over (cm, > 0 above the surface) at the time now (s).
+// Gives the speed (cm/s) with which it has just gone in from above, 0 when it has not (or slower than 90 cm/s, or less than
+// a second after the last splash). Not seen for half a second: begun anew
+struct BodyWater {
+  float over = 0, seen = -1.f, splashed = -10.f;
+  bool  above = false;
+  void lost() { seen = -1.f; above = false; }
+  float step(float o, float now) {
+    constexpr float kTouch = 8.f, kClear = 23.f, kFast = 90.f;
+    const float dt = now-seen;
+    if(seen>=0.f && dt<=1e-4f) return 0.f;
+    float in = 0;
+    if(seen>=0.f && dt<0.5f) {
+      if(above && o<=kTouch) {
+        above = false;
+        const float v = (over-o)/dt;
+        if(v>kFast && now-splashed>1.f) { in = v; splashed = now; }
+        }
+      }
+    else above = false;
+    if(o>kClear) above = true;
+    over = o;
+    seen = now;
+    return in;
+    }
+  };
+
 enum class Splash : int { Step = 0, Body = 1, Dive = 2 };     // a foot running, one who comes in fast, one who falls in deep
 
 struct SplashSet {

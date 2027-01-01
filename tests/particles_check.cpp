@@ -143,6 +143,20 @@ int main() {
     expect(c.at(0.25f,0)>0.99f && std::fabs(c.at(0.75f,0)-0.5f)<1e-3f,"curve linear between keys");
   }
   std::printf(failed ? "%d failed\n" : "all passed\n",failed);
+  // (Fix 1683) a body that goes into the water from above, once; one who wades, kneels down slowly or lies there does not
+  {
+    auto run = [](auto height, float seconds) {
+      fx::BodyWater b;
+      int n = 0;
+      for(int i=0; i<int(seconds*60.f); ++i) if(b.step(height(float(i)/60.f),float(i)/60.f)>0.f) ++n;
+      return n;
+      };
+    expect(run([](float t) { return std::max(-20.f,60.f-250.f*t); },3.f)==1,"Fix 1683: one struck down in shallow water splashes once");
+    expect(run([](float t) { return 70.f+6.f*std::sin(t*12.f); },3.f)==0,"Fix 1683: one who wades does not");
+    expect(run([](float t) { return std::max(-20.f,60.f-50.f*t); },3.f)==0,"Fix 1683: one who goes in slowly does not");
+    expect(run([](float) { return -20.f; },3.f)==0,"Fix 1683: one who lies there does not");
+    expect(run([](float t) { return 20.f*std::sin(t*12.f); },3.f)==0,"Fix 1683: one on the waves of his own swimming does not");
+  }
   // (Fix 1681) the splash of the water: its emitters start (one without a texture name does not), the drops go up about as
   // high as meant and are back in the water, all of it is gone after a few seconds; a dive is more than a step
   {

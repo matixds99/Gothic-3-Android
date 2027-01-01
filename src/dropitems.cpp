@@ -318,7 +318,11 @@ void World::updateDroppedItems(float dt) {
   for(size_t k=0; k<droppedItems.size();) {
     auto& d = droppedItems[k];
     d.vy -= 981.f*dt;
+    const Float3 was = d.pos;
     d.pos.y += d.vy*dt;
+    // (Fix 1683, ours) into water: a splash by its size
+    if(Float3 in; waterPassed(was,Float3{d.pos.x,std::max(d.pos.y,d.targetY),d.pos.z},5.f,in) && (in-heroAt).length()<3500.f)
+      waterSplash(in,0,d.name + " falls into the water",std::clamp((d.mesh ? d.mesh->radius : 40.f)/40.f,0.6f,1.8f));
     if(d.pos.y<=d.targetY) {
       d.pos.y = d.targetY;
       const DroppedItem done = d;

@@ -2351,6 +2351,9 @@ kategorii (czasy z `.rdata`, kategorie nieodczytane – port ich nie stosuje).
 - `SetEffectsByMode` (0x100e7c50): tryb 12 `eff_ani_slide_<materiał>` (zapasowo `_earth_01`), 7
   `eff_ani_swim_waves_01` (przesunięcie y −128), 10 `eff_ani_wade_waves_01` (y 113 albo `max(SwimDepth − 50, 85)`).
   Te efekty są tylko wizualne (w `g3.efm` bez dźwięku).
+- `OnItemTouchesLevel` (Script_Game.dll 0x100b5c20) dla wody (Fix 1683): `eff_col_arrow_` + materiał poziomu (`GetPhysicMaterial`) + `_01`;
+  materiał wody to 3 (`Water`), więc `eff_col_arrow_water_01`. Tak przy `PSInteraction::GetSpell` = None, inaczej `eff_col_weaponhitslevel_…`.
+  Strzał innej postaci niż bohater tylko do 500 cm od niego. Czy tafla wody wywołuje to zdarzenie, nieodczytane.
 - Wysokość fal pływania (Fix 1680): przesunięcie (0, −128, 0) (0x103084cc) + `StartLocationOffset` szablonu (0, 285, 0) = 157 cm
   nad stopami; przy `SwimDepth` 155 to 2 cm nad taflą, czyli początkiem encji są stopy. Brodzenie: 113 (0x103084c8; NPC
   `SwimDepth` − 50, nie mniej niż 85, 0x103084c0 / 0x10308278) + 5 cm z szablonu; `SetOffset` nie jest wołany

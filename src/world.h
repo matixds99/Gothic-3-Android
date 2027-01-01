@@ -1158,7 +1158,10 @@ class World {
     // (Fix 1680) part: 0 all of them, 1 only the marks on the surfaces (before the water), 2 the rest (in the pass of the
     // water, after it: sceneDepth and the pipelines of shader/particle.frag with G3_OVER_WATER)
     // (Fix 1681) the water splashes at a place of its surface (src/splash.cpp): 0 a step, 1 a body, 2 a dive
-    void waterSplash(const Float3& at, int kind, const std::string& why);
+    // scale: the whole of it so many times as big
+    void waterSplash(const Float3& at, int kind, const std::string& why, float scale = 1.f);
+    // (Fix 1683) the surface of a water a thing that goes from a down to b passes, at least deep cm over the floor
+    bool waterPassed(const Float3& a, const Float3& b, float deep, Float3& at) const;
     void setSplashLight(const float* rgb);
     // rain and snow (src/precipitation.h, Fix 511): the world's eCPrecipitation_PS, given the values of the weather
     // state whose blend is over 0.5 (factor (blend-0.5)*2; nullptr: none), moved round the camera
@@ -1555,6 +1558,11 @@ class World {
     // (Fix 1656, ours) how wet a body is: up to where the water stood on it, 1 just out of it .. 0 dry
     struct Wet { float line = 0, amount = 0, water = 0; };
     Wet  heroWet;
+    fx::BodyWater heroBodyWater;         // (Fix 1683, src/splash.h) the middle of his body over the water
+    float     splashClock = 0;
+    void bodyIntoWater(fx::BodyWater& s, const g3::Skeleton& sk, const std::vector<g3::Affine>& mats, const Mat4& model, float size,
+                       const std::string& who, bool quiet);
+    void stepSplash(const Float3& foot, int gait, float scale, const std::string& who);
     int  wetLogged = 0;
     void wetStep(Wet& w, const Float3& feet, float scale, bool under, float dt, const std::string& who, bool always);
     void wetTick(float dt);
@@ -2166,6 +2174,7 @@ class World {
       float                                 followT = 0;        // (Fix 1654) StateTime of ZS_FollowPlayer_Loop
       int                                   knockLie = -1;      // (Fix 1655) how it lies out of the fight (FighterView::lieKind)
       Wet                                   wet;                // (Fix 1656)
+      fx::BodyWater                         bodyWater;          // (Fix 1683)
       float                                 dayStuck = 0;       // walking its day without getting on
       int                                   dayStuckN = 0;      // how often in a row
       float                                 groundCheck = 0;    // the next look whether it is under the ground (s)

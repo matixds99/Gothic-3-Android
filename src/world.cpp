@@ -8260,6 +8260,10 @@ void World::wetStep(Wet& w, const Float3& feet, float scale, bool under, float d
 
 void World::wetTick(float dt) {
   if(dt<=0.f) return;
+  splashClock += dt;
+  // (Fix 1683) the hero struck down in the water (on his feet, falling in and diving: Viewer, Fix 1681)
+  if(heroVisible && !form.active && heroAnim)
+    bodyIntoWater(heroBodyWater,heroAnim->skeleton,heroAnim->mats,heroModel,1.f,"the hero",!(heroKnockedOut() || heroSitting() || heroFightDead()));
   if(heroVisible && !form.active)
     wetStep(heroWet,Float3{heroModel.m[12],heroModel.m[13],heroModel.m[14]},1.f,heroSwimming,dt,"the hero",true);
   for(size_t i=animTick&7u; i<npcs.size(); i+=8) {       // each every eighth frame
@@ -9626,6 +9630,7 @@ void World::updateNpcs(const Float3& hero, float dt, uint8_t frame) {
             : stepTime>=contact;
         if(crossed) {
           if(!orcFeet) humanStepEffect(stepGait,foot==1,n.pos,false);
+          else         stepSplash(n.pos,stepGait,1.25f,"an orc");        // (Fix 1683)
           if(orcFeet || !stepLeavesMark(stepEffectName))
             footPrint(foot==1,n.pos,n.yaw,n.scale*(orcFeet ? 1.35f : 1.f),&c.skeleton,&c.mats,n.model,n.e.name);
           }
@@ -9823,6 +9828,7 @@ void World::updateNpcs(const Float3& hero, float dt, uint8_t frame) {
     auto& c = *n.ch;
     const MotionSet* fs = j.fs;
     const float dur = j.dur;
+    bodyIntoWater(n.bodyWater,c.skeleton,c.mats,n.model,personRadius(n)/38.f,n.e.name,false);      // (Fix 1683)
     if(!n.down()) { n.handHeld = n.weapon && n.weaponInHand(); npcFetchWeapon(n,j.dt); }
     else if(n.handHeld && n.weapon && !n.weaponDropped)
       dropNpcHandsNow(size_t(&n-npcs.data()),n.fight==5 ? "Kill, falling" : "Kill");
@@ -11632,10 +11638,7 @@ bool World::stepEffect(const char* kind, int gait, bool right, const Float3& fee
     if(hero && onLog && !heroInWaterLogged) onLog("hero steps in water: " + std::to_string(int(wy-feet.y)) + " cm deep (floor material Water)");
     if(hero) heroInWaterLogged = true;
     m = 3;
-    // (Fix 1681, ours) a foot that runs throws the water up (the game: the sound of the step alone); not where it is under
-    // more than a metre of it, nor far from the hero
-    if((gait==1 || gait==2) && wy-feet.y<100.f && (feet-heroAt).length()<3500.f)
-      waterSplash(Float3{feet.x,wy,feet.z},0,std::string(hero ? "the hero" : "a person") + (gait==2 ? " sprints" : " runs") + " in water");
+    stepSplash(feet,gait,1.f,hero ? "the hero" : "a person");      // (Fix 1681)
     }
   else if(hero) heroInWaterLogged = false;
   const char* mat = m<21 ? names[m] : nullptr;

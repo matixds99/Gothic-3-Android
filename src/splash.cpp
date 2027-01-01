@@ -47,7 +47,7 @@ void World::setSplashLight(const float* rgb) {
   for(int i=0; i<3; ++i) splashLight[i] = std::clamp(rgb[i],0.f,1.f);
   }
 
-void World::waterSplash(const Float3& at, int kind, const std::string& why) {
+void World::waterSplash(const Float3& at, int kind, const std::string& why, float scale) {
   kind = std::clamp(kind,0,2);
   if(!splashReady) {
     splashReady = true;
@@ -86,13 +86,61 @@ void World::waterSplash(const Float3& at, int kind, const std::string& why) {
     for(size_t i=0; i+4<t->colorScale.keys.size(); i+=5)
       for(size_t c=0; c<3; ++c) t->colorScale.keys[i+1+c] = splashLight[c];
   const fx::V3 p{at.x,at.y,at.z};
-  particles.start(s.drops,trailDotSlot,p,++partSeed,0.f,false);
-  particles.start(s.spray,splashSlot,p,++partSeed,0.f,false);
-  particles.start(s.foam,splashSlot,p,++partSeed,0.05f,false);
-  if(splashRings) particles.start(splashRing[size_t(kind)],splashRingSlot,p,++partSeed,0.f,false);
+  const uint32_t ids[4] = {particles.start(s.drops,trailDotSlot,p,++partSeed,0.f,false),
+                           particles.start(s.spray,splashSlot,p,++partSeed,0.f,false),
+                           particles.start(s.foam,splashSlot,p,++partSeed,0.05f,false),
+                           splashRings ? particles.start(splashRing[size_t(kind)],splashRingSlot,p,++partSeed,0.f,false) : 0u};
+  if(scale!=1.f)
+    for(uint32_t id:ids) if(id!=0) particles.setScale(id,scale);
   // the steps once each, the rest every time
   if(onLog && (kind>0 || splashLogged.insert(why).second))
     onLog("water splash: " + std::string(kind==0 ? "step" : kind==1 ? "body" : "dive") + " at " + std::to_string(int(at.x)) + " " +
-          std::to_string(int(at.y)) + " " + std::to_string(int(at.z)) + " (" + why + "), light " +
+          std::to_string(int(at.y)) + " " + std::to_string(int(at.z)) + " (" + why + "), x " + std::to_string(scale).substr(0,4) + ", light " +
           std::to_string(splashLight[1]).substr(0,4));
+  }
+
+// (Fix 1681, ours) a foot that runs throws the water up (the game: the sound of the step alone); not where it is under more
+// than a metre of it, nor far from the hero. Fix 1683: the orcs and the creatures too (src/footprints.cpp)
+void World::stepSplash(const Float3& foot, int gait, float scale, const std::string& who) {
+  float wy = 0;
+  if((gait!=1 && gait!=2) || (foot-heroAt).length()>3500.f) return;
+  if(!waterHeight(foot.x,foot.z,foot.y+400.f,wy) || wy-foot.y<=1.f || wy-foot.y>100.f) return;
+  waterSplash(Float3{foot.x,wy,foot.z},0,who + (gait==2 ? " sprints" : " runs") + " in water",scale);
+  }
+
+// (Fix 1683) falling from a to b (b lower): where it meets the surface of a water that is at least deep cm deep there
+bool World::waterPassed(const Float3& a, const Float3& b, float deep, Float3& at) const {
+  if(!(b.y<a.y) || !col.valid || col.waterTris.empty()) return false;
+  float wy = 0;
+  if(!waterHeight(b.x,b.z,a.y,wy) || wy<b.y) return false;
+  const float k = std::clamp((a.y-wy)/(a.y-b.y),0.f,1.f);
+  at = Float3{a.x+(b.x-a.x)*k,wy,a.z+(b.z-a.z)*k};
+  float g = 0;
+  return !groundHeight(at.x,at.z,wy+2.f,g) || wy-g>=deep;
+  }
+
+// (Fix 1683, ours) One who is struck down, dies or jumps in the water: the middle of the body (of all its bones, as they are
+// posed - by a motion or as a ragdoll) goes down through the surface. Faster than 90 cm/s there it splashes; one who stands or
+// wades does not come so low, one who runs into the deep does
+void World::bodyIntoWater(fx::BodyWater& s, const g3::Skeleton& sk, const std::vector<g3::Affine>& mats, const Mat4& model, float size,
+                          const std::string& who, bool quiet) {
+  const size_t n = std::min(sk.size(),mats.size());
+  const Float3 foot{model.m[12],model.m[13],model.m[14]};
+  if(n==0 || !col.valid || col.waterTris.empty() || (foot-heroAt).length()>3500.f) { s.lost(); return; }
+  Float3 mid{0,0,0};
+  for(size_t i=0; i<n; ++i) {
+    const auto p = sk.position(mats,int(i));
+    mid = mid+Float3{p.x,p.y,p.z};
+    }
+  mid = model.transformPoint(mid*(1.f/float(n)));
+  float wy = 0;
+  if(!waterHeight(mid.x,mid.z,mid.y+300.f,wy)) { s.lost(); return; }
+  const float speed = s.step(mid.y-wy,splashClock);
+  if(speed<=0.f || quiet) return;
+  float g = 0;
+  if(groundHeight(mid.x,mid.z,wy+2.f,g) && wy-g<15.f) return;
+  const Float3 at{mid.x,wy,mid.z};
+  waterSplash(at,speed>700.f ? 2 : 1,who + "'s body goes into the water at " + std::to_string(int(speed)) + " cm/s",std::clamp(size,0.45f,1.8f));
+  // the sound of ZS_DiveIn, where a body of some size falls in (ours: the game has it for one who goes from falling to swimming)
+  if(speed>200.f && size>0.7f) startEffect("eff_ani_dropinwater_01",at,"ours: a body fell into the water (Fix 1683)",false);
   }

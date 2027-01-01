@@ -614,6 +614,19 @@ void World::rangedProjectiles(float dt) {
           }
         }
       const bool body = rayPerson(p.pos,d,wall ? tw : len,tp,who,head,p.shooter);
+      // (Fix 1683) through the surface of a water: OnItemTouchesLevel (Script_Game.dll 0x100b5c20) with the material of the
+      // water - eff_col_arrow_water_01, of another's shot within 500 cm of the hero (whether the surface of a water counts as
+      // the level there is not read); the splash and the rings are ours. It flies on to the bottom
+      if(Float3 in; waterPassed(p.pos,p.pos+d*(body ? tp : wall ? tw : len),3.f,in)) {
+        const Float3 v = in-heroAt;
+        const bool near = p.shooter<0 || dot(v,v)<=250000.f;
+        const bool fx = near && hasEffect("eff_col_arrow_water_01") && startEffect("eff_col_arrow_water_01",in,"OnItemTouchesLevel, water",false);
+        if(dot(v,v)<6000.f*6000.f) waterSplash(in,0,"an arrow",0.9f);
+        if(onLog)
+          onLog("OnItemTouchesLevel: " + p.name + " into the water at " + std::to_string(int(in.x)) + " " + std::to_string(int(in.y)) + " " +
+                std::to_string(int(in.z)) + (fx ? ", eff_col_arrow_water_01" : near ? ", no eff_col_arrow_water_01" : ", farther than 500 cm: no effect of the game") +
+                ", splash (ours, Fix 1683)");
+        }
       if(body) {
         const Float3 at = p.pos+d*tp;
         p.dir = d;
