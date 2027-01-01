@@ -199,7 +199,7 @@ void World::heroTorchTick(bool slotOk) {
   if(show!=heroTorchShown) {
     heroTorchShown = show;
     if(show) {
-      startEffect(heroTorchEffect,tip,"the hero's torch",!heroTorchFxLogged,&heroTorchFx);
+      startEffect(heroTorchEffect,tip,"the hero's torch",!heroTorchFxLogged,&heroTorchFx,{},nullptr,false,true);
       // (Fix 1456) [nasze] the user (22.12): the flame too big and left behind as he walked - the flame's particles go
       // with the torch (the smoke's stay in the air, a trail as it should be), the whole effect at kTorchFxScale
       // (Fix 1458) the game: eCParticle_PS CoordinateSystem (Engine.dll Spawn 0x10150530 / SpawnParticle 0x10150480) - 1

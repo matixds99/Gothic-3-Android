@@ -1191,13 +1191,16 @@ class World {
     size_t precipitationAlive() const { return precip.alive(); }
     // an effect of the effect map (Library/g3.efm) at a point, as EffectSystem::StartEffect of the scripts: its
     // sounds (to fightSounds) and the particles of the entities it spawns. False: no such effect (or no map)
-    // persistent: the emitters of the world (gCEffect_PS) started for good, their ids added there (no sounds)
+    // persistent: the emitters started for good, their ids added there. silent: no sounds and voices (Fix 1707: before, none
+    // for any persistent effect - the loading of a spell was mute); gCEffect::Start runs the PlaySound commands of every effect
     // the trees within radius of a point by AmbientEnvironment (Game.dll gCAmbientLibrary: those registered while in
     // the processing range), and where they stand (one picked at random gives the place of an ambient sound)
     void ambientTrees(const Float3& at, float radius, int counts[6], std::vector<Float3>& where) const;
     bool startEffect(const std::string& name, const Float3& at, const std::string& why, bool logEach = true,
                      std::vector<uint32_t>* persistent = nullptr, const std::string& voice = {}, bool* soundQueued = nullptr,
-                     bool smokeOnly = false);
+                     bool smokeOnly = false, bool silent = false);
+    // (Fix 1707, ours) the sounds of effects not played yet and within 500 cm of `from`: to `to` (a teleport). How many
+    size_t moveEffectSounds(const Float3& from, const Float3& to);
     // a step of the hero (Game.dll 0x100dd0a0..0x100dd870): EFF_Step_Human_<Walk|Run|Sprint>_<Left|Right>_<material>_01
     // by the eEShapeMaterial under his feet; false where the effect map has no such effect (the game: nothing)
     bool heroStepEffect(int gait, bool right, const Float3& feet);
@@ -2808,6 +2811,7 @@ class World {
     const GpuMesh*            heroRuneMesh = nullptr;   // the rune or the scroll in his right hand (PS_Magic)
     bool                      heroRuneShown = false;
     float                     heroRuneHideLeft = 0;     // the holster motion running: the rune goes when it ends
+    bool                      flockFightLogged = false; // (Fix 1706)
     bool                      heroCastCut = false;      // (Fix 1188) MagicTeleport ended the cast (heroCastCutByTeleport)
     bool areaHitHero(const AreaSpell& a, int dmg);           // fight.cpp
     const GpuMesh*            heroAmmoMesh = nullptr;   // the arrow or the bolt in his right hand

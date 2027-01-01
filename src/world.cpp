@@ -358,6 +358,18 @@ std::vector<uint32_t> eyeBalls(const g3::ActorMesh& m) {
 
 }
 
+size_t World::moveEffectSounds(const Float3& from, const Float3& to) {
+  size_t n = 0;
+  auto move = [&](FightSound& s) {
+    if(!s.effectCommand || (s.pos-from).length()>500.f) return;
+    s.pos = s.pos+(to-from);
+    ++n;
+    };
+  for(auto& s:fightSounds) move(s);
+  for(auto& s:delayedFightSounds) move(s.sound);
+  return n;
+  }
+
 void World::updateEffectAudio(float dt) {
   auto sounds = delayedFightSounds.begin();
   while(sounds!=delayedFightSounds.end()) {
@@ -2979,7 +2991,7 @@ bool World::hasEffect(const std::string& name) {
   }
 
 bool World::startEffect(const std::string& name, const Float3& at, const std::string& why, bool logEach,
-                        std::vector<uint32_t>* persistent, const std::string& voice, bool* soundQueued, bool smokeOnly) {
+                        std::vector<uint32_t>* persistent, const std::string& voice, bool* soundQueued, bool smokeOnly, bool silent) {
   if(soundQueued) *soundQueued = false;
   if(name.empty())
     return false;
@@ -3003,9 +3015,12 @@ bool World::startEffect(const std::string& name, const Float3& at, const std::st
     else
       fightSounds.push_back(std::move(sound));
     };
-  // gCEffectCommandPlaySound: one file by its weight (played by its stem: the archive's .ogg for a .wav named)
+  // gCEffectCommandPlaySound: one file by its weight (played by its stem: the archive's .ogg for a .wav named). Once, at the
+  // start: gCEffect::Start (Game.dll 0x1005e910) -> Process(0) -> Execute (0x100582c0) -> PlaySample3D with no channel kept,
+  // so the end of the effect (StopEffect) does not stop it. (Fix 1707) also of an effect that lasts (persistent: the loading
+  // of a spell, its projectile, the slide, the waves of a swimmer); only the effects of the world and the torch stay silent
   for(auto& s:e.sounds) {
-    if(persistent) break;              // the world's effects: their sounds not played (looping ones: not done yet)
+    if(silent) break;
     float total = 0;
     for(auto& f:s.files) total += std::max(0.f,f.second);
     if(s.files.empty()) continue;
@@ -3017,7 +3032,7 @@ bool World::startEffect(const std::string& name, const Float3& at, const std::st
     what += " sound " + sample;
     }
   for(auto& v:e.voices) {
-    if(persistent) break;
+    if(silent) break;
     if(v.sample.empty()) continue;
     soundAt(FightSound{g3::lowerName(v.sample),at,voice,v.volume,v.minDistance,v.maxDistance,true,true},v.timeOffset);
     what += " voice " + v.sample + (voice.empty() ? std::string() : " (" + voice + ")");
@@ -3125,7 +3140,7 @@ void World::updateWorldEffects(const Float3& at) {
         std::string fxName = f.effect;
         if(f.night) if(const std::string t = worldTorchEffect(); !t.empty()) fxName = t;
         startEffect(fxName,f.pos,smoke ? "gCEffect_PS, entity in range, by day: the smoke only" : "gCEffect_PS, entity in range",
-                    false,&f.ids,{},nullptr,smoke);
+                    false,&f.ids,{},nullptr,smoke,true);   // (silent: each torch and fire coming into the range would sound)
         ++started;
         }
       else if(f.on && d>kWorldFxOut) {

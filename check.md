@@ -260,15 +260,18 @@ Zasady:
   `flee: Vengard (Fix 1692…)` z długością drogi od obu bram, `ZS_Flee_GotoFleePoint to Vengard`. Gdy stoi po drodze: linia `held on the
   road to Vengard at X,Z`.
 - Fix 1702: gdy w logu `NO way to Vengard: away from Ardea instead`, ork ma uciec tam, a nie krążyć koło bram (kompiluje się, w grze nie sprawdzone).
-- Fix 1703–1705 (kompiluje się, w grze nie sprawdzone): wygląd bariery Vengardu z daleka, z bliska, z miasta i w nocy; klatki na sekundę
-  tuż przy niej i w mieście; kręgi po dotknięciu i po strzale w nią. Log: `magic barrier look: barrier.frag …` (bez `MISSING`),
-  `magic barrier drawn by barrier.frag`. Gdy `drawn as before` – przyczyna w tej samej linii. Sama siatka bez `old header`. Porównać z PC.
+- Fix 1706–1707 (kompiluje się, w grze nie sprawdzone): (1) mewy: z łukiem w ręce brak `focus Seagull…`, strzała przelatuje, mewa nie
+  atakuje. (2) teleport i inne czary: słychać ładowanie i rzut. Log: w linii `eff_magic_teleport_load_01 … (cast load)` ma być `sound …`
+  (gdy brak – efekt gry nie ma dźwięku), `teleport: N sounds of the cast taken along`, `fx sound: sfx_magic_… volume … ms long`.
+  Ześlizg i pływanie też dostały dźwięk startu efektu – czy się nie powtarza na brzegu.
+- ~~Fix 1703–1705~~ – film i zrzut użytkownika: bariera wygląda dobrze („nie mogę się napatrzyć”), 39–45 klatek. Zostało: kręgi po dotknięciu
+  i strzale, wygląd w nocy.
 - ~~Fix 1700–1701~~ – log i zrzuty użytkownika: bariera znaleziona i narysowana, orkowie dobiegli pod Vengard. Było: test z 1.01 pokazał, że bariery nie było (`not found`, `bad header`), a orkowie nie mieli
   drogi (`no way`). Log: `magic barrier (Fix 1696): … in g3_world_01_x…_cstat.node … drawn`, a gdy nie: `bad header (class …, base …)` z bajtami
   nagłówka; `flee: Vengard … by the roads from the west gate of Ardea N m (… separate pieces of the roads, … gaps crossed)`; szubienica
   `g3_object_gallows_01` bez `not loaded`. Wygląd i zachowanie: punkty Fix 1695 i 1696–1699 niżej.
 - Fix 1696–1699 (strefa przy ścianie, efekt i −10 życia na sekundę potwierdzone w logu; wygląd: Fix 1704–1705 wyżej; zostało): nie da się
-  przejść, odrzut i efekt przy dotyku (w tym logu brak linii `touched it`), runa teleportu do środka, czy ludzie w mieście nie stoją w jej ścianie. Log: `magic barrier (Fix 1696): … radius N`, `of N people of
+  przejść, ~~odrzut i efekt przy dotyku~~ (log 1.01: `touched it`, bohater odrzucony i poza ścianą), runa teleportu do środka, czy ludzie w mieście nie stoją w jej ścianie. Log: `magic barrier (Fix 1696): … radius N`, `of N people of
   Vengard M start within its wall`, `magic barrier material … graph`, `touched it at … ZS_Stumble (StumbleR, carried back)`, `within its wall`.
 - ~~Fix 1695~~ – log: trzech orków dobiegło i krąży wokół bariery. Było: ork biega wokół bariery Vengardu, nie wchodzi do środka. Log: `its magic barrier … radius
   N cm` (albo `no barrier read` – wtedy granica miasta), `N spots round it`, `at Vengard …, N cm outside its barrier: runs about there`.

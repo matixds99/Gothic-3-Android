@@ -302,6 +302,7 @@ class Viewer final : public Tempest::Window {
     std::string              pcSaveFile() const;
     bool                     importPcSave(std::string& why);
     std::string              pcSaveSeen;          // pcSaveFile() when the files screen was last refreshed
+    bool                     teleportSounded = false;   // (Fix 1707) the sound of its cast went along
     Float3                   teleportTo;          // (Fix 988) where the last teleport put him
     void                     resetGame();
     size_t                   loadTotal  = 0;

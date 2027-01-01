@@ -340,7 +340,7 @@ void World::heroCastFire() {
     p.impactFx = s->impactFx;
     const std::string look = !s->projectileFx.empty() ? s->projectileFx : !s->t.itemCast.empty() ? s->t.itemCast :
                              !s->t.itemHold.empty() ? s->t.itemHold : s->impactFx;
-    if(!look.empty()) startEffect(look,p.pos,"spell projectile",false,&p.fx);
+    if(!look.empty()) startEffect(look,p.pos,"spell projectile",false,&p.fx,{},nullptr,false,s->projectileFx.empty());   // (Fix 1707) silent: a stand-in look
     projectiles.push_back(p);
     res = "projectile " + p.name + " at " + std::to_string(int(speed)) + " cm/s, damage " + std::to_string(p.damage) + " type " +
           std::to_string(p.damageType) + ", ManaUsed " + std::to_string(p.manaUsed) + (p.homing>=0 ? ", homing (PathStyle 3)" : ", straight (PathStyle 0)");
@@ -674,7 +674,7 @@ void World::magicSummon(const SpellInfo& s, int target, int manaUsed, bool perk,
       for(auto& o:areaSpells) if(o.kind==1 && o.t>=0.f) { o.t = -1.f; if(onLog) onLog("magic: ZS_Mist: the earlier " + o.state + " decayed (ZS_Decay)"); }
       }
     if(!s.projectileFx.empty() || !s.impactFx.empty())
-      startEffect(!s.projectileFx.empty() ? s.projectileFx : s.impactFx,a.pos,"area spell " + a.name,true,&a.fx);
+      startEffect(!s.projectileFx.empty() ? s.projectileFx : s.impactFx,a.pos,"area spell " + a.name,true,&a.fx,{},nullptr,false,s.projectileFx.empty());
     if(a.kind==1)
       res += ": " + a.state + " (ZS_Mist_Loop 0x1005cc50: MagicMistTick" + std::string(a.aggro ? "" : "NoAggro") + " each second for " + std::to_string(int(a.duration)) +
              " s" + (perk ? " (the deity perk adds nothing: 0x100580c0 is given the spell and None)" : "") + ", radius^2 " + std::to_string(int(a.mistR2)) + ")";

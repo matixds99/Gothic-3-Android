@@ -46,6 +46,7 @@ Zasady:
 - Znak trucizny bohatera na HUD jak w oryginale (`Game.dll`); na razie nasz (Fix 1409).
 - ~~`Wth_Hailstorm` także dla burzy rzuconej przez NPC.~~ – Fix 1471
 - `Smn_Light` / `Smn_Mist` / `Smn_Timebubble` przy teleporcie.
+- Efekty trzymania czaru: `EffectCasterHold` / `EffectItemHold` (np. `eff_magic_teleport_hold_01` na runie w ręce, faza 1 w `_AI_StartCastPhase` 0x10039760) – port je czyta, ale nie pokazuje; rysuje je tylko w zastępstwie pocisku.
 - ~~Mikstura z zaklęciem (`PS_MagicPotion`) – dziś tylko jej `ModAttrib`.~~ (Fix 1408)
 
 ## Percepcja, SI, rutyny
@@ -129,6 +130,7 @@ Zasady:
 
 ## Dźwięk
 
+- Dźwięki efektów stojących w świecie (`gCEffect_PS`: ogniska, pochodnie) i pochodni w ręce bohatera: gra gra je raz przy starcie efektu (Fix 1707 tylko dla czarów i postaci).
 - ~~`PlayMusic` / `SaySound` z rozmów.~~ – już były: `SaySound` gra dźwięk `ID1`, `PlayMusic` to domyślna gałąź `IS_Running_ProcessInfo` (w grze nic) – sprawdzone przy Fix 1617.
 - ~~Dźwięk pływania `eff_ani_swim_sound_01`.~~ – Fix 1617 (efekt klatek ruchu pływania) i Fix 1618 (fale `SetEffectsByMode`).
 - ~~Stęknięcia przy zachwianiu i dźwięki jedzenia/picia (zdarzenia ruchów `.xmot`).~~ – Fix 1617 (efekty klatek z nagłówka `.xmot`).

@@ -1997,6 +1997,11 @@ struct World::FightImpl : combat::ICombatWorldQuery, combat::ICombatEvents {
     auto& n = w.npcs[i];
     if(!n.ch) return;
     if(!n.armed) w.armNpc(n);
+    if(n.flk.on) {                // (Fix 1706, ours: the player's wish) a bird of a flock never fights and is never struck
+      if(w.onLog && !w.flockFightLogged) w.onLog("fight: " + n.e.name + " left out - a bird of a flock, no fight with it (Fix 1706, ours, logged once)");
+      w.flockFightLogged = true;
+      return;
+      }
     if(n.hpMax<=0.f) {
       n.hpMax = float(g3::rules::npcHitPointsMax(std::max({1,n.level,n.levelMax})));
       n.hp = n.hpMax;
@@ -2105,7 +2110,8 @@ void World::startBodyEffect(const std::string& name, size_t npc, const Float3& a
   for(int16_t c:picked) {
     const auto& cap = (*hc)[size_t(c)];
     const Float3 p{(cap.a.x+cap.b.x)*0.5f,(cap.a.y+cap.b.y)*0.5f,(cap.a.z+cap.b.z)*0.5f};
-    startEffect(name,p,first ? why + " (on " + std::to_string(picked.size()) + " bones, Fix 1273)" : why,first,&fx);
+    startEffect(name,p,first ? why + " (on " + std::to_string(picked.size()) + " bones, Fix 1273)" : why,first,&fx,
+                {},nullptr,false,!first);      // (Fix 1707) one effect in the game: its sound once
     first = false;
     caps.resize(fx.size(),c);
     }
@@ -2469,7 +2475,7 @@ void World::npcCast(size_t i, bool power, const char* why) {
     const float speed = s->velocity>0.f ? s->velocity*(100.f/3.6f) : 2000.f;
     p.vel = dir*speed;
     const std::string look = !s->projectileFx.empty() ? s->projectileFx : !s->t.itemCast.empty() ? s->t.itemCast : s->t.itemHold;
-    if(!look.empty()) startEffect(look,p.pos,"spell projectile",false,&p.fx);
+    if(!look.empty()) startEffect(look,p.pos,"spell projectile",false,&p.fx,{},nullptr,false,s->projectileFx.empty());   // (Fix 1707) silent: a stand-in look
     projectiles.push_back(p);
     res = "projectile " + p.name + " " + std::to_string(int(speed)) + " cm/s, damage " + std::to_string(p.damage) + " type " + std::to_string(p.damageType) +
           ", ManaUsed " + std::to_string(manaUsed) + (p.pathStyle3 ? (p.homing>=0 ? ", homing (PathStyle 3)" : ", PathStyle 3 (at the hero: not steered by the port)") : ", straight (PathStyle 0)");
@@ -3231,7 +3237,7 @@ void World::fightUpdate(float dt, Float3& heroPos, float& heroYaw, HeroFight& hf
     const bool ahead = swing && d2<350.f*350.f && d2>1.f && (dx*fx+dz*fz)>0.35f*std::sqrt(d2) && !F.companion(n);
     const bool fighter = n.hostile || n.ally || n.militia || F.companion(n) || (companionNear && F.isOrc(n)) ||
                          n.spellFoe>=0 || foeOfSomeone[i] || ahead;
-    if(ahead && n.fid==combat::kNone && !n.off && n.ch && !n.down() && !n.knocked && n.hitReq!=2) {
+    if(ahead && n.fid==combat::kNone && !n.off && n.ch && !n.flk.on && !n.down() && !n.knocked && n.hitReq!=2) {
       n.shotKeep = std::max(n.shotKeep,4.f);
       if(onLog) onLog("fight: " + n.e.name + " before the hero's blow (" + std::to_string(int(std::sqrt(d2))) +
                       " cm) - in the fight to be struck, not hostile (Fix 1192, ours)");
@@ -3242,7 +3248,7 @@ void World::fightUpdate(float dt, Float3& heroPos, float& heroYaw, HeroFight& hf
     // Drawing a weapon is a perception reaction (ZS_ReactToWeapon), not a reason to enlist every nearby peaceful
     // NPC into the combat simulation. Otherwise a person who was only defending against an earlier theft wakes,
     // sees the hero's sword and is silently re-added to the fight (and chased as hostile).
-    const bool want = !n.off && n.ch && !n.down() && !n.knocked && n.hitReq!=2 &&
+    const bool want = !n.off && n.ch && !n.flk.on && !n.down() && !n.knocked && n.hitReq!=2 &&
                       fighter && !storyMoving(i) && d2<range*range;
     if(want && n.fid==combat::kNone) F.enlist(i);
     }
@@ -3388,7 +3394,7 @@ void World::fightUpdate(float dt, Float3& heroPos, float& heroYaw, HeroFight& hf
       for(size_t i:loaded) {
         if(i==self) continue;
         const auto& o = npcs[i];
-        if(o.off || o.down() || o.knocked || int(i)==talkNpc || o.partyWaiting || o.puppet) continue;
+        if(o.off || o.down() || o.knocked || int(i)==talkNpc || o.partyWaiting || o.puppet || o.flk.on) continue;
         const float dd = (o.pos-n.pos).length();
         if(dd<2500.f) list.push_back({dd,long(i)});
         }

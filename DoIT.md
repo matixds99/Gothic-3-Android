@@ -1146,6 +1146,12 @@ Spis sekcji: Walka: śmierć, ogłuszenie, ciosy, wartości · Statusy i ochrony
 - **[zgad]** `drawFires` – zgadywane płomienie, używane tylko gdy brak mapy efektów.
 - **[nasze]** (Fix 1632) Mewy wyciszone na życzenie gracza: każdy dźwięk z „seagull” w nazwie (`silencedByUser`,
   `src/ambience.h`). W grze ich słychać – do zdjęcia, gdy głośność dalekich dźwięków będzie jak na PC.
+- **[nasze]** (Fix 1706) Ptaki stad (`gCFlock_PS`, mewy) poza walką na życzenie gracza: bez celu łuku / czaru, pociski przez nie
+  przelatują, `enlist` ich nie przyjmuje. Co gra robi z trafioną mewą, nieodczytane (`gCBoid` nie ma walki, ma `IsDead`).
+- **[nasze]** (Fix 1707) Dźwięk rzutu teleportu przeniesiony do nowego miejsca (`World::moveEffectSounds`). W grze
+  `EffectCasterCast` rusza tuż przed `MagicTeleport`, jeszcze w starym miejscu.
+- **[brak]** (Fix 1707) Dźwięki efektów świata (`gCEffect_PS` ognisk i pochodni) i pochodni bohatera: gra gra je raz przy
+  starcie efektu, port nie.
 - **[zgad]** (Fix 1633) Ślady efektów (`eCDecal_PS`): nazwy właściwości szablonu przyjęte jak nazwy pól `Engine.dll`
   bez `m_` i liter typu (log wypisuje, które znalazł); kolejność kątów `DirectionOffset` (yaw, pitch, roll);
   `UseEntityDirection` w porcie: obrót postaci (gdy efekt go podaje) albo normalna dotkniętej powierzchni (broń o świat),

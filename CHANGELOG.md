@@ -12,6 +12,8 @@
 9. Ogień i światła nocą, dźwięki świata, kroki bohatera
 
 ## Historia
+- Fix 1707: dźwięki czarów i teleportu. Port pomijał dźwięki każdego efektu, który trwa (ładowanie czaru, lecący pocisk, ześlizg, fale pływaka, podpalenie, mróz, ściana bariery), choć `gCEffect::Start` (`Game.dll` 0x1005e910) gra je raz na początku. Teraz słychać je wszędzie poza pochodniami i ogniskami świata. Dźwięk rzutu czaru teleportu idzie razem z bohaterem (nasze): zostawał w starym miejscu, 1,6 km od kamery, z głośnością 0,007.
+- Fix 1706: mewy bez walki (życzenie użytkownika, nasze): łuk, kusza i czary nie biorą ich na cel, strzały i pociski przez nie przelatują, a mewa nigdy nie wchodzi do walki. Wcześniej trafiona mewa walczyła jak każdy potwór i zabiła bohatera (log: 5 ciosów po 12).
 - Fix 1705: bariera Vengardu ładniejsza niż w oryginale (życzenie użytkownika, nasze): gładka kula zamiast kanciastej siatki, szklista powłoka widoczna na tle jasnego nieba, jaśniejsza krawędź, pełzające włókna energii z obrazu gry, błyskawice, świecąca linia na styku z ziemią i murami, kręgi w miejscu dotknięcia albo trafienia strzałą i drżenie przed bohaterem.
 - Fix 1704: bariera Vengardu rysowana swoim prawdziwym materiałem (nowy `shader/barrier.frag`). Port brał z niego obraz chmur, który w grze tylko wygina współrzędne, stąd blada biała powłoka. Teraz: obraz 04 czytany w miejscu wskazanym przez dwa ruchome obrazy chmur (`eCTexCoordSrcColor`, `Engine.dll` 0x1025c140), do tego własne światło z obrazu 05 i krycie z sumy obu.
 - Fix 1703: siatki z nagłówkiem obiektu 0x51 (bariera Vengardu, szubienica) czytane dokładnie: po nagłówku mają GUID i u32. Opis w Fix 1700 (starsza wersja klasy) był błędny; siatka wczytywała się tylko dzięki szukaniu zapasowemu.

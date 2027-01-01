@@ -193,6 +193,10 @@ bool World::rangedCrosshair(float& size) const {
 
 bool World::rangedTargetPoint(size_t i, Float3& point) const {
   if(!npcAlive(i) || !npcs[i].ch || npcs[i].knocked || npcCompanion(i)) return false;
+  // (Fix 1706, ours: the player's wish) the gulls (a flock, gCFlock_PS) are no target: neither the focus of a bow, a crossbow
+  // and a spell nor the lock takes them. A gull struck fought back as any creature and killed the hero, where the game
+  // moves them as a flock only
+  if(npcs[i].flk.on) return false;
   const auto& n = npcs[i];
   const float height = n.e.kind.empty() ? 180.f : 160.f*n.scale;
   const Float3 target = n.pos + Float3{0,height*0.60f,0};
@@ -343,7 +347,7 @@ bool World::rayPerson(const Float3& o, const Float3& d, float maxT, float& t, in
   t = maxT;
   for(size_t i=0; i<npcs.size(); ++i) {
     const auto& n = npcs[i];
-    if(int(i)==skip || n.off || !n.ch || n.down())
+    if(int(i)==skip || n.off || !n.ch || n.down() || n.flk.on)      // (Fix 1706, ours) through a bird of a flock
       continue;
     const float r = personRadius(n);
     const float h = n.e.kind.empty() ? 180.f : 160.f*n.scale;

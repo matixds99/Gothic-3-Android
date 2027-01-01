@@ -2226,6 +2226,14 @@ pod stopami i efektów `EFF_Step_Human_*` co bohater. Pozostałe typy aktorów n
   słuchacz przy kamerze (`eCAudioModule::UpdateListener` 0x100547b0). Port wcześniej nie grał dźwięku dalej niż
   `MaxDistance` i OpenAL ściszał go drugi raz (liniowo do zera przy `MaxDistance`);
 - FMOD: 64 kanały (`FMOD::System::init`, `eCAudioSystem::Create`), `set3DSettings` z 100 (jednostek na metr).
+- `gCEffect::Start` (0x1005e910) układa polecenia efektu według `TimeOffset` i od razu woła `Process(0)` (0x1005e980):
+  dźwięk z przesunięciem 0 gra w chwili startu, w miejscu encji. Tak samo efekt stały (`gCEffect_PS::CreateEffect`
+  0x10061210) i `StartRuntimeEffect` (0x10061320). `PlaySample3D` dostaje pusty kanał, więc `StopEffect` dźwięku nie ucina.
+  Port do Fix 1707 pomijał dźwięki wszystkich efektów stałych (ładowanie czaru, pocisk, ześlizg, fale). **[nasze]** Ogniska i
+  pochodnie świata dalej milczą;
+- teleport: `_AI_StartCastPhase` (0x10039760), faza 5: `EffectCasterCast`, `EffectItemCast`, potem skrypt czaru
+  (`MagicTeleport` 0x100573d0), który sam nie gra dźwięku (efekt `eff_magic_light_source_01` tylko przy istniejącym
+  `Smn_Light`). **[nasze]** (Fix 1707) Port przenosi dźwięk rzutu za bohaterem.
 
 **Log:** `fx: effect eff_step_human_walk_left_earth_01 … (step, material N)` (każda nazwa raz),
 `fx: effect eff_ani_fight_draw_1hsword_01 … (draw NAZWA, damage type N, use type N)`,
@@ -5826,6 +5834,7 @@ Mewy (`Seagull_GroundFlock`, `Seagull_SkyFlock`) nie mają stanów `ZS_*` ze skr
 
 - `gCBoidsAdmin::RegisterFlock` (w zasięgu przetwarzania) / `FindAssembly`: ptak dołącza do stada tego samego gatunku
   w pobliżu, pierwszy jest przywódcą (`IsLeader`).
+- **[nasze]** (Fix 1706, życzenie użytkownika) Ptak stada nie jest celem łuku ani czaru, pociski przez niego przelatują i nie wchodzi do walki.
 - `gCBoid::AddFlock` 0x101ac900: stado naziemne zaczyna na ziemi (stan 2) na 40–200 s, stado powietrzne lata (stan 1).
 - `gCBoid::CheckStateChanges` 0x101ad390: naziemne siedzi (później 20–120 s), lata 5–120 s, ląduje znów; powietrzne lata
   zawsze. Stan 3 (rozproszenie) trwa 10 s, potem wraca stan poprzedni.

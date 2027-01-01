@@ -994,9 +994,10 @@ void Viewer::tickWalk(float dt, float mx, float mz, bool run) {
     }
 
   if(arriving) {
+    // (Fix 1707) its sound only when the one of the cast was not taken along (teleportToSpellPlace): once, not twice
     bool soundQueued = false;
-    world->startEffect("eff_magic_teleport_cast_01",heroPos,"teleport arrival",true,nullptr,{},&soundQueued);
-    if(!soundQueued)
+    world->startEffect("eff_magic_teleport_cast_01",heroPos,"teleport arrival",true,nullptr,{},&soundQueued,false,teleportSounded);
+    if(!soundQueued && !teleportSounded)
       playSfx("sfx_magic_teleport_cast_01",heroPos);
     }
 
@@ -8518,8 +8519,15 @@ bool Viewer::teleportToSpellPlace(const std::string& spell, const char* by) {
   // (Fix 974) as on the PC: no loading screen - Entity::Teleport puts the player there at once; the port streams the
   // cells round the place first (teleportArrive, several a frame) and builds the collision once they are there, the hero
   // held where he arrives until it is ready
+  const Float3 before = heroPos;
   heroPos   = Float3{p.x,p.y+100.f,p.z};
   teleportTo = heroPos;
+  // (Fix 1707, ours) the sound of the cast goes along: EffectCasterCast starts in the Cast phase just before MagicTeleport
+  // (_AI_StartCastPhase 0x10039760), at the old place (gCEffect::Start plays it at once) - the listener was then 1.6 km
+  // away and the sound at a volume of 0.007
+  const size_t moved = world->moveEffectSounds(before,heroPos);
+  teleportSounded = moved>0;
+  if(world->onLog) world->onLog("teleport: " + std::to_string(moved) + " sounds of the cast taken along to the new place (Fix 1707, ours)");
   // (Fix 989) the camera goes along at once: the world streams round it, and a switch to the free camera and back
   // (setWalk: the hero where the camera is) took him back to the old place
   camPos    = heroPos + Float3{0,kEyeHeight,0} - forward()*kCamDistance;
@@ -10113,7 +10121,7 @@ float Viewer::waveHeight() const {
 // (0x10308268), 85 when below 0 (0x10308278); mode 12: the slide (done by the port since Fix 638). Each only when g3.efm
 // holds it. The port: the emitters of the effect (persistent, World::startEffect) moved along with him on the surface
 // of the water [zgad: the offsets are from the entity's origin, which the port does not have the same - the surface
-// instead]; the effect's own sounds are not played for a runtime effect (as the world's effects, World::startEffect)
+// instead]; its sounds once at its start (Fix 1707: StartRuntimeEffect 0x10061320 is gCEffectSystem::StartEffect as well)
 void Viewer::heroWaveEffect(int mode) {
   if(world==nullptr) return;
   for(uint32_t id:waveFx) world->stopParticles(id);
@@ -16599,10 +16607,13 @@ void Viewer::playEffectSound(const World::FightSound& event) {
     playing.setVolume(volume*volOf(3));   // (Fix 1318) effects
     playing.play();
     // (Fix 1631) the first 60 files played: their values of g3.efm and the volume they got (the steps' loudness)
-    if(world->onLog && fxVolumeLogged.size()<60 && fxVolumeLogged.insert(stem).second) {
-      char b[200];
-      std::snprintf(b,sizeof(b)," - Volume %.2f, MinDistance %d, MaxDistance %d, %d cm from the camera: volume %.3f x effects %.2f (Fix 1631, once)",
-                    double(event.volume),int(event.minDistance),int(event.maxDistance),int(distance),double(volume),double(volOf(3)));
+    // (Fix 1707) a sound of magic each time, with its length
+    const bool magic = stem.find("magic")!=std::string::npos;
+    if(world->onLog && (magic || (fxVolumeLogged.size()<60 && fxVolumeLogged.insert(stem).second))) {
+      char b[220];
+      std::snprintf(b,sizeof(b)," - Volume %.2f, MinDistance %d, MaxDistance %d, %d cm from the camera: volume %.3f x effects %.2f, %d ms long%s",
+                    double(event.volume),int(event.minDistance),int(event.maxDistance),int(distance),double(volume),double(volOf(3)),
+                    int(decoded->timeLength()),magic ? " (Fix 1707)" : " (Fix 1631, once)");
       world->onLog("fx sound: " + file + b);
       }
     }
