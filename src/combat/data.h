@@ -309,6 +309,12 @@ struct Tuning {
   // soft lock: whom a blow turns to (a cone round where he faces / the camera aims), how fast he turns
   float softLockArc   = 1.05f;        // ±60 deg
   float softLockRange = 450.f;        // to the surface of the body (cm)
+  // (Fix 1751) the lock of the focus: FocusLockMaxDistance of gCFocus_PS in the templates, 2000 cm. Ours: how far the
+  // view has to be turned for another foe (30 deg) or to let go (75 deg), and from how far one going for the hero
+  // takes the lock over (1000 cm)
+  float lockMaxDistance = 2000.f;
+  float lockSwitchView  = 0.52f, lockDropView = 1.31f, lockLeaveDistance = 1000.f;
+  float lockBeginView   = 0.785f;     // 45 deg: PS_Melee_Loop 0x1007e750 takes the one of the focus within it (0x10107718)
   float softLockStick = 0.35f;        // used by other target selectors; player focus follows aim without stickiness
   bool  cleave        = false;        // a blow of the player strikes others in its arc too (false: only his target
                                       // when it is in reach, else the first body met - and that one becomes his target)

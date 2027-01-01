@@ -676,6 +676,9 @@ class World {
     bool           heroFightPierce();               // (Fix 1032) the thrust button: PierceAttack / HackAttack
     bool           heroFightCanFinish() const;     // focus is an unconscious NPC in FinishingAttack reach
     bool           heroFightBlocking() const;
+    // (Fix 1751) the lock of the focus (Viewer: the setting "Blokada celu w walce"); the way to the foe held, false: none
+    void           heroFocusLock(bool on, float viewYaw, bool looking);
+    bool           heroFocusYaw(float& yaw) const;
     bool           heroKnockedOut() const;
     bool           heroSitting() const;            // ZS_SitKnockDown: he sits till his attack or parade key
     // how fast the hero walks holding the parade (way 0 fwd, 1 back, 2 left, 3 right): its walking motion

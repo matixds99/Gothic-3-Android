@@ -18,6 +18,7 @@
 #include "combat/input_buffer.h"
 #include "combat/interfaces.h"
 #include "combat/resources.h"
+#include "combat/targeting.h"
 
 #include <deque>
 #include <memory>
@@ -71,6 +72,11 @@ class CombatSystem {
     // the soft lock of the player: the fight chooses his target itself (on each blow and while he stands); off:
     // the caller sets it with setTarget
     void      setAutoTarget(bool on) { autoTarget_ = on; }
+    // (Fix 1751) the focus of the player held on one foe (gCFocus_PS FocusLocked): viewYaw the way the camera looks,
+    // looking - the player turns it himself now (or runs off). See heldFocus()
+    void      setFocusLock(bool on, float viewYaw, bool looking);
+    FighterId focusLocked() const { return lock_; }
+    bool      seesFocusLocked() const;       // nothing of the world between the player and the one held
     bool      hasToken(FighterId id) const;
     void      setTarget(FighterId id, FighterId target);
     void      setData(FighterId id, const FighterData& d);      // its values changed (level, team...): resources kept
@@ -234,6 +240,9 @@ class CombatSystem {
     float speedOf(const Fighter& f, Action a, bool powerHit) const;   // 0x100042a0
     bool targetVisible(const Fighter& from, const Fighter& to) const;
     void  softLock(Fighter& f);                    // the player: his target chosen
+    FighterId heldFocus(Fighter& f, const std::vector<TargetCandidate>& cands, FighterId picked);   // (Fix 1751)
+    void  dropFocusLock(const char* why);
+    bool  lockable(const Fighter& f, const Fighter& v) const;
     int   playerAttitude(const Fighter& f) const;  // (Fix 1748) AttitudeToPlayer2
     const char* heroSpares(const Fighter& f, const Fighter& v, bool spell = false) const;   // (Fix 1748) combat/friends.h
     void  setTargetOf(Fighter& f, FighterId t);
@@ -276,6 +285,9 @@ class CombatSystem {
     FighterId          nextId_ = 1;
     FighterId          player_ = kNone;
     bool               autoTarget_ = true;
+    bool               focusLock_ = false, viewLooking_ = false;   // (Fix 1751)
+    float              viewYaw_ = 0;
+    FighterId          lock_ = kNone;
     AttackTokens       tokens_;
     float              clock_ = 0;
     float              physAcc_ = 0;

@@ -528,6 +528,39 @@ int main() {
     d.cs.input(d.hero,Action::Attack); d.run(1.f);
     expect(d.cs.resources(d.orc)->hp()<1000.f,"once he fights the hero they strike");
   }
+  // Fix 1751, the user's report: the target of the hero changed in a moment, the camera did not come straight
+  std::printf("-- Fix 1751: the focus held on one foe (gCFocus_PS FocusLocked)\n");
+  for(bool lock:{false,true}) {
+    Duel d(1000,80.f,false);
+    FighterData o; o.name = "Narkan"; o.kind = "orc"; o.species = 5; o.team = 1; o.hpMax = 600; o.spMax = 100; o.attitudeToHero = 4;
+    Body ob; Anim oa; ob.p = {250,0,250};
+    const FighterId other = d.cs.add(o,WeaponData{},MoveSet{},&ob,&oa);
+    d.cs.setTarget(other,d.hero);
+    auto tick = [&](bool looking, float view) { d.cs.setFocusLock(lock,view,looking); d.run(0.1f); };
+    tick(false,0.f);
+    expect(d.cs.target(d.hero)==d.orc && (d.cs.focusLocked()==d.orc)==lock,"the foe in front of him is the target");
+    d.ob.p = {-200,0,300}; ob.p = {0,0,130};              // the first steps back and aside, the other comes before him
+    tick(false,0.f);
+    expect((d.cs.target(d.hero)==d.orc)==lock,lock ? "Fix 1751: held, the other one before him does not take it over"
+                                                     : "without the lock the nearest one is taken at once");
+    if(!lock) continue;
+    d.ob.p = {0,0,900}; tick(false,0.f);
+    expect(d.cs.target(d.hero)==d.orc,"held at 9 m, out of the range of the soft lock");
+    d.ob.p = {300,0,0}; ob.p = {0,0,250};
+    tick(true,0.9f);
+    expect(d.cs.focusLocked()==d.orc,"the view turned a little, nobody nearer to its middle: held");
+    tick(true,0.1f);
+    expect(d.cs.focusLocked()==other,"the view turned to the other foe: it is held now");
+    tick(true,-1.5f);
+    expect(d.cs.focusLocked()==kNone,"the view turned away: let go");
+    tick(false,0.f);
+    expect(d.cs.focusLocked()==other,"faced again: held again");
+    ob.p = {0,0,2100}; d.ob.p = {3000,0,0}; tick(false,0.f);
+    expect(d.cs.focusLocked()==kNone,"farther than FocusLockMaxDistance (2000 cm): let go");
+    ob.p = {0,0,150}; tick(false,0.f);
+    d.cs.setResources(other,0.f,600.f,0.f,100.f); d.cs.kill(other); tick(false,0.f);
+    expect(d.cs.focusLocked()==kNone,"dead: let go");
+    }
   std::printf("-- companions are protected from the player\n");
   {
     expect(openingCompanion(true,false,true,false,false,true) &&

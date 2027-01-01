@@ -2954,6 +2954,20 @@ void World::npcProjectileTouchesLevel(size_t shooter, const Float3& at) {
   s->brain->mvT = 0;
   }
 
+void World::heroFocusLock(bool on, float viewYaw, bool looking) {
+  if(fightImpl && fightImpl->cs) fightImpl->cs->setFocusLock(on,viewYaw,looking);
+  }
+
+bool World::heroFocusYaw(float& yaw) const {
+  if(!fightImpl || fightImpl->hero==combat::kNone) return false;
+  const auto lock = fightImpl->cs->focusLocked();
+  if(lock==combat::kNone || !fightImpl->cs->seesFocusLocked()) return false;
+  const auto way = combat::flat(fightImpl->cs->view(lock).pos-fightImpl->cs->view(fightImpl->hero).pos);
+  if(combat::length(way)<30.f) return false;       // (on top of each other: no way to speak of)
+  yaw = std::atan2(way.x,way.z);
+  return true;
+  }
+
 bool World::heroFightBlocking() const {
   return fightImpl && fightImpl->hero!=combat::kNone && fightImpl->cs->view(fightImpl->control()).state==combat::State::Block;
   }

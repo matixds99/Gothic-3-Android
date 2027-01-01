@@ -11,6 +11,8 @@ Zasady:
 
 ## Postacie i walka
 
+- Fix 1751 (kompiluje się, w grze nie sprawdzone): blokada celu w walce (Ustawienia → Rozgrywka). Walka z 2–3 wrogami: cel nie zmienia się sam, kamera wraca za bohatera,
+  obrót kamery palcem na innego przełącza, daleko w bok – puszcza; sprint nie ciągnie kamery. Log: `focus lock on …`, `focus lock off … - powód`. Wyłączona: jak przed 1751.
 - Fix 1748–1750 (kompiluje się, w grze nie sprawdzone): walczyć z orkami obok Gorna, także mierząc w niego. Log: `PC_Hero -> Gorn: the blade passes, no blow - …`,
   brak `target of the hero -> Gorn`; po strzale w niego `AssessAgressor …: it goes on against its foe`. Czy orka stojącego obok da się normalnie trafić. Spokojny Gorn bez wrogów
   w pobliżu: pierwszy cios `ZS_ReactToDamage`, drugi – walka. Łuk i czary: `ranged/magic: focus …` nie na walczącym przyjacielu.

@@ -880,6 +880,7 @@ Spis sekcji: Walka: śmierć, ogłuszenie, ciosy, wartości · Statusy i ochrony
 
 ## Sterowanie, HUD, ekwipunek, ustawienia
 
+- **[nasze]** Fix 1751 (życzenie użytkownika): blokada celu jako ustawienie, nie klawisz `gESessionKey_Lock`; kamera ustawia się za bohaterem na wprost wroga; progi 30° / 75° / 10 m są nasze (`docs/walka.md`).
 - **[zgad]** (Fix 1234, 1642) Mapa dziennika: położenia znaków są w `g3.gui.res`, ale nazwa atrybutu z numerem kontrolki
   nieznana (plik czyta `GUI.dll`, której nie mamy) – port szuka atrybutu, pod którym stoją numery 0x4fb2…, potem nazw miejsc.
   Bez nich: znak namalowany rozpoznawany po kolorach (próg 0,08 zgadnięty), a nienamalowany stoi w środku ludzi miasta.

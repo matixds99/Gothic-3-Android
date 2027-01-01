@@ -1013,6 +1013,16 @@ float Viewer::cameraRoom(const Float3& target, const Float3& back) const {
     });
   }
 
+// (Fix 1751) the turning to the foe held: TurnSpeedMax of gCCharacterMovement_PS in the templates, 200 deg/s
+static constexpr float kLockTurn = 200.f*3.14159265f/180.f;
+
+// the way of a blow or a parade: where the camera looks, with a foe held - to him
+float Viewer::fightYaw() const {
+  float way = yaw;
+  if(settings.focusLock!=0 && world!=nullptr) world->heroFocusYaw(way);
+  return way;
+  }
+
 void Viewer::tickWalk(float dt, float mx, float mz, bool run) {
   trackMoveMode();
   if(world==nullptr)
@@ -1077,10 +1087,23 @@ void Viewer::tickWalk(float dt, float mx, float mz, bool run) {
     mx = mz = 0;
     run = false;
     }
+  auto wrap = [](float a) { while(a>3.14159265f) a -= 6.2831853f; while(a<-3.14159265f) a += 6.2831853f; return a; };
+  // (Fix 1751, asked for; a setting) the focus held on one foe: PS_Melee_Loop (0x1007e750) gives it to SetAlignmentTarget,
+  // the hero turns to it by himself. OURS: the camera comes straight behind him too (gCCameraAI_PS of the game does not
+  // look at the focus), not while the finger turns it nor while he sprints
+  const bool  sprints = run && mz>0.3f;
+  const bool  lockOn  = settings.focusLock!=0 && placed && screen==Screen::Game && world->heroArmed() && !world->heroFightDead() && !world->heroKnockedOut();
+  const bool  viewHeld = Application::tickCount()-lookTurned<350;
+  world->heroFocusLock(lockOn,wrap(yaw),viewHeld || sprints);
+  float       foeYaw = 0;
+  const bool  foeHeld = lockOn && world->heroFocusYaw(foeYaw);
+  if(foeHeld && !viewHeld && !sprints) {
+    const float off = wrap(foeYaw-yaw);
+    yaw += std::clamp(off*(1.f-std::exp(-5.f*dt)),-kLockTurn*dt,kLockTurn*dt);
+    }
   const Float3 f     = forward();
   const Float3 flat  = normalize(Float3{f.x,0,f.z});
   const Float3 right{flat.z,0,-flat.x};
-  auto wrap = [](float a) { while(a>3.14159265f) a -= 6.2831853f; while(a<-3.14159265f) a += 6.2831853f; return a; };
   // the walk to a chest (its gCNavOffset_PS pose): walking to the place, then turned on the spot its way, then the
   // chest is opened. The stick or a fight ends it. OURS: within 8 cm he is there; after 5 s (stopped by something)
   // the chest is opened where he is
@@ -1137,7 +1160,8 @@ void Viewer::tickWalk(float dt, float mx, float mz, bool run) {
   if(len>1.f) { dir = dir*(1.f/len); len = 1.f; }
   const Float3 before = heroPos;
   // the hero looks where the camera looks (as in the game): the stick moves him forward, back or aside
-  float toCam = approach ? wrap(approachYaw-heroYaw) : wrap(yaw-heroYaw);
+  const bool toFoe = foeHeld && !approach && !sprints;      // (Fix 1751) SetAlignmentTarget
+  float toCam = approach ? wrap(approachYaw-heroYaw) : toFoe ? wrap(foeYaw-heroYaw) : wrap(yaw-heroYaw);
   heroDir    = approach ? 0 : std::fabs(mz)>=std::fabs(mx) ? (mz>=0 ? 0 : 1) : (mx>0 ? 3 : 2);
   // at an angle (forward or back with aside, W+E in the game): the game has motions only for the four ways, so
   // the hero turns his body to the way he goes and runs it forward (back: his back to it, the back motion), the
@@ -1511,7 +1535,11 @@ void Viewer::tickWalk(float dt, float mx, float mz, bool run) {
     }
 
   // standing: he turns after the camera once it looks well aside, with the motion of turning
-  if(placed && len<=0.05f && !busy && !sliding) {
+  if(toFoe && len<=0.05f && !busy && !sliding && std::fabs(toCam)<=0.9f) {
+    heroYaw = wrap(heroYaw+std::clamp(toCam,-kLockTurn*dt,kLockTurn*dt));       // after a foe walking round him: no motion of turning
+    turning = false;
+    }
+  else if(placed && len<=0.05f && !busy && !sliding) {
     if(std::fabs(toCam)>0.9f || (approach && std::fabs(toCam)>=0.05f))
       turning = true;
     if(turning) {
@@ -3156,14 +3184,14 @@ void Viewer::pointer(const MouseEvent& e, bool down, bool up) {
       if(walk && world!=nullptr && world->heroSitting() && world->onLog) world->onLog("fight: attack key while the hero sits: GetUpAttack (0x1e)");
       if(walk && world!=nullptr && (world->heroArmed() || world->heroSitting())) {
         // a blow where the camera looks (the foe before him turns him to it: the focus of the fight)
-        heroYaw = yaw;
+        heroYaw = fightYaw();
         world->heroFightInput(combat::Action::Attack);
         world->heroFightAttackHeld(true);
         }
       } else if(t.button==BtnParry) {
       if(walk && world!=nullptr && world->heroSitting() && world->onLog) world->onLog("fight: parade key while the hero sits: GetUpParade (0x1f)");
       if(walk && world!=nullptr && (world->heroArmed() || world->heroSitting())) {
-        heroYaw = yaw;
+        heroYaw = fightYaw();
         world->heroFightInput(combat::Action::BlockPress);     // held while the finger stays on it
         }
       } else if(t.button==BtnTarget) {
@@ -3171,7 +3199,7 @@ void Viewer::pointer(const MouseEvent& e, bool down, bool up) {
       } else if(t.button==BtnAmmo) {
       if(walk) nextAmmoKind();
       } else if(t.button==BtnPierce) {
-      if(walk && world!=nullptr) { heroYaw = yaw; world->heroFightPierce(); }
+      if(walk && world!=nullptr) { heroYaw = fightYaw(); world->heroFightPierce(); }
       } else if(t.button==BtnMagic) {
       if(walk) castSelected();
       } else if(t.button==BtnFinish) {
@@ -3602,6 +3630,7 @@ void Viewer::pointer(const MouseEvent& e, bool down, bool up) {
   if(!t.move && t.button<0) {
     const float sens = 3.0f*(0.5f+0.5f*float(settings.look))/float(std::max(1,std::min(w(),h())));
     yaw   += float(e.x-t.x)*sens;
+    if(e.x!=t.x) lookTurned = Application::tickCount();    // (Fix 1751) the lock of the focus lets the finger turn it
     pitch -= float(e.y-t.y)*sens;
     pitch  = walk ? std::clamp(pitch,-1.2f,0.7f) : std::clamp(pitch,-1.5f,1.5f);
     }
@@ -3737,6 +3766,7 @@ void Viewer::setSettingsFile(const std::string& file) {
     // (Fix 1278) "videos" no more read: the films off on every phone (no option)
     if(k=="hints")   settings.hints   = std::clamp(v,0,1);
     if(k=="altbalance") settings.altBalance = std::clamp(v,0,1);
+    if(k=="focuslock") settings.focusLock = std::clamp(v,0,1);
     if(k=="partyteleport") settings.partyTeleport = std::clamp(v,0,1);
     if(k=="wisp") settings.wisp = std::clamp(v,0,1);
     // (Fix 1713) the stealing (bit 8) off once more for everyone: what is someone's is known better now and the option has a new name
@@ -3847,6 +3877,7 @@ void Viewer::saveSettings() const {
       << "logmode=" << settings.logMode << "\n"
       << "hints="   << settings.hints   << "\n"
       << "altbalance=" << settings.altBalance << "\n"
+      << "focuslock=" << settings.focusLock << "\n"
       << "partyteleport=" << settings.partyTeleport << "\n"
       << "wisp=" << settings.wisp << "\n"
       << "wisptake2=" << settings.wispTake << "\n"
@@ -4108,7 +4139,7 @@ namespace {
 enum MenuAction {
   ActNew=1, ActContinue, ActOptions, ActAbout, ActExit, ActResume, ActMainMenu, ActBack, ActSaveMenu, ActLoadMenu,
   ActGrass, ActTexFilter, ActShadows, ActDay, ActFps, ActFpsLimit, ActLook, ActMusic, ActTts, ActTtsSpeed, ActVolMaster, ActVolVoice, ActVolMusic, ActVolEffects, ActVolAmbient, ActUi, ActSpeed, ActTest, ActVideos, ActWait, ActAltBalance, ActDifficulty,
-  ActDistance, ActRelief, ActSpecular, ActFarZone, ActTextures, ActHints, ActConsole, ActQuality, ActBright, ActContrast, ActEffects, ActDof, ActEdgeBlur, ActNoise, ActColorGrading, ActUiScale, ActGrassBend, ActScriptReport, ActPartyTeleport, ActWisp, ActLogMode, ActQuickBar, ActPotionButtons, ActThreads, ActRenderScale, ActWorldOnly, ActGpuSkin, ActCharButton, ActQuickSaveButtons, ActScenarios, ActStory, ActDialogs, ActRain, ActFog, ActQuickLoot, ActSunLight, ActOcclusion, ActBench, ActRTest,
+  ActDistance, ActRelief, ActSpecular, ActFarZone, ActTextures, ActHints, ActConsole, ActQuality, ActBright, ActContrast, ActEffects, ActDof, ActEdgeBlur, ActNoise, ActColorGrading, ActUiScale, ActGrassBend, ActScriptReport, ActPartyTeleport, ActFocusLock, ActWisp, ActLogMode, ActQuickBar, ActPotionButtons, ActThreads, ActRenderScale, ActWorldOnly, ActGpuSkin, ActCharButton, ActQuickSaveButtons, ActScenarios, ActStory, ActDialogs, ActRain, ActFog, ActQuickLoot, ActSunLight, ActOcclusion, ActBench, ActRTest,
   ActOptGroup = 100,     // + the group (7 of them)
   ActWispTake = 120      // (Fix 1020) + the option of what the wisp takes (10)      // + the group (6 of them): before, the next action after it was taken for a group
   };
@@ -4795,6 +4826,7 @@ void Viewer::menuAction(int a) {
       break;
       }
     case ActAltBalance: settings.altBalance = 1-settings.altBalance; saveSettings(); break;
+    case ActFocusLock: settings.focusLock = 1-settings.focusLock; saveSettings(); break;
     case ActPartyTeleport: settings.partyTeleport = 1-settings.partyTeleport; saveSettings(); break;
     case ActWisp: settings.wisp = 1-settings.wisp; saveSettings(); break;
     case ActDifficulty: settings.difficulty = (settings.difficulty+1)%3; saveSettings(); break;
@@ -16181,6 +16213,7 @@ void Viewer::paintOptions(Painter& p) {
       add("Doba",{"1 godz. / min","1 godz. / 2 min","zatrzymana"},&st.day,ActDay,true);
       add("Wskazówki",onoff,&st.hints,ActHints);
       add("Quickloot",{"nie","tak"},&st.quickLoot,ActQuickLoot);
+      add("Blokada celu w walce",onoff,&st.focusLock,ActFocusLock);     // (Fix 1751) ours, asked for
       add("Drużyna przy teleporcie",{"zostaje (jak w grze)","idzie z bohaterem"},&st.partyTeleport,ActPartyTeleport,true);
       break;
     case 6:

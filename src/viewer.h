@@ -87,6 +87,7 @@ class Viewer final : public Tempest::Window {
     void tickWalk(float dt, float mx, float mz, bool run);
     void setWalk(bool on);
     Float3 forward() const;
+    float  fightYaw() const;          // (Fix 1751) the way of a blow: to the foe held in the focus
 
     Tempest::Device&         device;
     World*                   world;
@@ -949,6 +950,9 @@ class Viewer final : public Tempest::Window {
       int uiScale  = 0;
       // Fix 975 (ours, as mods of the game do): 1 - the party goes along with a teleport (the game: they stay and wait)
       int partyTeleport = 0;
+      // (Fix 1751, asked for) 1 - in a melee fight the focus is held on one foe (FocusLocked of the game, there by a key)
+      // and the camera comes straight behind the hero; 0 - the focus chosen anew all the time, as the game without the key
+      int focusLock = 1;
       // Fix 976 (ours, after the wisp of Gothic 2 New Balance): a small light following the hero that picks up the items
       // lying around and searches the bodies of enemies and creatures - never what belongs to someone
       int wisp = 0;
@@ -1520,6 +1524,7 @@ class Viewer final : public Tempest::Window {
     bool     sneakOn = false;
     bool     jumpReq   = false;
     uint64_t lastWalkLog = 0, lastBodyLog = 0;
+    uint64_t lookTurned  = 0;         // (Fix 1751) when the finger last turned the view aside
     uint64_t lastTick = 0;
 
     struct Touch {

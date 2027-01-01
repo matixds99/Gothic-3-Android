@@ -6874,5 +6874,17 @@ albo jego drużyną; nastawienie 2 i nie jest celem gracza → tak samo. Pocisk 
 **`AssessAgressor` (0x10024490)**, `AIMode` 3, uderzył gracz: `gENPCType` 3 (Friend) albo przywódca drużyny = gracz → `AssessTarget` własnego celu (9).
 Spokojny: `GetAttitude` 1 → `ZS_ReactToDamage`, inaczej `AssessTarget` gracza (9).
 
+**Blokada fokusu (Fix 1751)**, `gCFocus_PS` w `Game.dll`:
+
+- `OnAction` (0x1006e8e0): klawisz `gESessionKey_Lock` (0x27) ustawia `FocusLocked`; szablony: `FocusLocked` = 0, `FocusLockMaxDistance` = 2000;
+- `FindFocusEntity` (0x1006da20): przy `FocusLocked` nie szuka nowej postaci, zostaje obecna, dopóki nie jest martwa (`IsDead`) i jest nie dalej niż
+  `FocusLockMaxDistance`; potem fokus pusty i `FocusLocked` = 0;
+- `PS_Melee_Loop` (0x1007e750): postać z fokusu bierze, gdy jest do 45° (0x10107718) w bok i w pionie; w walce `SetAlignmentTarget(cel)` – gracz obraca się do niego;
+- `gCCameraAI_PS` (`OnProcess` 0x100215c0, `GetCurrentWishedRotation` 0x10024810) nie czyta fokusu: kamera gry nie idzie za celem.
+
+Port (`CombatSystem::heldFocus`): ustawienie „Blokada celu w walce” zamiast klawisza. [nasze], życzenie użytkownika: wróg przed bohaterem łapie się sam; kamera prostuje się za
+bohaterem (200°/s, `TurnSpeedMax` szablonów), nie podczas obracania palcem ani sprintu; puszczenie także, gdy cel jest ogłuszony albo przestał być wrogiem; obrót kamery
+o ponad 30° na innego wroga przełącza, o ponad 75° puszcza; gdy trzymany jest dalej niż 10 m, przejmuje ten, kto atakuje bohatera.
+
 **Port** (`combat/friends.h`): fokus = miękki cel (`softLock`). [nasze]: wróg portu (strona 1) liczy się jako Hostile, także gdy skrypty dają mniej;
 leżący w wyborze celu jak dotąd (dobijanie ma własny cel); ciosy NPC – dotychczasowe strony portu, nie warunki z `OnTouchDamage`.

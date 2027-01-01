@@ -101,6 +101,7 @@ void CombatSystem::remove(FighterId id) {
     f->struck.erase(id);
     }
   if(player_==id) player_ = kNone;
+  if(lock_==id) dropFocusLock("it is gone");
   }
 
 void CombatSystem::setWeapon(FighterId id, const WeaponData& w) { if(auto* f = find(id)) f->weapon = w; }
@@ -1099,7 +1100,73 @@ void CombatSystem::softLock(Fighter& f) {
   SoftLockParams p;
   p.arc = tuning_.softLockArc; p.range = tuning_.softLockRange; p.stick = 0.f;
   FighterId t = pickTarget(f.body->position(),f.body->yaw(),cands,f.target,p);
+  if(f.id==player_ && focusLock_) t = heldFocus(f,cands,t);
   setTargetOf(f,t);
+  }
+
+// (Fix 1751) FocusLocked of gCFocus_PS: gCFocus_PS::OnAction (Game.dll 0x1006e8e0) turns it on and off by the key
+// gESessionKey_Lock (0x27); while it is on FindFocusEntity (0x1006da20) looks for nobody else and keeps the one it has,
+// until that one is dead or farther than FocusLockMaxDistance (2000 cm) - then the lock is off.
+// OURS: it is a setting, no key - a foe the player faces is held by itself, and there are more ways out of it: one
+// knocked out, or no enemy any more; the player turning the view to another foe (30 deg) or away (75 deg); another one
+// going for him while the one held is more than 1000 cm away
+void CombatSystem::setFocusLock(bool on, float viewYaw, bool looking) {
+  if(focusLock_ && !on) dropFocusLock("the lock is off");
+  focusLock_ = on; viewYaw_ = viewYaw; viewLooking_ = looking;
+  }
+
+void CombatSystem::dropFocusLock(const char* why) {
+  if(lock_==kNone) return;
+  const Fighter* l = find(lock_);
+  log("fight: focus lock off" + (l ? " " + l->data.name : std::string()) + " - " + why + " (Fix 1751)");
+  lock_ = kNone;
+  }
+
+bool CombatSystem::lockable(const Fighter& f, const Fighter& v) const {
+  return v.body && v.state!=State::Dead && !v.unconscious && v.data.targetable && !protectedFromHero(v.data) &&
+         (v.target==f.id || (v.data.team!=f.data.team && v.data.team!=kBystanders));
+  }
+
+bool CombatSystem::seesFocusLocked() const {
+  const Fighter* f = find(player_);
+  const Fighter* l = find(lock_);
+  return f && l && f->body && l->body && targetVisible(*f,*l);
+  }
+
+FighterId CombatSystem::heldFocus(Fighter& f, const std::vector<TargetCandidate>& cands, FighterId picked) {
+  const Vec3 at = f.body->position();
+  auto offView = [&](const Fighter& v) { return std::fabs(std::remainder(yawTo(at,v.body->position())-viewYaw_,6.2831853f)); };
+  auto take = [&](const Fighter& v, const char* why) {
+    lock_ = v.id;
+    log("fight: focus lock on " + v.data.name + ", " + std::to_string(int(length(flat(v.body->position()-at)))) + " cm - " + why + " (Fix 1751)");
+    return lock_;
+    };
+  if(const Fighter* l = find(lock_)) {
+    const float dist = l->body ? length(l->body->position()-at) : 0.f;
+    if(l->state==State::Dead)                 dropFocusLock("dead");
+    else if(!lockable(f,*l))                  dropFocusLock(l->unconscious ? "knocked out" : "no enemy any more");
+    else if(dist>tuning_.lockMaxDistance)     dropFocusLock("farther than FocusLockMaxDistance");
+    else {
+      const float off = offView(*l);
+      if(viewLooking_ && off>tuning_.lockSwitchView) {
+        const Fighter* other = nullptr;
+        float          best  = std::min(off,tuning_.lockSwitchView);
+        for(const auto& c:cands) {
+          const Fighter* v = find(c.id);
+          if(!v || v==l || !lockable(f,*v)) continue;
+          if(const float a = offView(*v); a<best) { best = a; other = v; }
+          }
+        if(other) return take(*other,"the player looked at it");
+        if(off>tuning_.lockDropView) { dropFocusLock("the player looked away"); return picked; }
+        }
+      if(dist>tuning_.lockLeaveDistance && picked!=kNone && picked!=lock_)
+        if(const Fighter* v = find(picked); v && lockable(f,*v) && v->target==f.id) return take(*v,"it goes for the hero, the one held is far");
+      return lock_;
+      }
+    }
+  lock_ = kNone;
+  if(const Fighter* v = find(picked); v && !viewLooking_ && lockable(f,*v) && offView(*v)<=tuning_.lockBeginView) return take(*v,"in front of him");
+  return picked;
   }
 
 void CombatSystem::assignTokens() {
