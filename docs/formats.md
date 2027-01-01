@@ -1002,7 +1002,14 @@ po `bCVector::Invert` (od słońca), GroundLight z (0, −1, 0). Domyślne pół
   (do 1/e po 132 / 176 / 160 cm). Fresnel = F + (1 − F)(1 − N·V)^5. Kolor = lerp(lerp(dno × zanik, odbicie nieba ×
   ReflectionColor, Fresnel), Diffuse × słońce × N·L × 0,5, alfa Diffuse); bez `Distortion` dno nie jest mieszane. Odblask =
   Specular × (N·H^(SpecularPower × 128) + smoothstep(1; 0,98; z mapy fal)). Mapy cienia shader nie ma. Na końcu mgła.
-- Współrzędne obrazów wody: składowa pośrednika = zestaw UV siatki (0 – strumień 12, 1 – strumień 15).
+- Flagi encji (Fix 1676, `eCEntity::ReadV63` 0x10225840, `ReadV83` 0x10225f40): po GUID (16) i PropertyID (4) bajty
+  Enabled, RenderingEnabled, ProcessingDisabled, dwa dalsze, Picking, Collision, alfa (float), u16, u8, Locked, osobny
+  przebieg głębi, jeden dalszy, nazwa (u16), macierze. Bity w +0x3c: RenderingEnabled 4, Enabled 8, głębia 0x2000000.
+  `eCFrustumDatabase::ExtractFromEntity` (0x1019f970) wymaga bitów 0x10010c, a encji z 0x2000000 nie dodaje do widocznych:
+  siatki `G3_…_Rivermesh_…_Depth_…` (materiał `G3_Myrtana_Rivermesh_Depth_01_A`, `eCShaderWater` bez żadnego źródła) nie
+  trafiają na ekran. Gdzie gra rysuje ich głębię, nie jest odczytane (przypuszczenie: tekstura głębi, z której liczy się brzeg).
+- Współrzędne obrazów wody: składowa pośrednika = zestaw UV siatki (0 – strumień 12, 1 – strumień 15;
+  `ms_arrVertexStreamToStructMap` 0x104263f0: 4 = vCol0 (D3DFVF_DIFFUSE), 5 = vCol1, od 12 co trzy kolejne zestawy UV).
   `eCTexCoordSrcOscillator::SetTime` 0x1025d4d0: sin(2π(Rate·t + Phase)) × Amplitude, typ 0 dodane, 1 i 2 jako mnożnik
   1 + …, 3 losowe; `eCTexCoordSrcRotator` 0x1025f910: typ 0 stały Angle, 1 Angle·t, 2 kołysanie wokół Angle; środek w Offset.
   Znak kąta obrotu w obrazie jest zgadywany.

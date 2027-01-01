@@ -109,7 +109,7 @@ std::vector<uint8_t> creature(int aiProperties) {
   return data;
   }
 
-std::vector<uint8_t> interaction(bool hasUseFunc, uint16_t useFunc, bool used, bool anchored = false) {
+std::vector<uint8_t> interaction(bool hasUseFunc, uint16_t useFunc, bool used, bool anchored = false, int flags = -1) {
   const std::vector<std::string> strings = {
     "", "", "", "UseType", "bTPropertyContainer<enum gEUseType>",
     "UseFunc", "bCString", "BS_Smith", "UsedByPlayer", "bool", "AnchorPoint", "eCEntityProxy"
@@ -117,6 +117,14 @@ std::vector<uint8_t> interaction(bool hasUseFunc, uint16_t useFunc, bool used, b
   std::vector<uint8_t> data(14);
   std::memcpy(data.data(),"GENOMFLE",8);
   float matrix[16] = {1,0,0,0, 0,1,0,0, 0,0,1,0, 1000,0,1000,1};
+  if(flags>=0) {      // (Fix 1676) the header of eCEntity, version 0x53: bit 0 Enabled, 1 RenderingEnabled, 2 the special depth pass
+    append(data,uint16_t(0x53)); append(data,uint16_t(1));
+    for(int i=0; i<20; ++i) append(data,uint8_t(i+1));
+    append(data,uint8_t(flags&1)); append(data,uint8_t((flags>>1)&1));
+    for(int i=0; i<5; ++i) append(data,uint8_t(1));
+    append(data,1.f); append(data,uint16_t(3)); append(data,uint8_t(7)); append(data,uint8_t(0));
+    append(data,uint8_t((flags>>2)&1)); append(data,uint8_t(0)); append(data,uint16_t(0));
+    }
   for(int i=0;i<2;++i)
     for(float f:matrix) append(data,f);
   append(data,uint16_t(0x1e)); append(data,uint32_t((hasUseFunc ? 3 : 2) + int(anchored)));
@@ -474,6 +482,15 @@ int main() {
      empty.size()!=1 || empty[0].useFunc!=std::string() || empty[0].usedByPlayer ||
      missing.size()!=1 || missing[0].useFunc) {
     std::fprintf(stderr,"interaction properties or absent/empty distinction were lost\n");
+    return 1;
+    }
+  // Fix 1676: the flags of the entity (the blue sheets on the beaches: meshes of the special depth pass drawn on the screen)
+  const auto seen  = g3::loadSectorObjects(interaction(false,0,false,false,3));
+  const auto depth = g3::loadSectorObjects(interaction(false,0,false,false,7));
+  const auto off   = g3::loadSectorObjects(interaction(false,0,false,false,1));
+  if(seen.size()!=1 || seen[0].depthPass || seen[0].renderOff || seen[0].disabled || depth.size()!=1 || !depth[0].depthPass ||
+     off.size()!=1 || !off[0].renderOff || off[0].disabled || off[0].depthPass || stand[0].depthPass || stand[0].renderOff) {
+    std::fprintf(stderr,"the flags of eCEntity were not read\n");
     return 1;
     }
   const auto water = g3::loadSectorObjects(waterZone());

@@ -1359,6 +1359,14 @@ std::vector<PlacedObject> g3::loadSectorObjects(const std::vector<uint8_t>& d, S
         std::snprintf(b,sizeof(b),"%02x%02x%02x%02x-%02x%02x-%02x%02x-%02x%02x-%02x%02x%02x%02x%02x%02x",
                       g[3],g[2],g[1],g[0],g[5],g[4],g[7],g[6],g[8],g[9],g[10],g[11],g[12],g[13],g[14],g[15]);
         o.guid = b;
+        // (Fix 1676) then its PropertyID (4 bytes) and the flags: Enabled, RenderingEnabled, ProcessingDisabled, two more,
+        // Picking, Collision, the alpha (float), u16, u8, Locked, the special depth pass, one more, the name (u16)
+        const uint8_t* f = d.data()+p-19;
+        if(f[0]<=1 && f[1]<=1 && f[2]<=1 && f[5]<=1 && f[6]<=1 && f[14]<=1 && f[15]<=1 && f[16]<=1) {
+          o.disabled  = f[0]==0;
+          o.renderOff = f[1]==0;
+          o.depthPass = f[15]==1;
+          }
         }
     }
     bool has = false;

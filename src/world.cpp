@@ -4852,7 +4852,10 @@ const WaterMat* World::waterOf(const std::string& key, const g3::MaterialInfo& i
       o.osc[c]  = t.oscAmp[c];  o.osc[2+c]  = t.oscRate[c];
       o.osc2[c] = t.oscPhase[c]; o.osc2[2+c] = t.oscFactor[c];
       }
-    u.kind[k] = (have && dxt5Textures.count(wm->tex[k])==0 ? 1.f : 0.f) + (t.uvSet==1 ? 2.f : 0.f) + (t.worldUv ? 4.f : 0.f);
+    // (Fix 1677, ours) the sea: its pictures laid on the world, 5 m each - by the uv of its mesh they are long along the coast
+    // (the white of their steep places came out as straight lines over the whole bay)
+    const bool onWorld = t.worldUv || (sea && w.on);
+    u.kind[k] = (have && dxt5Textures.count(wm->tex[k])==0 ? 1.f : 0.f) + (t.uvSet==1 ? 2.f : 0.f) + (onWorld ? 4.f : 0.f);
     if(!have && k%2==1) u.mix[k/2] = 0.f;
     if(!t.image.empty()) pics += " " + t.image + (have ? dxt5Textures.count(wm->tex[k])>0 ? "(DXT5)" : "(not DXT5)" : "(MISSING)");
     }
@@ -11845,6 +11848,12 @@ const World::GpuMesh* World::mesh(const std::string& name) {
           mt = materials.emplace(mk,MaterialRef{info.diffuse,info.alphaCutoff,info.uvScale,water,info.diffuse2,info.blendMode,
                                                 water || md.empty() ? nullptr : specularOf(mk,info),
                                                 water ? waterOf(mk,info) : nullptr,fall && info.lit}).first;
+          // (Fix 1676) an eCShaderWater without any source: ge_water.fx has nothing but the vertex colour to draw
+          // (G3_Myrtana_Rivermesh_Depth_01_A, the meshes of the special depth pass)
+          if(water && info.water.on && info.water.note.empty()) {
+            mt->second.noWater = true;
+            if(onLog) onLog("water material " + mk + ": no source at all, for the depth only - not drawn (Fix 1676)");
+            }
           if(onLog && fall)
             onLog("waterfall material " + mk + ": BlendMode 7, added light, picture " + (info.diffuse.empty() ? std::string("-") : info.diffuse) +
                   (info.layers>0 ? ", graph " + info.graph : std::string(", no moving layer read")) + (info.lit ? ", lit" : ", DisableLighting") +
@@ -11877,6 +11886,7 @@ const World::GpuMesh* World::mesh(const std::string& name) {
         part.water   = mt->second.water;
         part.waterMat = mt->second.waterMat;
         part.fall    = mt->second.fall;
+        if(mt->second.noWater) part.count = 0;     // (Fix 1676)
         // (Fix 1675) the water: ge_water.fx takes the normal of the surface from the mesh and its StaticBump by the second
         // texture coordinates - these go in the place of the normal (shader/mesh.vert hands them on as they are, water.frag
         // has the normal from the surface itself); the alpha of the vertex colour mixes FlowingBump (0) and StaticBump (1)
@@ -11889,11 +11899,30 @@ const World::GpuMesh* World::mesh(const std::string& name) {
               o.nrm[0] = two ? sm.uv1[v*2] : o.uv[0]; o.nrm[1] = two ? sm.uv1[v*2+1] : o.uv[1]; o.nrm[2] = 0.f;
               }
             }
-          if(onLog && waterMeshLogged++<30) {
+          if(onLog && waterMeshLogged[mk]++<4) {
+            // how many cm one picture is long along u and along v (the area-blind mean of its triangles)
+            auto span = [&](bool second) {
+              double su = 0, sv = 0; int n = 0;
+              for(size_t t=0; t+2<sm.indices.size(); t+=3) {
+                Float3 P[3]; float U[3][2];
+                for(int k=0; k<3; ++k) {
+                  const auto& q = sm.vertices[sm.indices[t+size_t(k)]];
+                  P[k] = Float3{q.pos[0],q.pos[1],q.pos[2]};
+                  U[k][0] = second ? sm.uv1[size_t(sm.indices[t+size_t(k)])*2]   : q.uv[0];
+                  U[k][1] = second ? sm.uv1[size_t(sm.indices[t+size_t(k)])*2+1] : q.uv[1];
+                  }
+                const float a1 = U[1][0]-U[0][0], b1 = U[1][1]-U[0][1], a2 = U[2][0]-U[0][0], b2 = U[2][1]-U[0][1];
+                const float det = a1*b2-a2*b1;
+                if(std::fabs(det)<1e-9f) continue;
+                const Float3 e1 = P[1]-P[0], e2 = P[2]-P[0];
+                su += double((e1*b2-e2*b1).length()/std::fabs(det)); sv += double((e2*a1-e1*a2).length()/std::fabs(det)); ++n;
+                }
+              return std::to_string(int(su/std::max(n,1))) + " x " + std::to_string(int(sv/std::max(n,1))) + " cm";
+              };
             float lo = 1.f, hi = 0.f;
             for(size_t v=base; v<vbo.size(); ++v) { lo = std::min(lo,vbo[v].blend); hi = std::max(hi,vbo[v].blend); }
             onLog(std::string(part.fall ? "waterfall" : "water") + " mesh " + key + ", material " + mk + ": " + std::to_string(sm.vertices.size()) + " vertices, " +
-                  (two ? "two sets of uv" : "one set of uv") + ", vertex colour " + (sm.vertexColour ? "alpha " + std::to_string(lo).substr(0,4) + ".." + std::to_string(hi).substr(0,4) : std::string("none")) +
+                  (two ? "two sets of uv, a picture " + span(false) + " and " + span(true) : "one set of uv, a picture " + span(false)) + ", vertex colour " + (sm.vertexColour ? "alpha " + std::to_string(lo).substr(0,4) + ".." + std::to_string(hi).substr(0,4) : std::string("none")) +
                   " (Fix 1675)");
             }
           }
@@ -11962,7 +11991,7 @@ const World::GpuMesh* World::mesh(const std::string& name) {
         if(!plant && !part.water && !landscape && part.cutoff>0 && part.blend==0) {
           gm->maskedIdx.insert(gm->maskedIdx.end(),ibo.begin()+part.first,ibo.end());
           }
-        if(part.water)
+        if(part.water && part.count>0)
           gm->waterIdx.insert(gm->waterIdx.end(),ibo.begin()+part.first,ibo.end());
         }
       // each piece of terrain once: how many parts the file announces and how many came through, by material
@@ -12298,6 +12327,20 @@ void World::ambientTrees(const Float3& at, float radius, int counts[6], std::vec
     }
   }
 
+// (Fix 1676) an entity of the special depth pass is not drawn on the screen (and is no surface to swim on): only the depth
+// the water of the game measures itself by. What is switched off in its file is only told (a script may switch it on)
+bool World::depthOnly(const g3::PlacedObject& o) {
+  if(o.mesh.empty()) return false;
+  if((o.disabled || o.renderOff) && onLog && hiddenLogged.size()<60 && hiddenLogged.insert(g3::lowerName(o.mesh)).second)
+    onLog("entity " + o.name + " (" + o.mesh + ") at " + std::to_string(int(o.m[12])) + "," + std::to_string(int(o.m[13])) + "," + std::to_string(int(o.m[14])) +
+          (o.disabled ? ": Enabled 0" : ":") + (o.renderOff ? " RenderingEnabled 0" : "") + " in its file, the port draws it (eCEntity::ReadV63, Fix 1676)");
+  if(!o.depthPass) return false;
+  if(onLog && depthLogged++<12)
+    onLog("depth pass only: " + o.name + " (" + o.mesh + ") at " + std::to_string(int(o.m[12])) + "," + std::to_string(int(o.m[13])) + "," +
+          std::to_string(int(o.m[14])) + ", not drawn (eCEntity::IsSpecialDepthTexPassEnabled 0x10225000, Fix 1676)");
+  return true;
+  }
+
 void World::addObject(Cell& cell, const std::string& name, const float* m, float maxDist, int material, uint32_t tint) {
   if(name.empty())
     return;           // an entity with only a light or an effect
@@ -12611,7 +12654,7 @@ void World::init() {
   auto data = vfs.read("g3_world_lowpoly_landscape_01_spg.node");
   Cell tmp;
   for(auto& o:g3::loadSectorObjects(data))
-    addObject(tmp,o.mesh,o.m);
+    if(!depthOnly(o)) addObject(tmp,o.mesh,o.m);
   horizon = std::move(tmp.instances);
   if(onLog) {
     onLog("world: " + std::to_string(cells.size()) + " cells, " + std::to_string(locObjects) + " objects of locations, " +
@@ -12914,7 +12957,8 @@ bool World::loadCellStep(int64_t key, Cell& c, int64_t budgetUs) {
   while(c.pendingNext<c.pending.size()) {
     const auto& o = c.pending[c.pendingNext++];
       const size_t instBefore = c.instances.size();
-      addObject(c,o.mesh,o.m,o.vegetation ? kVegetationRange : 0.f,o.shapeMaterial,o.vegetation ? o.vegColor : 0xffffffffu);
+      if(!depthOnly(o))
+        addObject(c,o.mesh,o.m,o.vegetation ? kVegetationRange : 0.f,o.shapeMaterial,o.vegetation ? o.vegColor : 0xffffffffu);
       if(!o.vegetation && c.instances.size()>instBefore) {
         attachLightmap(c.instances[instBefore],o.mesh,o.guid);     // (Fix 1393)
         if(o.damageType>=0) {
@@ -13049,7 +13093,8 @@ void World::addLocationObject(Cell& c, const g3::PlacedObject& o) {
       return;
       }
     const size_t before = c.instances.size();
-    addObject(c,o.mesh,o.m,0.f,o.shapeMaterial);
+    if(!depthOnly(o))
+      addObject(c,o.mesh,o.m,0.f,o.shapeMaterial);
     if(c.instances.size()>before) {
       attachLightmap(c.instances[before],o.mesh,o.guid);         // (Fix 1393)
       if(o.damageType>=0) c.instances[before].envDamage = envDamageOf(o);   // (Fix 1400)

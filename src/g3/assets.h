@@ -152,6 +152,11 @@ struct PlacedObject {
   std::string name;                // Fix 972: the name of its entity (the u16 before its matrices; items: It_Teleport_BenSala)
   std::string guid;                // (Fix 1393) the GUID of its entity (lower case, no braces): names its lightmap <mesh>_{GUID}.xlmp
   float       m[16];
+  // (Fix 1676) the flags of its eCEntity (Engine.dll ReadV63 0x10225840, before its name and its matrices): EnableSpecialDepthTexPass
+  // (0x2000000) - eCFrustumDatabase::ExtractFromEntity 0x1019f970 does not put such an entity among the visible ones: the
+  // "..._rivermesh_..._depth_..." are never drawn on the screen; RenderingEnabled (4) and Enabled (8), both needed there
+  bool        depthPass = false;
+  bool        renderOff = false, disabled = false;
   bool        vegetation = false;  // grass, herbs, small stones of eCVegetation_PS: drawn only nearby
   uint32_t    vegColor = 0xffffffffu;   // (Fix 1253) the colour of its entry (D3DCOLOR, ARGB): the vertex colour of the plant
   std::string effect;              // gCEffect_PS: the effect on it (eff_env_fire_campfire_02, eff_item_torch_01...)

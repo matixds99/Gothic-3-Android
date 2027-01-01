@@ -3114,10 +3114,14 @@ class World {
     std::map<std::string,size_t>          notVisualKinds;      // files of blocks not drawn, by their extension
     size_t                                censusCells = 0;
     struct MaterialRef { std::string texture; float cutoff = 0; float uvScale = 1; bool water = false; std::string texture2;
-                         uint32_t blendMode = 0; const SpecMat* spec = nullptr; const WaterMat* waterMat = nullptr; bool fall = false; };
+                         uint32_t blendMode = 0; const SpecMat* spec = nullptr; const WaterMat* waterMat = nullptr; bool fall = false;
+                         bool noWater = false; };   // (Fix 1676)
     const WaterMat* waterOf(const std::string& key, const g3::MaterialInfo& info);   // (Fix 1672)
     std::unordered_map<std::string,std::unique_ptr<WaterMat>> waterMats;
-    int                         waterMeshLogged = 0;
+    std::unordered_map<std::string,int> waterMeshLogged;
+    int                         depthLogged = 0;          // (Fix 1676)
+    std::set<std::string>       hiddenLogged;
+    bool                        depthOnly(const g3::PlacedObject& o);
     std::unordered_map<std::string, MaterialRef> materials;
     std::unordered_set<std::string> cutoutTextures;
     std::unordered_set<std::string> alphaTextures;

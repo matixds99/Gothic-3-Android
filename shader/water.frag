@@ -107,6 +107,8 @@ void main() {
   vec3  Tn = mm > 1e-20 ? Tu * inversesqrt(mm) : vec3(1.0, 0.0, 0.0);
   vec3  Bn = mm > 1e-20 ? Bv * inversesqrt(mm) : vec3(0.0, 0.0, 1.0);
 
+  if(mat.kind.x > 3.5) { Tn = vec3(1.0, 0.0, 0.0); Bn = vec3(0.0, 0.0, 1.0); }      // (Fix 1677) laid on the world
+
   // the bump maps of the game
   vec2  wuv = inWorld.xz / 500.0;
   float va  = clamp(inBlend, 0.0, 1.0);
