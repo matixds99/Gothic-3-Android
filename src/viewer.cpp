@@ -1019,7 +1019,7 @@ void Viewer::openChestNow(const World::Focus& focus, bool quick) {
 // he jumped on the screen by every step; the log measured the height asked for, not the one drawn. After a change of place (a bed, a
 // chest, a teleport) at once at his feet
 void Viewer::placeHero() {
-  if(!heroHeightSet || std::fabs(heroBodyY-heroPos.y)>60.f) heroBodyY = heroPos.y;
+  heroBodyY = heroHeightSet ? walkview::drawnHeight(heroBodyY,heroPos.y,heroFeetThen) : heroPos.y;      // (Fix 1778)
   world->setHero(true,Float3{heroPos.x,heroBodyY,heroPos.z},heroYaw);
   }
 
@@ -1669,6 +1669,17 @@ void Viewer::tickWalk(float dt, float mx, float mz, bool run) {
     if(!placed || !heroHeightSet || std::fabs(rose)>150.f || moved>300.f) { heroHeight.snap(heroPos.y); heroHeightSet = placed; }
     else heroHeight.step(ground ? profile.line : heroPos.y,!ground,moved,rose,heroPos.y,heroSpeed>25.f,dt);
     heroBodyY = heroHeight.body();
+    heroFeetThen = heroPos.y;
+    // (Fix 1778) for the log: the places where he blinked before
+    static int apart = 0;
+    if(heroHeightSet && ground && std::fabs(heroBodyY-heroPos.y)>60.f && apart<10 && world->onLog) {
+      static uint64_t at = 0;
+      if(at==0 || Application::tickCount()-at>3000) {
+        ++apart; at = Application::tickCount();
+        world->onLog("walk: on stairs at " + std::to_string(int(heroPos.x)) + "," + std::to_string(int(heroPos.z)) + " his feet are " +
+                     std::to_string(int(heroBodyY-heroPos.y)) + " cm under the ramp he is drawn on: he stays on the ramp (before, drawn at his feet for a frame, Fix 1778)");
+        }
+      }
   }
   // the camera over the water he swims in (the feet hang deep under it; ours), and under a ceiling or a beam over his head
   {
@@ -4342,6 +4353,17 @@ const JournalPlace& journalPlace(int l) {
   }
 }
 
+// (Fix 1775) the name of a town as the game shows it (PSEnclave::GetDisplayName in IS_Running_NoEnclaveReputation 0x100b6420):
+// its GO_Enclave_<X>, by the town in any spelling; before, the port's own key was shown ("kap_dun")
+std::string Viewer::townTitle(const std::string& town) const {
+  const std::string k = g3::rules::fameKey(town);
+  for(int l=0; l<23; ++l) {
+    const auto& jp = journalPlace(l);
+    if(g3::rules::fameKey(jp.enclave)==k) return text(jp.nameKey,jp.fallback);
+    }
+  return town;
+  }
+
 bool Viewer::journalShows(const std::string& q) const {
   if(journalLoc==24 || world==nullptr) return true;
   const auto& jp = journalPlace(journalLoc);
@@ -5869,9 +5891,7 @@ void Viewer::paintQuests(Painter& p, const PageXf& pg) {
       sprite(p,HudSprite{im->tex.c_str(),im->x,im->y,im->w,im->h},X(336),Y(536),22*S,22*S);
     put(fontItem,15,text(jp.nameKey,jp.fallback),X(364),Y(553),light);
     put(fontItem,15,text("HUD_Reputation","Reputacja"),X(334),Y(583),light);
-    auto it = talkState.reput.find(g3::lowerName(jp.enclave));
-    if(it==talkState.reput.end()) it = talkState.reput.find(jp.filter);
-    const std::string v = std::to_string(it==talkState.reput.end() ? 0 : it->second);
+    const std::string v = std::to_string(talkState.fame(jp.enclave));
     fontItem.setPixelSize(15*S);
     put(fontItem,15,v,X(484)-textW(fontItem,v),Y(583),light);
     }
@@ -7938,7 +7958,11 @@ bool Viewer::loadGame(int i, const std::string& path) {
       if(lv.rfind("g3a_skill_",0)==0)
         if(const size_t f = lv.rfind("_spl_"); f!=std::string::npos) ts.known.insert("G3A_Skill_spell_"+lv.substr(f+5));
       }
-    if(k=="reput" && v.find(' ')!=std::string::npos) ts.reput[v.substr(v.find(' ')+1)] = std::atoi(v.c_str());
+    if(k=="reput" && v.find(' ')!=std::string::npos) {
+      // (Fix 1775) an older save can have one town under two spellings: put together (100 at most, as the quests give it)
+      int& r = ts.fameOf(v.substr(v.find(' ')+1));
+      r = r==0 ? std::atoi(v.c_str()) : std::min(100,r+std::atoi(v.c_str()));
+      }
     if(k=="num" && v.find(' ')!=std::string::npos) ts.nums[v.substr(v.find(' ')+1)] = std::atoi(v.c_str());
     if(k=="quest") {
       auto sp = v.find(' ');
@@ -11647,7 +11671,7 @@ bool Viewer::questStatus(const std::string& quest, int to, const std::string& wh
           const int k = std::atoi(who.c_str());
           if(k>=0 && k<=9) who = pal[k];
           }
-        int& v = talkState.reput[g3::lowerName(who)];
+        int& v = talkState.fameOf(who);
         const int before = v;
         v = up ? std::min(100,v+amount) : std::max(0,v-amount);
         std::string m = text(std::string(key) + who,"");
@@ -11991,7 +12015,7 @@ void Viewer::scriptSelfTest() {
     if(v) { talkState.known.insert(k); talkState.known.erase(k+"_off"); } else { talkState.known.erase(k); talkState.known.insert(k+"_off"); }
     log("scriptdll: PSEnclave " + f + " " + e + (v ? " on" : " off"));
     };
-  host.enclaveFame    = [this](const std::string& e) { auto it = talkState.reput.find(g3::lowerName(e)); return it==talkState.reput.end() ? 0L : long(it->second); };
+  host.enclaveFame    = [this](const std::string& e) { return long(talkState.fame(e)); };
   host.chapter        = [this]() {
     long ch = 0;
     for(auto& k:talkState.known)
@@ -12944,7 +12968,7 @@ void Viewer::scriptSelfTest() {
     world->enclaveStatusChanged(e,v);
     log("enclave: " + e + " Status " + std::to_string(was) + " -> " + std::to_string(v) + " (PSEnclave Status, ChangeEnclaveStatus 0x100602d0)");
     };
-  host.setEnclaveFame = [this](const std::string& e, long v) { if(scriptActs) talkState.reput[g3::lowerName(e)] = int(v); };
+  host.setEnclaveFame = [this](const std::string& e, long v) { if(scriptActs) talkState.fameOf(e) = int(v); };
   host.politicalCrimeCount = [this](int a) {
     auto it = talkState.nums.find("politicalcrime."+std::to_string(a));
     return it==talkState.nums.end() ? 0L : long(it->second);
@@ -13166,9 +13190,7 @@ void Viewer::scriptSelfTest() {
         }
       else if(oz->security==2) {
         // PSEnclave PlayerFame (as host.enclaveFame: the reputation of the town)
-        long fame = 0;
-        if(auto it = talkState.reput.find(g3::lowerName(town)); it!=talkState.reput.end()) fame = long(it->second);
-        attitude = fame<75 ? 3 : 1;
+        attitude = talkState.fame(town)<75 ? 3 : 1;
         }
       else if(oz->security==1) attitude = 2;
       if(world->onLog)
@@ -14240,10 +14262,9 @@ int Viewer::infoExecute(const g3::Info& in) {
   if(in.cond==24 && person) {
     // the town of the owner (the port: the town of its sector) and the hero's fame there (ModReputEnc / EnclaveSuccess)
     const std::string town = world->npcTown(talk.npc);
-    auto it = talkState.reput.find(g3::lowerName(town));
-    const int fame = it==talkState.reput.end() ? 0 : it->second;
+    const int fame = talkState.fame(town);
     if(fame<75) {
-      msg(text("GO_RequiredEnclaveReputation","Wymagana reputacja w $(name): $(value)"),town,"75");
+      msg(text("GO_RequiredEnclaveReputation","Wymagana reputacja w $(name): $(value)"),townTitle(town),"75");
       msg(text("HUD_MissingPoints","Brakuje: $(value)"),"",std::to_string(75-fame));
       if(g3::lowerName(world->npcEntity(talk.npc))!="ugrasal") { say("No"); say("NoFriendOfEnclave"); }
       return refuse("IS_Running_NoEnclaveReputation","fame in " + (town.empty() ? std::string("(no town)") : town) + " " + std::to_string(fame) + " < 75");
@@ -14626,8 +14647,8 @@ bool Viewer::scriptCommand(const g3::InfoLine& l) {
     }
   else if(c=="modreputenc" || c=="modreput" || c=="modreputpol") {
     // the reputation of the hero with a group (ID1) changes by ID2: kept for the conditions of reputation
-    talkState.reput[g3::lowerName(l.id1)] += std::atoi(l.id2.c_str());
-    if(world->onLog) world->onLog("reputation " + l.id1 + ": " + std::to_string(talkState.reput[g3::lowerName(l.id1)]));
+    talkState.fameOf(l.id1) += std::atoi(l.id2.c_str());
+    if(world->onLog) world->onLog("reputation " + l.id1 + ": " + std::to_string(talkState.fame(l.id1)));
     }
   else if(c=="addquestlog") {
     // OnEndInfo writes each # separated Text part into the quest log.
@@ -14968,6 +14989,7 @@ void Viewer::talkNext() {
       talk.voice = SoundEffect();
       talk.dur   = std::clamp(float(txt.size())*0.065f,1.8f,9.f);
       std::string voiceFile;     // (Fix 1394) the log
+      std::string voiceWhy;      // (Fix 1777) why there is none
       if(sound && g3::lowerName(l.text).rfind("info_",0)==0) {
         const std::string want = "_" + g3::lowerName(l.text.substr(5)) + "_" + g3::lowerName(world->gameLanguage()) + ".ogg";
         for(auto& f:world->findFiles(want)) {
@@ -14975,7 +14997,7 @@ void Viewer::talkNext() {
             continue;
           try {
             auto data = world->readFile(f);
-            if(data.empty()) break;
+            if(data.empty()) { voiceWhy += (voiceWhy.empty() ? "" : "; ") + f + " cannot be read"; continue; }
             MemReader rd(data.data(),data.size());
             Sound snd(rd);
             // (Fix 1124) the Quest Pack fills the lines it has no voice for with empty recordings (so the game does not
@@ -14988,22 +15010,30 @@ void Viewer::talkNext() {
             if(snd.isEmpty() || ms<300 || bps<1500 || data.size()<5200) {
               if(world->onLog) world->onLog("voice " + f + ": an empty recording (" + std::to_string(ms) + " ms, " + std::to_string(data.size()) +
                                             " bytes, " + std::to_string(bps) + " bytes/s) - taken as none (Fix 1124)");
-              break;
+              voiceWhy += (voiceWhy.empty() ? "" : "; ") + f + " empty";
+              continue;     // (Fix 1777) another person's file of the same line can hold the recording (before: silent at once)
               }
             talk.voice = sound->load(snd);      // it plays together with the mouth (below)
             voiceFile  = f;
             }
           catch(const std::exception& e) {
             if(world->onLog) world->onLog("voice " + f + ": " + e.what());
+            voiceWhy += (voiceWhy.empty() ? "" : "; ") + f + " not decoded";
+            continue;
             }
           break;
+          }
+        if(voiceFile.empty() && voiceWhy.empty()) {
+          // (Fix 1777) no file of this language: whether the game has the line in another one at all
+          const auto others = world->findFiles("_" + g3::lowerName(l.text.substr(5)) + "_");
+          voiceWhy = "no file *" + want + "; files of the line in other languages: " + std::to_string(others.size()) + (others.empty() ? "" : ", e.g. " + others.front());
           }
         }
       // (Fix 1394) who says it: the line, its Entity1, the name over it, whose mouth, the recording
       if(world->onLog)
         world->onLog("say " + talk.owner + "/" + in.name + " " + l.command + " [" + l.entity1 + (l.entity2.empty() ? "" : " -> " + l.entity2) + "] " + l.text +
                      ": shown as '" + talk.speaker + "', " + (lowerEq(l.entity1,"player") ? "the hero's mouth" : "the person's mouth") +
-                     ", recording " + (voiceFile.empty() ? std::string("none") : voiceFile) + " (Fix 1394)");
+                     ", recording " + (voiceFile.empty() ? "none (" + (voiceWhy.empty() ? std::string("sound off or not an INFO line") : voiceWhy) + ", Fix 1777)" : voiceFile) + " (Fix 1394)");
       // the mouth of the person (its own lines only): the movement of the line (.xlip of the game), else a made up
       // one as long as the line
       const bool byHero = lowerEq(l.entity1,"player");
@@ -15356,6 +15386,7 @@ void Viewer::dialogCamera(float dt) {
 void Viewer::talkEnd() {
   if(talkTts) { Tts::stop(); talkTts = false; }      // (Fix 1120)
   const g3::ItemTemplate* leeTeleport = nullptr;     // ZS_Lee_Teleport: the cast once the talk is closed
+  bool observes = false;                             // ZS_ObserveSuspect after the talk
   infoAsked.clear();                                 // (told infos: asked anew - Fix 969)
   flushQuestLog();
   if(world!=nullptr)
@@ -15393,12 +15424,14 @@ void Viewer::talkEnd() {
         }
       else if((world->npcHasGuardPoint(talk.npc) && world->npcGuardStatus(talk.npc)!=3) ||
               task.rfind("ZS_Sleep",0)==0 || task.rfind("ZS_ObserveSuspect",0)==0) {
+        observes = true;
         world->npcZoneReact(talk.npc,1);
         if(world->onLog) world->onLog("talk: " + talk.owner + " ZS_Talk_Loop: ZS_ObserveSuspect (" +
                                       (world->npcHasGuardPoint(talk.npc) ? std::string("guard point, not Inactive: 0x10010e20") : "last task " + task) + ")");
         }
       }
     }
+  if(!observes && world!=nullptr && talk.npc!=SIZE_MAX) world->routineAfterTalk(talk.npc);   // (Fix 1776)
   // the camera goes back behind the hero
   yaw   = heroYaw;
   pitch = -0.15f;

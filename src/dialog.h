@@ -8,6 +8,7 @@
 #include <vector>
 
 #include "g3/infos.h"
+#include "g3/rules.h"
 
 // The dialogues of the game (Infos): which are open for a person now, and what telling one changes.
 // The conditions of an info depend on the state of its quest (gEInfoCondType, worked out from the data, see
@@ -29,7 +30,10 @@ class Dialogs {
     // what the player knows and has done: saved with the game
     struct State {
       std::set<std::string>      known;    // told infos (by name) and game events (SetGameEvent)
-      std::map<std::string,int>  reput;    // the reputation of the hero with the groups (ModReputEnc), lower case
+      std::map<std::string,int>  reput;    // the reputation of the hero with the groups (ModReputEnc), by g3::rules::fameKey
+      // (Fix 1775) the fame by the name in any spelling (KapDun, kap_dun): all reads and writes go through these two
+      int   fame(const std::string& who) const { auto it = reput.find(g3::rules::fameKey(who)); return it==reput.end() ? 0 : it->second; }
+      int&  fameOf(const std::string& who) { return reput[g3::rules::fameKey(who)]; }
       std::map<std::string,int>  quests;   // Quest by name
       // the log of the quests: when each began (day, hour), the lines said about it (speaker, text key), in order
       std::map<std::string,std::pair<int,float>>                          began;

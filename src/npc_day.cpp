@@ -440,8 +440,16 @@ void World::planDay(Npc& n, float dt, bool near) {
   // 2160 s (120 s in the test mode of the scripts) - read as seconds of the game: 36 minutes of the day (a guess
   // of the unit: Entity::GetTimeStampInSeconds)
   const bool settled = n.walk!=2 || n.arrivedHour<0.f || std::fmod(h-n.arrivedHour+48.f,24.f)>=0.6f;
-  if(!noPlan && ph!=n.phase && (n.phase<0 || settled)) {
+  // (Fix 1776) its point was occupied: OnProcessRoutine (0x100afa70) calls SelectRoutineDestination again every 2160 s, it
+  // is not given up for the whole part of the day (before: it stood where it was till the next one)
+  bool again = false;
+  if(n.placeTaken && !noPlan && ph==n.phase && settled && n.rtnPoint<0 && (n.place[ph].ok || n.place[0].ok)) {
+    again = !routineSpotOccupied(n,n.place[ph].ok ? n.place[ph].pos : n.place[0].pos);
+    if(!again) n.arrivedHour = h;
+    }
+  if(!noPlan && (again || (ph!=n.phase && (n.phase<0 || settled)))) {
     n.phase = ph;
+    n.placeTaken = false;
     leaveSeat(n);
     routineReset(n,false);
     n.chatWith = -1;
@@ -489,7 +497,7 @@ void World::planDay(Npc& n, float dt, bool near) {
     if(p && routineSpotOccupied(n,n.target)) {
       // Shared world points aren't standing slots. Wait at the current position; the normal routine
       // can still choose a free seat or workplace in the same area.
-      n.target = n.pos; n.walk = 2; n.action = 0; n.arrivedHour = h;
+      n.target = n.pos; n.walk = 2; n.action = 0; n.arrivedHour = h; n.placeTaken = true;
       if(near && onLog) onLog("day: " + n.e.name + " keeps its position; " + p->name + " is occupied");
       return;
       }
@@ -511,7 +519,7 @@ void World::planDay(Npc& n, float dt, bool near) {
     const float dx = goal.x-n.pos.x, dz = goal.z-n.pos.z, d = std::sqrt(dx*dx+dz*dz);
     if(!near || (last && d<25.f)) {
       if(!n.defender && routineSpotOccupied(n,n.target)) {
-        n.target = n.pos; n.walk = 2; n.action = 0; n.arrivedHour = h;
+        n.target = n.pos; n.walk = 2; n.action = 0; n.arrivedHour = h; n.placeTaken = n.rtnStage!=1;
         if(n.rtnStage==1) routineReset(n,true);
         return;
         }

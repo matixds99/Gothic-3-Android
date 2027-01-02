@@ -855,6 +855,7 @@ class World {
     // The town of a person as the game has it: gCNPC_PS Enclave (the GUID of a gCEnclave_PS entity), resolved to
     // the name of that entity in the world files (PSNpc::GetEnclave); a GUID not found: its sector's town (logged);
     // no Enclave: "" (none, as the game)
+    void           routineAfterTalk(size_t i);    // (Fix 1776) ContinueRoutine after ZS_Talk
     std::string    npcEnclave(size_t i);
     // PSEnclave::GetMembers: the people whose Enclave is this town
     std::vector<size_t> enclaveMembers(const std::string& enclave);
@@ -2129,6 +2130,7 @@ class World {
       struct Place { Float3 pos; float yaw = 0; int use = -1; std::string name, anchorPoint; bool ok = false; };
       Place                                 place[3];
       bool                                  placesLooked = false;
+      bool                                  placeTaken = false;   // (Fix 1776) the point of its hour was occupied: it stays where it was, tries again
       Float3                                guardPos;            // its GuardPoint (hasGuardPt: found)
       bool                                  hasGuardPt = false;
       Float3                                home;

@@ -6924,3 +6924,20 @@ o ponad 30° na innego wroga przełącza, o ponad 75° puszcza; gdy trzymany jes
 
 **Port** (`combat/friends.h`): fokus = miękki cel (`softLock`). [nasze]: wróg portu (strona 1) liczy się jako Hostile, także gdy skrypty dają mniej;
 leżący w wyborze celu jak dotąd (dobijanie ma własny cel); ciosy NPC – dotychczasowe strony portu, nie warunki z `OnTouchDamage`.
+
+## Rutyna po rozmowie i zajęty punkt (Fix 1776)
+
+- `ZS_Talk_Loop` (0x10025870): strażnik z punktem albo ostatnie zadanie `ZS_Sleep` / `ZS_ObserveSuspect` → `ZS_ObserveSuspect`, reszta
+  `ContinueRoutine` (0x100a5ea0). Ta po sprawdzeniu walki, enklawy i życia zeruje `AIMode` i woła `SelectRoutineDestination` (0x100a7050) –
+  bez warunku 2160 s, który ma tylko `OnProcessRoutine` (0x100afa70) – potem `StartGoto` i `SelectRoutineTask` (0x100a9440).
+- `SelectRoutineDestination`: punkt pory dnia (0x10008600; brak → `WorkingPoint`), wolny według `IsFreeDestination` (0x100a9d00). Gdy wolnego nie
+  ma, zostaje stary cel, a `OnProcessRoutine` próbuje znowu po 2160 s.
+- Port: `World::routineAfterTalk`, `Npc::placeTaken` w `World::planDay`. Nasze: punkt jest „zajęty”, gdy ktoś stoi na nim ciałem
+  (`routineSpotOccupied`); gra patrzy na `PSInteraction::GetUser` i licznik kotwicy.
+
+## Klucz sławy miasta (Fix 1775)
+
+`PSEnclave::PropertyPlayerFame` to jedna liczba na miasto. Port trzyma ją pod nazwą: `.quest` i rozmowy piszą `KapDun`, `Enclave_Lago`, pliki świata
+`kap_dun`, `lago`. `rules::fameKey` usuwa wielkość liter, `_`, spacje i początkowe `Enclave`. Komunikat odmowy
+(`IS_Running_NoEnclaveReputation` 0x100b6420): `GO_RequiredEnclaveReputation` z `$(value)` 75 i `$(name)` = `PSEnclave::GetDisplayName`, potem
+`HUD_MissingPoints` z 75 − sława.

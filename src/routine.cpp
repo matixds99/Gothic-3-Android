@@ -701,6 +701,51 @@ void World::routineAfterFight(size_t i, const char* why) {
                   " cm from its home; " + (noPlan ? "no plan of the day: walks home; Fix 912)" : "Fix 909)"));
   }
 
+// (Fix 1776) ZS_Talk_Loop (0x10025870) ends in ContinueRoutine (0x100a5ea0), and that calls SelectRoutineDestination
+// (0x100a7050) at once, without the 2160 s of OnProcessRoutine: whoever stands elsewhere than at the point of the hour (its
+// point was occupied, or the hour has changed since) goes there after the talk. At its point, or at one its state picked
+// round it, nothing changes (routineStep goes on, Fix 1424 / 1694). The log names its three points, so one talk shows where
+// the game has a person at which hour
+void World::routineAfterTalk(size_t i) {
+  if(i>=npcs.size()) return;
+  Npc& n = npcs[i];
+  if(!n.e.kind.empty() && n.e.kind!="orc") return;
+  const int rt = routineTime(n.species<0 ? (n.e.kind=="orc" ? 5 : 0) : n.species,hourNow);
+  const int ph = rt==0 ? 2 : rt==2 ? 1 : 0;
+  auto dist = [&](const Float3& p) { return std::hypot(p.x-n.pos.x,p.z-n.pos.z); };
+  const int points = int(n.place[0].ok)+int(n.place[1].ok)+int(n.place[2].ok);
+  const bool free = n.follow==0 && !n.stayed && !n.followHold && !n.partyWaiting && !n.defender && !n.hostile && n.fight==0 && n.flee==0 &&
+                    n.zone==0 && !n.down() && !n.knocked && !n.puppet && !n.off && !n.ally && !n.militia && !n.raider && n.chatWith<0;
+  const Npc::Place* p = n.place[ph].ok ? &n.place[ph] : n.place[0].ok ? &n.place[0] : nullptr;
+  // one with a single point gets no OnProcessRoutine (it stays where the world file put it), but ContinueRoutine sends it to
+  // that point all the same: this one talk moves it, and there it stays (its home from now on)
+  const bool single = points==1;
+  const bool goes = free && p!=nullptr && dist(p->pos)>60.f && (single ? n.rtnPoint<0 : ph!=n.phase || (n.placeTaken && n.rtnPoint<0)) &&
+                    !routineSpotOccupied(n,p->pos);
+  if(onLog) {
+    std::string l = "talk: " + n.e.name + " after the talk (ContinueRoutine 0x100a5ea0, Fix 1776): at " + std::to_string(int(n.pos.x)) + "," +
+                    std::to_string(int(n.pos.y)) + "," + std::to_string(int(n.pos.z)) + ", hour " + std::to_string(int(hourNow)) + ", " + n.task +
+                    (n.rtnSub.empty() ? "" : " / " + n.rtnSub) + ", points:";
+    static const char* name[3] = {"work","rest","sleep"};
+    for(int k=0; k<3; ++k)
+      l += std::string(" ") + name[k] + (n.place[k].ok ? " " + n.place[k].name + " use " + std::to_string(n.place[k].use) + " at " + std::to_string(int(n.place[k].pos.x)) + "," +
+           std::to_string(int(n.place[k].pos.y)) + "," + std::to_string(int(n.place[k].pos.z)) + " (" + std::to_string(int(dist(n.place[k].pos))) + " cm)" : std::string(" none"));
+    onLog(l + "; " + (goes ? "goes to its " + std::string(name[ph]) + " point" : n.placeTaken ? "its point is occupied, stays" : !free ? "not free for its routine" : "stays at its place"));
+    }
+  if(!goes) return;
+  leaveSeat(n);
+  routineReset(n,true);
+  n.rtnTalk = false; n.rtnTalkSub.clear(); n.rtnTalkPoint = -1;
+  n.talkWalk = 0;
+  n.phase = -1;       // planDay takes the point of the hour
+  if(single) {
+    n.home = p->pos; n.homeYaw = p->yaw;
+    n.target = n.home; n.targetYaw = n.homeYaw;
+    n.path.clear(); n.pathT = n.detourT = n.dayStuck = 0; n.dayStuckN = 0;
+    n.walk = 1; n.route = navRoute(n.pos,n.target); n.routeAt = 0;
+    }
+  }
+
 // The main states: which part, at which point
 void World::routineDispatch(Npc& n, bool near) {
   const bool human = n.species==0 || (n.species<0 && n.e.kind.empty());

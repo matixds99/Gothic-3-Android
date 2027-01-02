@@ -441,7 +441,7 @@ struct StoryWalk::Sim {
     if((to==2 || to==7)) if(const auto* d = D.quest(q)) {
       auto fame = [&](const std::string& w, int n, bool up) {
         if(w.empty() || n<=0) return;
-        int& v = st.reput[lower(sideName(w))];
+        int& v = st.fameOf(sideName(w));
         v = up ? std::min(100,v+n) : std::max(0,v-n);
         };
       fame(d->politicalSuccess,d->politicalSuccessAmount,true);
@@ -495,7 +495,7 @@ struct StoryWalk::Sim {
       }
     else if(c=="joinplayer" && lower(l.id1)!="false") know("G3A_Party_"+lower(in.owner));
     else if(c=="setchapter") { know("G3A_Chapter_"+l.id1); R.chapters.push_back(l.id1); }
-    else if(c=="modreputenc" || c=="modreput" || c=="modreputpol") st.reput[lower(l.id1)] += std::atoi(l.id2.c_str());
+    else if(c=="modreputenc" || c=="modreput" || c=="modreputpol") st.fameOf(l.id1) += std::atoi(l.id2.c_str());
     else if(c=="setrevolutionenabled" || c=="setraidenabled") {
       const std::string e = lower(l.entity1);
       if(!e.empty()) { const std::string k = std::string("G3A_Enclave_") + (c=="setraidenabled" ? "raid_" : "revolution_") + e; if(argBool(l.id1)) know(k); else forget(k); }

@@ -124,6 +124,12 @@ struct Height {
     }
   };
 
+// (Fix 1778) the height his body is drawn at: the even one (Height::body), and his feet only when something has put him elsewhere
+// since the walk of this frame (a bed, a chest, a teleport). feetThen: the feet that height was worked out for. Before, the feet
+// were taken whenever the two lay over 60 cm apart - so at the sill of a door over stairs with open treads (62 cm to the ground
+// under them) he was drawn on the ramp in one frame and down at his feet in the next: he blinked out of the picture
+inline float drawnHeight(float body, float feet, float feetThen) { return std::fabs(feet-feetThen)>60.f ? feet : body; }
+
 // (Fix 1729) the distance of the camera. soft: the room with a margin all round, hard: how far it can be without looking into a
 // wall. It goes in and out softly, holds the nearest place of the last 0.7 s (steps, posts going by: before, in at once at each,
 // out again between them), and only a wall takes it in at once

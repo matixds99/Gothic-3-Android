@@ -178,8 +178,7 @@ std::string Viewer::gateFightTown(int npc) {
   }
 
 bool Viewer::hasGateReputation(const std::string& town) const {
-  const auto it = talkState.reput.find(town);
-  return it!=talkState.reput.end() && g3::rules::canPassTownGate(it->second);
+  return g3::rules::canPassTownGate(talkState.fame(town));
   }
 
 int Viewer::guardStatusOf(size_t npc) const {
@@ -884,6 +883,7 @@ void Viewer::guardsUpdate() {
     prof.town += usNow()-g1;
     const bool admitted = hasGateReputation(town);
     if(admitted && st!=0) {
+      if(world->onLog) world->onLog("guard " + who + ": lets the hero in, fame in " + town + " " + std::to_string(talkState.fame(town)) + " (75 asked for, Fix 1775)");
       talkState.nums["guard."+lo] = st = 0;
       talkState.nums.erase("guardlast."+lo);
       }
@@ -1030,10 +1030,8 @@ void Viewer::guardsUpdate() {
         // Fix 940: the PC shows the missing reputation with the guard's refusal (the lines GO_RequiredEnclaveReputation and HUD_MissingPoints
         // of IS_Running_NoEnclaveReputation, as the talk's refusal below): the town, 75, the points the hero lacks
         {
-          const auto rp = talkState.reput.find(town);
-          const int fame = rp==talkState.reput.end() ? 0 : rp->second;
-          std::string townName = world->npcTown(i);
-          if(townName.empty()) townName = town;
+          const int fame = talkState.fame(town);
+          const std::string townName = townTitle(town);
           std::string m1 = text("GO_RequiredEnclaveReputation","Wymagana reputacja w $(name): $(value)");
           if(auto at = m1.find("$(name)"); at!=std::string::npos) m1.replace(at,7,townName);
           if(auto at = m1.find("$(value)"); at!=std::string::npos) m1.replace(at,8,"75");
@@ -1049,7 +1047,7 @@ void Viewer::guardsUpdate() {
         screen = Screen::Dialog;
         world->npcFace(i,heroPos);
         if(world->onLog) world->onLog("guard " + who + ": starts refusal dialogue for " + town +
-                                     " (reputation below 75, warning " + std::to_string(st==0 ? 1 : 2) + ")");
+                                     " (fame " + std::to_string(talkState.fame(town)) + " of 75, Fix 1775; warning " + std::to_string(st==0 ? 1 : 2) + ")");
         return;
         }
       }

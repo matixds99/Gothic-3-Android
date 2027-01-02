@@ -606,6 +606,7 @@ class Viewer final : public Tempest::Window {
     void                     intruderUpdate();
     std::string              heroZoneLogged;
     bool                     hasGateReputation(const std::string& town) const;
+    std::string              townTitle(const std::string& town) const;   // (Fix 1775) the town's name as the game shows it
     int                      guardStatusOf(size_t npc) const;
     void                     rallyGateRaid(const std::string& town, int side);
     void                     guardsUpdate();
@@ -1502,6 +1503,7 @@ class Viewer final : public Tempest::Window {
     bool     onGround  = false;
     float    camEyeY   = 0;       // the height the camera follows (smoothed: steps of stairs do not jolt it)
     float    heroBodyY = 0;       // the height his body is drawn at: stairs as a ramp
+    float    heroFeetThen = 0;    // (Fix 1778) the height of his feet it was worked out for
     // (Fix 1728) the height of both over stairs; the lift of the camera over water (+) or under a beam (-)
     walkview::Height heroHeight;
     int      wallPushLogged = 0;  // (Fix 1737)

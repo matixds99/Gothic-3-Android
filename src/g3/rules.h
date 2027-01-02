@@ -68,6 +68,16 @@ inline float putToGround(float y, float floor, float speed, float forwardMax, fl
 
 inline constexpr bool canPassTownGate(int reputation) { return reputation>=75; }
 
+// (Fix 1775) The key of a fame (the PlayerFame of a town, the PoliticalFame of a side). One town goes by several spellings:
+// the .quest files and the talks say KapDun or Enclave_Lago, the names of the world's files kap_dun or lago. The game has one
+// gCEnclave_PS behind them; here the name without case, '_', blanks and the "Enclave" before it
+inline std::string fameKey(std::string_view name) {
+  std::string k;
+  for(const char c:name) if(c!='_' && c!=' ') k += char(std::tolower(static_cast<unsigned char>(c)));
+  if(k.size()>7 && k.rfind("enclave",0)==0) k.erase(0,7);
+  return k;
+  }
+
 // Prefer subjects near the reticle; distance breaks ties and limits the lock to practical range.
 inline constexpr float kRangedLockRange = 4000.f;
 inline constexpr float rangedLockScore(float facingCos, float distance) {

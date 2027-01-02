@@ -40,6 +40,17 @@ int main() {
   check(g3::rules::canPassTownGate(75),"gate refused the hero at 75 reputation");
   check(g3::rules::canPassTownGate(100),"gate refused the hero at full reputation");
 
+  // Fix 1775: the quests give the fame of "KapDun", the gate guard asks for "kap_dun": one town (the guard always saw 0)
+  {
+    Dialogs::State st;
+    st.fameOf("KapDun") += 40;
+    st.fameOf("kap_dun") += 35;
+    check(st.fame("kap_dun")==75 && st.fame("KapDun")==75 && st.reput.size()==1,"Fix 1775: a town kept its fame under two names");
+    check(g3::rules::fameKey("Enclave_Lago")==g3::rules::fameKey("lago") && g3::rules::fameKey("Mora Sul")==g3::rules::fameKey("MoraSul") &&
+          g3::rules::fameKey("KapDun")!=g3::rules::fameKey("Ardea") && g3::rules::fameKey("Orc")=="orc","Fix 1775: the key of a fame");
+    check(st.fame("Ardea")==0 && st.reput.size()==1,"Fix 1775: asking for a fame made one");
+  }
+
   check(g3::rules::theftWitnessRange(999.f,299.f,0.f),"theft witness accepted inside 10 m");
   check(!g3::rules::theftWitnessRange(1001.f,0.f,0.f),"theft witness not rejected beyond 10 m");
   check(!g3::rules::theftWitnessRange(0.f,301.f,0.f),"theft witness not rejected beyond the height window");

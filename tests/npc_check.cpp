@@ -791,6 +791,21 @@ int main() {
     if(most>0.026f || std::fabs(sum-5.f)>0.05f) { std::fprintf(stderr,"frame time: %g s at most, 100 frames of 50 ms are %g s\n",double(most),double(sum)); return 1; }
   }
   {
+    // Fix 1778: the sill of a door over stairs with open treads: his feet are on the sill in one frame, 64 cm down on the ground
+    // under the treads in the next, the ramp in between: he is drawn on the ramp, no blink down and back. A bed 90 cm up: at once
+    walkview::Height h; h.snap(0.f);
+    float most = 0, last = 0;
+    for(int i=0; i<60; ++i) {
+      const float feet = i%2 ? -64.f : 0.f, line = -0.5f*float(i);
+      h.step(line,false,4.f,i>0 ? (i%2 ? -64.f : 64.f) : 0.f,feet,true,0.02f);
+      const float y = walkview::drawnHeight(h.body(),feet,feet);
+      if(i>0) most = std::max(most,std::fabs(y-last));
+      last = y;
+      }
+    if(most>6.f) { std::fprintf(stderr,"on the stairs he blinks by %g cm in a frame\n",double(most)); return 1; }
+    if(walkview::drawnHeight(last,90.f,0.f)!=90.f) { std::fprintf(stderr,"put into a bed he stays at the old height\n"); return 1; }
+  }
+  {
     // Fix 1729: steps that take the room behind him every 0.16 s: the distance does not pump; a wall takes it in at once
     walkview::Distance d;
     float most = 0, last = d.step(330.f,330.f,0.022f);
