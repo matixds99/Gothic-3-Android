@@ -15,6 +15,9 @@ Zasady:
 - ~~Plusk (Fix 1681): powalone i martwe ciała, stworzenia, wrzucone przedmioty i strzały (`eff_col_arrow_water_01`) wpadają do wody bez rozbryzgu.~~ Fix 1683. Zostało: kręgi nie załamują odbicia w tafli; pociski czarów i ptaki ze stad bez plusku; strzała leci pod wodą bez hamowania, a broń tonie od razu na dno (czy w grze tafla zatrzymuje pocisk, nieodczytane); pliki `VFX_Env_Watersplashes_01` (kafelki deszczu z gry) nieobejrzane.
 - Fale brodzenia (Fix 1680): gra kładzie je 113 + 5 cm nad punktem encji bohatera; czy i jak idą za głębokością wody, nieodczytane (port: na tafli).
 - Stopy na stopniach (Fix 1731): na schodach ciało idzie po pochylni, więc stopa bywa do ok. 20–25 cm nad stopniem albo w nim. Brakuje stawiania stóp (kolano i kostka do wysokości stopnia).
+- Urkrass w magazynie Kap Dun: przyczyna nieznana (czeka na log z Fix 1782 albo próbki `kap_dun`).
+- Strażnik bramy a strefa (Fix 1781): w grze także on reaguje na bohatera w strefie poziomu 2/3 (`AssessPlayerZone` 0x1002fca0 przed gałęzią strażnika w 0x100295f0), u nas tylko pilnuje bramy.
+- NegZony stref przy drogach prowadzących i uciekających (`roadRoute`): strefę przecina się prosto, przeszkody omija dopiero szukanie drogi z bliska.
 - Punkt rutyny „zajęty” (Fix 1776): port patrzy, czy ktoś na nim stoi, gra – czy ma użytkownika (`PSInteraction::GetUser`, `UserCount` kotwicy, `IsFreeDestination` 0x100a9d00). Przechodzień na punkcie wstrzymuje u nas właściciela.
 - Encje wyłączone w pliku świata (`Enabled` = 0, Fix 1676): log z 1.01.2027 ma dwie grupy, przy -75900,3200,38500 i -76600,3600,40500 (wóz, kufle, wiadra, beczki, skrzynie, worki, talerze). Gra ich nie rysuje, dopóki ktoś ich nie włączy: znaleźć w DLL, kto to robi, i dopiero wtedy ukryć.
 - ~~Morze: cienkie jasne kreski (słabsze po Fix 1677) – obejrzeć prawdziwe mapy `G3_Special_Water_01_Normal_01/03/04`.~~ Fix 1679: to fale przyboju z gry, `Normal_04`.

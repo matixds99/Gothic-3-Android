@@ -320,7 +320,12 @@ struct NavShape {
   // TopToleranz / BottomToleranz of both (< 0 not read): gCNavZone_PS::CalcAbsHeightDiffFlagAndPrioFlag (0x101178d0)
   float radius = -1.f, topTol = -1.f, bottomTol = -1.f;
   std::vector<float> radii;
+  // (Fix 1780) gCNavZone_PS LinkInnerArea, LinkInnerTopArea, LinkInnerBottomArea (+0x3c..0x3e; rules.h ZoneBand)
+  bool linkInner = false, linkTop = false, linkBottom = false;
+  bool navZone = false;            // the entity has gCNavZone_PS (told by its properties)
   };
+// Without anyName: the paths (Nav_Path) and every entity with gCNavZone_PS, whatever its name (Fix 1780; before only those named
+// NavZone: 426 of the 2419 zones of the world - most are called Nav_Zone)
 // anyName (Fix 874): every entity with a Point array, not only those named NavZone / Nav_Path (the owned zones kept
 // in the files of the locations, Reddock)
 std::vector<NavShape> loadNavigation(const std::vector<uint8_t>& data, bool anyName = false);

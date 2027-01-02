@@ -541,7 +541,7 @@ class World {
     // the owned room the hero stands in with an owner and a security level of at least min (-1: none)
     long           heroSecuredZone(int min) const;
     float          heroOutsideOwnedZones(int min) const;   // (Fix 1450) cm outside the owned zones (0 inside)
-    std::string    heroTownZone() const;     // Fix 917: the city whose own (outdoor) zone the hero stands in
+    std::string    heroTownZone(long* zone = nullptr) const;     // Fix 917: the city whose own (outdoor) zone the hero stands in (zone: its index)
     // (Fix 1414) whether the town has an AI zone the intruder rule can hold for: GetZoneAttitudeToPlayer (Script_Game.dll
     // 0x1000f410) is 3 (an intruder) only in a zone of SecurityLevel 3 (political fame) or 2 (the town's fame), each below
     // 75; SecurityLevel 1 gives 2, none 1. Vengard has security 1 rooms only - no reputation rule there
@@ -3685,7 +3685,8 @@ class World {
     void                              planDay(Npc& n, float dt, bool near);
     // the navigation of the cities: rooms (zones: the inside of a house, a floor) and the paths between them
     // (doors, stairs); outside the rooms everything is walked straight
-    struct NavRoom { std::vector<Float3> poly; float y = 0, area = 0, minX = 0, maxX = 0, minZ = 0, maxZ = 0; };
+    struct NavRoom { std::vector<Float3> poly; float y = 0, area = 0, minX = 0, maxX = 0, minZ = 0, maxZ = 0;
+                     g3::rules::ZoneBand band; bool indoor = true; };   // (Fix 1780) indoor: gCAIZone_PS Type 1, or none
     struct NavDoor { std::vector<Float3> pts; int a = -1, b = -1;      // a: the room of its first point, b: of its last
                      std::vector<float> radii; };                       // Fix 1161: gCNavPath_PS Radius per point
     // Fix 1161: gCNavigationAdmin::Process (Game.dll 0x10120720) sets OpenStatus of the gCNavPath_PS under each
@@ -3707,6 +3708,7 @@ class World {
       std::vector<Float3> poly; float y = 0, area = 0, minX = 0, maxX = 0, minZ = 0, maxZ = 0;
       int security = 0; std::string ownerGuid, owner, city, name;   // name: of the zone's entity
       int type = 1;                                                    // gCAIZone_PS Type (gEZoneType; 1 indoor)
+      g3::rules::ZoneBand band; std::string guid;                      // (Fix 1780) its heights and Radius (GetZone); its own GUID
       bool unlimited = false;                                          // Fix 934: UnlimitedHeight of the zone's entity (no height limit)
       };
     long             indoorOwnerZoneAt(const Float3& p) const;          // -1: none (Type 1 only)
@@ -3922,7 +3924,8 @@ class World {
       std::vector<std::vector<int>>    next;
       std::vector<std::vector<float>>  cost;      // beside next: the length of the step (< 0: the straight distance)
       bool                             fromXnav = false;   // linked by the waypoints of NavigationMap.xnav
-      struct Zone { std::vector<Float3> poly; float minX, maxX, minZ, maxZ, y; std::vector<int> ends; std::string name; };
+      struct Zone { std::vector<Float3> poly; float minX, maxX, minZ, maxZ, y; std::vector<int> ends; std::string name;
+                                         g3::rules::ZoneBand band; };
       std::vector<Zone>                zones;
       bool                             loaded = false;
       // Fix 1139: the zones and paths as gCNavigationMap knows them (GetZone 0x1012c620): the entity's GUID, its
@@ -3932,6 +3935,7 @@ class World {
       struct Area {
         std::string guid, name; bool path = false, tolRead = false;
         std::vector<Float3> pts; std::vector<float> radii;
+        g3::rules::ZoneBand band;          // (Fix 1780) a zone's
         float radius = -1.f, yLo = 0, yHi = 0, minX = 0, maxX = 0, minZ = 0, maxZ = 0;
         int cluster = -1, portal = -1;     // cluster -1: the area is not in the .xnav
         std::vector<int> negZones, prefPaths;
@@ -3989,6 +3993,7 @@ class World {
     bool                              stepInto(const Npc& n, const Float3& step, const combat::BodyOutline& o, Float3* plane = nullptr) const;
     float                             pushWeight(const Npc& n) const;
     std::set<std::string>             movedOffLogged;
+    std::set<std::string>             dayToldLogged;          // (Fix 1782) whose plan of the day the log has
     std::set<uint32_t>                pushMoved;          // (Fix 1772) log: who was moved all the same
     std::set<uint32_t>                pushStill;          // (Fix 1757) log: who stood against the hero
     bool                              nearHeroBody(const Npc& n) const;

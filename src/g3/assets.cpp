@@ -2409,8 +2409,7 @@ std::vector<g3::NavShape> g3::loadNavigation(const std::vector<uint8_t>& d, bool
     if(at>=2) std::memcpy(&x,d.data()+at-2,2);
     const std::string name = x<S.size() ? S[x] : std::string();
     const bool path = name.find("Nav_Path")!=std::string::npos;
-    if(!path && !anyName && name.find("NavZone")==std::string::npos)
-      continue;
+    const bool byName = path || anyName || name.find("NavZone")!=std::string::npos;
     float m[16];
     std::memcpy(m,d.data()+at+64,64);
     // Point: bTValArray<class bCVector> = u8 1, u32 n, n x float3 (relative to the entity)
@@ -2454,6 +2453,11 @@ std::vector<g3::NavShape> g3::loadNavigation(const std::vector<uint8_t>& d, bool
           if(pr.name=="SecurityLevel" && pr.size==6 && pr.type.find("gESecurityLevel")!=std::string_view::npos) {
             sh.aiZone = true; sh.security = int(pr.enumValue());
             }
+          else if(pr.name.substr(0,9)=="LinkInner" && pr.type=="bool" && pr.size==1) {      // (Fix 1780) gCNavZone_PS only
+            sh.navZone = true;
+            const bool v = pr.data[0]!=0;
+            (pr.name=="LinkInnerArea" ? sh.linkInner : pr.name=="LinkInnerTopArea" ? sh.linkTop : sh.linkBottom) = v;
+            }
           else if(pr.name=="UnlimitedHeight" && pr.type=="bool" && pr.size==1) sh.unlimitedHeight = pr.data[0]!=0;   // Fix 934
           // Fix 1139: the radius and the height tolerances of the zone / path (gCNavigationMap::GetZone 0x1012c620)
           else if((pr.name=="TopToleranz" || pr.name=="BottomToleranz" || (pr.name=="Radius" && !path)) &&
@@ -2477,6 +2481,7 @@ std::vector<g3::NavShape> g3::loadNavigation(const std::vector<uint8_t>& d, bool
             }
           }
         });
+      if(!byName && !sh.navZone) break;
       out.push_back(std::move(sh));
       break;
       }

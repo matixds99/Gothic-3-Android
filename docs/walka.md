@@ -5852,7 +5852,12 @@ inaczej indeks sieci strefy (`gCNavZone_PS` +0x100) / ścieżki (`gCNavPath_PS` 
 najwyższy + `TopToleranz`; `CalcZoneHeights` 0x101179c0) i wielokąta (`Test3DPointInZone` 0x10117180), najmniejszy
 `Radius`; bez strefy – ścieżki (`Test3DPointOnPath` 0x10111ad0: podwójny walec dwóch punktów i ich promieni).
 Domyślne `TopToleranz` / `BottomToleranz` (`Create` 0x10117ee0: `DAT_103080fc`, `DAT_102baea0`) – nieodczytane (brak
-binarki DLL); flagi `LinkInnerArea` / `LinkInnerTopArea` / `LinkInnerBottomArea` (+0x3c..0x3e, domyślnie 0) – port pomija.
+binarki DLL); flagi `LinkInnerArea` / `LinkInnerTopArea` / `LinkInnerBottomArea` (+0x3c..0x3e, domyślnie 0):
+pierwszeństwo dla punktu w paśmie, nad nim i pod nim – strefa z pierwszeństwem jest brana także poza pasmem, a po niej
+tylko inne z pierwszeństwem (od Fix 1780, `rules.h` `ZoneBand` / `ZonePick`, także dla pokoi i stref z właścicielem).
+
+**`FormatSampleName`** (`gCSVMManager`, `Game.dll` 0x1018bb90): z identyfikatora tekstu usuwa `INFO_` i składa
+`INFO_<głos>_<postać>_<klucz>_<język>`. Identyfikator bez `INFO_` daje więc nagranie tak samo (Fix 1779).
 
 **PrefPath** (`RunPreferredPath` 0x101339d0, `gCNavigation_PS::TestPreferredPathUse` 0x1010bcb0 → waga
 1 / (d + `DAT_10308340`), `gCPrefPath_PSObj::TestPreferredPathUse` 0x10140bb0, `FillNextForPreferredPath`

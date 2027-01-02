@@ -423,8 +423,8 @@ Spis sekcji: Walka: śmierć, ogłuszenie, ciosy, wartości · Statusy i ochrony
   - **[zgad]** `OnAnimalSleep` sprawdzane co 0,5 s, pion ± 400 cm; po pobudce z postawą 6 (Panic) port zostawia ucieczkę
     percepcji; reakcja silnika na `AssessTarget(7)` = atak portu;
   - **[nasze]** nowy cel przy zmianie `GetRoutineTime` (jak `planDay` ludzi), nie po 2160 s.
-- **[częściowo]** Strefy nawigacji z GUID są czytane tylko z plików `navzone` / `navpath` / `_nav_`; `.xnav` zna ich
-  więcej (log `navareas … N of its M zones`). Punkt poza znanymi strefami: `CanGoto` wraca do własnego szukania drogi.
+- **[częściowo]** Strefy nawigacji z GUID są czytane tylko z plików `navzone` / `navpath` / `_nav_` (od Fix 1780 wszystkie
+  z `gCNavZone_PS`, nie tylko o nazwie „NavZone”); czy `.xnav` zna jeszcze inne, pokaże log `navareas … N of its M zones`. Punkt poza znanymi strefami: `CanGoto` wraca do własnego szukania drogi.
 - **[częściowo]** Kotwice (`gCAnchor_PS`): `gCInteraction_PS.AnchorPoint` grupuje punkty interakcji rutyny i
   `HaveABreak` rozpoznaje cel z kotwicą. Nadal brak wyboru punktu docelowego kotwicy, `UserCount`/`MaxUsers`,
   wędrówki (typ 1) i patrolu (typ 2); dane gry są rzadkie.
@@ -472,7 +472,7 @@ Spis sekcji: Walka: śmierć, ogłuszenie, ciosy, wartości · Statusy i ochrony
   (`OnEatBody_Perception` wobec innych) i polowanie na inne stworzenia (`AssessTarget` 14 Prey) – zostają silnikowi
   walki portu (tylko wobec bohatera).
 - **[zgad]** Fix 1139: domyślne `TopToleranz` / `BottomToleranz` (gdy plik ich nie ma) = 400 cm (`DAT_103080fc`,
-  `DAT_102baea0` nieodczytane); flagi `LinkInner*` pominięte. Fix 1142: wybór PrefPath i wejście w nią uproszczone
+  `DAT_102baea0` nieodczytane). W plikach z próbek zawsze są. Fix 1142: wybór PrefPath i wejście w nią uproszczone
   (stałe `DAT_10308118/20/28/40/48`, `DAT_10308340` nieodczytane). Fix 1143: rzut na brzegi ujścia ograniczony do
   0,1–0,9 (zgadywane).
 - **[zgad]** Graf dróg z `.xnav` (Fix 514): węzeł połączenia przyczepiany do najbliższego punktu ścieżki z plików
@@ -517,7 +517,8 @@ Spis sekcji: Walka: śmierć, ogłuszenie, ciosy, wartości · Statusy i ochrony
   logu, czy do nich dobiega. **[nasze]**: punkt nieosiągalny dla portu pomijany (gra tego nie ma), droga z `navRoute` / `roadRoute`,
   wyjście najpierw jedną z dwóch bram (życzenie użytkownika, Fix 1688 – nie usuwać), a za bramą bieg do Vengardu i bieganie wokół
   jego bariery magicznej, po zewnętrznej stronie (życzenie użytkownika, Fix 1692/1695, zapasowo miejsce 150 m od bramy: Fix 1702 – nie usuwać; 50 m, 10 m i 4 miejsca – nasze), droga do bram z mapy wyjść (`ardea_exits.cpp`, Fix 1754: pola 50 cm, kwadrat 160 m), ochrona ludzi Ardei, aż ork wyjdzie ze wsi.
-- **[zgad]** (Fix 1314) Reddock nie ma w plikach stref z właścicielem. Obserwowanie (`ZS_ObserveSuspect`) przy cudzej skrzyni robią
+- **[zgad]** (Fix 1314) Reddock nie miało u nas stref z właścicielem (Fix 1780: ma 8, pod nazwą „Nav_Zone”; gdy log potwierdzi, że
+  działają, ta zastępcza reguła może być zbędna). Obserwowanie (`ZS_ObserveSuspect`) przy cudzej skrzyni robią
   ci, którzy widzieliby kradzież (zasięg i widoczność jak przy kradzieży), gdy bohater celuje w skrzynię z 3 m albo przy niej klęczy.
   Na PC tak było (Marlo, Sebastian), ale co to uruchamia w silniku, nie wiadomo. Atakujący czekają, aż bohater odejdzie
   od skrzyni (`ZS_Attack_WaitForDialog`, jak Marlo na PC); warunku z `OnAttack` nie odczytano.
@@ -553,7 +554,7 @@ Spis sekcji: Walka: śmierć, ogłuszenie, ciosy, wartości · Statusy i ochrony
 - **[zgad]** `IsFreeLOS`: postać 180 cm wysokości, oczy 135 cm nad stopami (gra: ¾ wysokości pudła modelu, pudeł nie
   czytamy); promień zatrzymuje tylko statyczny świat (gra: też postacie i rzeczy ruchome).
 - **[zgad]** `GetZone` zna tylko pokoje z właścicielem; inne strefy nawigacji skrypty widzą jako brak (wtedy liczy się
-  linia wzroku). Wysokość pokoju ± 250 cm od średniej wierzchołków.
+  linia wzroku). Wolna strefa mniejsza od strzeżonej daje „brak”, jak w grze (Fix 1780); wysokości też z gry.
 - **[zgad]** Które zestawy właściwości ma postać gry: 14, 21, Damage, EventFilter, 108 zostawione włączone.
 - **[zgad]** `CombatState` = 1 dla walczących z bohaterem.
 - **[zgad]** Fix 1154: komunikat `gCInfo_PS::Give` – łącznik między liczbą a nazwą przedmiotu („N x ”) i kolejność

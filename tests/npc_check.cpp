@@ -886,5 +886,59 @@ int main() {
       return 1;
       }
   }
+  {
+    // (Fix 1779) the recording of a line: FormatSampleName takes INFO_ out, an id without it is a key as it is
+    if(g3::rules::voiceKey("INFO_SKALVERAM350")!="skalveram350" || g3::rules::voiceKey("SKALVERAM351")!="skalveram351") {
+      std::fprintf(stderr,"the key of a recording\n");
+      return 1;
+      }
+  }
+  {
+    // (Fix 1780) a navigation file: a zone is told by its gCNavZone_PS, not by its name; the heights as GetZone takes them.
+    // The two floors of a house: the upper 3940..3946, the lower 3557..3583 (the numbers of Uruk's house)
+    const std::vector<std::string> strings = {"Nav_Zone","Point","bTValArray<class bCVector>","Radius","float","TopToleranz","BottomToleranz",
+                                              "LinkInnerArea","bool","LinkInnerTopArea","LinkInnerBottomArea","Stone"};
+    std::vector<uint8_t> d(14);
+    std::memcpy(d.data(),"GENOMFLE",8);
+    auto fl = [](float v) { std::vector<uint8_t> o; append(o,v); return o; };
+    auto entity = [&](uint16_t name, float lo, float hi, float radius, bool zone, uint8_t below) {
+      append(d,name);
+      for(int k=0; k<2; ++k)
+        for(int i=0; i<16; ++i) append(d,i%5==0 ? 1.f : 0.f);
+      std::vector<uint8_t> pts = {1};
+      append(pts,uint32_t(4));
+      for(float v:{0.f,lo,0.f, 1000.f,hi,0.f, 1000.f,lo,1000.f, 0.f,hi,1000.f}) append(pts,v);
+      append(d,uint16_t(0x1e)); append(d,uint32_t(zone ? 7 : 1));
+      property(d,1,2,pts);
+      if(!zone) return;
+      property(d,3,4,fl(radius)); property(d,5,4,fl(150)); property(d,6,4,fl(100));
+      property(d,7,8,{0}); property(d,9,8,{0}); property(d,10,8,{below});
+      };
+    entity(0,3940,3946,814,true,0);
+    entity(0,3557,3583,798,true,0);
+    entity(11,0,10,1,false,0);
+    entity(0,5000,5000,500,true,1);
+    const uint32_t table = uint32_t(d.size());
+    std::memcpy(d.data()+10,&table,4);
+    append(d,uint32_t(0xDEADBEEF)); append(d,uint8_t(1)); append(d,uint32_t(strings.size()));
+    for(auto& t:strings) { append(d,uint16_t(t.size())); d.insert(d.end(),t.begin(),t.end()); }
+    const auto zones = g3::loadNavigation(d);
+    if(zones.size()!=3 || zones[1].radius!=798.f || zones[1].topTol!=150.f || !zones[2].linkBottom || zones[0].linkBottom) {
+      std::fprintf(stderr,"navigation zones: %zu read\n",zones.size());
+      return 1;
+      }
+    auto at = [&](float y, size_t n) {
+      g3::rules::ZonePick pick;
+      for(size_t i=0; i<n; ++i)
+        if(const auto b = g3::rules::zoneBand(zones[i]); pick.takes(b,y)) pick.take(long(i),b,y);
+      return pick.best;
+      };
+    // the floor of the house is the lower zone, the one above the upper; between and above them none; the zone linked downward
+    // (LinkInnerBottomArea) takes the points under it before the others
+    if(at(3557,2)!=1 || at(3943,2)!=0 || at(3780,2)!=-1 || at(4200,2)!=-1 || at(3557,3)!=2 || at(5300,3)!=-1) {
+      std::fprintf(stderr,"the heights of the zones\n");
+      return 1;
+      }
+  }
   return 0;
   }

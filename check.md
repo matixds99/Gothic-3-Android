@@ -32,12 +32,17 @@ Zasady:
   (`caught` przy zwykłej grze to błąd do zgłoszenia, z miejscem).
 - Wyłączenia gry 1.01.2027 o 22:16 i 22:19: w logu z 22:19+ system podaje dwa razy `SIGNALED (2), status 11` (błąd pamięci), a strażnik awarii `between frames`. Miejsce nieznane. Potrzebny
   `Gothic3Android/Gothic3-log-poprzedni.txt` wysłany zaraz po takim wyłączeniu, przed następnym uruchomieniem więcej niż raz.
-- Fix 1775 (test przechodzi, w grze nie sprawdzone): wczytać zapis z reputacją w Kap Dun i podejść do Tangacha przed domem Uruka. Od 75 wpuszcza (`guard Tangach: lets the hero in, fame in kap_dun N`), poniżej mówi, ile
+- Fix 1780–1781 (testy przechodzą, w grze nie sprawdzone): z reputacją poniżej 75 obejść Tangacha łukiem – odzywa się (`guard Tangach: the hero goes round him`), a w domu Uruka ktoś każe wyjść (`zone: the hero is in kap_dun/Nav_Zone …
+  security 2`, `ZS_ReactToZone`). Po zmianie stref (wszystkie, nie 426) obejrzeć też: chodzenie NPC przez drzwi w Varancie, Nordmarze, Okarze i Reddock (`day: … stuck`), reakcje w Reddock, Bakaresh, Ishtar i Silden,
+  czy prowadzący (Gorn, Diego) i uciekający orkowie idą jak dotąd. Log: `navareas …` (powinno być ponad 2300 stref), `owned rooms of …`, `navigation of …`.
+- Fix 1782 (kompiluje się): podejść do Urkrassa w magazynie w dzień i po 20:00. Log: `day: Urkrass stands at …` – trzy miejsca z użyciem i stanem. Od tego zależy, czy brakuje mu rutyny, czy miejsce jest zajęte.
+- Fix 1775 (test przechodzi, w grze nie sprawdzone; w logu z 2.01 `fame 0 of 75` zgodne z zapisem): wczytać zapis z reputacją w Kap Dun i podejść do Tangacha przed domem Uruka. Od 75 wpuszcza (`guard Tangach: lets the hero in, fame in kap_dun N`), poniżej mówi, ile
   naprawdę brakuje, i pokazuje „Kap Dun”. Osobno: przy reputacji poniżej 75 obejść go i wejść do środka – ludzie w domu (strefa `SecurityLevel` 2) powinni zareagować `ZS_ReactToZone`.
 - Fix 1776 (kompiluje się, w grze nie sprawdzone): porozmawiać z Urkrassem w dzień i po 20:00, zostać chwilę w pobliżu. Log: `talk: Urkrass after the talk (ContinueRoutine …)` z punktami work/rest/sleep. Jeśli żaden nie
   leży w wejściu do magazynu, przyczyna jest gdzie indziej (próbki `kap_dun`). Porównanie z PC: gdzie stoi przed rozmową i po niej, o której godzinie.
 - Fix 1778: próg domu ze schodkami w Kap Dun (nagranie 2.01): czy bohater już nie miga. Log: `walk: on stairs at … his feet are … cm under the ramp`.
-- Fix 1777: rozmowa z Jensem (myśliwy przy wejściu do Kap Dun). Log: `say Jens/… recording none (…)` – czy nagrania są puste, w innym formacie, czy nie ma ich po polsku.
+- ~~Fix 1777: rozmowa z Jensem (myśliwy przy wejściu do Kap Dun). Log: `say Jens/… recording none (…)` – czy nagrania są puste, w innym formacie, czy nie ma ich po polsku.~~ Wynik: kwestie bez `INFO_` w identyfikatorze (Fix 1779).
+- Fix 1779 (test przechodzi, w grze nie sprawdzone): rozmowa z Jensem od początku do końca: każda kwestia ma głos. Log: `say Jens/… SKALVERAM351 … recording info_…`.
 - Fix 1774 (kompiluje się, w grze nie sprawdzone): podejść z Harekiem do Gamala w Kap Dun: Gamal sam zaczyna rozmowę i go odbiera, okno Hareka się nie otwiera. Log: `Harek of the hero's party listens
   to the talk with Gamal`, potem `talk with Gamal`.
 - Fix 1773 (kompiluje się, w grze nie sprawdzone): najazd na Ardeę i walka obok Gorna. Cios w Hamlara z bliska: najpierw ostrzeżenie, drugi w ciągu 10 s – walka; po niej `… against the hero over: …`.

@@ -171,6 +171,7 @@ void World::resolvePlaces(const std::string& city) {
             }
           z.area = std::fabs(z.area)*0.5f;
           z.security = sh.security; z.ownerGuid = sh.owner; z.city = city; z.name = sh.name; z.type = sh.zoneType; z.unlimited = sh.unlimitedHeight;
+          z.band = g3::rules::zoneBand(sh); z.guid = sh.guid;
           ownerZones.push_back(std::move(z));
           }
         NavRoom r;
@@ -187,6 +188,8 @@ void World::resolvePlaces(const std::string& city) {
         r.y /= float(r.poly.size());
         r.minX = r.maxX = r.poly[0].x; r.minZ = r.maxZ = r.poly[0].z;
         for(auto& p:r.poly) { r.minX = std::min(r.minX,p.x); r.maxX = std::max(r.maxX,p.x); r.minZ = std::min(r.minZ,p.z); r.maxZ = std::max(r.maxZ,p.z); }
+        r.band = g3::rules::zoneBand(sh);
+        r.indoor = !sh.aiZone || sh.zoneType==1;
         navRooms.push_back(std::move(r));
         }
       }
@@ -433,6 +436,27 @@ void World::planDay(Npc& n, float dt, bool near) {
       n.walk = 1; n.route = navRoute(n.pos,n.target); n.routeAt = 0;
       if(near && onLog) onLog("routine: " + n.e.name + " loaded " + std::to_string(int(std::hypot(hx,hz))) + " cm from its place: walks home (Fix 1647)");
       }
+    }
+  // (Fix 1782) the plan of each person the hero comes near to, once: one planned far from him (before he came) wrote nothing, so
+  // why Urkrass stands in his store could not be told from the log
+  if(near && onLog && dayToldLogged.insert(n.e.name).second) {
+    static const char* part[3] = {"work","rest","sleep"};
+    std::string t;
+    for(int k=0; k<3; ++k) {
+      const auto& p = n.place[k];
+      t += std::string(k==0 ? " " : "; ") + part[k] + " ";
+      if(!p.ok) { t += "none (" + std::to_string(n.e.points[k].size()) + " in the file)"; continue; }
+      const char* act = nullptr;
+      std::string sub;
+      const std::string state = routineTask(n.e.kind,p.use,sub,act);
+      t += p.name + " use " + std::to_string(p.use) + " -> " + state + (sub.empty() ? "" : "/" + sub) + " at " + std::to_string(int(p.pos.x)) + "," +
+           std::to_string(int(p.pos.y)) + "," + std::to_string(int(p.pos.z)) + (n.e.points[k].size()>1 ? " (1 of " + std::to_string(n.e.points[k].size()) + ")" : "");
+      }
+    onLog("day: " + n.e.name + " stands at " + std::to_string(int(n.pos.x)) + "," + std::to_string(int(n.pos.y)) + "," + std::to_string(int(n.pos.z)) +
+          ", task " + n.task + ", its hour " + part[ph] + ", taken up " + (n.phase>=0 && n.phase<3 ? part[n.phase] : "none") + ", routine #" +
+          std::to_string(n.routine) + " of " + std::to_string(n.e.points[0].size()) + (noPlan ? ", fewer than two points: no plan" : "") +
+          (n.placeTaken ? ", its point occupied: waits" : "") + (n.stayed ? ", kept there by the story" : "") + (n.follow!=0 ? ", follows" : "") +
+          ", home " + std::to_string(int(n.home.x)) + "," + std::to_string(int(n.home.z)) + ":" + t + " (Fix 1782)");
     }
   if(noPlan && n.walk!=1)
     return;

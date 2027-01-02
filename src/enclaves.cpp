@@ -645,6 +645,7 @@ void World::cellOwnerZones(const std::vector<uint8_t>& data, int64_t key) {
       }
     z.area = std::fabs(z.area)*0.5f;
     z.security = sh.security; z.ownerGuid = sh.owner; z.name = sh.name; z.type = sh.zoneType; z.unlimited = sh.unlimitedHeight;
+    z.band = g3::rules::zoneBand(sh); z.guid = sh.guid;
     // the owner: a town (the GUIDs of the enclaves) or a person (by its own ID in the files of the people)
     if(auto it = enclaveByGuid_.find(sh.owner); it!=enclaveByGuid_.end()) z.owner = it->second;
     else if(auto c = cellZoneOwners_.find(sh.owner); c!=cellZoneOwners_.end()) z.owner = c->second;
@@ -721,7 +722,7 @@ bool World::inTownGuardedZone(const std::string& city, const Float3& p) const {
   return false;
   }
 
-std::string World::heroTownZone() const {
+std::string World::heroTownZone(long* zone) const {
   long best = -1;
   for(size_t i=0; i<ownerZones.size(); ++i) {
     const auto& r = ownerZones[i];
@@ -734,5 +735,6 @@ std::string World::heroTownZone() const {
       }
     if(in && (best<0 || r.area>ownerZones[size_t(best)].area)) best = long(i);
     }
+  if(zone!=nullptr) *zone = best;
   return best<0 ? std::string() : ownerZones[size_t(best)].city;
   }

@@ -181,6 +181,21 @@ bool Viewer::hasGateReputation(const std::string& town) const {
   return g3::rules::canPassTownGate(talkState.fame(town));
   }
 
+int Viewer::zoneAttitude(int security, const std::string& town) const {
+  if(security==3) {
+    // PSPlayerMemory::GetPoliticalFame of the town's PoliticalAlignment (as host.enclaveAlignment / politicalFame)
+    int align = 1;
+    if(auto it = enclaveAlign.find(g3::lowerName(town)); it!=enclaveAlign.end()) align = it->second;
+    else if(const auto* d = world->enclaveData(town); d && d->alignment>=0) align = d->alignment;
+    static const char* key[7] = {"","orc","nrd","reb","mid","ass","nom"};
+    long fame = 0;
+    if(align>=1 && align<=6) if(auto it = talkState.reput.find(key[align]); it!=talkState.reput.end()) fame = long(it->second);
+    return fame<75 ? 3 : 1;
+    }
+  if(security==2) return talkState.fame(town)<75 ? 3 : 1;      // PSEnclave PlayerFame (as host.enclaveFame: the reputation of the town)
+  return security==1 ? 2 : 1;
+  }
+
 int Viewer::guardStatusOf(size_t npc) const {
   if(world==nullptr) return 3;
   auto it = talkState.nums.find("guard." + g3::lowerName(world->npcEntity(npc)));
@@ -928,6 +943,11 @@ void Viewer::guardsUpdate() {
         world->onLog("guard " + who + ": watches the hero coming (" + std::to_string(int(dHero)) + " cm; speaks at 200 cm - ours, Fix 1451-1452)");
       }
     else if(dHero>=kGuardWatch+100.f) guardWatchLogged.erase(lo);
+    // (Fix 1781) the DLL's guard speaks at 500 cm, so nobody passes him unwarned; ours speaks at 2 m (the user's wish), and the hero
+    // going round him in an arc of 3-4 m was Behind without a word (the log: 356 cm). One who was before the guard when he was 5 m
+    // away and now goes past him, or on past the first warning, is spoken to from as far as the DLL does
+    if(dHero>=500.f) { if(dist(np,gp)<=dGP) guardOuter.insert(lo); else guardOuter.erase(lo); }
+    bool slipsPast = false;
     if(dHero<500.f) {
       // Fix 916: Behind also at a town gate (PC: leaving through the gate, the guard no longer speaks - only in front of it)
       // Fix 1009 [zgad]: the hero on the town's side of the guard point (nearer the town's middle - the mean place of
@@ -957,7 +977,17 @@ void Viewer::guardsUpdate() {
                        std::to_string(int(std::sqrt(hx*hx+hz*hz))) + " cm from the middle of " + (byZone ? "its guarded zones" : "its people") +
                        ", the guard point " + std::to_string(int(std::sqrt(gx*gx+gz*gz))) + " cm (Fix 1415)");
         }
-      if(st==0 && (dist(np,gp)>dGP || fromInside)) {
+      if(!admitted && !fromInside) {
+        const auto gl = talkState.nums.find("guardlast."+lo);
+        slipsPast = (st==0 && dist(np,gp)>dGP && guardOuter.count(lo)) ||
+                    (st==1 && gl!=talkState.nums.end() && dGP<float(gl->second)-80.f);
+        if(slipsPast && st==0) guardOuter.erase(lo);      // one try: nothing said (no warning in the data), Behind as before
+        if(slipsPast && world->onLog && gateSideLogged.insert(lo+"/slip"+std::to_string(st)+"/"+std::to_string(now/20000)).second)
+          world->onLog("guard " + who + ": the hero goes round him, " + std::to_string(int(dHero)) + " cm, " + std::to_string(int(dGP)) +
+                       " cm from the guard point (the guard " + std::to_string(int(dist(np,gp))) + "), " + (st==0 ? "not warned" : "warned once") +
+                       ": spoken to (Fix 1781)");
+        }
+      if(st==0 && !slipsPast && (dist(np,gp)>dGP || fromInside)) {
         st = talkState.nums["guard."+lo] = 4;
         if(!town.empty() && !admitted && town!="kap_dun") {
           if(world->townHasGuardedZone(town)) { intruderTowns.insert(town); intruderGate[town] = gp; intruderGateD[town] = dGP; }   // Fix 1010 / 1417
@@ -969,7 +999,7 @@ void Viewer::guardsUpdate() {
         }
       talkState.place = world->cityAt(np);
       guardContext(i,who);
-      if(dHero>=kGuardSpeak) continue;   // (Fix 1451) [nasze] it speaks at 2 m (watching till then)
+      if(dHero>=kGuardSpeak && !slipsPast) continue;   // (Fix 1451) [nasze] it speaks at 2 m (watching till then)
       if(const g3::Info* in = D.important(who,talkState,items); in!=nullptr && in->cond!=50 && in->cond!=51) {
         uint64_t& at = guardTalkAt[lo+"/"+in->name];
         if(at==0 || now-at>=20000) {
@@ -1071,8 +1101,12 @@ void Viewer::guardsUpdate() {
 void Viewer::intruderUpdate() {
   const uint64_t now = Application::tickCount();
   // Fix 917: the hero in the town's own zone (the polygon of the town's outdoor zone) without the reputation and without a raid
-  std::string inTown = world->heroTownZone();
-  if(!inTown.empty() && !intruderTowns.count(inTown) && !hasGateReputation(inTown) && !world->heroKnockedOut()) {
+  long inZone = -1;
+  std::string inTown = world->heroTownZone(&inZone);
+  // (Fix 1780) a zone of SecurityLevel 3 (Ishtar, the inner Faring) asks for the fame with the town's side (0x1000f410), not with
+  // the town: enough of it is no intruder either
+  const bool zoneAdmits = inZone>=0 && zoneAttitude(world->ownerZone(size_t(inZone))->security,inTown)!=3;
+  if(!inTown.empty() && !intruderTowns.count(inTown) && !hasGateReputation(inTown) && !zoneAdmits && !world->heroKnockedOut()) {
     const auto es = talkState.nums.find("enclavestatus."+inTown);
     if(es==talkState.nums.end() || es->second!=1) intruderTowns.insert(inTown);
     }
@@ -1106,7 +1140,7 @@ void Viewer::intruderUpdate() {
         left = !inside && dx*dx+dz*dz > kLeaveGate*kLeaveGate && std::sqrt(dx*dx+dz*dz) > atFlag+500.f;
         }
       }
-    if(left || hasGateReputation(town) || (es!=talkState.nums.end() && es->second==1) || world->heroKnockedOut()) {
+    if(left || hasGateReputation(town) || (inTown==town && zoneAdmits) || (es!=talkState.nums.end() && es->second==1) || world->heroKnockedOut()) {
       if(world->onLog) world->onLog("intruder: " + town + ": " + (left ? "the hero left the town's zone" : "no longer an intruder (reputation, raid or the hero down)") + " (Fix 915)");
       intruderSince.erase(town);
       intruderGate.erase(town);

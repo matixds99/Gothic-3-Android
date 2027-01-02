@@ -13177,22 +13177,7 @@ void Viewer::scriptSelfTest() {
         }
       const long boss = world->npcByEntity(oz->owner);
       const std::string town = world->npcEnclave(size_t(boss));
-      int attitude = 1;
-      if(oz->security==3) {
-        // PSPlayerMemory::GetPoliticalFame of the town's PoliticalAlignment (as host.enclaveAlignment / politicalFame)
-        int align = 1;
-        if(auto it = enclaveAlign.find(g3::lowerName(town)); it!=enclaveAlign.end()) align = it->second;
-        else if(const auto* d = world->enclaveData(town); d && d->alignment>=0) align = d->alignment;
-        static const char* key[7] = {"","orc","nrd","reb","mid","ass","nom"};
-        long fame = 0;
-        if(align>=1 && align<=6) if(auto it = talkState.reput.find(key[align]); it!=talkState.reput.end()) fame = long(it->second);
-        attitude = fame<75 ? 3 : 1;
-        }
-      else if(oz->security==2) {
-        // PSEnclave PlayerFame (as host.enclaveFame: the reputation of the town)
-        attitude = talkState.fame(town)<75 ? 3 : 1;
-        }
-      else if(oz->security==1) attitude = 2;
+      const int attitude = zoneAttitude(oz->security,town);
       if(world->onLog)
         world->onLog("fight: " + world->npcEntity(n) + ": " + why + ", the zone " + oz->name + " of " + oz->owner + " (" + town +
                      ", security " + std::to_string(oz->security) + "): GetZoneAttitudeToPlayer " + std::to_string(attitude) +
@@ -14990,9 +14975,15 @@ void Viewer::talkNext() {
       talk.dur   = std::clamp(float(txt.size())*0.065f,1.8f,9.f);
       std::string voiceFile;     // (Fix 1394) the log
       std::string voiceWhy;      // (Fix 1777) why there is none
-      if(sound && g3::lowerName(l.text).rfind("info_",0)==0) {
-        const std::string want = "_" + g3::lowerName(l.text.substr(5)) + "_" + g3::lowerName(world->gameLanguage()) + ".ogg";
-        for(auto& f:world->findFiles(want)) {
+      // (Fix 1779) a line whose id has no INFO_ too (rules.h voiceKey: Jens' talks, SKALVERAM351); of several files of the key
+      // the one of the speaker first (the key of an id without it can be another person's as well)
+      if(sound) {
+        const std::string want = "_" + g3::rules::voiceKey(l.text) + "_" + g3::lowerName(world->gameLanguage()) + ".ogg";
+        auto files = world->findFiles(want);
+        const std::string by = "_" + g3::lowerName(lowerEq(l.entity1,"player") ? std::string("PC_Hero") :
+                                                   lowerEq(l.entity1,"npc") || l.entity1.empty() ? talk.owner : l.entity1) + "_";
+        std::stable_partition(files.begin(),files.end(),[&](const std::string& f) { return f.find(by)!=std::string::npos; });
+        for(auto& f:files) {
           if(!f.ends_with(want))
             continue;
           try {
@@ -15025,7 +15016,7 @@ void Viewer::talkNext() {
           }
         if(voiceFile.empty() && voiceWhy.empty()) {
           // (Fix 1777) no file of this language: whether the game has the line in another one at all
-          const auto others = world->findFiles("_" + g3::lowerName(l.text.substr(5)) + "_");
+          const auto others = world->findFiles("_" + g3::rules::voiceKey(l.text) + "_");
           voiceWhy = "no file *" + want + "; files of the line in other languages: " + std::to_string(others.size()) + (others.empty() ? "" : ", e.g. " + others.front());
           }
         }
@@ -15033,14 +15024,14 @@ void Viewer::talkNext() {
       if(world->onLog)
         world->onLog("say " + talk.owner + "/" + in.name + " " + l.command + " [" + l.entity1 + (l.entity2.empty() ? "" : " -> " + l.entity2) + "] " + l.text +
                      ": shown as '" + talk.speaker + "', " + (lowerEq(l.entity1,"player") ? "the hero's mouth" : "the person's mouth") +
-                     ", recording " + (voiceFile.empty() ? "none (" + (voiceWhy.empty() ? std::string("sound off or not an INFO line") : voiceWhy) + ", Fix 1777)" : voiceFile) + " (Fix 1394)");
+                     ", recording " + (voiceFile.empty() ? "none (" + (voiceWhy.empty() ? std::string("sound off") : voiceWhy) + ", Fix 1777)" : voiceFile) + " (Fix 1394)");
       // the mouth of the person (its own lines only): the movement of the line (.xlip of the game), else a made up
       // one as long as the line
       const bool byHero = lowerEq(l.entity1,"player");
       if(byHero || lowerEq(l.entity1,"npc") || l.entity1.empty() || g3::lowerName(l.entity1)==g3::lowerName(talk.owner)) {
         std::vector<std::pair<float,int>> keys;
-        if(g3::lowerName(l.text).rfind("info_",0)==0) {
-          const std::string want = "_" + g3::lowerName(l.text.substr(5)) + "_" + g3::lowerName(world->gameLanguage()) + ".xlip";
+        if(!l.text.empty()) {             // (Fix 1779) with or without INFO_
+          const std::string want = "_" + g3::rules::voiceKey(l.text) + "_" + g3::lowerName(world->gameLanguage()) + ".xlip";
           for(auto& f:world->findFiles(want))
             if(f.ends_with(want)) { keys = g3::loadLipSync(world->readFile(f)); break; }
           }
@@ -15515,8 +15506,8 @@ void Viewer::commentUpdate(float dt) {
       const std::string txt = l.text.empty() ? std::string() : world->gameText(l.text);
       if(txt.empty()) continue;
       c.dur = std::clamp(float(txt.size())*0.065f,1.8f,9.f);
-      if(sound && g3::lowerName(l.text).rfind("info_",0)==0) {
-        const std::string want = "_" + g3::lowerName(l.text.substr(5)) + "_" + g3::lowerName(world->gameLanguage()) + ".ogg";
+      if(sound) {                         // (Fix 1779) with or without INFO_
+        const std::string want = "_" + g3::rules::voiceKey(l.text) + "_" + g3::lowerName(world->gameLanguage()) + ".ogg";
         for(auto& f:world->findFiles(want)) {
           if(!f.ends_with(want)) continue;
           try {
@@ -15529,8 +15520,8 @@ void Viewer::commentUpdate(float dt) {
         }
       if(g3::lowerName(l.entity1)!="player") {
         std::vector<std::pair<float,int>> keys;
-        if(g3::lowerName(l.text).rfind("info_",0)==0) {
-          const std::string want = "_" + g3::lowerName(l.text.substr(5)) + "_" + g3::lowerName(world->gameLanguage()) + ".xlip";
+        if(!l.text.empty()) {             // (Fix 1779) with or without INFO_
+          const std::string want = "_" + g3::rules::voiceKey(l.text) + "_" + g3::lowerName(world->gameLanguage()) + ".xlip";
           for(auto& f:world->findFiles(want)) if(f.ends_with(want)) { keys = g3::loadLipSync(world->readFile(f)); break; }
           }
         world->npcSpeak(c.npc,std::move(keys),true,true);   // (Fix 1045) a line of a talk the scripts play

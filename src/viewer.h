@@ -606,6 +606,9 @@ class Viewer final : public Tempest::Window {
     void                     intruderUpdate();
     std::string              heroZoneLogged;
     bool                     hasGateReputation(const std::string& town) const;
+    // GetZoneAttitudeToPlayer (Script_Game.dll 0x1000f410) of a zone with this SecurityLevel owned by this town: 3 an intruder
+    int                      zoneAttitude(int security, const std::string& town) const;
+    std::set<std::string>    guardOuter;                 // (Fix 1781) gate guards the hero was last seen before (not past) from 5 m and more
     std::string              townTitle(const std::string& town) const;   // (Fix 1775) the town's name as the game shows it
     int                      guardStatusOf(size_t npc) const;
     void                     rallyGateRaid(const std::string& town, int side);

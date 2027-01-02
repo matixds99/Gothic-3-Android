@@ -6960,23 +6960,23 @@ std::string World::cityAt(const Float3& p) const {
   return best;
   }
 
-// Entity::GetIndoorOwnerZone: the owned room the point stands in (gCNavigationAdmin::GetZone: inside its polygon;
-// the height: within 250 cm of the mean height of its points, as navRoomOf - GUESSED, the tolerance of GetZone not
-// read); the smallest when they overlap
+// Entity::GetIndoorOwnerZone (Script.dll 0x10019510): of all the zones at the point (gCNavigationAdmin::GetZone with the lists)
+// the first indoor one (Type 1) with an owner and a SecurityLevel. The heights as the game's (rules.h ZoneBand, Fix 1780; before
+// 250 cm from the mean of its points, a guess); which is the first is not known: the one of the smallest Radius, as GetZone
 long World::indoorOwnerZoneAt(const Float3& p) const {
-  long best = -1;
+  g3::rules::ZonePick pick;
   for(size_t i=0; i<ownerZones.size(); ++i) {
     const auto& r = ownerZones[i];
     if(r.type!=1) continue;
-    if(p.x<r.minX || p.x>r.maxX || p.z<r.minZ || p.z>r.maxZ || std::fabs(p.y-r.y)>250.f) continue;
+    if(p.x<r.minX || p.x>r.maxX || p.z<r.minZ || p.z>r.maxZ || !pick.takes(r.band,p.y)) continue;
     bool in = false;
     for(size_t a=0, b=r.poly.size()-1; a<r.poly.size(); b=a++) {
       const auto& A = r.poly[a]; const auto& B = r.poly[b];
       if((A.z>p.z)!=(B.z>p.z) && p.x<(B.x-A.x)*(p.z-A.z)/(B.z-A.z)+A.x) in = !in;
       }
-    if(in && (best<0 || r.area<ownerZones[size_t(best)].area)) best = long(i);
+    if(in) pick.take(long(i),r.band,p.y);
     }
-  return best;
+  return pick.best;
   }
 
 // Fix 622: the owned zones in navigation files no town's name matches (Reddock: "navigation of reddock: 0 rooms" in
@@ -7022,6 +7022,7 @@ void World::ownerZonesOutside() {
         }
       z.area = std::fabs(z.area)*0.5f;
       z.security = sh.security; z.ownerGuid = sh.owner; z.name = sh.name; z.type = sh.zoneType; z.unlimited = sh.unlimitedHeight;
+      z.band = g3::rules::zoneBand(sh); z.guid = sh.guid;
       ownerZones.push_back(std::move(z));
       ++perFile[f];
       }
@@ -7062,7 +7063,7 @@ void World::ownerZonesOutside() {
   }
 
 // The navigation zones (gCNavZone_PS of all navigation files): by the name of its entity, and the smallest one a
-// point stands in (the height: within 400 cm of the mean of its points - GUESSED, as the other zone tests)
+// point stands in (the heights and the smallest Radius as GetZone, rules.h ZoneBand / ZonePick, Fix 1780)
 long World::navZoneNamed(const std::string& name) {
   loadRoads();
   const std::string n = g3::lowerName(name);
@@ -7072,19 +7073,18 @@ long World::navZoneNamed(const std::string& name) {
 
 long World::navZoneAt(const Float3& p) {
   loadRoads();
-  long best = -1; float bestA = 0;
+  g3::rules::ZonePick pick;
   for(size_t i=0; i<roads.zones.size(); ++i) {
     const auto& z = roads.zones[i];
-    if(p.x<z.minX || p.x>z.maxX || p.z<z.minZ || p.z>z.maxZ || std::fabs(p.y-z.y)>400.f) continue;
+    if(p.x<z.minX || p.x>z.maxX || p.z<z.minZ || p.z>z.maxZ || !pick.takes(z.band,p.y)) continue;
     bool in = false;
     for(size_t a=0, b=z.poly.size()-1; a<z.poly.size(); b=a++) {
       const auto& A = z.poly[a]; const auto& B = z.poly[b];
       if((A.z>p.z)!=(B.z>p.z) && p.x<(B.x-A.x)*(p.z-A.z)/(B.z-A.z)+A.x) in = !in;
       }
-    const float ar = (z.maxX-z.minX)*(z.maxZ-z.minZ);
-    if(in && (best<0 || ar<bestA)) { best = long(i); bestA = ar; }
+    if(in) pick.take(long(i),z.band,p.y);
     }
-  return best;
+  return pick.best;
   }
 
 Float3 World::navZoneCentre(long i) const {
@@ -7100,20 +7100,31 @@ std::string World::navZoneName(long i) const {
   }
 
 // Entity::GetZone (Script.dll 0x10019410, gCNavigationAdmin::GetZone) as far as the port knows the zones: the owned
-// zone of any Type the point stands in (the smallest when they overlap); the height as above (GUESSED)
+// zone of any Type the point stands in (rules.h ZoneBand / ZonePick, Fix 1780: before 250 cm from the mean height, so the floor
+// of Uruk's house counted as no zone). When a smaller zone without an owner or a SecurityLevel lies there, GetZone gives that one:
+// no owned zone (a free yard in a guarded town)
 long World::ownerZoneAt(const Float3& p) const {
-  long best = -1;
+  g3::rules::ZonePick pick;
   for(size_t i=0; i<ownerZones.size(); ++i) {
     const auto& r = ownerZones[i];
-    if(p.x<r.minX || p.x>r.maxX || p.z<r.minZ || p.z>r.maxZ || (!r.unlimited && std::fabs(p.y-r.y)>250.f)) continue;
+    if(p.x<r.minX || p.x>r.maxX || p.z<r.minZ || p.z>r.maxZ || !pick.takes(r.band,p.y)) continue;
     bool in = false;
     for(size_t a=0, b=r.poly.size()-1; a<r.poly.size(); b=a++) {
       const auto& A = r.poly[a]; const auto& B = r.poly[b];
       if((A.z>p.z)!=(B.z>p.z) && p.x<(B.x-A.x)*(p.z-A.z)/(B.z-A.z)+A.x) in = !in;
       }
-    if(in && (best<0 || r.area<ownerZones[size_t(best)].area)) best = long(i);
+    if(in) pick.take(long(i),r.band,p.y);
     }
-  return best;
+  if(pick.best>=0)
+    if(const long a = navGetZone(p); a>=0 && !roads.areas[size_t(a)].path) {
+      const auto& ar = roads.areas[size_t(a)];
+      const bool stronger = ar.band.prio(p.y) && !pick.prio;
+      if(ar.guid!=ownerZones[size_t(pick.best)].guid && (stronger || (ar.band.prio(p.y)==pick.prio && ar.band.radius<pick.radius))) {
+        for(const auto& o:ownerZones) if(!o.guid.empty() && o.guid==ar.guid) return pick.best;
+        return -1;
+        }
+      }
+  return pick.best;
   }
 
 // (Fix 1713, ours: the player's wish - the wisp leaves the houses and what has an owner) whose is a thing lying at p. The game itself
@@ -7128,9 +7139,11 @@ std::string World::ownedPlace(const Float3& p, bool plant) const {
   auto in = [&](const auto& r, float margin) {
     return p.x>=r.minX-margin && p.x<=r.maxX+margin && p.z>=r.minZ-margin && p.z<=r.maxZ+margin && g3::rules::nearRoom(r.poly,p.x,p.z,margin);
     };
+  // (Fix 1780) the heights of the zone; 1 m more above for the things on high shelves (ours)
+  auto heights = [&](const g3::rules::ZoneBand& b) { return b.inside(p.y) || b.inside(p.y-100.f); };
   for(const auto& r:ownerZones) {
     if(r.security<=0 || (r.type!=1 && plant)) continue;
-    if(!r.unlimited && std::fabs(p.y-r.y)>250.f) continue;
+    if(!heights(r.band)) continue;
     if(in(r,r.type==1 ? 100.f : 0.f))
       return std::string(r.type==1 ? "in the room " : "in the zone ") + r.name + " of " + (r.owner.empty() ? r.ownerGuid.substr(0,8) : r.owner);
     }
@@ -7142,7 +7155,7 @@ std::string World::ownedPlace(const Float3& p, bool plant) const {
     return sky==1;
     };
   for(const auto& r:navRooms)
-    if(std::fabs(p.y-r.y)<=250.f && in(r,100.f)) {
+    if(r.indoor && heights(r.band) && in(r,100.f)) {
       if(freePlant()) return {};
       return "in a house of a town (a room of its navigation, no owner named)";
       }
@@ -7165,18 +7178,18 @@ std::string World::ownedPlace(const Float3& p, bool plant) const {
   }
 
 int World::navRoomOf(const Float3& p) const {
-  int best = -1;
+  g3::rules::ZonePick pick;
   for(size_t i=0; i<navRooms.size(); ++i) {
     const auto& r = navRooms[i];
-    if(p.x<r.minX-30 || p.x>r.maxX+30 || p.z<r.minZ-30 || p.z>r.maxZ+30 || std::fabs(p.y-r.y)>250.f) continue;
+    if(p.x<r.minX-30 || p.x>r.maxX+30 || p.z<r.minZ-30 || p.z>r.maxZ+30 || !pick.takes(r.band,p.y)) continue;
     bool in = false;
     for(size_t a=0, b=r.poly.size()-1; a<r.poly.size(); b=a++) {
       const auto& A = r.poly[a]; const auto& B = r.poly[b];
       if((A.z>p.z)!=(B.z>p.z) && p.x<(B.x-A.x)*(p.z-A.z)/(B.z-A.z)+A.x) in = !in;
       }
-    if(in && (best<0 || r.area<navRooms[size_t(best)].area)) best = int(i);
+    if(in) pick.take(long(i),r.band,p.y);
     }
-  return best;
+  return int(pick.best);
   }
 
 // The way from one point to another through the rooms: the fewest doors (breadth first over the rooms and the
@@ -7594,8 +7607,8 @@ const g3::NavigationMap* World::navigationMap() const {
 // the paths: the band likewise (gCNavPath_PS::CalcAbsHeightDiffFlagAndPrioFlag 0x10112680) and the point inside the
 // double cylinder of two neighbouring points and their radii (Test3DPointOnPath 0x10111ad0), the first one found.
 // For CanGoto's destination (bool 5): a point in a NegZone of its zone (Test3DPointInInternalNegZone) has no zone.
-// Not done: the "LinkInner*" flags (a zone taken although the point is above / below its band) and the half-plane
-// test of the first and last stretch of a path against its zones.
+// The "LinkInner*" flags (a zone taken although the point is above / below its band): rules.h ZoneBand (Fix 1780). Not done:
+// the half-plane test of the first and last stretch of a path against its zones.
 long World::navGetZone(const Float3& p, bool goal) const {
   if(!roads.loaded || roads.areas.empty()) return -1;
   const g3::NavigationMap* nav = navMap.get();
@@ -7619,14 +7632,13 @@ long World::navGetZone(const Float3& p, bool goal) const {
       }
     return in;
     };
-  long best = -1; float bestR = 0;
+  g3::rules::ZonePick pick;
   for(int i:*cand) {
     const auto& a = roads.areas[size_t(i)];
-    if(a.path || p.x<a.minX || p.x>a.maxX || p.z<a.minZ || p.z>a.maxZ || p.y<a.yLo || p.y>a.yHi) continue;
-    if(!inPoly(a.pts)) continue;
-    const float r = a.radius>=0.f ? a.radius : 0.5f*std::hypot(a.maxX-a.minX,a.maxZ-a.minZ);
-    if(best<0 || r<bestR) { best = i; bestR = r; }
+    if(a.path || p.x<a.minX || p.x>a.maxX || p.z<a.minZ || p.z>a.maxZ || !pick.takes(a.band,p.y)) continue;
+    if(inPoly(a.pts)) pick.take(long(i),a.band,p.y);
     }
+  const long best = pick.best;
   if(best>=0) {
     if(goal && nav!=nullptr)
       for(int k:roads.areas[size_t(best)].negZones) {
@@ -8088,6 +8100,7 @@ void World::loadRoads() {
     };
   std::vector<std::vector<Float3>> zones;
   std::vector<std::string> zoneNames;
+  std::vector<g3::rules::ZoneBand> zoneBands;
   std::map<std::string,std::array<int,4>> aiPerFile;   // zones, with gCAIZone_PS, of them SecurityLevel > 0, with an owner
   struct End { int pt; };
   std::vector<int> ends;
@@ -8119,6 +8132,7 @@ void World::loadRoads() {
           }
         a.yLo = lo-(sh.bottomTol>=0.f ? sh.bottomTol : kTolGuess);
         a.yHi = hi+(sh.topTol>=0.f ? sh.topTol : kTolGuess);
+        if(!sh.path) a.band = g3::rules::zoneBand(sh,kTolGuess);
         if(!a.guid.empty()) roads.areaByGuid.emplace(a.guid,int(roads.areas.size()));
         roads.areas.push_back(std::move(a));
         }
@@ -8128,7 +8142,7 @@ void World::loadRoads() {
         auto& a = aiPerFile[f];
         ++a[0];
         if(sh.aiZone) { ++a[1]; if(sh.security>0) ++a[2]; if(!sh.owner.empty()) ++a[3]; }
-        if(z.size()>=3) { zones.push_back(std::move(z)); zoneNames.push_back(sh.name); }
+        if(z.size()>=3) { zones.push_back(std::move(z)); zoneNames.push_back(sh.name); zoneBands.push_back(g3::rules::zoneBand(sh,400.f)); }
         continue;
         }
       ++paths;
@@ -8310,7 +8324,7 @@ void World::loadRoads() {
     // (the port's rule) the ends in one zone joined; with the file its connections did it
     if(!roads.fromXnav)
       for(size_t a=0; a<in.size(); ++a) for(size_t b=a+1; b<in.size(); ++b) { link(in[a],in[b]); ++links; }
-    roads.zones.push_back({z,minX,maxX,minZ,maxZ,y,std::move(in),zoneNames[zi]});
+    roads.zones.push_back({z,minX,maxX,minZ,maxZ,y,std::move(in),zoneNames[zi],zoneBands[zi]});
     }
   if(onLog)
     onLog("roads: " + std::to_string(files) + " navigation files, " + std::to_string(paths) + " paths, " +

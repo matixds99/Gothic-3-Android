@@ -78,6 +78,51 @@ inline std::string fameKey(std::string_view name) {
   return k;
   }
 
+// (Fix 1779) The key of a line's recording and mouth: gCSVMManager::FormatSampleName (Game.dll 0x1018bb90) takes "INFO_" out of
+// the text's id and builds INFO_<voice>_<speaker>_<key>_<language> from it, so an id without it (SKALVERAM351) has a recording
+// as any other
+inline std::string voiceKey(std::string_view text) {
+  std::string k;
+  for(const char c:text) k += char(std::tolower(static_cast<unsigned char>(c)));
+  if(k.rfind("info_",0)==0) k.erase(0,5);
+  return k;
+  }
+
+// (Fix 1780) The height of a navigation zone as gCNavigationMap::GetZone (Game.dll 0x1012c620) takes it
+// (gCNavZone_PS::CalcAbsHeightDiffFlagAndPrioFlag 0x101178d0): its band is the lowest point - BottomToleranz .. the highest
+// + TopToleranz; LinkInnerArea / LinkInnerTopArea / LinkInnerBottomArea give it the priority for a point in, above, below the band
+// (taken outside the band too). Of the zones around a point the one of the smallest Radius; once one with the priority is taken,
+// only others with it. Without the tolerances read: 250 cm from the points, the port's old number [guess]
+struct ZoneBand {
+  float lo = 0, hi = 0, radius = -1.f;
+  bool  in = false, top = false, bottom = false;
+  bool inside(float y) const { return y>=lo && y<=hi; }
+  bool prio(float y) const { return y>hi ? top : y<lo ? bottom : in; }
+  };
+struct ZonePick {
+  long best = -1; float radius = 0; bool prio = false;
+  // may the zone come next (its polygon still to be asked)?
+  bool takes(const ZoneBand& b, float y) const {
+    return (b.prio(y) || (!prio && b.inside(y))) && (best<0 || b.radius<radius);
+    }
+  void take(long i, const ZoneBand& b, float y) { best = i; radius = b.radius; prio = b.prio(y); }
+  };
+template<class Shape>
+inline ZoneBand zoneBand(const Shape& sh, float guess = 250.f) {
+  ZoneBand b;
+  float minX = 1e30f, maxX = -1e30f, minZ = 1e30f, maxZ = -1e30f;
+  b.lo = 1e30f; b.hi = -1e30f;
+  for(auto& p:sh.pts) {
+    b.lo = std::min(b.lo,p[1]); b.hi = std::max(b.hi,p[1]);
+    minX = std::min(minX,p[0]); maxX = std::max(maxX,p[0]); minZ = std::min(minZ,p[2]); maxZ = std::max(maxZ,p[2]);
+    }
+  b.lo -= sh.bottomTol>=0.f ? sh.bottomTol : guess;
+  b.hi += sh.topTol>=0.f ? sh.topTol : guess;
+  b.radius = sh.radius>=0.f ? sh.radius : 0.5f*std::hypot(maxX-minX,maxZ-minZ);
+  b.in = sh.linkInner; b.top = sh.linkTop; b.bottom = sh.linkBottom;
+  return b;
+  }
+
 // Prefer subjects near the reticle; distance breaks ties and limits the lock to practical range.
 inline constexpr float kRangedLockRange = 4000.f;
 inline constexpr float rangedLockScore(float facingCos, float distance) {

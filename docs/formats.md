@@ -652,8 +652,9 @@ Strefy nawigacji (`gCNavZone_PS` w `*_navzone*.lrentdat`) mają czasem `gCAIZone
 strefę w miejscu encji z `SecurityLevel` > 0, `Type` 1 (wnętrze) i istniejącym właścicielem. Port czyta te trzy
 właściwości w `loadNavigation`; właściciela szuka po GUID-zie wśród postaci miasta (`*_npc_*.lrentdat`), potem w
 innych encjach miasta i w `sysdyn`. Log: `owned rooms of <miasto> (gCAIZone_PS, GetIndoorOwnerZone): N, owners named M
-(people K), SecurityLevel …; e.g. …`. Wysokość pokoju: ± 250 cm od średniej wysokości wierzchołków (zgadnięte, jak
-`navRoomOf`); przy nakładaniu wygrywa mniejszy pokój.
+(people K), SecurityLevel …; e.g. …`. Od Fix 1780 strefę poznaje się po właściwościach `gCNavZone_PS` (`LinkInnerArea`
+…), nie po nazwie encji: w plikach 422 nazywają się `Nav_NavZone 1 Edge`, a 1943 `Nav_Zone`, kilkadziesiąt ma własne
+nazwy. Wysokość i wybór przy nakładaniu: `GetZone` (`docs/walka.md`).
 
 ### Trzeci zestaw: przestępstwa, kradzież, walka (Fix 560)
 
