@@ -5636,8 +5636,24 @@ a gdy go nie ma – 1 (zgadywane, log to mówi). Ruchy z pustą ręką po strzal
 - **2 Trophy:** każdy stos; `UseType` 0x1e / 0x29 / 0x32 tylko z `Perk_TrophyTeeth` / `Skin` / `Fur` gracza.
 - **6 Mining:** każdy stos, ×2 z `Perk_Mining`.
 - inne: nic (`false`).
-- Po zestawach: 7 % szans (`FUN_101f1760() % 100 < 7`) na `It_Carrot`, gdy encja ma zbiór 0x1e z polem +0x34 = 0x1c
-  (nieodczytane, czego dotyczy – port tego nie robi).
+- Po zestawach: 7 % szans (`FUN_101f1760() % 100 < 7`) na `It_Carrot`, gdy encja ma zbiór 0x1e (`gCNPC_PS`) z polem +0x34
+  = 0x1c (gatunek 28 `Rabbit`). Port: Fix 1804.
+
+### Ekwipunek i łup postaci, towary handlarzy (Fix 1803–1805)
+
+- `gCInventory_PS` encji w plikach świata: własne `TreasureSet1..5` (liczą się one, nie szablon o nazwie postaci) i stosy
+  `gCInventorySlot` (`Amount`, `Quality`, `Template`, `Item` – encja założonej rzeczy, `Slot`). `Slot` 0 = w torbie (np. mapa świata
+  herszta z Ardei), 4 / 15 / 16 / 17 = zarost, włosy, głowa, ciało.
+- Broń: `RefreshWeaponry` (0x100ab9b0, przy wejściu w zasięg) → 0x100ac1c0: pierwszy z pięciu zestawów o rozkładzie 3
+  (`Weaponry`); każdy stos `AssureItems` (jakość | 0x100 poza strzałami i bełtami, `UseType` 4 / 7), na postać `EquipStack`,
+  broń jednoręczna (`UseType` 2) po jednej do każdej ręki.
+- `Kill` / `Defeat` → `CleanUpPlunderInv` (0x1001c380): demon (`Species` 4) traci założone stosy; nie przywołaniec → łup z zestawów.
+- Okno łupu pokazuje stos, gdy jego rodzaj (+0x50, `gEStackType`) nie jest 2 (Merchandise), a `gEItemCategory` nie jest 0 (None)
+  ani 9 (Spellbook): 0x100a0b00; tak samo skupienie na ciele (`FindFocusEntity` 0x1006da20).
+- Handel: `ZS_Talk` (0x10024ff0) → `GenerateTradeInvFromTreasureSets` (raz, `GeneratedTrade`): rozkład 4 `Trade_Generate` –
+  min..max razy losowy stos, n/2..n; 8 `Trade_NotRandom` – wszystkie. Przy pierwszej rozmowie i ponad 24 h (0x10107678) po
+  `EndDialogTimestamp`: `RefreshTradeInventory` (0x101b53d0), rozkład 5 `Trade_Refresh` – każdy stos, którego handlarz ma mniej niż
+  n/2, dostaje n/2..n sztuk.
 
 Port: `World::plunderOf`; stan Unique `World::uniqueTaken` („<zestaw>|<GUID>” → ilość), w zapisie linie `unique=`.
 

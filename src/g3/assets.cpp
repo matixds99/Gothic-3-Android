@@ -1637,7 +1637,6 @@ std::vector<g3::NpcEntry> g3::loadNpcEntities(const std::vector<uint8_t>& d, boo
   auto isPart = [](const std::array<float,16>& m) {
     return std::fabs(m[12])<300.f && std::fabs(m[13])<300.f && std::fabs(m[14])<300.f;
     };
-  std::unordered_set<size_t> slotProxies;   // the template proxies of gCInventorySlot (not inventory stacks)
   for(size_t i=0; i<ents.size(); ++i) {
     const auto& m = ents[i].second;
     if(isPart(m))
@@ -1821,7 +1820,6 @@ std::vector<g3::NpcEntry> g3::loadNpcEntities(const std::vector<uint8_t>& d, boo
           }
         return result==std::string(32,'0') ? std::string() : result;
         };
-      slotProxies.clear();
       scanPropertyBlocks(d,S,s0,own0,[&](size_t, const std::vector<Property>& properties) {
         for(const auto& prop:properties) {
           auto readEnum = [&](const char* type, std::optional<int>& value) {
@@ -1854,20 +1852,24 @@ std::vector<g3::NpcEntry> g3::loadNpcEntities(const std::vector<uint8_t>& d, boo
               }
             }
           }
-        // a gCInventorySlot: a block with a Template (proxy) and a Slot
+        // a gCInventorySlot: a block with an Amount, a Template (proxy) and a Slot (gESlot; 0 None - it lies in the bag)
         {
-          const Property* tp = nullptr; int slot = -1;
+          const Property* tp = nullptr; int slot = 0, amount = 1;
           for(const auto& prop:properties) {
+            uint16_t id = 0;
             if(prop.name=="Template" && prop.type=="eCTemplateEntityProxy" && prop.size==0x17) tp = &prop;
             else if(prop.name=="Slot" && prop.size==6 && prop.type.find("gESlot")!=std::string_view::npos) slot = int(prop.enumValue());
-            }
-          if(tp!=nullptr && slot>=0) {
-            slotProxies.insert(size_t(tp->data-d.data())-4);
-            if(tp->data[2]==1) {
-              const std::string g = guid(tp->data+3);
-              if(!g.empty()) e.slots.push_back({slot,g});
+            else if(prop.name=="Amount" && prop.size==4) { int32_t v = 0; std::memcpy(&v,prop.data,4); if(v>0 && v<1000000) amount = v; }
+            else if(prop.name.size()==12 && prop.name.substr(0,11)=="TreasureSet" && prop.type=="bCString" && prop.u16(id) && id<S.size()) {
+              e.hasTreasure = true;                 // (Fix 1804)
+              if(!S[id].empty() && e.treasure.size()<5) e.treasure.push_back(S[id]);
               }
             }
+          if(tp!=nullptr && tp->data[2]==1)
+            if(const std::string g = guid(tp->data+3); !g.empty()) {
+              if(slot==0) e.inventory.emplace_back(g,amount);            // (Fix 1803)
+              else        e.slots.push_back({slot,g,amount});
+              }
         }
         // a gCAttribute / gCStat of the player memory: a block with a Tag and a BaseValue
         NpcEntry::Attrib at;
@@ -1885,34 +1887,6 @@ std::vector<g3::NpcEntry> g3::loadNpcEntities(const std::vector<uint8_t>& d, boo
         if(tag && base && at.tag.size()<=16)
           e.attribs.push_back(std::move(at));
         });
-    }
-    // its own things: eCTemplateEntityProxy (17 00 00 00 01 00 01 GUID) of its inventory stacks, the Amount before
-    {
-      static const char* hx = "0123456789abcdef";
-      static const uint8_t pre[7] = {0x17,0,0,0,1,0,1};
-      const size_t own0 = i+1<nx ? ents[i+1].first : s1;
-      const auto am = std::find(S.begin(),S.end(),std::string("Amount"));
-      const uint16_t amId = am!=S.end() ? uint16_t(am-S.begin()) : uint16_t(0xFFFF);
-      for(size_t q=s0; q+23<=own0; ++q) {
-        if(std::memcmp(d.data()+q,pre,7)!=0) continue;
-        if(slotProxies.count(q)) { q += 22; continue; }
-        std::string g;
-        for(int b=0; b<16; ++b) { const uint8_t v = d[q+7+size_t(b)]; g += hx[v>>4]; g += hx[v&15]; }
-        int amount = 1;
-        for(size_t r=q; r>s0 && r+200>q; --r) {
-          uint16_t x = 0; uint32_t sz = 0;
-          std::memcpy(&x,d.data()+r,2);
-          if(x!=amId) continue;
-          std::memcpy(&sz,d.data()+r+6,4);
-          if(sz!=4) continue;
-          int32_t v = 0;
-          std::memcpy(&v,d.data()+r+10,4);
-          if(v>0 && v<100000) amount = v;
-          break;
-          }
-        e.inventory.emplace_back(g,amount);
-        q += 22;
-        }
     }
     if(lower(e.name)=="pc_hero") {
       std::memcpy(e.m,m.data(),64);

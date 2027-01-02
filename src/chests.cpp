@@ -72,7 +72,8 @@ bool World::chestPose(const Focus& f, Float3& at, float& yaw, std::string& why) 
   return true;
   }
 
-std::vector<std::pair<std::string,int>> World::plunderOf(const std::vector<std::string>& sets, uint64_t seed) const {
+std::vector<std::pair<std::string,int>> World::plunderOf(const std::vector<std::string>& sets, uint64_t seed,
+                                                         const std::string& whose, std::string* from) const {
   // Fix 1106: gCInventory_PS::GeneratePlunderInvFromTreasureSets (Game.dll 0x100b71f0) - TreasureSet1..5 in turn, each
   // by gCTreasureSet_PS::GeneratePlunderInventory (0x101b4d90), by its TreasureDistribution:
   //  0 Plunder: N = MinTransferStacks..MaxTransferStacks at random (both the same: that, under 1: 1); N times a stack at
@@ -80,8 +81,7 @@ std::vector<std::pair<std::string,int>> World::plunderOf(const std::vector<std::
   //  1 Unique: the stack not given yet (TransactionAmount 0 in the set's own inventory - one for the world) with the
   //    lowest GoldValue (gCItem_PS +0x1c, property set 0x30); all given: one at random. Amount n/2..n, then
   //    SetTransactionAmount - so each heavy chest opened gives the next better thing of TS_Unique_*;
-  //  2 Trophy: every stack (the trophies of UseType 0x1e / 0x29 / 0x32 only with Perk_TrophyTeeth / Skin / Fur - not
-  //    checked here: no trophies in chests);
+  //  2 Trophy: every stack (the trophies of UseType 0x1e / 0x29 / 0x32 only with Perk_TrophyTeeth / Skin / Fur);
   //  6 Mining: every stack (x2 with Perk_Mining - the veins, GeneratePickOreInventory);
   //  others (Weaponry, Trade, Pickpocket...): nothing.
   // (Before: MinTransferStacks..MaxTransferStacks different stacks with their whole amounts, for any distribution.)
@@ -103,14 +103,22 @@ std::vector<std::pair<std::string,int>> World::plunderOf(const std::vector<std::
       if(st.empty()) break;
       const int dist = set.distribution<0 ? 0 : set.distribution;
       auto nameOf = [&](size_t k) { auto it = itemsByGuid.find(st[k].first); return it==itemsByGuid.end() ? std::string() : it->second.name; };
-      if(dist==0) {
-        int n = 0;
-        if(set.minStacks==set.maxStacks) n = std::max(1,set.maxStacks);
-        else { const int lo = std::min(set.minStacks,set.maxStacks), hi = std::max(set.minStacks,set.maxStacks); n = lo+int(rnd()%uint32_t(hi-lo+1)); }
-        for(int i=0; i<n; ++i) {
-          const size_t k = st.size()>1 ? rnd()%st.size() : 0;
-          const std::string nm = nameOf(k);
-          if(!nm.empty()) add(nm,half(st[k].second));
+      const size_t told = from!=nullptr ? from->size() : 0;
+      if(from!=nullptr) *from += "; " + ts + " (TreasureDistribution " + std::to_string(dist) + ")";
+      auto tell = [&](const std::string& nm, int n, const std::string& note) {
+        if(from!=nullptr) *from += " " + nm + " x" + std::to_string(n) + note;
+        };
+      if(dist==0 || dist==2 || dist==6) {
+        std::vector<int> amounts;
+        for(auto& s:st) amounts.push_back(s.second);
+        for(auto& [k,n]:g3::rules::plunderStacks(dist,set.minStacks,set.maxStacks,amounts,rnd)) {
+          auto it = itemsByGuid.find(st[k].first);
+          if(it==itemsByGuid.end()) { tell("GUID " + st[k].first.substr(0,8),n," (no item read)"); continue; }
+          // (Fix 1804) the trophies: only the perk of the UseType is asked here; RequiredSkill of an item is for wearing it
+          const char* perk = dist==2 && !whose.empty() ? g3::rules::trophyPerk(it->second.useType) : nullptr;
+          const bool ok = perk==nullptr || (heroHasPerk && heroHasPerk(perk));
+          tell(it->second.name,n,perk==nullptr ? std::string() : std::string(ok ? " (" : " (left: no ") + perk + ")");
+          if(ok) add(it->second.name,n);
           }
         }
       else if(dist==1) {
@@ -128,15 +136,15 @@ std::vector<std::pair<std::string,int>> World::plunderOf(const std::vector<std::
         if(!nm.empty()) {
           const int n = half(st[best].second);
           add(nm,n);
+          tell(nm,n,"");
           uniqueTaken[g3::lowerName(ts)+"|"+st[best].first] = n;
           if(onLog) onLog("treasure: " + ts + " (Unique, GeneratePlunderInventory 0x101b4d90): " + nm + " (GoldValue " + std::to_string(bestGold) +
                           (fresh ? ", the cheapest not given yet" : ", all given - one at random") + "), " +
                           std::to_string(uniqueTaken.size()) + " given of the Unique sets (Fix 1106)");
           }
         }
-      else if(dist==2 || dist==6) {
-        for(size_t k=0; k<st.size(); ++k) { const std::string nm = nameOf(k); if(!nm.empty()) add(nm,st[k].second); }
-        }
+      else if(from!=nullptr)
+        from->resize(told);                     // weapons, goods, pockets: not plunder (told by lootNpc)
       else if(onLog)
         onLog("treasure: " + ts + ": TreasureDistribution " + std::to_string(dist) + " gives no plunder (GeneratePlunderInventory)");
       break;
@@ -527,77 +535,75 @@ std::vector<std::pair<std::string,int>> World::lootNpc(size_t i) {
   // its template (the treasure sets) is read when it is armed; a body of a loaded game never was (it lay dead from
   // the start): without it an orc had only its trophies, of which only meat is taken - empty
   if(!n.armed) { armNpc(n); n.weapon = nullptr; }
-  if(n.treasure.empty() && !n.e.kind.empty()) {
+  if(n.treasure.empty() && !n.e.hasTreasure && !n.e.kind.empty()) {
     // no template found for it (beasts of the whole world have names of their own): the trophies of its kind
     std::string k = n.e.kind;
     k[0] = char(std::toupper(uint8_t(k[0])));
     n.treasure.push_back("TS_Trophy_" + k);
     }
-  // drawn from where it stood at first (not where it fell: the same body carried other things after loading)
-  uint32_t rng = uint32_t(std::lround(std::fabs(n.start.x*3.f+n.start.z*7.f)))|1u;
-  auto rnd = [&]() { rng = rng*1664525u+1013904223u; return rng>>8; };
+  auto add = [&](const std::string& name, int amount) {
+    for(auto& o:out) if(g3::lowerName(o.first)==g3::lowerName(name)) { o.second += amount; return; }
+    out.emplace_back(name,amount);
+    };
+  std::string from, left;
+  // 1. its own stacks (gCInventory_PS of the entity: the map of the world on the leader of the orcs of Ardea...), in the bag and worn.
+  // (Fix 1803) the window of the loot (gCHUDListCtrlInventory, Game.dll 0x100a0b00) shows a stack that is no Merchandise
+  // (gEStackType 2) and whose gEItemCategory is neither None (0: the parts of the body) nor Spellbook (9). What has no model was
+  // left out before, with the map. Its hair, beard, head and body (slots 4, 15-17) are not offered: whether an armour
+  // in the slot of the body comes off in the game was not read [zgad]
+  auto own = [&](const std::string& g, int amount, int slot) {
+    if(slot==4 || (slot>=15 && slot<=17)) return;
+    if(n.species==4 && slot!=0) { left += " slot " + std::to_string(slot) + " (Demon: the worn stacks are deleted)"; return; }
+    auto it = itemsByGuid.find(g);
+    if(it==itemsByGuid.end()) {
+      std::string kind, file;
+      const std::string nm = resolveHeroTemplate(g,kind,file);
+      left += " " + (nm.empty() ? "GUID " + g : nm) + (file.empty() ? std::string(" (no template found)") : " (" + file + ": not read as an item)");
+      return;
+      }
+    const auto& t = it->second;
+    if((t.category==0 || t.category==9) && g3::lowerName(t.name)!="it_gold") {
+      left += " " + t.name + " (category " + std::to_string(t.category) + ": not in the window)";
+      return;
+      }
+    add(t.name,std::max(1,amount));
+    from += " " + t.name + " x" + std::to_string(std::max(1,amount));
+    };
+  for(auto& [g,amount]:n.e.inventory) own(g,amount,0);
+  for(auto& s:n.e.slots) own(s.guid,s.amount,s.slot);
+  if(from.empty()) from = " -";
+  from = "own:" + from;
+  // 2. the weapons: EquipWeaponry of RefreshWeaponry (0x100ac1c0 of 0x100ab9b0) puts the stacks of the first of the sets with
+  // TreasureDistribution 3 (Weaponry) into its inventory (AssureItems) and on it. A demon (Species 4) leaves none of it:
+  // CleanUpPlunderInv (0x1001c380) takes off and deletes the worn stacks
   for(auto& ts:n.treasure) {
-    // the goods of a trader and what is picked from its pockets are not on its body
-    const std::string lts = g3::lowerName(ts);
-    if(lts.rfind("ts_trader",0)==0 || lts.rfind("ts_refresh",0)==0 || lts.rfind("ts_pickpocket",0)==0) continue;
     const std::string want = "_" + g3::lowerName(ts) + ".tple";
+    bool weaponry = false;
     for(auto& f:vfs.find(want)) {
       if(!f.ends_with(want)) continue;
-      auto set = g3::loadTreasureSet(vfs.read(f));
-      std::vector<std::pair<std::string,int>> st = set.stacks;
-      const bool trophy = set.distribution==2 || lts.find("trophy")!=std::string::npos;
-      size_t take = st.size();
-      if(set.maxStacks>0) {
-        const int lo = std::max(0,set.minStacks), hi = std::max(lo,set.maxStacks);
-        take = std::min(st.size(),size_t(lo+int(rnd()%uint32_t(hi-lo+1))));
-        for(size_t k=st.size(); k>1; --k) std::swap(st[k-1],st[rnd()%k]);
-        }
-      for(size_t k=0; k<take; ++k) {
-        auto it = itemsByGuid.find(st[k].first);
-        if(it==itemsByGuid.end()) continue;
-        if(trophy) {
-          // The trophy distribution requires the hunting perk for each trophy UseType, even when
-          // RequiredSkill is missing from its template. Other template requirements still apply.
-          const auto& tp = it->second;
-          const char* perk = tp.useType==30 ? "Perk_TrophyTeeth" : tp.useType==41 ? "Perk_TrophySkin" :
-                             tp.useType==50 ? "Perk_TrophyFur" : nullptr;
-          bool ok = true;
-          std::string need;
-          if(perk!=nullptr) {
-            ok = heroHasPerk && heroHasPerk(perk);
-            need = std::string(perk) + (ok ? " (learned)" : " (missing)");
-            }
-          else if(itemsWithRequiredSkill==0)
-            ok = g3::lowerName(tp.name).find("meat")!=std::string::npos;
-          if(itemsWithRequiredSkill!=0)
-            for(auto& rq:tp.requiredSkills) {
-              const bool has = heroKnowsSkill && heroKnowsSkill(rq);
-              std::string nm = rq;
-              if(auto pi = itemsByGuid.find(rq); pi!=itemsByGuid.end()) nm = pi->second.name;
-              else if(const auto* sk = skillByGuid(rq)) nm = sk->name;
-              need += std::string(need.empty() ? "" : ", ") + nm + (has ? " (learned)" : " (missing)");
-              ok = ok && has;
-              }
-          if(onLog) onLog("trophy " + tp.name + " of " + n.e.name + ": " + (ok ? "taken" : "not taken") +
-                          (!need.empty() ? " (needs " + need + ")" :
-                           itemsWithRequiredSkill==0 ? " (no RequiredSkill read: meat only)" : " (needs no skill)"));
-          if(!ok) continue;
-          }
-        out.emplace_back(it->second.name,st[k].second);
+      const auto set = g3::loadTreasureSet(vfs.read(f));
+      weaponry = set.distribution==3;
+      if(!weaponry) break;
+      from += "; " + ts + (n.species==4 ? " (Weaponry, a demon: deleted)" : " (Weaponry)");
+      if(n.species==4) break;
+      for(auto& [g,amount]:set.stacks) {
+        auto it = itemsByGuid.find(g);
+        if(it==itemsByGuid.end()) { from += " GUID " + g.substr(0,8) + " (no item read)"; continue; }
+        add(it->second.name,amount);
+        from += " " + it->second.name + " x" + std::to_string(amount);
         }
       break;
       }
+    if(weaponry) break;
     }
-  // what it carries itself (the map of the world on the leader of the orcs of Ardea...): added, the same thing once
-  for(auto& [g,amount]:n.e.inventory) {
-    auto it = itemsByGuid.find(g);
-    if(it==itemsByGuid.end()) continue;
-    const auto& t = it->second;
-    if(t.mesh.empty() && g3::lowerName(t.name)!="it_gold") continue;
-    bool have = false;
-    for(auto& o:out) if(g3::lowerName(o.first)==g3::lowerName(t.name)) { o.second = std::max(o.second,amount); have = true; }
-    if(!have) out.emplace_back(t.name,amount);
-    }
+  // 3. GeneratePlunderInvFromTreasureSets (Game.dll 0x100b71f0): TreasureSet1..5 by their TreasureDistribution (Fix 1804; before:
+  // min..max different stacks with their whole amounts of every set but the trader's and the pockets'), then an It_Carrot on
+  // 7 of 100 rabbits (Species 0x1c). Drawn from where it stood at first (not where it fell: the same body carried other things
+  // after loading)
+  const uint32_t seed = uint32_t(std::lround(std::fabs(n.start.x*3.f+n.start.z*7.f)))|1u;
+  for(auto& [name,amount]:plunderOf(n.treasure,seed,n.e.name,&from)) add(name,amount);
+  if(n.species==0x1c && (((seed*1664525u+1013904223u)>>8)%100)<7)
+    if(const auto* t = findItemTemplate("It_Carrot")) { add(t->name,1); from += "; It_Carrot (a rabbit, 7 %)"; }
   if(!n.droppedName.empty())
     for(auto o=out.begin(); o!=out.end(); ++o)
       if(g3::lowerName(o->first)==g3::lowerName(n.droppedName)) {
@@ -609,7 +615,9 @@ std::vector<std::pair<std::string,int>> World::lootNpc(size_t i) {
   if(onLog) {
     std::string t;
     for(auto& x:n.treasure) t += " " + x;
-    onLog("searched " + n.e.name + " (" + n.e.kind + "," + t + "): " + std::to_string(out.size()) + " stacks");
+    onLog("searched " + n.e.name + " (" + n.e.kind + "," + t + "): " + std::to_string(out.size()) + " stacks - " + from +
+          (left.empty() ? std::string() : "; left out:" + left) +
+          (n.droppedName.empty() ? std::string() : "; " + n.droppedName + " lies on the ground") + " (Fix 1803-1804)");
     }
   return out;
   }
@@ -623,24 +631,20 @@ std::vector<std::pair<std::string,int>>& World::tradeGoods(size_t i) {
   n.goodsMade = true;
   if(!n.armed)
     armNpc(n);                     // reads its template: the treasure sets
+  // (Fix 1805) GenerateTradeInvFromTreasureSets (Game.dll 0x100b7340): TreasureSet1..5 with TreasureDistribution 4 (a part, drawn) or
+  // 8 (all of it); then, the first talk (EndDialogTimestamp 0), the sets to refresh (5) with every stack (ZS_Talk 0x10024ff0).
+  // Before: min..max different stacks with their whole amounts, and of the sets to refresh a part too
+  uint32_t rng = uint32_t(std::lround(std::fabs(n.start.x*5.f+n.start.z*11.f)))|1u;
+  auto rnd = [&]() { rng = rng*1664525u+1013904223u; return rng>>8; };
   for(auto& ts:n.treasure) {
-    const std::string lts = g3::lowerName(ts);
-    if(lts.rfind("ts_trader",0)!=0 && lts.rfind("ts_refresh",0)!=0) continue;
-    const std::string want = "_" + lts + ".tple";
+    const std::string want = "_" + g3::lowerName(ts) + ".tple";
     for(auto& f:vfs.find(want)) {
       if(!f.ends_with(want)) continue;
-      auto set = g3::loadTreasureSet(vfs.read(f));
-      // a part of the set, as the game draws it (Min/MaxTransferStacks: 4..6 of 18 kinds), the same each time
-      auto st = set.stacks;
-      if(set.maxStacks>0) {
-        uint32_t rng = uint32_t(std::lround(std::fabs(n.pos.x*5.f+n.pos.z*11.f)))|1u;
-        auto rnd = [&]() { rng = rng*1664525u+1013904223u; return rng>>8; };
-        const int lo = std::max(0,set.minStacks), hi = std::max(lo,set.maxStacks);
-        for(size_t k=st.size(); k>1; --k) std::swap(st[k-1],st[rnd()%k]);
-        st.resize(std::min(st.size(),size_t(lo+int(rnd()%uint32_t(hi-lo+1)))));
-        }
-      for(auto& [g,amount]:st) {
-        auto it = itemsByGuid.find(g);
+      const auto set = g3::loadTreasureSet(vfs.read(f));
+      std::vector<int> amounts;
+      for(auto& s:set.stacks) amounts.push_back(s.second);
+      for(auto& [k,amount]:g3::rules::tradeStacks(set.distribution,set.minStacks,set.maxStacks,amounts,rnd)) {
+        auto it = itemsByGuid.find(set.stacks[k].first);
         if(it==itemsByGuid.end()) continue;
         bool have = false;
         for(auto& o:n.goods) if(o.first==it->second.name) { o.second += std::max(1,amount); have = true; }
@@ -649,6 +653,7 @@ std::vector<std::pair<std::string,int>>& World::tradeGoods(size_t i) {
       break;
       }
     }
+  tradeRefresh(i,"the first time");
   // A general merchant (e.g. Hamlar) always has basic ammo even if the random selection omitted it.
   const bool general = std::any_of(n.treasure.begin(),n.treasure.end(),[](const std::string& ts) {
     const auto tag = g3::lowerName(ts);
@@ -667,6 +672,68 @@ std::vector<std::pair<std::string,int>>& World::tradeGoods(size_t i) {
     onLog("goods of " + n.e.name + " (" + t + "): " + std::to_string(n.goods.size()) + " kinds");
     }
   return n.goods;
+  }
+
+void World::tradeRefresh(size_t i, const char* why) {
+  // gCInventory_PS::RefreshTradeInvFromTreasureSets (Game.dll 0x100b7400): the sets with TreasureDistribution 5
+  if(i>=npcs.size() || !npcs[i].goodsMade) return;
+  auto& n = npcs[i];
+  if(!n.armed) armNpc(n);
+  static uint32_t rng = 1u;
+  rng ^= uint32_t(std::lround(std::fabs(n.start.x*5.f+n.start.z*11.f)))|1u;
+  auto rnd = [&]() { rng = rng*1664525u+1013904223u; return rng>>8; };
+  std::string got;
+  for(auto& ts:n.treasure) {
+    const std::string want = "_" + g3::lowerName(ts) + ".tple";
+    for(auto& f:vfs.find(want)) {
+      if(!f.ends_with(want)) continue;
+      const auto set = g3::loadTreasureSet(vfs.read(f));
+      if(set.distribution!=5) break;
+      for(auto& [g,amount]:set.stacks) {
+        auto it = itemsByGuid.find(g);
+        if(it==itemsByGuid.end()) continue;
+        auto o = std::find_if(n.goods.begin(),n.goods.end(),[&](const auto& e) { return e.first==it->second.name; });
+        const int more = g3::rules::tradeRefresh(o==n.goods.end() ? 0 : o->second,amount,rnd);
+        if(more<=0) continue;
+        if(o==n.goods.end()) n.goods.emplace_back(it->second.name,more);
+        else                 o->second += more;
+        got += " " + it->second.name + " +" + std::to_string(more);
+        }
+      break;
+      }
+    }
+  if(onLog && !got.empty()) onLog("goods of " + n.e.name + " refreshed (" + why + ", RefreshTradeInvFromTreasureSets):" + got + " (Fix 1805)");
+  }
+
+void World::logInventories() {
+  // (Fix 1803) what the people carry themselves, by the world files: the maps, letters, keys and the like of one person, so that a log
+  // tells of everyone at once whether the port knows all of it. What the sets give is told when a body is searched
+  if(!onLog) return;
+  size_t with = 0, stacks = 0, sets = 0, none = 0;
+  std::string line;
+  std::set<std::string> unknown;
+  auto flush = [&]() { if(!line.empty()) onLog("inventory:" + line); line.clear(); };
+  for(auto& n:npcs) {
+    if(n.e.hasTreasure) ++(n.e.treasure.empty() ? none : sets);
+    if(n.e.inventory.empty()) continue;
+    ++with;
+    line += " " + n.e.name + " (";
+    for(size_t k=0; k<n.e.inventory.size(); ++k) {
+      const auto& [g,amount] = n.e.inventory[k];
+      auto it = itemsByGuid.find(g);
+      ++stacks;
+      if(it==itemsByGuid.end()) unknown.insert(g);
+      line += (k>0 ? ", " : "") + (it==itemsByGuid.end() ? "? " + g.substr(0,8) : it->second.name) + (amount>1 ? " x" + std::to_string(amount) : std::string());
+      }
+    line += ")";
+    if(line.size()>1400) flush();
+    }
+  flush();
+  std::string u;
+  for(auto& g:unknown) if(u.size()<1200) u += " " + g;
+  onLog("inventory: " + std::to_string(with) + " people with " + std::to_string(stacks) + " stacks of their own, " + std::to_string(sets) +
+        " with TreasureSet1..5 in the entity, " + std::to_string(none) + " with all five empty; GUIDs that are no item of the port: " +
+        std::to_string(unknown.size()) + u + " (Fix 1803-1804)");
   }
 
 void World::takeLoot(size_t i, bool keepHand) {

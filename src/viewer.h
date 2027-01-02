@@ -874,6 +874,10 @@ class Viewer final : public Tempest::Window {
     bool                     mapSignsOwnMain = false;    // Main and World have their signs (the port's two buttons not needed)
     const void*              mapSignsWorld = nullptr;
     size_t                   mapSignsTowns = 0;
+    // (Fix 1802) the picture of the map: a sheet of gui.pak, its part, its place on the page; mapOwn: the one the view names
+    struct MapPicture { std::string sheet = "g3_hud_maps_03.dds"; float src[4] = {1,1,510,510}, dst[4] = {40,48,438,388}; bool own = false; };
+    MapPicture               mapPicture;
+    float                    mapFit[4] = {1,0,1,0};      // the controls of the view onto g3_hud_maps_03: x*[0]+[1], y*[2]+[3]
     void                     mapSignsUpdate(const std::vector<World::MapIcon>& icons, const float* corners);
     bool                     journalShows(const std::string& q) const;   // (Fix 1234) the quest in the place of the journal
     int                      questSel = -1;

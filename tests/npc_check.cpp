@@ -247,18 +247,45 @@ std::vector<uint8_t> ammoTemplate(uint32_t use) {
   }
 
 std::vector<uint8_t> hero() {
-  const std::vector<std::string> strings = {"", "", "", "PC_Hero", "Amount", "long"};
+  // (Fix 1803) as the world files hold it: gCInventorySlot objects, each a property block with Amount, Template, Item (the entity
+  // of a worn part) and Slot (gESlot); and the TreasureSets of the gCInventory_PS
+  const std::vector<std::string> strings = {"", "", "", "PC_Hero", "Amount", "int", "Template", "eCTemplateEntityProxy",
+                                            "Item", "eCEntityProxy", "Slot", "bTPropertyContainer<enum gESlot>",
+                                            "TreasureSet1", "TreasureSet2", "bCString", "TS_Plunder_Orc_Boss"};
   std::vector<uint8_t> data(14);
   std::memcpy(data.data(),"GENOMFLE",8);
   append(data,uint16_t(3));
   float matrix[16] = {1,0,0,0, 0,1,0,0, 0,0,1,0, 1000,0,1000,1};
   for(int i=0;i<2;++i)
     for(float f:matrix) append(data,f);
+  auto proxy = [](uint8_t first) {
+    std::vector<uint8_t> v = {1,0,1};
+    for(int i=0;i<16;++i) v.push_back(uint8_t(first+i));
+    v.resize(23,0);
+    return v;
+    };
+  auto slotValue = [](uint32_t slot) { std::vector<uint8_t> v; append(v,uint16_t(1)); append(v,slot); return v; };
+  // a property block: 0x1E and the number of its properties
+  auto block = [&](uint32_t count) { append(data,uint16_t(0x1e)); append(data,count); };
+  {
+    std::vector<uint8_t> set;
+    append(set,uint16_t(15));
+    block(2);
+    property(data,12,14,set);
+    property(data,13,14,{0,0});
+  }
+  // a stack of 4 in the bag, then the head in its slot (16), whose Item names an entity
   std::vector<uint8_t> amount;
   append(amount,int32_t(4));
+  block(4);
   property(data,4,5,amount);
-  for(uint8_t v:{0x17,0,0,0,1,0,1}) append(data,v);
-  for(int i=0;i<16;++i) append(data,uint8_t(i+1));
+  property(data,6,7,proxy(1));
+  property(data,8,9,{1,0,0});
+  property(data,10,11,slotValue(0));
+  block(3);
+  property(data,6,7,proxy(0x21));
+  property(data,8,9,proxy(0x41));
+  property(data,10,11,slotValue(16));
   const uint32_t offset = uint32_t(data.size());
   std::memcpy(data.data()+10,&offset,sizeof(offset));
   append(data,uint32_t(0xdeadbeef)); append(data,uint8_t(1)); append(data,uint32_t(strings.size()));
@@ -533,8 +560,11 @@ int main() {
     }
   const auto player = g3::loadNpcEntities(hero(),false);
   if(player.size()!=1 || player[0].name!="PC_Hero" ||
-     player[0].inventory!=std::vector<std::pair<std::string,int>>{{"0102030405060708090a0b0c0d0e0f10",4}}) {
-    std::fprintf(stderr,"hero starting inventory was not preserved\n");
+     player[0].inventory!=std::vector<std::pair<std::string,int>>{{"0102030405060708090a0b0c0d0e0f10",4}} ||
+     player[0].slots.size()!=1 || player[0].slots[0].slot!=16 || player[0].slots[0].guid!="2122232425262728292a2b2c2d2e2f30" ||
+     !player[0].hasTreasure || player[0].treasure!=std::vector<std::string>{"TS_Plunder_Orc_Boss"}) {
+    std::fprintf(stderr,"hero starting inventory was not preserved (%zu in the bag, %zu worn, %zu sets)\n",player[0].inventory.size(),
+                 player[0].slots.size(),player[0].treasure.size());
     return 1;
     }
   const auto npcs = g3::loadNpcEntities(creature(1));

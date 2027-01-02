@@ -5679,6 +5679,8 @@ void Viewer::mapSignsUpdate(const std::vector<World::MapIcon>& icons, const floa
   mapSigns.clear();
   mapSignsOwnMain = false;
   for(auto& l:mapLabels) for(float& v:l) v = 0;
+  mapPicture = MapPicture();
+  mapFit[0] = mapFit[2] = 1; mapFit[1] = mapFit[3] = 0;
   constexpr float mx = 40, my = 48, mw = 438, mh = 388;       // the picture of the map on the page
   std::string log;
   // the controls of the view
@@ -5719,6 +5721,33 @@ void Viewer::mapSignsUpdate(const std::vector<World::MapIcon>& icons, const floa
       const auto* nm = d.attr("ResName");
       log += "g3.gui.res: " + std::to_string(controls) + " of 25 controls of the view " + (nm ? *nm : std::string("?")) + " (" +
              std::to_string(int(dw)) + "x" + std::to_string(int(dh)) + ") by " + how;
+      // (Fix 1802) the picture the view itself names (GUI.View.Bitmap, or the GUI.Static.Bitmap of a control in it): the map its
+      // controls were placed on
+      std::string named;
+      for(size_t i=0; i<all.size() && !mapPicture.own; ++i) {
+        int top = int(i);
+        while(top>=0 && top!=got.dialog) top = all[size_t(top)].parent;
+        if(top<0) continue;
+        for(auto& [k,v]:all[i].attrs) {
+          if(k.find("Bitmap")==std::string::npos || v.empty()) continue;
+          std::string n = g3::lowerName(v);
+          if(const auto dot = n.rfind('.'); dot!=std::string::npos) n.resize(dot);
+          const g3::UiImage* im = uiImage(n);
+          if(int(i)==got.dialog || (im!=nullptr && im->w>=300.f))
+            named += " " + k + "=" + n + (im==nullptr ? std::string(" (not in g3.igl)") : " " + im->tex + " " + std::to_string(int(im->x)) + "," +
+                     std::to_string(int(im->y)) + " " + std::to_string(int(im->w)) + "x" + std::to_string(int(im->h)));
+          if(im==nullptr || im->w<300.f || im->h<300.f) continue;
+          const float* r = all[i].rect;
+          const bool whole = int(i)==got.dialog || !all[i].placed;
+          mapPicture.sheet = im->tex;
+          const float src[4] = {im->x,im->y,im->w,im->h};
+          const float dst[4] = {whole ? ox : ox+r[0]*kx,whole ? oy : oy+r[1]*ky,(whole ? dw : r[2]-r[0])*kx,(whole ? dh : r[3]-r[1])*ky};
+          for(int q=0; q<4; ++q) { mapPicture.src[q] = src[q]; mapPicture.dst[q] = dst[q]; }
+          mapPicture.own = true;
+          break;
+          }
+        }
+      log += "; its picture:" + (named.empty() ? std::string(" none") : named);
       }
     else {
       log += "g3.gui.res: " + std::to_string(data.size()) + " B, " + std::to_string(all.size()) + " elements, no view with the controls 0x4fb2..;";
@@ -5751,12 +5780,107 @@ void Viewer::mapSignsUpdate(const std::vector<World::MapIcon>& icons, const floa
       }
     return best;
     };
-  for(int l=0; l<25; ++l)
-    if(ctl[l].has) {
-      painted[size_t(l)] = nearestSign(ctl[l].x,ctl[l].y,12.f);
-      if(painted[size_t(l)]>=0) used[size_t(painted[size_t(l)])] = 1;
+  // (Fix 1802) The controls stand for a map of another cut than g3_hud_maps_03: on it they are some 10..30 units beside the signs
+  // painted there, so every town had two. The signs known by their pictures (mapIconLoc) give how the one lies on the other (a
+  // scale and a shift for x and for y, the middle one of all pairs); then a place not found yet is looked for round its control:
+  // where the map looks like its picture (the mean squared difference below 0.04: the painted ones have 0.017 at most, the
+  // parchment 0.087 at least [nasze]) it is painted, else it is drawn there
+  struct Sign { bool on = false; float x = 0, y = 0, w = 0, h = 0, d = 9.f; } at[25];
+  float signPx = 0; int signN = 0;
+  if(controls>0) {
+    std::vector<std::pair<float,float>> px, py;
+    for(size_t i=0; i<icons.size() && i<mapIconLoc.size(); ++i)
+      if(const int l = mapIconLoc[i]; l>=0 && l<23 && ctl[l].has) {
+        float x, y; iconAt(i,x,y);
+        px.push_back({ctl[l].x,x}); py.push_back({ctl[l].y,y});
+        }
+    const auto fit = [](const std::vector<std::pair<float,float>>& v, float& k, float& b) {
+      std::vector<float> s;
+      for(auto& [a0,b0]:v) for(auto& [a1,b1]:v) if(a1-a0>20.f) s.push_back((b1-b0)/(a1-a0));
+      if(v.size()<5 || s.empty()) return false;
+      std::nth_element(s.begin(),s.begin()+long(s.size()/2),s.end());
+      k = s[s.size()/2];
+      std::vector<float> o;
+      for(auto& [a0,b0]:v) o.push_back(b0-k*a0);
+      std::nth_element(o.begin(),o.begin()+long(o.size()/2),o.end());
+      b = o[o.size()/2];
+      return true;
+      };
+    float f[4];
+    if(fit(px,f[0],f[1]) && fit(py,f[2],f[3])) std::copy(f,f+4,mapFit);
+    // where each place is looked for: on the view's own map at its control, on g3_hud_maps_03 by the fit
+    if(!mapPicture.own)
+      for(int l=0; l<23; ++l) if(ctl[l].has) { ctl[l].x = ctl[l].x*mapFit[0]+mapFit[1]; ctl[l].y = ctl[l].y*mapFit[2]+mapFit[3]; }
+    const auto& mp = mapPicture;
+    const float sx = mp.src[2]/mp.dst[2], sy = mp.src[3]/mp.dst[3];       // texels of a unit of the page
+    constexpr int N = 6;
+    std::map<std::string,std::vector<int>> bySheet;
+    for(int l=0; l<23; ++l) {
+      if(!ctl[l].has) continue;
+      if(!mp.own)                                                          // known by its picture already
+        for(size_t i=0; i<icons.size() && i<mapIconLoc.size(); ++i)
+          if(mapIconLoc[i]==l) { at[l].on = true; iconAt(i,at[l].x,at[l].y); at[l].w = icons[i].size*mw; at[l].h = icons[i].size*mh; at[l].d = 0; break; }
+      if(!at[l].on) if(const auto* im = uiImage(g3::lowerName(journalPlace(l).icon))) bySheet[im->tex].push_back(l);
       }
-  for(size_t i=0; i<icons.size() && i<mapIconLoc.size(); ++i)
+    for(auto& [sheet,ls]:bySheet) {
+      std::vector<std::array<float,4>> pic;
+      for(int l:ls) { const auto* im = uiImage(g3::lowerName(journalPlace(l).icon)); pic.push_back({im->x,im->y,im->w,im->h}); }
+      const auto want = world->uiSampleRects(sheet,pic,N);
+      struct Try { int l; size_t k; float cx, cy, size; };
+      struct Best { float d = 9.f, cx = 0, cy = 0, size = 18; };
+      std::vector<Best> best(ls.size());
+      const auto look = [&](const std::vector<Try>& tries) {
+        std::vector<std::array<float,4>> rc;
+        for(auto& t:tries) rc.push_back({t.cx-t.size*0.5f,t.cy-t.size*0.5f,t.size,t.size});
+        const auto got = world->uiSampleRects(mp.sheet,rc,N);
+        for(size_t q=0; q<tries.size(); ++q) {
+          const auto& a = want[tries[q].k]; const auto& b = got[q];
+          if(a.empty() || a.size()!=b.size()) continue;
+          float d = 0;
+          for(size_t z=0; z<a.size(); ++z) d += (a[z]-b[z])*(a[z]-b[z]);
+          d /= float(N*N);
+          if(auto& bs = best[tries[q].k]; d<bs.d) bs = {d,tries[q].cx,tries[q].cy,tries[q].size};
+          }
+        };
+      const auto inside = [&](float x, float y, float s) {
+        return x-s*0.5f>=mp.src[0] && y-s*0.5f>=mp.src[1] && x+s*0.5f<=mp.src[0]+mp.src[2] && y+s*0.5f<=mp.src[1]+mp.src[3];
+        };
+      std::vector<Try> tries;
+      for(size_t k=0; k<ls.size(); ++k) {
+        const float cx = mp.src[0]+(ctl[ls[k]].x-mp.dst[0])*sx, cy = mp.src[1]+(ctl[ls[k]].y-mp.dst[1])*sy;
+        for(int dy=-22; dy<=22; dy+=2) for(int dx=-18; dx<=18; dx+=2)
+          if(inside(cx+float(dx),cy+float(dy),18.f)) tries.push_back({ls[k],k,cx+float(dx),cy+float(dy),18.f});
+        }
+      look(tries);
+      tries.clear();
+      for(size_t k=0; k<ls.size(); ++k) {
+        const Best b0 = best[k];
+        if(b0.d>1.f) continue;
+        for(int s=16; s<=20; ++s) for(int dy=-2; dy<=2; ++dy) for(int dx=-2; dx<=2; ++dx)
+          if(inside(b0.cx+float(dx),b0.cy+float(dy),float(s))) tries.push_back({ls[k],k,b0.cx+float(dx),b0.cy+float(dy),float(s)});
+        }
+      look(tries);
+      for(size_t k=0; k<ls.size(); ++k) {
+        auto& a = at[ls[k]];
+        a.d = best[k].d;
+        if(best[k].d>0.04f) continue;
+        a.on = true;
+        a.x = mp.dst[0]+(best[k].cx-mp.src[0])/sx; a.y = mp.dst[1]+(best[k].cy-mp.src[1])/sy;
+        a.w = best[k].size/sx; a.h = best[k].size/sy;
+        signPx += best[k].size; ++signN;
+        }
+      }
+    char t[160];
+    std::snprintf(t,sizeof(t),"; the map %s%s, the controls lie on g3_hud_maps_03 by x*%.3f%+.1f y*%.3f%+.1f (%d pairs)",mp.sheet.c_str(),mp.own ? " (the view's own)" : "",
+                  double(mapFit[0]),double(mapFit[1]),double(mapFit[2]),double(mapFit[3]),int(px.size()));
+    log += t;
+    // a place without a sign on g3_hud_maps_03: its picture of the size of the painted ones
+    if(!mp.own) {
+      const float s = signN>0 ? signPx/float(signN) : 18.f;
+      for(int l=0; l<23; ++l) if(ctl[l].has) { ctl[l].w = s/sx; ctl[l].h = s/sy; }
+      }
+    }
+  if(controls==0) for(size_t i=0; i<icons.size() && i<mapIconLoc.size(); ++i)
     if(const int l = mapIconLoc[i]; l>=0 && l<25 && !used[i] && painted[size_t(l)]<0 && !ctl[l].has) { painted[size_t(l)] = int(i); used[i] = 1; }
   std::string drawn, none;
   for(int l=0; l<25; ++l) {
@@ -5780,7 +5904,8 @@ void Viewer::mapSignsUpdate(const std::vector<World::MapIcon>& icons, const floa
         break;
         }
       }
-    if(painted[size_t(l)]>=0) {
+    if(at[l].on) { sg.x = at[l].x; sg.y = at[l].y; sg.w = at[l].w; sg.h = at[l].h; sg.painted = true; }
+    else if(painted[size_t(l)]>=0) {
       const auto& ic = icons[size_t(painted[size_t(l)])];
       iconAt(size_t(painted[size_t(l)]),sg.x,sg.y);
       sg.w = sg.h = ic.size*mw;
@@ -5790,6 +5915,7 @@ void Viewer::mapSignsUpdate(const std::vector<World::MapIcon>& icons, const floa
     else if(from.empty()) { none += std::string(" ") + jp.filter; continue; }
     if(!sg.painted) {
       drawn += std::string(" ") + jp.filter + "=" + std::to_string(int(sg.x)) + "," + std::to_string(int(sg.y)) + "(" + from +
+               (at[l].d<9.f ? ", the map there differs by " + std::to_string(at[l].d).substr(0,5) : std::string()) +
                (uiImage(g3::lowerName(jp.icon))==nullptr ? ", no picture" : "") + ")";
       }
     mapSigns.push_back(sg);
@@ -5798,7 +5924,7 @@ void Viewer::mapSignsUpdate(const std::vector<World::MapIcon>& icons, const floa
   if(world->onLog)
     world->onLog("journal map: " + std::to_string(mapSigns.size()) + " of 25 places; " + log + "; painted on the map " +
                  std::to_string(std::count_if(mapSigns.begin(),mapSigns.end(),[](const MapSign& m){ return m.painted; })) +
-                 "; drawn:" + (drawn.empty() ? std::string(" none") : drawn) + "; not found:" + (none.empty() ? std::string(" none") : none) + " (Fix 1642)");
+                 "; drawn:" + (drawn.empty() ? std::string(" none") : drawn) + "; not found:" + (none.empty() ? std::string(" none") : none) + " (Fix 1642, 1802)");
   }
 
 // The quests page of the game (IDD_VIEW_QUESTS at 14,16): the title, the map of the world (later), the reputation,
@@ -5896,7 +6022,11 @@ void Viewer::paintQuests(Painter& p, const PageXf& pg) {
     put(fontItem,15,v,X(484)-textW(fontItem,v),Y(583),light);
     }
   // the map of the world (38,46 - 480,438): g3_hud_maps_03, the map with the signs of the towns
-  sprite(p,HudSprite{"g3_hud_maps_03.dds",1,1,510,510},X(40),Y(48),438*S,388*S);
+  // (Fix 1802: or the picture its view names)
+  {
+    const auto& m = mapPicture;
+    sprite(p,HudSprite{m.sheet.c_str(),m.src[0],m.src[1],m.src[2],m.src[3]},X(m.dst[0]),Y(m.dst[1]),m.dst[2]*S,m.dst[3]*S);
+  }
   {
     // the hero: an arrow where he stands, pointing where he looks; the corners come from the template of the map,
     // or those of the game when it is missing
@@ -5904,7 +6034,9 @@ void Viewer::paintQuests(Painter& p, const PageXf& pg) {
     world->worldMap(a);
     const float u = (heroPos.x-a[0])/(a[2]-a[0]), v = (heroPos.z-a[1])/(a[3]-a[1]);
     if(u>0.f && u<1.f && v>0.f && v<1.f) {
-      const float cx = X(40)+u*438*S, cy = Y(48)+v*388*S;
+      // on the view's own map: as its controls lie there (Fix 1802)
+      const float ax0 = 40+u*438, ay0 = 48+v*388;
+      const float cx = X(mapPicture.own ? (ax0-mapFit[1])/mapFit[0] : ax0), cy = Y(mapPicture.own ? (ay0-mapFit[3])/mapFit[2] : ay0);
       const float dx = std::sin(heroYaw), dy = -std::cos(heroYaw);   // +x to the right, +z up
       auto arrow = [&](float r, Color c) {
         p.setBrush(Brush(c));
@@ -14043,6 +14175,12 @@ void Viewer::talkBegin(size_t npc, const std::string& title, const std::string& 
   talk.objPos = objPos;
   talk.title = title;
   if(npc!=SIZE_MAX) dlgTalkAt[npc] = Application::tickCount();     // (Fix 1575) the dialog tester's watch of Important infos
+  // (Fix 1805) ZS_Talk (0x10024ff0): over 24 hours (0x10107678) since EndDialogTimestamp - a trader gets new goods
+  if(npc!=SIZE_MAX)
+    if(const auto it = talkState.nums.find("enddialog."+g3::lowerName(talk.owner)); it!=talkState.nums.end() && it->second>0) {
+      const float ago = float((gameDay-1)*24)+hour-float(it->second);
+      if(ago>24.f) world->tradeRefresh(npc,(std::to_string(int(ago)) + " h after the last talk").c_str());
+      }
   auto items = [this](const std::string& n) { return itemCount(n); };
   const auto& D = world->dialogs();
   // Fix 922: the zones at the start of a talk, to tell the restricted zone from the free one (the user's test with Uruk and Urkrass):

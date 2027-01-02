@@ -52,8 +52,8 @@ Spis sekcji: Walka: śmierć, ogłuszenie, ciosy, wartości · Statusy i ochrony
   (drużyny 0/1/2) to nadal przybliżenie `GetAttitude`.
 - **[nasze]** Fix 1192: spokojne postacie wchodzą do walki portu dopiero przy zamachu bohatera (do 350 cm przed nim, na 4 s). W grze cios trafia każdego, kogo dotknie broń (`OnTouchDamage`), bez takiego okna.
 - **[brak]** `Defeat` (0x10027510) po ogłuszeniu – reszta: `CleanUpPlunderInv` (0x1001c380) przy każdym pokonaniu
-  (`GeneratePlunderInvFromTreasureSets` z `Game.dll` – czy odnawia łup przy kolejnym pokonaniu, nieodczytane; port robi
-  łup raz, przy pierwszym przeszukaniu), `FUN_100a7ca0` (zwolnienie miejsca interakcji/kotwicy pokonanego).
+  (`GeneratePlunderInvFromTreasureSets` z `Game.dll` losuje raz, `GeneratedPlunder`; port też, przy pierwszym
+  przeszukaniu), `FUN_100a7ca0` (zwolnienie miejsca interakcji/kotwicy pokonanego).
   Zrobione: upuszczenie z rąk, `LastFightAgainstPlayer`, `GiveXP`, `LastPlayerCrime` 2 (Fix 1129–1130), `AttackReason` 0
   (Fix 862), liczniki `OnNPCDefeated` zadań Defeat i areny (`recordQuestOpponent`), `ZS_FetchWeapon` – powrót po broń
   (`npcFetchWeapon`), `EnableStatusEffects(4,false)` przy powodach 0/15/17/18 (Fix 1396). Okrzyku „BattleWon” w
@@ -898,6 +898,14 @@ Spis sekcji: Walka: śmierć, ogłuszenie, ciosy, wartości · Statusy i ochrony
 - **[zgad]** (Fix 1234, 1642) Mapa dziennika: położenia znaków są w `g3.gui.res`, ale nazwa atrybutu z numerem kontrolki
   nieznana (plik czyta `GUI.dll`, której nie mamy) – port szuka atrybutu, pod którym stoją numery 0x4fb2…, potem nazw miejsc.
   Bez nich: znak namalowany rozpoznawany po kolorach (próg 0,08 zgadnięty), a nienamalowany stoi w środku ludzi miasta.
+  **[zgad]** (Fix 1802) Który obraz mapy rysuje gra w `IDD_VIEW_WORLD_2` (442 × 392), nie wiadomo bez plików: położenia
+  kontrolek nie pasują do `g3_hud_maps_03`. Port bierze obraz nazwany w widoku, a gdy go nie ma – dopasowuje położenia prostą do
+  znaków znanych z obrazu. **[nasze]** Próg „znak już namalowany” 0,04 (namalowane ≤ 0,017, pergamin ≥ 0,087 na zrzucie).
+- **[zgad]** (Fix 1803) Rzeczy w slotach ciała postaci (włosy, zarost, głowa, ciało: 4, 15–17) nie trafiają do łupu; czy gra daje
+  zdjąć zbroję ze slotu ciała, nieodczytane.
+- **[nasze]** (Fix 124, 1805) Kupiec z zestawem `TS_Trader…_General` ma zawsze strzały (50) i bełty (30), gdy nie ma ich w zestawach.
+- **[brak]** (Fix 1804) `RefreshWeaponry` (0x100ab9b0): ktoś pokonany przez bohatera (człowiek, ork) przy ponownym wejściu w zasięg
+  dostaje losową gorszą broń (opcja `eSSetupEngine` +0x1ea). Jakość „zużyta” (0x100) broni z zestawu `Weaponry` nie przechodzi do łupu.
   Pozycje okienka miejsca z reputacją pod zegarem (Y 532 / 566) wzięte z nagrania.
 - **[nasze]** (Fix 1229, 1234) Złota ramka wokół znaku wybranego miejsca.
 - **[nasze]** (Fix 1235, 1716, 1721) Dźwięk przy ukończonym zadaniu – życzenie użytkownika: dźwięk awansu ściszony do 25% albo plik gracza
@@ -1026,9 +1034,6 @@ Spis sekcji: Walka: śmierć, ogłuszenie, ciosy, wartości · Statusy i ochrony
     - **[zgad]** lewa broń na plecach: ten z `Slot_MeleeBackLeft`/`Slot_MeleeBackRight`, którego nie używa prawa broń.
   - **[brak]** Losowe narzędzia niewolników/robotników przy aktywacji enklawy: brakuje potwierdzonego warunku
     wyzwolenia tego `AssureItems` i źródłowego generatora losowego; rutynowe narzędzia pracy są już rysowane.
-  - **[częściowo]** Łupy czytają `TreasureSet1..5` i zakres `MinTransferStacks..MaxTransferStacks`; rozkłady
-    `Mining`, `Pickpocket` i handlowe mają osobne ścieżki, ale nie zweryfikowano wszystkich pozostałych rozkładów
-    w `GeneratePlunderInvFromTreasureSets`.
   - **[częściowo]** Liczniki enklaw i ostrzeżenia straży są przekazywane skryptom gry, gdy DLL jest dostępna;
     progi i eskalacja do statusu przestępcy nie mają niezależnego fallbacku portu.
 

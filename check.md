@@ -10,6 +10,10 @@ Zasady:
 - Każdy punkt mówi, czego potrzeba: log (i jaka linia), nagranie z PC, raport `skan.py`, lista `probki.py`, DLL.
 
 ## Postacie i walka
+- Fix 1802–1805 (kompiluje się, w grze nie sprawdzone): (1) dziennik, mapa: każde miasto jeden raz, Reddock, Okara i Nemora
+  są; log `journal map: … (Fix 1642, 1802)` – czy widok ma własny obraz (`its picture`). (2) Nowa gra, Ardea: w łupie herszta orków
+  mapa świata; log `inventory: …` przy wczytaniu (ile GUID-ów nie jest przedmiotem portu) i `searched Ardea_Orkboss … own: It_Map_World`.
+  (3) Inne ciała: broń z zestawu i 1–4 rzeczy; `searched …` mówi, co z którego zestawu. (4) Handlarz po ponad 24 h gry: `goods of … refreshed`.
 
 - Fix 1769 (kompiluje się, w grze nie sprawdzone): trafić raz strzałą spokojnego buntownika i poczekać 3 s (Fix 1771): wraca do swojego zajęcia. Log: `react: … ZS_ReactToDamage_End (TaskTime over 3 s, ours; the game 10)`, potem
   `ends ZS_ReactToDamage… (nobody fights the hero), ContinueRoutine`; `fights the hero - ZS_WatchFight` tylko przy prawdziwej walce obok.
@@ -505,7 +509,7 @@ Zasady:
 
 ## Świat i grafika
 
-- Fix 1642 (brakujące znaki na mapie dziennika): kompiluje się, w grze nie sprawdzone. Otworzyć „Zadania”, dotknąć Reddock
+- ~~Fix 1642 (brakujące znaki na mapie dziennika)~~ – zrzut 2.01.2027: znaki podwójne, poprawione w Fix 1802 (sprawdzenie na górze listy). Było: otworzyć „Zadania”, dotknąć Reddock
   i Okary, odesłać zrzut i log – linia `journal map: N of 25 places; g3.gui.res: …`: `… controls … by the numbers 0x4fb2.. of X`
   (położenia z pliku gry, X to nieznana dotąd nazwa atrybutu) albo `no view with the controls` z przykładami atrybutów (wtedy
   znaki stoją w środkach miast); `painted on the map` / `drawn:` / `not found:`. Porównać ze zrzutem mapy z PC.

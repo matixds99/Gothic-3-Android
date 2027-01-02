@@ -5938,6 +5938,7 @@ void World::loadNpcs() {
           std::to_string(hidden) + " in sectors switched off, " + std::to_string(creatures) + " creatures:" +
           [&]{ std::string k; for(auto& [n,c]:kinds) k += " " + n + " " + std::to_string(c); return k; }() + "), motions " +
           std::to_string(npcMotions.size()));
+  logInventories();
   if(onLog) {
     std::map<std::string,int> tasks;
     for(auto& n:npcs) if(!n.e.task.empty()) ++tasks[n.e.task];
@@ -6799,7 +6800,20 @@ void World::armNpc(Npc& n) {
             std::to_string(g3::templateLong(tdata,"LevelMax")) + ", treasure sets:" + (sets.empty() ? std::string(" none") : sets) + " (Fix 1353)");
       }
     }
-  if(tdata.empty()) {
+  // (Fix 1804) TreasureSet1..5 of the entity itself before those of the template (gCInventory_PS::GetTreasureSetPS1..5 read the
+  // entity's): an orc of the raid whose name has no template of its own had no weapon and nothing on it
+  const std::vector<std::string> sets = n.e.hasTreasure ? n.e.treasure : g3::npcTemplateTreasure(tdata);
+  if(n.e.hasTreasure && onLog) {
+    const auto base = g3::npcTemplateTreasure(tdata);
+    if(base!=n.e.treasure) {
+      std::string a, b;
+      for(auto& t:n.e.treasure) a += " " + t;
+      for(auto& t:base) b += " " + t;
+      onLog("npc " + n.e.name + ": treasure sets of its entity:" + (a.empty() ? std::string(" none") : a) + " (its template" +
+            (tdata.empty() ? std::string(" not found") : ":" + (b.empty() ? std::string(" none") : b)) + ", Fix 1804)");
+      }
+    }
+  if(tdata.empty() && sets.empty()) {
     assureNaturalWeapon();
     return;
     }
@@ -6818,7 +6832,7 @@ void World::armNpc(Npc& n) {
   // the revolution of a town (gEAttackReason_Revolution of the game): its slaves and rebels rise against the orcs;
   // the others of the town (orc friends, merchants, nomads...) stay out of it
   if(n.militia && !n.defender && n.alignment>=0 && n.alignment!=3 && n.alignment!=8) { n.militia = false; n.ally = false; }
-  n.treasure = g3::npcTemplateTreasure(tdata);
+  n.treasure = sets;
   n.npcClass = g3::npcTemplateEnum(tdata,"Class");
   // the speeds of the movement modes (SetSpeedByMode, Game.dll 0x100e9390): walking ForwardSpeedMax x SlowModifier (mode 3),
   // running x 1 (mode 4), sprinting x FastModifier (mode 5)
@@ -6896,7 +6910,7 @@ void World::armNpc(Npc& n) {
     if(n.npcClass<0) onLog("npc " + n.e.name + ": gEClass Class is unavailable; health potion use is skipped");
     }
   bool weaponTemplateFound = false;
-  for(auto& ts:g3::npcTemplateTreasure(tdata)) {
+  for(auto& ts:n.treasure) {
     const std::string lts = g3::lowerName(ts);
     if(lts.find("weaponry")==std::string::npos)
       continue;
@@ -6975,7 +6989,7 @@ void World::armNpc(Npc& n) {
   if(!n.weapon && !weaponTemplateFound) {
     if(onLog && !n.e.kind.empty()) {
       std::string sets;
-      for(auto& ts:g3::npcTemplateTreasure(tdata)) sets += " " + ts;
+      for(auto& ts:n.treasure) sets += " " + ts;
       onLog("npc " + n.e.name + ": no weapon in its treasure sets (" + (sets.empty() ? std::string(" none") : sets) + " ) - its natural weapon (Fix 1352)");
       }
     assureNaturalWeapon();

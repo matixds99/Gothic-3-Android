@@ -185,6 +185,33 @@ int main() {
     std::fprintf(stderr,"diagonal slash rotation failed\n");
     return 1;
     }
+  {
+    // Fix 1804-1805: what a treasure set gives (Game.dll 0x101b4d90, 0x101b51f0, 0x101b53d0)
+    unsigned s = 7;
+    auto rnd = [&]() { s = s*1664525u+1013904223u; return s>>8; };
+    const std::vector<int> st = {50,1,1,4};
+    bool ok = true, again = false;
+    for(int k=0; k<200; ++k) {
+      const auto p = g3::rules::plunderStacks(0,2,4,st,rnd);
+      ok = ok && p.size()>=2 && p.size()<=4;
+      for(size_t a=0; a<p.size(); ++a) {
+        ok = ok && p[a].first<st.size() && p[a].second>=std::max(1,st[p[a].first]/2) && p[a].second<=st[p[a].first];
+        for(size_t b=0; b<a; ++b) again = again || p[a].first==p[b].first;
+        }
+      const auto t = g3::rules::tradeStacks(4,4,6,st,rnd);
+      ok = ok && t.size()>=4 && t.size()<=6;
+      const int more = g3::rules::tradeRefresh(24,50,rnd);
+      ok = ok && more>=25 && more<=50;
+      }
+    expect(ok && again,"plunder: min..max times a stack at random, half to the whole of its amount");
+    expect(g3::rules::plunderStacks(0,0,0,st,rnd).size()==1,"plunder: min = max = 0 gives one stack");
+    expect(g3::rules::plunderStacks(2,0,0,st,rnd).size()==4,"trophies: every stack");
+    for(int d:{3,4,5,7,8}) expect(g3::rules::plunderStacks(d,2,4,st,rnd).empty(),"weapons, goods and pockets are no plunder");
+    expect(g3::rules::tradeStacks(8,0,0,st,rnd).size()==4 && g3::rules::tradeStacks(4,0,0,st,rnd).empty() &&
+           g3::rules::tradeStacks(0,2,4,st,rnd).empty(),"goods: all of Trade_NotRandom, none of Trade_Generate 0..0");
+    expect(g3::rules::tradeRefresh(25,50,rnd)==0 && g3::rules::tradeRefresh(0,1,rnd)==1,"a refreshed stack only under the half of it");
+    expect(std::string(g3::rules::trophyPerk(30))=="Perk_TrophyTeeth" && g3::rules::trophyPerk(1)==nullptr,"perks of the trophies");
+  }
   expect(g3::rules::requiresEmptyOffHand(3) && g3::rules::requiresEmptyOffHand(5) &&
          g3::rules::requiresEmptyOffHand(6) && g3::rules::requiresEmptyOffHand(8) &&
          g3::rules::requiresEmptyOffHand(0xc) && g3::rules::requiresEmptyOffHand(0x33) &&

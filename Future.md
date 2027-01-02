@@ -9,6 +9,7 @@ Zasady:
 
 ## Zgłoszenia z gry (otwarte)
 
+- `RefreshWeaponry` (0x100ab9b0): człowiek albo ork pokonany przez bohatera wraca z losową gorszą bronią; jakość „zużyta” (0x100) broni w łupie (Fix 1804).
 - Skóra postaci: światło przenikające (`SubSurface` z `eCShaderSkin`), potrzebny wzór z `ge_default.fx`. Twarze ruszają się tylko w rozmowie (Fix 1062); mruganie nieodczytane.
 - ~~Wygląd NPC: twarze i włosy~~ (Fix 1368: postacie fabularne z `sysdyn` dostają swoje części – wariant twarzy, włosy, brodę; test w `check.md`).
 - ~~Woda: wzór shadera `ge_water.fx`~~ (Fix 1675). Zostało: załamanie dna na falach (`Distortion`, potrzebna kopia obrazu) i kopuła nieba gry w odbiciu (`eCColorSrcSkydomeSampler`). Nasze fale nie podnoszą linii horyzontu, łodzi ani pływających.

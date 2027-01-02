@@ -1206,6 +1206,8 @@ class World {
     // the goods of a trader: its treasure sets TS_Trader_* and TS_Refresh_* (all their stacks), made once; what the
     // hero bought is gone from them, what he sold is added
     std::vector<std::pair<std::string,int>>& tradeGoods(size_t i);
+    // (Fix 1805) ZS_Talk (0x10024ff0) at the start of a talk over 24 hours after the last one: RefreshTradeInvFromTreasureSets
+    void tradeRefresh(size_t i, const char* why);
     void           takeLoot(size_t i, bool keepHand = false);   // all taken: the body is empty
     // the template whose name contains all the words (lower case), with a model; the most damage first
     const g3::ItemTemplate* findItem(std::initializer_list<const char*> words, bool weapon) const;
@@ -1561,7 +1563,11 @@ class World {
     // UpdateFrameEffects 0x1002eff0)
     bool  isBasket(const Focus& f) const;
     // the plunder of a thing with treasure sets (GeneratePlunderInvFromTreasureSets): as the chests, by its seed
-    std::vector<std::pair<std::string,int>> plunderOf(const std::vector<std::string>& sets, uint64_t seed) const;
+    // whose: the name of the body the sets are of (the trophies ask the perks of the hero, Fix 1804); empty: a chest, a vein.
+    // from: what each set gave, for the log
+    std::vector<std::pair<std::string,int>> plunderOf(const std::vector<std::string>& sets, uint64_t seed,
+                                                      const std::string& whose = {}, std::string* from = nullptr) const;
+    void logInventories();                     // (Fix 1803) the own things of the people, once the world is loaded
     // a thing of Cell::uses with treasure sets (the pirate treasure): its plunder (seed: its id) and that id
     std::vector<std::pair<std::string,int>> usePlunder(const Focus& f, uint64_t& id) const;
     static uint64_t useKey(const std::string& useId);

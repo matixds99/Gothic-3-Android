@@ -289,7 +289,9 @@ struct NpcEntry {
   // gCNPC_PS Type (gENPCType: 0 Personal, 1 Enclave, 2 Political, 3 Friend). The scripts IsGuard / IsBoss
   // (Script_Game 0x10010ce0 / 0x10010bd0): an enclave and the type 1 / 2
   int         npcType = 0;
-  // what it carries itself (gCInventory_PS of the entity: Ardea_Orkboss has It_Map_World): template GUID, amount
+  // what it carries itself (gCInventory_PS of the entity: Ardea_Orkboss has It_Map_World): template GUID, amount - the stacks
+  // of its gCInventorySlot objects that stand in no slot (Slot 0, the bag; those worn or held are in `slots` below). (Fix 1803)
+  // since Fix 531 every stack went to `slots`, and the bag got the GUIDs of the entities of the worn parts (property Item)
   std::vector<std::pair<std::string,int>> inventory;
   // the hero (PC_Hero): gCPlayerMemory_PS. Its attributes (Game.dll gCPlayerMemory_PS::ReadAttributes 0x1014f580,
   // written when the version of the property set is above 4) are gCAttribute / gCStat objects, each a property
@@ -299,10 +301,15 @@ struct NpcEntry {
   std::vector<Attrib> attribs;
   std::optional<int> xp, lpAttribs, lpPerks;
   // what it wears and holds: gCInventorySlot objects of its gCInventory_PS (Template: eCTemplateEntityProxy, Slot:
-  // gESlot by the order of its names in Game.dll - 1 RightHand, 2 LeftHand ... 9 Armor ...). Their templates are
-  // not counted in the inventory above
-  struct Slot { int slot = 0; std::string guid; };
+  // gESlot by the order of its names in Game.dll - 1 RightHand, 2 LeftHand, 3 EquipLeftHand, 4 Beard, 5 BackLeft, 6 BackRight,
+  // 7 Bow, 8 Crossbow, 9 Armor, 10 Belt, 11 Amulet, 12 Ring1, 13 Ring2, 14 Ammo, 15 Hair, 16 Head, 17 Body, 18 Helmet).
+  // Their templates are not counted in the inventory above
+  struct Slot { int slot = 0; std::string guid; int amount = 1; };
   std::vector<Slot> slots;
+  // (Fix 1804) TreasureSet1..5 of its own gCInventory_PS (the entity holds the whole property set: these count, not those of
+  // the template of its name); hasTreasure: the properties are there, all of them empty too
+  std::vector<std::string> treasure;
+  bool                     hasTreasure = false;
   };
 // Navigation of a place (…_NavZones_01_SHyb.node): zones (gCNavZone_PS: a polygon on the ground, e.g. the inside
 // of a house) and paths (gCNavPath_PS: a line of points, e.g. through a door); points in world coordinates (cm)

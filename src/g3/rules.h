@@ -209,6 +209,59 @@ inline int protectionKind(int damageType) {
 // The status effects of a magic weapon (AssessHit 0x1002b580 after the blow is set). Species (gESpecies) that neither
 // burn (CanBurn 0x1002d530) nor freeze (CanFreeze 0x1002d7b0): 3 Golem, 4 Demon, 7 Troll, 48 FireGolem, 49 IceGolem,
 // 52 Dragon. CanFreeze also refuses the big ones (0x10057de0: 7, 21, 52).
+// gCTreasureSet_PS::GeneratePlunderInventory (Game.dll 0x101b4d90): what a set of TreasureDistribution `dist`
+// (gETreasureDistribution: 0 Plunder, 1 Unique, 2 Trophy, 3 Weaponry, 4 Trade_Generate, 5 Trade_Refresh, 6 Mining, 7 Pickpocket,
+// 8 Trade_NotRandom) gives of its stacks: (index, amount). rnd() >= 0 as rand. 0: N = min..max (the same: that, under 1: 1)
+// times a stack at random - the same one may come again -, of its amount n: n/2..n; 2 and 6: every stack whole (the perks for
+// the trophies and Perk_Mining are the caller's); Unique is chosen by the GoldValue (the caller's); the others: nothing
+template<class Rnd>
+std::vector<std::pair<size_t,int>> plunderStacks(int dist, int minStacks, int maxStacks, const std::vector<int>& amount, Rnd&& rnd) {
+  std::vector<std::pair<size_t,int>> out;
+  if(amount.empty()) return out;
+  if(dist==0) {
+    const int lo = std::min(minStacks,maxStacks), hi = std::max(minStacks,maxStacks);
+    const int n = lo==hi ? std::max(1,hi) : lo+int(rnd()%unsigned(hi-lo+1));
+    for(int i=0; i<n; ++i) {
+      const size_t k = amount.size()>1 ? size_t(rnd()%unsigned(amount.size())) : 0;
+      out.emplace_back(k,amount[k]>1 ? amount[k]/2+int(rnd()%unsigned(amount[k]-amount[k]/2+1)) : amount[k]);
+      }
+    }
+  else if(dist==2 || dist==6)
+    for(size_t k=0; k<amount.size(); ++k) out.emplace_back(k,amount[k]);
+  return out;
+  }
+
+// gCTreasureSet_PS::GenerateTradeInventory (Game.dll 0x101b51f0): 4 Trade_Generate: min..max (max not above min: min; 0: nothing)
+// times a stack at random, n/2..n of its amount; 8 Trade_NotRandom: every stack whole; the others: nothing
+template<class Rnd>
+std::vector<std::pair<size_t,int>> tradeStacks(int dist, int minStacks, int maxStacks, const std::vector<int>& amount, Rnd&& rnd) {
+  std::vector<std::pair<size_t,int>> out;
+  if(amount.empty()) return out;
+  if(dist==4) {
+    const int n = maxStacks>minStacks ? minStacks+int(rnd()%unsigned(maxStacks-minStacks+1)) : minStacks;
+    for(int i=0; i<n; ++i) {
+      const size_t k = size_t(rnd()%unsigned(amount.size()));
+      out.emplace_back(k,amount[k]>1 ? amount[k]/2+int(rnd()%unsigned(amount[k]-amount[k]/2+1)) : amount[k]);
+      }
+    }
+  else if(dist==8)
+    for(size_t k=0; k<amount.size(); ++k) out.emplace_back(k,amount[k]);
+  return out;
+  }
+
+// gCTreasureSet_PS::RefreshTradeInventory (Game.dll 0x101b53d0; only 5 Trade_Refresh), one stack of the set of amount n, `have` of it
+// with the trader: under n/2 (or none at all) it gets n/2..n more (1 at least), else nothing
+template<class Rnd>
+int tradeRefresh(int have, int n, Rnd&& rnd) {
+  if(have>0 && have>=n/2) return 0;
+  return std::max(1,n/2<n ? n/2+int(rnd()%unsigned(n-n/2+1)) : n);
+  }
+
+// (Fix 1804) the perk a trophy asks of the one who searches the body, by the gEUseType of the item (GeneratePlunderInventory, 2 Trophy)
+inline const char* trophyPerk(int useType) {
+  return useType==0x1e ? "Perk_TrophyTeeth" : useType==0x29 ? "Perk_TrophySkin" : useType==0x32 ? "Perk_TrophyFur" : nullptr;
+  }
+
 inline bool burnFreezeImmune(int species) {
   return species==3 || species==4 || species==7 || species==48 || species==49 || species==52;
   }
