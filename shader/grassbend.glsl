@@ -2,6 +2,13 @@
 // farther off tremble a little. world: a vertex of the leaves. Returns how far it moves (src/treehit.h works out the swing)
 vec3 treeShake(vec3 world) {
   vec3 r = vec3(0.0);
+  // (Fix 1827, ours) round the hero they are pressed aside, out of his body
+  vec3  q = (world - scene.treeBody.xyz) * vec3(1.0, 0.5, 1.0);
+  float e = length(q) / max(scene.treeBody.w, 1.0);
+  if(e < 1.0) {
+    vec2 o = length(q.xz) > 1.0 ? normalize(q.xz) : vec2(1.0, 0.0);
+    r += vec3(o.x, 0.15, o.y) * 42.0 * (1.0 - smoothstep(0.2, 1.0, e));
+    }
   for(int i = 0; i < 4; ++i) {
     vec4 a = scene.treeAt[i];
     if(a.w <= 0.0)

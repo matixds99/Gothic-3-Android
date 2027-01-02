@@ -1321,6 +1321,8 @@ void Viewer::tickWalk(float dt, float mx, float mz, bool run) {
       }
     // (Fix 1635) GetCurrentMaxSpeedOfDir (0x100eb800): slower up a slope, faster down it (not swimming)
     if(heroWater!=2) top *= slopeScale;
+    // (Fix 1827) squeezed between a tree and something else he presses on through its branches, slowly
+    if(branchPush) top *= 0.35f;
     const float  step = top*len*dt;
     // walls: rays at the height of the knees and of the chest; only steep surfaces stop the hero (slopes and
     // stairs are walked on), and he slides along them. Surfaces he already stands in (t ~ 0) do not hold him.
@@ -1356,12 +1358,17 @@ void Viewer::tickWalk(float dt, float mx, float mz, bool run) {
     // a person in the way: the step may not bring him nearer to its body (out of one he may walk); he slides
     // round it (before, the slide forgot the body and he walked through the orcs)
     std::string bodyWho;
+    bool        branches = false;
     auto body = [&](const Float3& dir, Float3& away) {
-      return world->bodyInWay(heroPos,heroPos+dir*(step+5.f),world->heroRadius(),away,bodyWho);   // as far as the bodies are pushed off him
+      if(world->bodyInWay(heroPos,heroPos+dir*(step+5.f),world->heroRadius(),away,bodyWho)) return true;   // as far as the bodies are pushed off him
+      // (Fix 1827, ours - asked for) the inner branches of a tree, as a body; not on the way to a thing he uses
+      if(approach || !world->branchesHold(heroPos,heroPos+dir*(step+2.f),away,&bodyWho)) return false;
+      branches = true;
+      return !branchPush;
       };
     Float3 wn;
     bool   blocked = wall(n,wn);
-    bool   byBody  = false;
+    bool   byBody  = false, wedged = false;
     if(!blocked && body(n,wn)) { blocked = true; byBody = true; }
     if(blocked) {
       Float3 h = normalize(Float3{wn.x,0,wn.z});
@@ -1370,7 +1377,15 @@ void Viewer::tickWalk(float dt, float mx, float mz, bool run) {
         n = normalize(s);
         Float3 w2;
         blocked = wall(n,wn) || body(n,w2);
+        wedged  = blocked && branches;
         }
+      }
+    // (so no bush beside a wall ever closes a way of the game)
+    if(!branches) branchPush = false;
+    branchHeld = wedged ? branchHeld+dt : 0.f;
+    if(branchHeld>1.f && !branchPush) {
+      branchPush = true;
+      if(world->onLog) world->onLog("walk: no way round " + bodyWho + ": he presses through them (ours, Fix 1827)");
       }
     std::string why = blocked ? (byBody ? "body " + bodyWho : std::string("wall")) : "";
     if(byBody && world->onLog && Application::tickCount()-lastBodyLog>1000) {

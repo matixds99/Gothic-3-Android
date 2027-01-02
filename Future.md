@@ -11,6 +11,9 @@ Zasady:
 
 - Ulepszenia grafiki (życzenie użytkownika „jak na 2027”; śnieg i przejścia podłoży gotowe: Fix 1808–1813). ~~Mapa detali podłoży, druga mapa wypukłości gór Nordmaru, ukrycie powtórzeń tekstur na dużych polach, skały~~ (Fix 1817–1819). Dalej: ładniejsza trawa i drzewa, mury (głębia `eCTexCoordSrcBumpOffset`, niżej), śnieg leżący na dachach i drzewach w czasie opadów.
 - Szczeliny w terenie (Fix 1823): zakrywa je tylko gruby śnieg do 23 m od bohatera. Poza śniegiem i w kolizji zostają; nie wiadomo, czy są w plikach gry, czy gubi je port (czeka na współrzędne z logu).
+- Korony drzew dla kamery (kule i pudła bloku 12000 `.spt`, grupa `Camera_Obstacle`, Fix 1826): w grze zatrzymują kamerę, port jeszcze nie.
+- Uskoki terenu (Fix 1825) poza śniegiem i dalej niż gruby śnieg: nadal widać przez nie tło. Potrzebne siatki `G3_Nordmar_Landscape_Cell_112/113`, żeby ustalić, czy ścianki nie ma w pliku gry, czy gubi ją port.
+- Inne postacie i zwierzęta nie ruszają gałęzi i przez nie przechodzą (Fix 1827: tylko bohater).
 - Gałęzie (Fix 1824): strzały, czary i przechodzące postacie ich nie ruszają; cień się nie rusza; gałązki bez liści (drewno) stoją; śnieg z gałęzi nie ubywa.
 - Mury: gra przesuwa teksturę według wysokości i kierunku patrzenia (`eCTexCoordSrcBumpOffset`, `Engine.dll` 0x1025b090; właściwość `OffsetAmount` s: stałe s, 0x1048849c − s i obie × 0x10488550; wysokość z kanału źródła koloru, `XFX_TANGENTSPACE_EYE`), np. `G3_Architecture_Wall_Stone_09_B`. Port rysuje je płasko.
 - Druga tekstura koloru kładziona po drugim zestawie współrzędnych siatki (Fix 1817): port ma w wierzchołku jeden zestaw, więc jej nie rysuje (log: `by the second texture coordinates`).

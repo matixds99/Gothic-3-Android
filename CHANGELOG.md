@@ -12,6 +12,13 @@
 9. Ogień i światła nocą, dźwięki świata, kroki bohatera
 
 ## Historia
+- Fix 1827: bohater nie przechodzi już przez środek drzewa [nasze, życzenie użytkownika; w oryginale korona nikogo nie zatrzymuje].
+  Zewnętrzne gałęzie rozchylają się na boki, kołyszą i sypią śniegiem albo listkami, wewnętrzna część (55 % zasięgu liści na wysokości
+  ciała) zatrzymuje i bohater ją omija. Wciśnięty między drzewo a ścianę po 1 s powoli się przeciska, żeby krzak nie zamknął drogi.
+- Fix 1826: pnie drzew mają kolizję z plików gry. Kształty z bloku 12000 pliku `.spt` były dotąd nieczytane: pień to kapsuła z drewna
+  (grupa `Tree_Trunk`), która zatrzymuje bohatera, postacie i strzały. Kule i pudła korony zatrzymują w grze tylko kamerę – opisane.
+- Fix 1825: szpara w śniegu z Fix 1823 dalej widoczna. To nie brak ziemi, lecz jej uskok: jeden kawałek terenu kończy się wyżej niż
+  drugi, a ścianki między nimi nie ma. Śnieg urywał się na progu ponad 25 cm; teraz układa się przy nim w zaspę (do 160 cm).
 - Fix 1824: gałęzie reagują na broń [nasze, życzenie użytkownika]: ostrze bohatera albo postaci (do 15 m), które przejdzie przez liście
   drzewa lub krzewu, popycha je w kierunku ciosu do 30 cm, potem gałąź się kołysze ok. 2 s. Z drzew zimowych (`…_winter.spt`) sypie się
   śnieg, z pozostałych kilka listków w kolorze liści z tekstury. Dźwięk z gry: strzała w śniegu (`eff_col_arrow_snow_01`).

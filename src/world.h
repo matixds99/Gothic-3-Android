@@ -101,6 +101,7 @@ struct SceneUbo {
   // reaches; how far the leaves there are moved now (cm), w unused
   float treeAt[treehit::kMax][4];
   float treeBy[treehit::kMax][4];
+  float treeBody[4];        // (Fix 1827, ours) the hero: the leaves make way for him - his middle, how far (cm; 0 none)
   };
 constexpr float kSeaWaves = 130.f;
 
@@ -1667,6 +1668,7 @@ class World {
       float                             top = 0;   // highest point (model space)
       // (Fix 1824) a tree: the middles of its bunches of leaves and half their size; the colour of its leaves; snow on them
       std::vector<std::array<float,4>>  leafCards;
+      std::array<float,treehit::kSlices> leafCore{};    // (Fix 1827) how far from the middle nobody gets in, by the height
       float                             leafColor[3] = {0.25f,0.3f,0.12f};
       bool                              snowyTree = false;
       std::vector<Float3>               torchTips; // (Fix 1339) the tips of the torches modelled into it (model space)
@@ -3257,6 +3259,13 @@ class World {
     struct NearTree { const GpuMesh* mesh = nullptr; Mat4 model; Float3 center; float radius = 0; uint64_t id = 0; };
     std::vector<NearTree>             nearTrees;          // those round the hero, looked up anew twice a second while somebody strikes
     float                             nearTreesAt = -1.f;
+    Float3                            nearTreesOf;
+    const std::vector<NearTree>&      treesNear();
+    // (Fix 1827, ours) the hero among the branches
+    void                              heroThroughTrees(float dt);
+    Float3                            treeHeroWas;
+    struct TreeTouch { float shake = -9.f, fall = -9.f; };
+    std::unordered_map<uint64_t,TreeTouch> treeTouches;
     treehit::Shakes                   treeShakes;
     g3::ParticleTemplate              treeFall[2][2];     // leaves / snow; the bits, the cloud
     bool                              treeFallReady = false;
@@ -3264,6 +3273,7 @@ class World {
     void                              bladeThroughTrees(BladeTouch& bt, const Float3& a, const Float3& b, const Float3& tipWas, const Float3& owner,
                                                         bool hero, const std::string& who);
     void                              branchesFall(const GpuMesh& tree, const Float3& at, float size);
+    std::string                       branchSound(const GpuMesh& tree, const Float3& at);
     std::unordered_set<std::string>   bladeTouchLogged;
     std::unordered_set<std::string>   enjoyLogged;        // (Fix 1641) a thing with its motions once, not each person
     const g3::DecalTemplate*          decalTemplate(const std::string& guid, int& texSlot);
@@ -3320,6 +3330,7 @@ class World {
     double                            snowClock = 0, snowSaid = -1;
     float                             snowThingsIn = 0;
     int                               snowLogged = 0, snowGapsLogged = 0;
+    std::unordered_set<int64_t>       snowDrifts;         // (Fix 1825) those in the log
     snow::Column                      snowColumn(float x, float z, float yMax) const;
     float                             snowDeepAt(const Float3& at, float feetY) const;
     void                              pressSnow(snow::Press p, bool once);
@@ -4064,6 +4075,8 @@ class World {
   public:
     void                              grassBend(SceneUbo& s, float dt, const Float3& hero, bool on);
     void                              treeShake(SceneUbo& s, float dt);     // (Fix 1824)
+    // (Fix 1827, ours) would this step bring him deeper into the inner half of a crown at the height of his body? away: out of it
+    bool                              branchesHold(const Float3& from, const Float3& to, Float3& away, std::string* who = nullptr);
   private:
     float                             personRadius(const Npc& n) const;   // how much room a body takes (cm)
     // a way between two points over the ground around the hero (A* on a grid of 75 cm, walls from the collision,

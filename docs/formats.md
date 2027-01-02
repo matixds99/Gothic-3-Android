@@ -314,6 +314,13 @@ z tego, gdzie zaczyna się następny token). `1000` „__IdvSpt_02_”, `2000` k
 na rodzicu, gdzie wyrastają dzieci, `6012` ile ich jest. `3000` wielkość liści, `4003` tekstura liści,
 `14002` tekstura „frond”.
 
+Blok `12000` – kolizja drzewa (czytanie 0x102b8720, `CreateCollisionShape` 0x1020ac60, `CreateEntityCollsionGeometry` 0x10216fb0 w
+`Engine.dll`; Fix 1826): dowolnie wiele wpisów, potem `12001`. Wpis: `12002` kula (x, y, z, promień), `12003` kapsuła (x, y, z, promień,
+wysokość), `12004` pudło (x, y, z, trzy rozmiary); `float`, cm, y w górę. Kapsuła: linia od podanego miejsca w górę o
+`max(wysokość − 2·promień, 0,0001)`, materiał `Wood` (1), grupa 9 (`eEShapeGroup_Tree_Trunk`). Kula i pudło: grupa 17
+(`eEShapeGroup_Camera_Obstacle`) z `SetDisableResponse(true)`, czyli nie zatrzymują nikogo. Encja dostaje grupę kolizji 12. Plik bez bloku:
+drzewo bez kolizji (ostrzeżenie, usunięty `eCCollisionShape_PS`).
+
 Uwaga: kawałek 16 (opis pliku: 8 bajtów, potem trzy napisy z długością `u32` – program, plik źródłowy, data) bywa krótszy w nagłówku niż jego treść (`G3_Head_Hero_Diego_01.xact`: 128 zamiast 152); jego koniec liczy się po napisach.
 
 ## Aktorzy `.xact` (postacie: szkielet, ciało, głowa) – w toku

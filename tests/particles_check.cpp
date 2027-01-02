@@ -172,6 +172,32 @@ int main() {
     expect(s.size()==treehit::kMax,"Fix 1824: the oldest give their places to the new ones");
     s.update(treehit::kLife);
     expect(s.size()==0,"Fix 1824: over after its time");
+    // (Fix 1826) the block 12000 of a .spt among other bytes: a capsule and a ball
+    std::vector<uint8_t> d(7,uint8_t(1));
+    auto put = [&](auto v) { const auto* p = reinterpret_cast<const uint8_t*>(&v); d.insert(d.end(),p,p+4); };
+    put(int32_t(12000)); put(5.f);                                       // (a number that only looks like it)
+    put(int32_t(12000));
+    put(int32_t(12003)); put(0.f); put(2.f); put(1.f); put(15.f); put(400.f);
+    put(int32_t(12002)); put(0.f); put(500.f); put(0.f); put(200.f);
+    put(int32_t(12001)); put(int32_t(7));
+    const auto shapes = treehit::shapesOf(d);
+    expect(shapes.size()==2 && shapes[0].type==1 && shapes[0].at[1]==2.f && shapes[0].size[0]==15.f && shapes[0].size[1]==400.f &&
+           shapes[1].type==0 && shapes[1].size[0]==200.f,"Fix 1826: the shapes of the collision of a tree");
+    std::vector<std::array<float,3>> pos;
+    std::vector<uint32_t>            idx;
+    expect(!treehit::trunkWalls(shapes[1],pos,idx) && treehit::trunkWalls(shapes[0],pos,idx) && pos.size()==20 && idx.size()==60,"Fix 1826: only the trunk is solid");
+    d.resize(d.size()-8);
+    expect(treehit::shapesOf(d).empty(),"Fix 1826: a block without an end is none");
+    // (Fix 1827) a fir with low branches holds him, a crown over his head does not
+    std::vector<std::array<float,4>> low, top;
+    for(int i=0; i<40; ++i) {
+      const float an = float(i)*0.7f;
+      low.push_back({std::sin(an)*160.f,40.f+float(i)*6.f,std::cos(an)*160.f,60.f});
+      top.push_back({std::sin(an)*160.f,500.f+float(i)*6.f,std::cos(an)*160.f,60.f});
+      }
+    const float held = treehit::coreAt(treehit::coreOf(low),40.f,165.f);
+    expect(held>80.f && held<150.f,"Fix 1827: the inner branches hold him, the outer ones give way");
+    expect(treehit::coreAt(treehit::coreOf(top),40.f,165.f)==0.f,"Fix 1827: under a high crown he walks freely");
   }
   // (Fix 1681) the splash of the water: its emitters start (one without a texture name does not), the drops go up about as
   // high as meant and are back in the water, all of it is gone after a few seconds; a dive is more than a step

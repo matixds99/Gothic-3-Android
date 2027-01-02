@@ -38,10 +38,14 @@ Zasady:
   (`caught` przy zwykłej grze to błąd do zgłoszenia, z miejscem).
 - Wyłączenia gry 1.01.2027 o 22:16 i 22:19: w logu z 22:19+ system podaje dwa razy `SIGNALED (2), status 11` (błąd pamięci), a strażnik awarii `between frames`. Miejsce nieznane. Potrzebny
   `Gothic3Android/Gothic3-log-poprzedni.txt` wysłany zaraz po takim wyłączeniu, przed następnym uruchomieniem więcej niż raz.
+- Fix 1825–1827 (kompiluje się, w grze nie sprawdzone): (1) szpara w śniegu przykryta zaspą, log `snow: a step of the ground at x,y,z, the
+  snow lies N cm high against it` (bez tej linii przyczyna jest inna); (2) pnie zatrzymują: log `tree …: 1 of its N shapes solid, trunk …` –
+  czy szerokość pasuje do rysowanego pnia i czy postacie nie klinują się na drzewach; (3) gałęzie rozchylają się i trzymają, log
+  `branches: the hero goes through …`, `walk: the branches of … in the way`; czy krzaki nie przeszkadzają w zwykłym chodzeniu i w walce.
 - Fix 1821–1824 (kompiluje się; 1821 sprawdzone na plikach z próbek SNIEG, w grze nie sprawdzone): (1) wszystkie tekstury ostrzejsze i nie
-  „pływają” przy oddalaniu – twarze, pancerze, trawa, domy; czy gdzieś nie migoczą za mocno; (2) Kap Dun bez różowych wstęg; (3) miejsce
+  „pływają” przy oddalaniu – twarze, pancerze, trawa, domy; czy gdzieś nie migoczą za mocno; (2) ~~Kap Dun bez różowych wstęg~~ – potwierdzone 2.01; (3) ~~miejsce
   szarej „piły” w śniegu zakryte, log `snow: a gap of the ground N cm wide at x,y,z` (współrzędne potrzebne, żeby ustalić, czy dziura jest
-  też w plikach gry); (4) miecz przez gałęzie: ruch, sypiący się śnieg, dźwięk, log `branches: the weapon of …`.
+  też w plikach gry)~~ – szpara została, przyczyna inna: Fix 1825; (4) ~~miecz przez gałęzie: ruch, sypiący się śnieg, dźwięk, log `branches: the weapon of …`~~ – działa (log 2.01: świerk, 30 cm, `eff_col_arrow_snow_01`).
 - Fix 1817–1819 (kompiluje się; shader obejrzany w podglądzie, ale tekstury skał i mapa plam były zastępcze, w grze nie sprawdzone):
   (1) trawa i ziemia mają z daleka duże, łagodne plamy i nie widać kafli; (2) skały i góry Myrtany – wyraźniejsze i zwykle ciemniejsze niż
   dotąd (druga skała z gry), czy nie za ciemne; (3) ostrość pod nogami; (4) mury i domy z mapą brudu – czy nic nie wygląda źle; (5) przełącznik

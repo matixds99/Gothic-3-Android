@@ -11429,6 +11429,26 @@ std::unique_ptr<World::GpuMesh> World::makeTree(const std::string& spt) {
     };
 
   auto gm = std::make_unique<GpuMesh>();
+  // (Fix 1826) what of the tree is solid: eCSpeedTree_PS::CreateEntityCollsionGeometry (Engine.dll 0x10216fb0) makes the shapes
+  // of the block 12000 of the file - the trunk a capsule of wood in the group Tree_Trunk, which stops everybody; the balls and
+  // boxes in the group Camera_Obstacle without a response (only the camera is stopped by the crown). A file without them: none
+  std::string solidSaid;
+  {
+    const auto file = vfs.read(n);
+    const auto shapes = treehit::shapesOf(file);
+    int trunks = 0;
+    for(auto& s:shapes) {
+      if(s.type!=1) continue;
+      std::vector<std::array<float,3>> p;
+      std::vector<uint32_t>            idx;
+      if(!treehit::trunkWalls(s,p,idx)) continue;
+      const uint32_t base = uint32_t(gm->cpuPos.size());
+      for(auto& v:p) gm->cpuPos.push_back(Float3{v[0],v[1],v[2]});
+      for(uint32_t i:idx) gm->solidIdx.push_back(base+i);
+      if(trunks++==0) solidSaid = ", trunk " + std::to_string(int(s.size[0]*2.f)) + " cm wide, " + std::to_string(int(s.size[1])) + " high";
+      }
+    solidSaid = shapes.empty() ? "no collision in the file" : std::to_string(trunks) + " of its " + std::to_string(shapes.size()) + " shapes solid" + solidSaid;
+  }
   // (Fix 1824) the trees of the winter have snow on their branches
   gm->snowyTree = n.find("winter")!=std::string::npos || n.find("snow")!=std::string::npos;
   if(atlas!=nullptr) std::copy(atlas->color,atlas->color+3,gm->leafColor);
@@ -11685,9 +11705,11 @@ std::unique_ptr<World::GpuMesh> World::makeTree(const std::string& spt) {
         gm->radius = (mx-mn).length()*0.5f;
         gm->vbo    = device.vbo(bv);
         gm->ibo    = device.ibo(bi);
+        gm->leafCore = treehit::coreOf(gm->leafCards);
         if(onLog)
           onLog("tree " + n + ": " + std::to_string(lv.size()) + " levels, " + std::to_string(bi.size()/3) +
-                " triangles, " + std::to_string(cards.size()) + " leaf cards");
+                " triangles, " + std::to_string(cards.size()) + " leaf cards; " + solidSaid + " (0x10216fb0, Fix 1826); the branches hold from " +
+                std::to_string(int(gm->leafCore[2])) + " cm at the height of a man (ours, Fix 1827)");
         return gm;
         }
       gm->parts.clear();
@@ -11803,6 +11825,7 @@ std::unique_ptr<World::GpuMesh> World::makeTree(const std::string& spt) {
   gm->radius = h*0.65f;
   gm->vbo    = device.vbo(vbo);
   gm->ibo    = device.ibo(ibo);
+  gm->leafCore = treehit::coreOf(gm->leafCards);
   return gm;
   }
 

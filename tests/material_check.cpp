@@ -351,6 +351,31 @@ static bool snowRead() {
       }
     else if(n0!=0 || ia.size()==whole) return bad("a wide hole closed",float(n0));
     }
+  // (Fix 1825) a step of 40 cm with ground on both sides and nothing between: a drift against it, nowhere a hole or a wall; the
+  // same in the next tile; a slope of 45 degrees stays as it is
+  {
+    auto ledge = [](float at, float high) { return [at,high](float cx, snow::Column& c) { c.y = cx<at ? high : 0.f; }; };
+    for(float at:{80.f, snow::kFine*float(snow::kCells)}) {
+      auto t0 = tile(0,ledge(at,40.f)), t1 = tile(1,ledge(at,40.f));
+      std::vector<g3::Vertex> a, b;
+      std::vector<uint32_t>   ia, ib;
+      snow::Drift dr, dr1;
+      if(!snow::build(t0,{},a,ia,&dr) || !snow::build(t1,{},b,ib,&dr1)) return bad("no snow at a step",at);
+      const size_t whole = size_t(snow::kCells*snow::kCells*6);
+      if(ia.size()!=whole || ib.size()!=whole) return bad("a hole at a step",float(ia.size()));
+      if(std::max(dr.high,dr1.high)<25.f || std::max(dr.high,dr1.high)>40.f) return bad("the drift at a step",dr.high);
+      for(size_t k=0; k+1<a.size(); ++k)
+        if((k+1)%size_t(N)!=0 && std::fabs(a[k].pos[1]-a[k+1].pos[1])>snow::kFine*4.f) return bad("a wall of snow at a step",a[k].pos[1]-a[k+1].pos[1]);
+      for(int z=0; z<N; ++z)
+        if(std::fabs(a[size_t(z*N+N-1)].pos[1]-b[size_t(z*N)].pos[1])>0.01f) return bad("a step between two tiles at a step",a[size_t(z*N+N-1)].pos[1]-b[size_t(z*N)].pos[1]);
+      }
+    auto hill = tile(0,[](float cx, snow::Column& c) { c.y = cx; c.n[0] = -0.7071f; c.n[1] = 0.7071f; });
+    std::vector<g3::Vertex> a;
+    std::vector<uint32_t>   ia;
+    snow::Drift dr;
+    snow::build(hill,{},a,ia,&dr);
+    if(dr.high!=0.f) return bad("a drift on a plain slope",dr.high);
+  }
   auto roof = [](float x, snow::Column& c) { c.open = x<80.f; };
   if(!snow::build(tile(0,roof),{},v,i)) return bad("no field beside a roof",0);
   const float a = v[size_t(M*N+4)].pos[1], b = v[size_t(M*N+M-3)].pos[1], c = v[size_t(M*N+M+1)].pos[1];

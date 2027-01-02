@@ -77,7 +77,7 @@ int closeGaps(TileShape& t, const std::function<Column(float,float)>& read, floa
         if(kb==0) kb = find(x,z,d[0],d[1],true,b);
         if(ka==0 || kb==0) continue;
         const float wide = float(ka+kb)*t.cell*(d[0]!=0 && d[1]!=0 ? 1.41421f : 1.f);
-        if(wide>=best || std::fabs(a.y-b.y)>wide*0.8f) continue;
+        if(wide>=best || std::fabs(a.y-b.y)>(c.has ? wide*0.8f : 150.f)) continue;     // (Fix 1825: higher on one side too)
         const float w = float(ka)/float(ka+kb), y = a.y+(b.y-a.y)*w;
         if(c.has && c.y>y-25.f) continue;                 // (a stone, a plank, a hollow: no gap)
         best = wide;
@@ -97,7 +97,7 @@ int closeGaps(TileShape& t, const std::function<Column(float,float)>& read, floa
   return n;
   }
 
-bool build(const TileShape& t, const std::vector<Press>& presses, std::vector<g3::Vertex>& out, std::vector<uint32_t>& idx) {
+bool build(const TileShape& t, const std::vector<Press>& presses, std::vector<g3::Vertex>& out, std::vector<uint32_t>& idx, Drift* drift) {
   out.clear(); idx.clear();
   const int S = t.side(), B = t.border;
   if(t.cols.size()!=size_t(S*S)) return false;
@@ -119,6 +119,40 @@ bool build(const TileShape& t, const std::vector<Press>& presses, std::vector<g3
 
   // the height of the snow over the ground, one column more on each side for the slopes
   const int H = kCells+3;
+  // (Fix 1825) the drifts against the steps: a column of snow gets up to 2 cm lower a cm away from a higher one (a higher step:
+  // steeper, all of it within the same reach); nothing else changes, as no snow lies on a slope of more than 53 degrees
+  std::vector<float> lift(size_t(H*H),0.f);
+  const int R = B-1;
+  auto lies = [](const Column& c) { return c.has && c.open && c.weight>0.5f && c.n[1]>0.6f; };
+  bool steps = false;
+  for(int z=0; z<S && !steps; ++z)
+    for(int x=0; x<S && !steps; ++x) {
+      const auto& c = t.cols[at(x,z)];
+      if(!lies(c)) continue;
+      for(int k=0; k<2 && !steps; ++k) {
+        if((k==0 ? x : z)+1>=S) continue;
+        const auto& d = t.cols[k==0 ? at(x+1,z) : at(x,z+1)];
+        steps = lies(d) && std::fabs(c.y-d.y)>t.cell*2.f;
+        }
+      }
+  if(steps)
+    for(int z=0; z<H; ++z)
+      for(int x=0; x<H; ++x) {
+        const auto& c = t.cols[at(x+B-1,z+B-1)];
+        if(!lies(c)) continue;
+        float up = 0;
+        for(int oz=-R; oz<=R; ++oz)
+          for(int ox=-R; ox<=R; ++ox) {
+            const float d = std::sqrt(float(ox*ox+oz*oz))*t.cell, reach = float(R)*t.cell;
+            if(d>=reach || d<=0.f) continue;
+            const auto& q = t.cols[at(x+B-1+ox,z+B-1+oz)];
+            const float high = q.y-c.y;
+            if(high<=d*2.f || high>160.f || !lies(q)) continue;
+            up = std::max(up,(high>reach*2.f ? high*(1.f-d/reach) : high-d*2.f)*(1.f-step(110.f,160.f,high)));
+            }
+        lift[size_t(z*H+x)] = up;
+        if(drift!=nullptr && up>drift->high) *drift = {t.x0()+float(x-1)*t.cell,c.y,t.z0()+float(z-1)*t.cell,up};
+        }
   std::vector<float> high(size_t(H*H),0.f), down(size_t(H*H),0.f);
   const float ends = float(B-1)*t.cell;      // the same in both tiles of an edge: no farther than both of them have read
   float most = 0;
@@ -148,10 +182,17 @@ bool build(const TileShape& t, const std::vector<Press>& presses, std::vector<g3
     for(int x=0; x<N; ++x) {
       const auto& c = t.cols[at(x+B,z+B)];
       auto h = [&](int ox, int oz) { return high[size_t((z+1+oz)*H+x+1+ox)]; };
-      const float gx = (h(1,0)-h(-1,0))/(2.f*t.cell), gz = (h(0,1)-h(0,-1))/(2.f*t.cell);
+      auto l2 = [&](int ox, int oz) { return h(ox,oz)+lift[size_t((z+1+oz)*H+x+1+ox)]; };
+      // (at the foot of the step itself the slope is the one of the drift, not the step above it)
+      const float up = lift[size_t((z+1)*H+x+1)];
+      auto side = [&](int ox, int oz) {
+        const auto& n = t.cols[at(x+B+ox,z+B+oz)];
+        return up>0.f && lies(n) && n.y-c.y>t.cell*2.f ? h(0,0)+up+t.cell*2.f : l2(ox,oz);
+        };
+      const float gx = (side(1,0)-side(-1,0))/(2.f*t.cell), gz = (side(0,1)-side(0,-1))/(2.f*t.cell);
       const float hh = h(0,0)-kUnder*(1.f-step(0.f,2.5f,h(0,0)));
       auto& v = out[size_t(z*N+x)];
-      v.pos[0] = t.x0()+float(x)*t.cell; v.pos[1] = c.y+hh; v.pos[2] = t.z0()+float(z)*t.cell;
+      v.pos[0] = t.x0()+float(x)*t.cell; v.pos[1] = c.y+up+hh; v.pos[2] = t.z0()+float(z)*t.cell;
       const float ny = std::max(c.n[1],0.15f);
       float n[3] = {c.n[0]/ny-gx,1.f,c.n[2]/ny-gz};
       const float k = down[size_t((z+1)*H+x+1)], l = (1.f+k)/std::sqrt(n[0]*n[0]+1.f+n[2]*n[2]);
@@ -169,7 +210,8 @@ bool build(const TileShape& t, const std::vector<Press>& presses, std::vector<g3
       for(int k=0; k<4; ++k) {
         const auto& c = t.cols[at(x+B+((k==1 || k==2) ? 1 : 0),z+B+(k>=2 ? 1 : 0))];
         ok = ok && c.has;
-        lo = std::min(lo,c.y); hi = std::max(hi,c.y);
+        const float y = c.y+lift[size_t((z+1+(k>=2 ? 1 : 0))*H+x+1+((k==1 || k==2) ? 1 : 0))];
+        lo = std::min(lo,y); hi = std::max(hi,y);
         top = std::max(top,out[q[k]].blend);
         }
       if(!ok || hi-lo>drop || top<=-kUnder+0.05f) continue;

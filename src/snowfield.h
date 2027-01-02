@@ -63,6 +63,9 @@ int closeGaps(TileShape& t, const std::function<Column(float,float)>& read, floa
 
 // the surface: a vertex has the normal 1 + how far it is pressed down long, its height over the ground in `blend`
 // (shader/mesh.vert). No triangles where no snow lies and over a step of the ground. Returns false: no snow in the tile
-bool build(const TileShape& t, const std::vector<Press>& presses, std::vector<g3::Vertex>& v, std::vector<uint32_t>& idx);
+// (Fix 1825) A step of the ground between two pieces of snow (one of them ends 30..150 cm higher, nothing drawn between them: the
+// sky seen through the crack): the snow lies against it as a drift of some 60 degrees. drift: where the largest one is, how high
+struct Drift { float x = 0, y = 0, z = 0, high = 0; };
+bool build(const TileShape& t, const std::vector<Press>& presses, std::vector<g3::Vertex>& v, std::vector<uint32_t>& idx, Drift* drift = nullptr);
 
 }

@@ -43,6 +43,7 @@ layout(binding = 2, std140) uniform Scene {
   vec4 sea;
   vec4 treeAt[4];    // (Fix 1824) the branches struck by a weapon (src/world.h)
   vec4 treeBy[4];
+  vec4 treeBody;     // (Fix 1827) the hero: the leaves make way for him
   } scene;
 
 #include "grassbend.glsl"

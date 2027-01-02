@@ -9,27 +9,99 @@
 
 using namespace Tempest;
 
+namespace {
+constexpr float kFar = 1500.f;                     // cm from the hero: farther nobody sees it
+constexpr float kBodyR = 30.f;
+}
+
+// the trees round the hero, looked up anew when he went some steps (or a cell came in meanwhile)
+const std::vector<World::NearTree>& World::treesNear() {
+  if(nearTreesAt>=0.f && splashClock>=nearTreesAt && splashClock-nearTreesAt<3.f && (nearTreesOf-heroAt).length()<200.f) return nearTrees;
+  nearTreesAt = splashClock; nearTreesOf = heroAt;
+  nearTrees.clear();
+  for(auto& [key,c]:cells)
+    for(auto& in:c.instances) {
+      if(in.mesh==nullptr || in.mesh->leafCards.empty()) continue;
+      if(std::hypot(in.center.x-heroAt.x,in.center.z-heroAt.z)>in.radius+kFar+300.f || std::fabs(in.center.y-heroAt.y)>in.radius+800.f) continue;
+      nearTrees.push_back({in.mesh,in.model,in.center,in.radius,uint64_t(uint32_t(int32_t(in.model.m[12]*4.f)))<<32 | uint32_t(int32_t(in.model.m[14]*4.f))});
+      }
+  return nearTrees;
+  }
+
+bool World::branchesHold(const Float3& from, const Float3& to, Float3& away, std::string* who) {
+  for(auto& t:treesNear()) {
+    const float x = t.model.m[12], y = t.model.m[13], z = t.model.m[14];
+    const float now = std::hypot(from.x-x,from.z-z), then = std::hypot(to.x-x,to.z-z);
+    if(then>=now || then>400.f) continue;                            // out of it he may always go
+    const float size = Float3{t.model.m[0],t.model.m[1],t.model.m[2]}.length();
+    if(size<1e-3f || then>=treehit::coreAt(t.mesh->leafCore,(from.y+40.f-y)/size,(from.y+165.f-y)/size)*size) continue;
+    away = now>1.f ? Float3{(from.x-x)/now,0,(from.z-z)/now} : Float3{1,0,0};
+    if(who!=nullptr) *who = std::string("the branches of a ") + (t.mesh->snowyTree ? "snowy " : "") + "tree at " + std::to_string(int(x)) + "," + std::to_string(int(z));
+    return true;
+    }
+  return false;
+  }
+
+// he goes through the outer branches: they are shaken the way he goes, now and then something falls and rustles
+void World::heroThroughTrees(float dt) {
+  const Float3 go = heroAt-treeHeroWas;
+  treeHeroWas = heroAt;
+  if(dt<1e-4f) return;
+  const float speed = std::hypot(go.x,go.z)/dt;
+  if(speed<50.f || speed>1500.f) return;
+  const float a[3] = {heroAt.x,heroAt.y+40.f,heroAt.z}, b[3] = {heroAt.x,heroAt.y+165.f,heroAt.z};
+  const Float3 mid = heroAt+Float3{0,100.f,0};
+  for(auto& t:treesNear()) {
+    if((t.center-mid).length()>t.radius+80.f) continue;
+    auto& was = treeTouches[t.id];
+    if(splashClock-was.shake<0.6f && splashClock>=was.shake) continue;
+    const float size = Float3{t.model.m[0],t.model.m[1],t.model.m[2]}.length();
+    for(auto& c:t.mesh->leafCards) {
+      const Float3 w = t.model.transformPoint(Float3{c[0],c[1],c[2]});
+      const float  r = c[3]*size, pc[3] = {w.x,w.y,w.z};
+      float at[3];
+      if(!treehit::through(a,b,pc,r+kBodyR,at)) continue;
+      const float push = std::clamp(speed*0.045f,8.f,20.f)/(speed*dt);
+      treeShakes.add({at[0],at[1],at[2],std::clamp(r*1.5f,100.f,190.f),go.x*push,0.f,go.z*push,0.f});
+      if(onLog && treeHitLogged.size()<20 && treeHitLogged.insert("hero "+std::to_string(t.id)).second)
+        onLog("branches: the hero goes through those of a " + std::string(t.mesh->snowyTree ? "snowy " : "") + "tree at " + std::to_string(int(t.model.m[12])) + "," +
+              std::to_string(int(t.model.m[14])) + " at " + std::to_string(int(speed)) + " cm/s, pushed " + std::to_string(int(push*speed*dt)) +
+              " cm; farther than " + std::to_string(int(treehit::coreAt(t.mesh->leafCore,(heroAt.y+40.f-t.model.m[13])/size,(heroAt.y+165.f-t.model.m[13])/size)*size)) +
+              " cm from its middle only (ours, Fix 1827)");
+      const bool fall = splashClock-was.fall>1.7f || splashClock<was.fall;
+      was.shake = splashClock;
+      if(fall) {
+        was.fall = splashClock;
+        const Float3 p{at[0],at[1],at[2]};
+        branchesFall(*t.mesh,p,0.7f);
+        branchSound(*t.mesh,p);
+        }
+      break;
+      }
+    }
+  if(treeTouches.size()>400) treeTouches.clear();
+  }
+
+// an arrow in the snow; for the leaves a step in the grass, when the game has such a name
+std::string World::branchSound(const GpuMesh& tree, const Float3& at) {
+  static const char* const snow[]   = {"eff_col_arrow_snow_01","eff_step_human_run_left_snow_01"};
+  static const char* const leaves[] = {"eff_step_human_run_left_grass_01","eff_step_human_run_left_forest_01","eff_step_human_run_left_earth_01"};
+  std::string sound;
+  for(int k=0; k<(tree.snowyTree ? 2 : 3) && sound.empty(); ++k)
+    if(const char* s = tree.snowyTree ? snow[k] : leaves[k]; hasEffect(s)) sound = s;
+  if(!sound.empty()) startEffect(sound,at,"a weapon or the hero through the branches",false);
+  return sound;
+  }
+
 void World::bladeThroughTrees(BladeTouch& bt, const Float3& a, const Float3& b, const Float3& tipWas, const Float3& owner, bool hero, const std::string& who) {
-  constexpr float kFar = 1500.f;                     // cm from the hero: farther nobody sees it
   if(std::hypot(owner.x-heroAt.x,owner.z-heroAt.z)>kFar) return;
   const Float3 go = b-tipWas;
   const float  way = go.length();
   if(way<4.f) return;                                // held still
-  // the trees round him: their crowns reach to where somebody strikes
-  if(nearTreesAt<0.f || splashClock-nearTreesAt>0.5f || splashClock<nearTreesAt) {
-    nearTreesAt = splashClock;
-    nearTrees.clear();
-    for(auto& [key,c]:cells)
-      for(auto& in:c.instances) {
-        if(in.mesh==nullptr || in.mesh->leafCards.empty()) continue;
-        if(std::hypot(in.center.x-heroAt.x,in.center.z-heroAt.z)>in.radius+kFar+300.f || std::fabs(in.center.y-heroAt.y)>in.radius+800.f) continue;
-        nearTrees.push_back({in.mesh,in.model,in.center,in.radius,uint64_t(uint32_t(int32_t(in.model.m[12]*4.f)))<<32 | uint32_t(int32_t(in.model.m[14]*4.f))});
-        }
-    }
   const Float3 mid = (a+b)*0.5f;
   const float  half = (b-a).length()*0.5f;
   const float  pa[3] = {a.x,a.y,a.z}, pb[3] = {b.x,b.y,b.z};
-  for(auto& t:nearTrees) {
+  for(auto& t:treesNear()) {
     if((t.center-mid).length()>t.radius+half) continue;
     if(std::find(bt.trees.begin(),bt.trees.end(),t.id)!=bt.trees.end()) continue;      // once a blow
     const float size = Float3{t.model.m[0],t.model.m[1],t.model.m[2]}.length();
@@ -44,13 +116,7 @@ void World::bladeThroughTrees(BladeTouch& bt, const Float3& a, const Float3& b, 
       const float reach = std::clamp(r*1.5f,90.f,190.f);
       treeShakes.add({at[0],at[1],at[2],reach,go.x*push,go.y*push*0.5f,go.z*push,0.f});
       branchesFall(*t.mesh,Float3{at[0],at[1],at[2]},std::clamp(reach/120.f,0.8f,1.5f));
-      // the sound: an arrow in the snow; for the leaves a step in the grass, when the game has such a name
-      static const char* const snow[]   = {"eff_col_arrow_snow_01","eff_step_human_run_left_snow_01"};
-      static const char* const leaves[] = {"eff_step_human_run_left_grass_01","eff_step_human_run_left_forest_01","eff_step_human_run_left_earth_01"};
-      std::string sound;
-      for(int k=0; k<(t.mesh->snowyTree ? 2 : 3) && sound.empty(); ++k)
-        if(const char* s = t.mesh->snowyTree ? snow[k] : leaves[k]; hasEffect(s)) sound = s;
-      if(!sound.empty()) startEffect(sound,Float3{at[0],at[1],at[2]},"a weapon through the branches",false);
+      const std::string sound = branchSound(*t.mesh,Float3{at[0],at[1],at[2]});
       if(onLog && treeHitLogged.size()<20 && treeHitLogged.insert(std::to_string(t.id)).second)
         onLog("branches: the weapon of " + who + (hero ? " (the hero)" : "") + " through the leaves of a " + (t.mesh->snowyTree ? "snowy " : "") + "tree at " +
               std::to_string(int(at[0])) + "," + std::to_string(int(at[1])) + "," + std::to_string(int(at[2])) + ": a bunch of " + std::to_string(int(r*2.f)) +
@@ -121,7 +187,9 @@ void World::branchesFall(const GpuMesh& tree, const Float3& at, float size) {
   }
 
 void World::treeShake(SceneUbo& s, float dt) {
+  heroThroughTrees(dt);
   treeShakes.update(dt);
+  s.treeBody[0] = heroAt.x; s.treeBody[1] = heroAt.y+100.f; s.treeBody[2] = heroAt.z; s.treeBody[3] = 95.f;
   for(int i=0; i<treehit::kMax; ++i) {
     for(int k=0; k<4; ++k) { s.treeAt[i][k] = 0.f; s.treeBy[i][k] = 0.f; }
     if(i>=treeShakes.size()) continue;

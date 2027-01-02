@@ -145,7 +145,14 @@ void World::buildSnowTile(SnowTile& t) {
   std::vector<g3::Vertex> v;
   std::vector<uint32_t>   idx;
   retireSnow(t);
-  if(!snow::build(t.shape,here,v,idx)) return;
+  snow::Drift drift;
+  if(!snow::build(t.shape,here,v,idx,&drift)) return;
+  if(drift.high>25.f && t.shape.cell==snow::kFine && onLog && snowGapsLogged<24 &&
+     snowDrifts.insert(keyOf(int(std::floor(drift.x/300.f)),int(std::floor(drift.z/300.f)))).second) {
+    ++snowGapsLogged;
+    onLog("snow: a step of the ground at " + std::to_string(int(drift.x)) + "," + std::to_string(int(drift.y)) + "," + std::to_string(int(drift.z)) +
+          ", the snow lies " + std::to_string(int(drift.high)) + " cm high against it (ours, Fix 1825)");
+    }
   auto gm = std::make_unique<GpuMesh>();
   Float3 mn{1e9f,1e9f,1e9f}, mx{-1e9f,-1e9f,-1e9f};
   for(auto i:idx) {
