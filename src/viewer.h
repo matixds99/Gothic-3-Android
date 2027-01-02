@@ -200,6 +200,8 @@ class Viewer final : public Tempest::Window {
       float  day = 1;
       };
     Light                    lighting() const;
+    // (Fix 1842) the sandstorm of the weather, 0..1, as far as the port draws it (the option "Ziemia i skały")
+    float                    stormNow() const { return settings.ground==1 ? weatherStorm*weatherDesert : 0.f; }
     // the weather of the game (Library/WeatherStates.g3ws, Engine.dll eCWeatherAdmin): the states, the environment
     // of the place (Myrtana, Varant, Nordmar), the state going on and the values of this moment
     std::unique_ptr<g3::WeatherLibrary> weatherLib;
@@ -212,6 +214,9 @@ class Viewer final : public Tempest::Window {
     int                      weatherLoggedHour = -1;
     float                    fogNow[2] = {};   // (Fix 1168) the fog drawn: start, end (cm, after the far plane)
     float                    weatherDesert = 0, weatherStorm = 0;   // (Fix 1836) how much of it is Varant's, its sandstorm
+    std::string              weatherLandWas;                          // (Fix 1839) the land last known, where
+    Float3                   weatherLandAt{1e9f,0,0}, weatherDesertAt{1e9f,0,0};
+    float                    weatherDesertWas = 0, weatherDesertClock = 0;
     int                      weatherClimate = 0;     // eEAmbientClimate of the environment (the ambient sounds)
     std::string              weatherMusicLocation = "Myrtana";   // eCWeatherAdmin +0x28c (its default)
     std::string              weatherZoneMusic;       // of the zones holding the place (over 0.5)

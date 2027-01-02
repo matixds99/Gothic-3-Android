@@ -60,6 +60,7 @@ float World::setDesert(float desert, float storm, const Float3& sun, const float
   // gusts: from a third of the wind to the whole of it, over half a minute or so; more in a sandstorm of the game's weather
   const float gust = 0.5f+0.5f*std::sin(clock*0.19f)*std::cos(clock*0.073f+1.f);
   sandWindNow = std::min(1.5f,0.35f+0.65f*gust+0.7f*storm)*desert;
+  sandStorm   = storm;
   if(was!=is) {
     sandLogIn = is ? 8.f : -1.f;
     if(onLog) onLog(std::string("desert (ours, Fix 1836-1838): ") + (is ? "the sand, the far dunes and the wind on, " : "off, ") + "desert " +
@@ -157,11 +158,18 @@ void World::updateSandWind(float dt, const Float3& eye) {
   // the grains
   size_t grains = 0;
   for(auto& p:sandPuffs) grains += p.kind==2 ? 1 : 0;
-  sandAcc[2] += dt*wind*70.f;
+  // (Fix 1842) the sandstorm: whole clouds of sand going by, up to some metres high, and more grains
+  sandAcc[3] += dt*sandStorm*16.f;
+  for(; sandAcc[3]>=1.f; sandAcc[3]-=1.f) {
+    Float3 c = place(2600.f);
+    if(drySandAt(c.x,c.z,eye,c.y)) add(3,c,60.f+rnd()*260.f,0.f,2.2f+rnd()*1.8f,220.f+rnd()*120.f,420.f+rnd()*200.f,0.13f+0.10f*rnd());
+    }
+  const size_t mostGrains = kGrains+size_t(70.f*sandStorm);
+  sandAcc[2] += dt*wind*70.f*(1.f+sandStorm);
   for(; sandAcc[2]>=1.f; sandAcc[2]-=1.f) {
-    if(grains>=kGrains) { sandAcc[2] = 0; break; }
+    if(grains>=mostGrains) { sandAcc[2] = 0; break; }
     Float3 c = place(1200.f);
-    const float lift = 4.f+rnd()*rnd()*70.f;
+    const float lift = 4.f+rnd()*rnd()*(70.f+170.f*sandStorm);
     if(drySandAt(c.x,c.z,eye,c.y)) { add(2,c,lift,0.f,0.5f+rnd()*0.7f,0.9f+rnd()*0.6f,0.9f+rnd()*0.6f,0.75f); ++grains; }
     }
   if(sandLogIn>0.f && (sandLogIn-=dt)<=0.f && onLog)
@@ -185,7 +193,7 @@ void World::appendSandWind(const Float3& eye, std::vector<g3::Vertex>& out, std:
   std::sort(order.begin(),order.end(),[](auto& a, auto& b) { return a.first>b.first; });
   for(auto& [dist,pp]:order) {
     const SandPuff& p = *pp;
-    const float t = p.age/p.life, near = p.kind==2 ? 40.f : 180.f;
+    const float t = p.age/p.life, near = p.kind==2 ? 40.f : p.kind==3 ? 320.f : 180.f;
     float a = p.alpha*std::min({1.f,t*5.f,(1.f-t)*1.6f});
     a *= std::clamp((dist-near)/(near*1.8f),0.f,1.f)*std::clamp((kFar*1.35f-dist)/(kFar*0.5f),0.f,1.f);
     if(a<0.012f) continue;
@@ -202,7 +210,7 @@ void World::appendSandWind(const Float3& eye, std::vector<g3::Vertex>& out, std:
       const Float3 r = normalize(cross(Float3{0,1,0},v));
       const float  wide = std::fabs(dot(r,kWind));   // drawn out along the wind, as seen from here
       rx = r*(s*(1.f+1.1f*wide)*(p.turn>0.5f ? 1.f : -1.f));
-      uy = normalize(cross(v,r))*(s*(p.kind==1 ? 0.42f : 0.26f));
+      uy = normalize(cross(v,r))*(s*(p.kind==1 ? 0.42f : p.kind==3 ? 0.55f : 0.26f));
       }
     const float u0 = p.kind==2 ? 0.5f : 0.f;
     const Float3 m = p.kind==2 ? p.pos : p.pos+uy*0.75f;     // (the thick middle over the ground: no hard line where it cuts the puff)

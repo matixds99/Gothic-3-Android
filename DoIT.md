@@ -1144,6 +1144,9 @@ Spis sekcji: Walka: śmierć, ogłuszenie, ciosy, wartości · Statusy i ochrony
   (`sandWaves`), iskry (`crystals`), smugi (`sandStream`, 6,8 m/s), pył z grzbietów, zasłony i ziarna (`src/sandwind.cpp`), kierunek wiatru (stały),
   jasny brzeg śladu – kształt i liczby nasze. Gra nie ma w kodzie żadnej z tych rzeczy; z plików gry są: która warstwa to piasek (nazwy obrazków
   materiału), waga warstw w wierzchołkach, `FogStart`/`FogEnd`/`FogColor`, stan `Sandstormy`.
+  Ciąg dalszy (Fix 1840–1842, też życzenie użytkownika): piasek przy murach (`src/sanddrift.cpp`: do 42 cm, do 175 cm od ściany, siatka 20 cm, zasięg 24 m;
+  za ścianę uchodzi stromy trójkąt kolizji sięgający 30 cm nad piasek), drżenie powietrza i miraż (`shader/post.frag`), burza piaskowa (kolor pyłu, widoczność
+  25–45 m, ławice w `withFog`, chmury w `src/sandwind.cpp`) – kształt, kolory i liczby nasze; z gry jest tylko to, kiedy trwa stan `Sandstormy`.
 - **[nasze]** Ziemia i skały „ulepszone” (Fix 1819, życzenie użytkownika – nie usuwać bez prośby): kafle w dwóch przesuniętych
   miejscach (`spotted`, pomysł I. Quileza), ziarno pod nogami (`grainOf`, `grainXY`: ok. 1,3 m na kafel, siła 0,55 i 0,45, zanik
   4,5–15 m); które tekstury, mówi `rules.h` `groundGrain` po nazwie. Z gry (Fix 1817–1818, zawsze): druga tekstura koloru i druga wypukłość.
@@ -1177,9 +1180,11 @@ Spis sekcji: Walka: śmierć, ogłuszenie, ciosy, wartości · Statusy i ochrony
   (`eEDynamicLightEffect`), `EffectPhase/Period`, `SpecularColor`, `CastShadows` świateł nieczytane. Statyczne
   światła (`eCStaticPointLight_PS`) gra wypala w oświetlenie modeli – port liczy je jak dynamiczne.
 - **[zgad]** Strefy pogody (Fix 546): kolejność według objętości z promienia / rozmiaru (gra: pudełko encji), stan
-  bazowy strefy bez `WeatherEnvironment` = stan krainy (odczyt `FUN_10290340` niepewny). Gdy log nie ma linii
-  `weather zone at …`, strefy leżą w plikach, których port nie czyta – poprosić o listę plików z `eCWeatherZone_PS`.
-- **[nasze]** Środowisko krainy (Fix 1181): port wybiera je według regionu (Nordmar / Varant / Myrtana), gra daje resztę
+  bazowy strefy bez `WeatherEnvironment` = stan krainy (odczyt `FUN_10290340` niepewny). Od Fix 1839 strefy z całego
+  świata (gra: gdy pudełko encji wchodzi w zasięg przetwarzania). Dwa pudełka Myrtany po 4–5 km przy Kap Dun port pomija nad
+  krainą o innym środowisku – **[nasze]**: w grze przykrywają je mniejsze strefy, a dokładnej kolejności nie sprawdzono.
+- **[nasze]** Środowisko krainy (Fix 1181): port wybiera je według krainy – od Fix 1839 z nazwy najbliższego
+  kawałka terenu (`…_landscape_…`), przedtem z najbliższej osoby z miasta; gra daje resztę
   1 − suma pierwszemu środowisku listy, a krainy pewnie nadają wielkie strefy. Środowisko strefy bez stanów: port daje
   stan krainy, gra nie dodaje nic (czynnik liczony do sumy – ciemniej) – nie przeniesione. Sekwencery środowisk innych niż
   bieżące port przelicza tylko, gdy strefa ich używa (gra: wszystkie co klatkę); zapis gry trzyma tylko sekwencer krainy.

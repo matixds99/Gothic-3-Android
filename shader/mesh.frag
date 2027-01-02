@@ -630,7 +630,7 @@ void main() {
   // (Fix 1837, 1838, ours) the sand: lighter on the crests of the ripples, grains that flash in the sun, the sand in the wind
   if(ground && desert > 0.0) {
     color *= 1.0 + 0.07 * ripple;
-    float flash = sand * desert * clamp(1.0 - camDist / 2200.0, 0.0, 1.0);
+    float flash = sand * desert * clamp(1.0 - camDist / 2200.0, 0.0, 1.0) * (1.0 - scene.sunSpec.w);
     if(flash > 0.0 && nl * lit > 0.05)
       color += sunColor * vec3(1.0, 0.90, 0.70) * (crystals(n, normalize(scene.camera.xyz - inWorld), camDist, 0.91, 120.0) * 1.5 * flash * lit);
     float wind = scene.feedback.w * desert * smoothstep(0.45, 0.80, nGeo.y) * (1.0 - smoothstep(4000.0, 12000.0, camDist));

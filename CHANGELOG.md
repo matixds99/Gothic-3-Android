@@ -12,6 +12,17 @@
 9. Ogień i światła nocą, dźwięki świata, kroki bohatera
 
 ## Historia
+- Fix 1842: burza piaskowa (życzenie użytkownika, nasze). Stan pogody `Sandstormy(Varant)` gry dawał u nas tylko mocniejszy wiatr; teraz niebo, słońce
+  i światło przechodzą w kolor pyłu, widać ok. 25–45 m (zależnie od porywów), przez obraz suną ławice piasku, a wokół kamery lecą całe chmury i więcej
+  ziaren. Kiedy burza przychodzi, ustala nadal pogoda gry. Próba: konsola `weather sandstorm`.
+- Fix 1841: drżenie gorącego powietrza na pustyni (życzenie użytkownika, nasze): w dzień, przy słońcu, daleki obraz przy horyzoncie lekko faluje,
+  a nisko nad ziemią pojawia się słaby miraż. Liczone w ostatnim przejściu obrazu (`shader/post.frag`), więc tylko przy włączonych efektach obrazu.
+- Fix 1840: piasek nawiany pod mury (życzenie użytkownika, nasze – w grze piasek styka się z murem prostą linią). Przy murach, ruinach i skałach pustyni
+  leży dodatkowa warstwa piasku, do 42 cm przy samej ścianie, kończąca się po 1–2 m, wyższa po stronie zawietrznej (`src/sanddrift.cpp` – kształt,
+  `src/sand_ground.cpp` – świat). Nie ma jej przy ogniskach, drzwiach ani pod dachem. Kolizje bez zmian. Test w `material_check`.
+- Fix 1839: żółta plama w oddali na pustyni i brak efektów pustyni poza miastami. Port poznawał krainę po najbliższej osobie z miasta w promieniu
+  400 m, więc otwarta pustynia liczyła się jako Myrtana: z żółtą mgłą, pogodą i muzyką Myrtany. Kraina wynika teraz z kawałka terenu, po którym idzie
+  bohater, a strefy pogody gry (`eCWeatherZone_PS`) są czytane z całego świata, nie tylko z wczytanych komórek (pamięć: `cache-strefy.txt`).
 - Fix 1838: piasek niesiony wiatrem na pustyni (życzenie użytkownika, nasze – gra ma tam tylko dźwięk wiatru). Nad ziemią w porywach płyną cienkie
   smugi (rysuje je sama ziemia), z grzbietów wydm schodzi pył, nad piaskiem suną niskie zasłony, a koło kamery lecą ziarna (`src/sandwind.cpp`).
   Tylko nad suchym piaskiem pod gołym niebem; w stanie pogody gry `Sandstormy` wiatr jest mocniejszy.

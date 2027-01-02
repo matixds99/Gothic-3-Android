@@ -441,7 +441,8 @@ class World {
     void           heroSpeak(std::vector<std::pair<float,int>> keys, bool log = true, bool gesture = false);
     // the city a point is in (ardea, geldern, braga...): the nearest middle of its people, up to 60 m; else empty
     std::string    cityAt(const Float3& p) const;
-    // the land a point is in (myrtana, varant, nordmar): the sector of the nearest person or creature, up to 400 m
+    // the land a point is in (myrtana, varant, nordmar): (Fix 1839) the piece of the ground of the files it is on
+    // (G3_<land>_Landscape_Cell_N), else the sector of the nearest person, up to 400 m. Empty: none of both near
     std::string    regionAt(const Float3& p) const;
     // the story (Ardea): all orcs of the beginning dead; the persons by entity; following, leading, staying
     bool           ardeaFreed();
@@ -1256,8 +1257,13 @@ class World {
 
     // the lights of fires near the point into the scene constants (the nearest 8), strength by day/night
     void nearLights(const Float3& p, float night, SceneUbo& ubo) const;
-    // the weather zones of the loaded cells (eCWeatherZone_PS): the zone and the matrix of its entity
+    // the weather zones (eCWeatherZone_PS): the zone and the matrix of its entity. (Fix 1839) Those of the whole world: the game has
+    // one on while its box (GetBoundary 0x10295f80, half size OuterRadius) is in the processing range, so always inside of it -
+    // before, only those whose middle lay in a loaded cell: a zone of 300-800 m was not there near its edge
     std::vector<std::pair<const g3::WeatherZone*,const float*>> loadedWeatherZones() const;
+    void readWeatherZones();             // (a thread of World::init)
+    void weatherZonesLog();              // its line of the log, once it is done
+    bool worldZonesRead() const { return worldZonesReady.load(std::memory_order_acquire); }
     struct WaterSoundZone { Float3 center; float radius = 0; bool ocean = false, river = false; };
     std::vector<WaterSoundZone> loadedWaterSoundZones() const;
     // with a flame of a fire or torch (minFlame 85: only campfires and fireplaces)
@@ -1691,6 +1697,7 @@ class World {
       const Tempest::StorageBuffer*     skinBones = nullptr;
       // which passes of World::draw it has parts in (1 solid, 2 blended, 4 adding light, 8 water); 0xff not known yet
       mutable uint8_t                   passMask = 0xff;
+      uint8_t                           land = 0;   // (Fix 1839) a piece of the landscape of Myrtana 1, Varant 2, Nordmar 3; 0 anything else
       // (Fix 1055) a SpeedTree: the LoD of CSpeedTreeRT::ComputeLodLevel (Engine.dll 0x102c5b80) from the distance,
       // 1 - (d - lodNear) / (lodFar - lodNear); lodFar 0: no levels
       float                             lodNear = 0, lodFar = 0;
@@ -3120,6 +3127,9 @@ class World {
       long long                                 snapshotUs = 0, buildUs = 0;
       };
     std::future<std::unique_ptr<ColBuild>> colJob;
+    mutable Float3            landAsked{1e9f,0,1e9f};     // regionAt: its last answer by the ground
+    mutable uint8_t           landWas = 0;
+    mutable size_t            landCells = 0;
     uint64_t                  colSeq = 0;           // counted up by every build done at once: an older one from the thread is dropped
     std::unique_ptr<ColBuild> collisionSnapshot(const Float3& p, float half = kColHalf);
     static void               collisionFill(ColBuild& b);
@@ -3298,14 +3308,15 @@ class World {
     // (Fix 1838, ours) the sand in the wind of the desert (src/sandwind.cpp): kind 0 a low veil, 1 off a crest, 2 a grain
     struct SandPuff { Float3 pos, vel; float age = 0, life = 1, size0 = 0, size1 = 0, alpha = 0, ground = 0, lift = 0, turn = 0; uint8_t kind = 0; };
     struct SandCrest { Float3 at; float age = 0; };
-    static constexpr size_t           kSandPuffs = 190;
+    static constexpr size_t           kSandPuffs = 300;
+    float                             sandStorm = 0;           // (Fix 1842)
     std::vector<SandPuff>             sandPuffs;
     std::vector<SandCrest>            sandCrests;
     Tempest::Texture2d                sandTex;
     int                               sandSlot = -1;
     uint32_t                          sandSeed = 0x9E3779B9u, sandFrame = 0;
     size_t                            sandCrestsFound = 0;
-    float                             sandAcc[3] = {}, sandLogIn = -1.f;
+    float                             sandAcc[4] = {}, sandLogIn = -1.f;
     float                             desertNow = 0, sandWindNow = 0, sandLight[3] = {0.8f,0.6f,0.4f};
     Float3                            sandSun = Float3{0,1,0};
     bool                              drySandAt(float x, float z, const Float3& eye, float& y) const;
@@ -3349,6 +3360,29 @@ class World {
     std::deque<std::pair<uint64_t,std::unique_ptr<GpuMesh>>> snowOld;
     std::deque<snow::Press>           snowPresses;
     std::unordered_map<int64_t,snow::Press> snowHeld;           // items and fires: as long as they are near
+    // (Fix 1840, ours) the sand drifted against the walls of the desert (src/sand_ground.cpp, src/sanddrift.cpp)
+    struct SandTile {
+      int                      ix = 0, iz = 0;
+      std::unique_ptr<GpuMesh> mesh;
+      double                   readAt = 0;
+      float                    atY = 0, high = 0;
+      uint32_t                 gen = 0;
+      uint64_t                 sum = 0, ground = 0;
+      bool                     read = false, whole = false;
+      };
+    std::unordered_map<int64_t,SandTile> sandTiles;
+    std::deque<std::pair<uint64_t,std::unique_ptr<GpuMesh>>> sandOld;
+    std::vector<const GpuMesh*>       sandDraw;
+    Part                              sandLook;                 // (spec nullptr: no sand met yet)
+    bool                              sandLookPure = false;
+    float                             sandUv[6] = {};           // uv = {0 x + 1 z + 2, 3 x + 4 z + 5}
+    uint64_t                          sandTicks = 0;
+    double                            sandClock = 0, sandSaid = -1;
+    float                             sandReadMs = 0, sandReadSum = 0;
+    int                               sandReads = 0, sandGroundLogged = 0;
+    void                              takeSandLook(const Part& part, const std::vector<g3::Vertex>& v, const std::vector<uint32_t>& ix, const std::string& material);
+    void                              readSandTile(SandTile& t, int ix, int iz);
+    void                              updateSandGround(float dt);
     std::vector<const GpuMesh*>       snowDraw;
     Part                              snowLook;                 // the picture of the snow of the ground (spec nullptr: none met yet)
     bool                              snowLookPure = false;
@@ -3654,6 +3688,10 @@ class World {
       std::vector<Boulder>             boulders;   // orc boulders (gEUseType_OrcBoulder = 102)
       bool                             loaded = false;
       };
+    std::vector<Cell::Zone>   worldZones;                 // (Fix 1839) every weather zone of the files; read once worldZonesReady is set
+    std::atomic<bool>         worldZonesReady{false};
+    std::string               worldZonesNote;             // (its line of the log: written there, logged by the main thread)
+    std::future<void>         worldZonesJob;
     std::unordered_map<int64_t, Cell> cells;
     // (Fix 1453) the hero's torch (src/hero_torch.cpp)
     const GpuMesh*                    heroTorch = nullptr;

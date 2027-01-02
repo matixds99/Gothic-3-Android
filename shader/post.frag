@@ -18,7 +18,7 @@ layout(push_constant, std140) uniform Push {
   vec4 on2;     // x the colour table; y, z the feedback intensities 1 and 2 (0: none); w 1: the blur of the feedback
   vec4 texel;   // xy one texel of the picture read; zw the aberration of the bloom (bloom texels x Render.*Aberration)
   vec4 dof;     // x near plane, y far plane (cm), z Render.DOFStart, w 1 / (Render.DOFEnd - Render.DOFStart)
-  vec4 dof2;    // x Render.DOFMaxBlur (pixels)
+  vec4 dof2;    // x Render.DOFMaxBlur (pixels); (Fix 1841, ours) the heat over the desert: y how much (0 off), z time (s), w the horizon (uv)
   vec4 noise;   // xy the repeats of the noise over the screen, zw this frame's shift of it (Engine.dll 0x104267d8)
   vec4 noise2;  // x Render.NoiseThreshold, y Render.NoiseIntensity
   vec4 fb;      // x Render.FeedbackRedIntensity, y Green, z Gray
@@ -43,13 +43,48 @@ vec3 picture(vec2 uv) {
   return c;
   }
 
+// the distance along the view
+float viewZ(vec2 uv) {
+  float d = texture(depthImg, uv).r;
+  return push.dof.x * push.dof.y / (d * (push.dof.y - push.dof.x) + push.dof.x);
+  }
+
+// (Fix 1841, ours - the user's wish) the hot air over the desert by day: what stands far away and low over the horizon quivers.
+// Nothing near is moved, nor is the edge of something near pulled into the distance behind it
+vec2 heat(vec2 uv) {
+  if(push.dof2.y <= 0.0)
+    return uv;
+  float side = uv.y - push.dof2.w;
+  float a = push.dof2.y * (side > 0.0 ? exp(-side * 6.0) : exp(side * 24.0));
+  if(a < 0.03)
+    return uv;
+  a *= smoothstep(2500.0, 15000.0, viewZ(uv));
+  float t = push.dof2.z;
+  vec2  q = vec2(uv.x * push.texel.y / push.texel.x, uv.y);
+  float w = sin(q.x * 90.0 + sin(q.y * 160.0 + t * 5.0) * 1.6 + t * 1.3) * 0.5 + sin(q.x * 37.0 - t * 1.9 + q.y * 420.0) * 0.5;
+  float v = sin(q.y * 520.0 + t * 9.0 + sin(q.x * 55.0 + t) * 2.0);
+  vec2  at = uv + vec2(v * 0.0015 * push.texel.x / push.texel.y, w * 0.0021) * a;
+  return viewZ(at) < 2500.0 ? uv : at;
+  }
+
+// ... and the mirage: right under the horizon the far ground shows the sky over it, in torn strips
+vec3 mirage(vec3 c, vec2 uv) {
+  float side = uv.y - push.dof2.w;
+  if(push.dof2.y <= 0.0 || side < 0.001 || side > 0.03)
+    return c;
+  float k = push.dof2.y * smoothstep(9000.0, 22000.0, viewZ(uv)) * smoothstep(0.03, 0.007, side) * smoothstep(0.001, 0.005, side);
+  float x = uv.x * push.texel.y / push.texel.x, t = push.dof2.z;
+  k *= smoothstep(-0.2, 0.9, sin(x * 23.0 + sin(x * 9.0) * 2.0 + side * 700.0) + 0.5 * sin(x * 61.0 - side * 1500.0 + t * 0.7));
+  vec2 up = vec2(uv.x, push.dof2.w - side * 1.6);
+  if(k < 0.01 || viewZ(up) < 9000.0)
+    return c;
+  return mix(c, texture(scene, up).rgb, 0.5 * k);
+  }
+
 // how blurred a pixel is: by its distance along the view, none nearer than DOFStart, full beyond DOFEnd (Game.dll
 // 0x100acac0 sets the depth written by the materials and the focal range to this)
 float blurOf(vec2 uv) {
-  float d  = texture(depthImg, uv).r;
-  float zn = push.dof.x, zf = push.dof.y;
-  float z  = zn * zf / (d * (zf - zn) + zn);
-  return clamp((z - zn - push.dof.z) * push.dof.w, 0.0, 1.0);
+  return clamp((viewZ(uv) - push.dof.x - push.dof.z) * push.dof.w, 0.0, 1.0);
   }
 
 // the eight points on the unit disc the game reads round a pixel (eCIPImageFilterDOF::PreExecuteFilterShader
@@ -160,15 +195,17 @@ vec3 feedbackColour(vec3 c, float mask) {
 void main() {
   bool  fb   = push.on2.y > 0.0;
   float mask = fb ? texture(maskImg, inUV).g : 0.0;
+  vec2  uv   = heat(inUV);
   vec3  c;
   if(push.on.y > 0.5)
-    c = depthOfField(inUV);
+    c = depthOfField(uv);
   else if(push.on.z > 0.5)
-    c = edgeBlur(inUV);
+    c = edgeBlur(uv);
   else if(fb && push.on2.w > 0.5 && mask > 0.0)
     c = feedbackBlur(inUV, mask);
   else
-    c = picture(inUV);
+    c = picture(uv);
+  c = mirage(c, uv);
   if(push.on.w > 0.5)
     c = grain(c, inUV);
   if(push.on2.x > 0.5)

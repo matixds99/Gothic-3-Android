@@ -942,7 +942,9 @@ nieodczytany; port: alfa × saturate((END − odległość) / (d + ext)) przed t
 
 **Port (Fix 509, strefy Fix 546):** `g3::loadWeatherLibrary`, `g3::WeatherSequencer`, `g3::WeatherZone`,
 `Viewer::updateWeather`/`lighting`. Środowisko bazowe według krainy (nordmar → Nordmar, varant → Varant, reszta
-Myrtana); strefy z wczytanych komórek (`World::loadedWeatherZones`). Kolejność stref według objętości z promienia /
+Myrtana), od Fix 1839 z nazwy najbliższego kawałka terenu; strefy z całego świata, czytane raz w tle
+(`World::readWeatherZones`: pliki `.node` i `.lrentdat`, pamięć `cache-strefy.txt`), do tego czasu z wczytanych komórek
+(`World::loadedWeatherZones`). Kolejność stref według objętości z promienia /
 rozmiaru zewnętrznego (gra: pudełko encji). Stan bazowy strefy bez środowiska (`FUN_10290340` stanu administratora)
 port bierze jako stan krainy – odczyt niepewny. Jeden sekwencer na środowisko (Fix 1181): strefa o środowisku krainy
 bierze sekwencer krainy, zmiana krainy zachowuje sekwencer poprzedniej pod jej nazwą.

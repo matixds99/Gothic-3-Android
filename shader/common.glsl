@@ -17,7 +17,7 @@ layout(binding = 2, std140) uniform Scene {
   vec4 lightCol[16];  // rgb colour, w seed of the flicker
   vec4 lightInfo;    // x: count
   mat4 viewProj;     // (Fix 1053) world -> clip space, for the instanced world (shader/mesh_inst.vert)
-  vec4 sunSpec;      // (Fix 1159) rgb: the specular colour of the sun (LightSpecularColor of the weather)
+  vec4 sunSpec;      // (Fix 1159) rgb: the specular colour of the sun (LightSpecularColor of the weather); w (Fix 1842, ours) the sandstorm of the desert, 0..1
   // (Fix 1168) the linear fog of eCWeatherAdmin::Process (Engine.dll 0x1028d070): x FogStart, y FogEnd of the blended
   // weather (cm of view depth, pulled in to the far plane as the game does); z, w: the dissolve of the plants
   // (eCVegetation_PS FadeOutStart, ViewRange; 0: off)
@@ -62,14 +62,25 @@ float fogAt(float depth) {
   return scene.fogColor.a * clamp((depth - scene.fog.x) / max(scene.fog.y - scene.fog.x, 1.0), 0.0, 1.0);
   }
 #define fogTint scene.fogColor.rgb
+float vnoise(vec2 p);
 // (Fix 1836, ours - the user's wish) the far dunes of the desert. The fog of the game's weather is whole at FogEnd, so all
 // the low detail land behind it was one flat patch in the colour of the fog, brighter than the sky over it. Here the land
 // keeps a part of its own light and shade there, and the air goes over into the very colour of the sky behind it, all of it
 // at the far plane, so no edge is seen. land: 1 the ground and the low detail world, less for what stands on it
 vec3 withFog(vec3 color, vec3 world, float depth, float land) {
   float f = fogAt(depth);
-  vec3  game = mix(color, fogTint, f);
   float desert = scene.feedback.z;
+  // (Fix 1842, ours) the sandstorm: the sand flies in banks, thicker low over the ground, going by with the wind (src/sandwind.cpp kWind)
+  float storm = scene.sunSpec.w * desert;
+  if(storm > 0.0) {
+    vec2  go   = vec2(0.9404, -0.3401) * scene.params.x;
+    vec2  p    = world.xz + vec2(0.0, world.y * 0.7);
+    float bank = vnoise(p * 0.0016 - go * 1.15) * 0.65 + vnoise(p * 0.0047 - go * 2.9) * 0.35;
+    float low  = 1.0 - smoothstep(0.0, 1400.0, world.y - scene.camera.y);
+    f = mix(f, 1.0 - (1.0 - f) * (1.0 - f), storm);          // (thick near, not a wall far off)
+    f = clamp(f + storm * (bank - 0.42) * (0.45 + 0.35 * low) * smoothstep(250.0, 1800.0, depth) * scene.fogColor.a, 0.0, 1.0);
+    }
+  vec3  game = mix(color, fogTint, f);
   if(desert <= 0.0 || f <= 0.0)
     return game;
   vec3  d   = normalize(world - scene.camera.xyz);
@@ -80,7 +91,7 @@ vec3 withFog(vec3 color, vec3 world, float depth, float land) {
   vec3  tint = fogTint * min(1.0, 1.05 * dot(sky, kLuma) / max(dot(fogTint, kLuma), 0.001));
   float over = clamp((depth - scene.fog.y) / max(scene.params.w - scene.fog.y, 1.0), 0.0, 1.0);
   tint = mix(tint, sky, max(0.55 * smoothstep(0.3, 1.0, f), smoothstep(0.0, 0.85, over)));
-  float keep = land * 0.48 * (1.0 - smoothstep(0.0, 0.9, over));
+  float keep = land * 0.48 * (1.0 - smoothstep(0.0, 0.9, over)) * (1.0 - storm);
   return mix(game, mix(color, tint, f * (1.0 - keep)), desert);
   }
 

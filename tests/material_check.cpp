@@ -1,4 +1,6 @@
 #include "snowfield.h"
+#include "sanddrift.h"
+#include <iostream>
 #include <cmath>
 #include "g3/assets.h"
 #include "g3/actor.h"
@@ -427,7 +429,49 @@ static bool snowRead() {
   return true;
   }
 
+// (Fix 1840) the sand against a wall: highest at its foot, gone two metres off; none without a wall, none on the floor behind it
+bool sandDrifts() {
+  using namespace sanddrift;
+  const float uv[6] = {0.01f,0,0,0,0.01f,0};
+  // a wall 300 cm high along x = 240 in the middle of the tile, 30 cm thick, a floor of stone behind it 2 cm over the sand
+  auto quad = [](std::vector<Tri>& w, float x, float z0, float z1) {
+    w.push_back({x,-50,z0, x,300,z0, x,300,z1});
+    w.push_back({x,-50,z0, x,300,z1, x,-50,z1});
+    };
+  std::vector<Tri> walls;
+  quad(walls,240.f,-1000.f,2000.f); quad(walls,270.f,-1000.f,2000.f);
+  auto column = [](float x, float) {
+    Column c;
+    c.has = true; c.sand = x<240.f; c.y = x<240.f ? 0.f : x<270.f ? 300.f : 2.f;
+    return c;
+    };
+  std::vector<g3::Vertex> v;
+  std::vector<uint32_t>   ix;
+  float high = 0;
+  if(!build(0,0,column,walls,uv,v,ix,&high)) { std::cerr << "no sand against the wall\n"; return false; }
+  if(high<10.f || high>kMost) { std::cerr << "the sand against the wall " << high << " cm high\n"; return false; }
+  for(int z=0; z<=kCells; ++z) {
+    const auto& foot = v[size_t(z*(kCells+1)+11)]; const auto& off = v[size_t(z*(kCells+1)+2)];
+    if(foot.pos[1]<4.f || off.pos[1]>0.01f || foot.nrm[1]<0.5f) {
+      std::cerr << "the sand at the foot " << foot.pos[1] << ", 2 m off " << off.pos[1] << "\n"; return false;
+      }
+    }
+  for(auto i:ix) if(v[i].pos[0]>285.f) { std::cerr << "sand on the floor behind the wall\n"; return false; }
+  // the edge of two tiles is one: the same heights from both
+  std::vector<g3::Vertex> n;
+  if(!build(0,1,column,walls,uv,n,ix)) { std::cerr << "no sand in the next tile\n"; return false; }
+  for(int x=0; x<=kCells; ++x)
+    if(std::fabs(n[size_t(x)].pos[1]-v[size_t(kCells*(kCells+1)+x)].pos[1])>0.01f) { std::cerr << "a gap between two tiles of sand\n"; return false; }
+  // no wall, a low step, a door kept free: none
+  std::vector<Tri> low;
+  low.push_back({240,-50,-1000, 240,20,-1000, 240,20,2000});
+  auto kept = [&](float x, float z) { auto c = column(x,z); c.keep = true; return c; };
+  if(build(0,0,column,{},uv,v,ix) || build(0,0,column,low,uv,v,ix) || build(0,0,kept,walls,uv,v,ix)) { std::cerr << "sand where none should lie\n"; return false; }
+  return true;
+  }
+
 int main() {
+  if(!sandDrifts()) return 1;
   if(!groundRead()) return 1;
   if(!levelsRead()) return 1;
   // (Fix 1817, 1818) two rocks, a detail map, the second set of coordinates

@@ -420,7 +420,11 @@ void Viewer::updateWeather() {
     if(!weatherOn && world->onLog) world->onLog("weather: no Library/WeatherStates.g3ws - the port's own light");
     }
   if(!weatherOn || world==nullptr) return;
-  const std::string land = world->regionAt(walk ? heroPos : camPos);
+  world->weatherZonesLog();
+  const Float3 landAt = walk ? heroPos : camPos;
+  std::string land = world->regionAt(landAt);
+  if(land.empty() && (landAt-weatherLandAt).length()<60000.f) land = weatherLandWas;     // (Fix 1839) the ground there not loaded yet: as just before
+  if(!land.empty()) { weatherLandWas = land; weatherLandAt = landAt; }
   const char* name = land=="nordmar" ? "Nordmar" : land=="varant" ? "Varant" : "Myrtana";
   const g3::WeatherEnvironment* env = weatherLib->environment(name);
   if(env==nullptr && !weatherLib->environments.empty()) env = &weatherLib->environments[0];
@@ -495,6 +499,9 @@ void Viewer::updateWeather() {
     std::string zoneMusic;
     for(auto& [z,m]:zones) {
       float b = z->blendFactor(pos,m);
+      // (Fix 1839, ours) two boxes of 4-5 km by Kap Dun with the weather of Myrtana hold the whole world: what no smaller zone
+      // takes is theirs. The port gives that rest to the land itself (below), so they count only in Myrtana
+      if(b>0.f && z->shape>=1 && z->shape!=2 && z->outerExtends[0]>=200000.f && !z->environment.empty() && z->environment!=env->name) continue;
       b *= z->fade;
       if(b<=0.f) continue;
       if(sum+b>1.f) b = 1.f-sum;
@@ -575,6 +582,20 @@ void Viewer::updateWeather() {
     weatherDesert = weatherStorm = 0;
     for(auto& [e,w]:envW) if(e!=nullptr) { all += w; if(e->climate==2) weatherDesert += w; }
     if(all>0.f) weatherDesert = std::clamp(weatherDesert/all,0.f,1.f);
+    // (Fix 1839) on the ground of Varant also where a zone brings another weather, but not in a cave of its own (climate 3)
+    if(land=="varant") {
+      float cave = 0;
+      for(auto& [e,w]:envW) if(e!=nullptr && e->climate==3) cave += w;
+      weatherDesert = std::max(weatherDesert,std::clamp(1.f-cave,0.f,1.f));
+      }
+    // the border of a land is crossed in a few seconds, not in one frame; at once after a jump (a teleport, a game loaded)
+    {
+      const float gone = std::clamp(clock-weatherDesertClock,0.f,0.5f);
+      const Float3 at = walk ? heroPos : camPos;
+      if((at-weatherDesertAt).length()<1500.f && clock>=weatherDesertClock)
+        weatherDesert = weatherDesertWas+std::clamp(weatherDesert-weatherDesertWas,-gone*0.25f,gone*0.25f);
+      weatherDesertWas = weatherDesert; weatherDesertAt = at; weatherDesertClock = clock;
+    }
     for(auto& [st,w]:stateW) if(st!=nullptr && g3::lowerName(st->name).find("sandstorm")!=std::string::npos) weatherStorm = std::min(1.f,weatherStorm+w);
     // eCWeatherAdmin +0x28c, GetCurrentMusicLocation: of a zone, else of the environment of the largest factor
     if(!weatherZoneMusic.empty()) weatherMusicLocation = weatherZoneMusic;
@@ -680,6 +701,21 @@ Viewer::Light Viewer::lighting() const {
       L.zenith[i]    = w.skyColor[i];
       }
     L.shadowDensity = w.shadowDensity;
+    // (Fix 1842, ours - the user's wish) the sandstorm: the state Sandstormy of Varant has its light and the sound of the wind, no sand
+    // (WeatherStates.g3ws). The sand in the air takes the sun and gives the whole sky and the distance its one colour
+    if(const float storm = stormNow(); storm>0.f) {
+      auto luma = [](const float* c) { return 0.212f*c[0]+0.715f*c[1]+0.072f*c[2]; };
+      const float l = 0.66f*(0.6f*luma(L.horizon)+0.4f*luma(L.zenith));
+      const float dust[3] = {1.42f*l,0.94f*l,0.48f*l};
+      for(int i=0; i<3; ++i) {
+        L.horizon[i]  += (dust[i]-L.horizon[i])*0.90f*storm;
+        L.zenith[i]   += (dust[i]*0.80f-L.zenith[i])*0.85f*storm;
+        L.sunColor[i] *= 1.f-0.60f*storm;
+        L.sunSpec[i]  *= 1.f-0.85f*storm;
+        L.ambient[i]  *= 1.f+(i==0 ? 0.25f : i==1 ? 0.12f : -0.05f)*storm;
+        }
+      L.shadowDensity *= 1.f-0.6f*storm;
+      }
     // day: for the lights of the night and the stars - the sun above the horizon (ours, as before)
     L.day = sunUp ? sstep(-0.05f,0.15f,e) : 0.f;
     return L;
@@ -770,7 +806,7 @@ void Viewer::drawSky(Encoder<CommandBuffer>& enc, float aspect) {
     const auto& w = weatherNow;
     auto byte = [](float v, float scale) { return uint32_t(std::lround(std::clamp(v*scale,0.f,1.f)*255.f)); };
     uint32_t bits = byte(w.cloudColor[0],0.5f) | byte(w.cloudColor[1],0.5f)<<8 | byte(w.cloudColor[2],0.5f)<<16 |
-                    uint32_t(1+std::lround(std::clamp(w.cloudThickness,0.f,1.f)*124.f))<<24;
+                    uint32_t(1+std::lround(std::clamp(w.cloudThickness*(1.f-0.9f*stormNow()),0.f,1.f)*124.f))<<24;     // (Fix 1842: behind the sand)
     std::memcpy(&push.ramp[3],&bits,4);
     }
   enc.setPipeline(psoSky);
@@ -1939,8 +1975,9 @@ void Viewer::drawShadows(Encoder<CommandBuffer>& enc, SceneUbo& s) {
       rgb[i] = sandRgb[i]*std::max(e,0.f);
       if(s.hdr2[3]>0.5f) rgb[i] = std::pow(std::max(1.f-std::exp(-s.hdr[0]*rgb[i]),1e-5f),s.hdr[1]);
       }
-    s.feedback[3] = world->setDesert(desert,weatherStorm,sun,rgb,clock);
+    s.feedback[3] = world->setDesert(desert,stormNow(),sun,rgb,clock);
     s.feedback[2] = desert;
+    s.sunSpec[3]  = stormNow();       // (Fix 1842)
     }
   s.camera[0] = camPos.x; s.camera[1] = camPos.y; s.camera[2] = camPos.z;
   s.params[0] = clock;
@@ -1962,6 +1999,13 @@ void Viewer::drawShadows(Encoder<CommandBuffer>& enc, SceneUbo& s) {
       }
     else
       for(int i=0; i<3; ++i) s.fogColor[i] = L.horizon[i];
+    if(const float storm = stormNow(); storm>0.f) {
+      // (Fix 1842, ours) in the sandstorm some 25-45 m are seen, by its gusts
+      const float gust = std::sin(clock*0.23f)*0.6f+std::sin(clock*0.71f+1.f)*0.4f;
+      fs += (std::min(fs,150.f)-fs)*storm;
+      fe += (std::min(fe,4300.f-1100.f*gust)-fe)*std::pow(storm,0.35f);
+      for(int i=0; i<3; ++i) s.fogColor[i] += (std::min(1.f,L.horizon[i])-s.fogColor[i])*0.9f*storm;
+      }
     s.fog[0] = fs; s.fog[1] = fe;
     s.fog[2] = world!=nullptr ? world->vegetationFadeStart() : 0.f;
     s.fog[3] = world!=nullptr ? world->vegetationViewRange() : 0.f;
@@ -10232,6 +10276,23 @@ void Viewer::drawPost(Encoder<CommandBuffer>& enc) {
   base.dof[0] = 20.f; base.dof[1] = drawDistance()*1.5f;     // the planes of render()
   base.dof[2] = wd.dofStart; base.dof[3] = 1.f/std::max(1.f,wd.dofEnd-wd.dofStart);
   base.dof2[0] = wd.dofMaxBlur;
+  // (Fix 1841, ours) the heat over the desert (shader/post.frag heat, mirage): only in the last pass, by day, as high as the sun
+  float heat = 0.f, horizonAt = 0.f;
+  if(settings.ground==1 && weatherOn && weatherDesert>0.05f) {
+    const Light L = lighting();
+    const float up = std::clamp((L.sun.y-0.22f)/0.45f,0.f,1.f);
+    heat = weatherDesert*(1.f-stormNow())*L.day*up*up*(3.f-2.f*up);
+    const Float3 f = forward();
+    const float  flat = std::sqrt(f.x*f.x+f.z*f.z);
+    if(flat<0.2f) heat = 0.f;
+    else {
+      const Float3 p = camPos+Float3{f.x/flat,0,f.z/flat}*100000.f;
+      const float* m = lastVp.m;
+      const float y = p.x*m[1]+p.y*m[5]+p.z*m[9]+m[13], w1 = p.x*m[3]+p.y*m[7]+p.z*m[11]+m[15];
+      horizonAt = 0.5f+0.5f*y/std::max(w1,1.f);      // (y of the clip space goes down, as the marks of the HUD)
+      if(horizonAt<-0.6f || horizonAt>1.6f) heat = 0.f;
+      }
+    }
   {
     // eCIPImageFilterNoise::PreExecuteFilterShader (0x1011a3b0): the noise repeated (the size of the picture / its
     // own) and shifted each frame by the next of 32 pairs (0x104267d8)
@@ -10294,6 +10355,7 @@ void Viewer::drawPost(Encoder<CommandBuffer>& enc) {
   pp.on2[0] = lut!=nullptr ? 1.f : 0.f;
   pp.on2[1] = i1; pp.on2[2] = i2;
   pp.on2[3] = !dofLeft && !(edgeLeft && !dofLeft) ? 1.f : 0.f;
+  pp.dof2[1] = heat; pp.dof2[2] = std::fmod(clock,600.f); pp.dof2[3] = horizonAt;      // (Fix 1841)
   bindAll(*src,bloomLeft);
   enc.setPushData(&pp,sizeof(pp));
   enc.draw(nullptr,0,3);
@@ -10302,7 +10364,7 @@ void Viewer::drawPost(Encoder<CommandBuffer>& enc) {
   const std::string state = std::string(bloom ? (hdr ? "HDR glow" : "bloom") : "no bloom") + (dof ? ", depth of field" : "") +
                             (edge ? ", edge blur" : "") + (noise ? ", noise" : (settings.noise ? ", noise (no picture)" : "")) +
                             (lut ? ", colour table" : (settings.colorGrading ? ", colour table (no picture)" : "")) +
-                            (fb ? ", feedback" : "") + "; passes " + std::to_string(passes + (bloom ? 3 : 0));
+                            (fb ? ", feedback" : "") + (heat>0.05f ? ", heat over the desert (ours, Fix 1841)" : "") + "; passes " + std::to_string(passes + (bloom ? 3 : 0));
   if(state!=postLogged && world->onLog) {
     postLogged = state;
     char b[260];

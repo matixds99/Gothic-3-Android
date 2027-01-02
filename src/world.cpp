@@ -2674,7 +2674,10 @@ void World::heroGpuSkinPrepare(HeroAnim& a) {
 
 std::vector<std::pair<const g3::WeatherZone*,const float*>> World::loadedWeatherZones() const {
   std::vector<std::pair<const g3::WeatherZone*,const float*>> out;
-  for(auto& [k,c]:cells) {
+  const bool whole = worldZonesRead();      // (Fix 1839)
+  if(whole)
+    for(auto& z:worldZones) out.push_back({&z.z,z.m});
+  else for(auto& [k,c]:cells) {
     if(!c.loaded)
       continue;
     for(auto& z:c.weatherZones)
@@ -2684,6 +2687,103 @@ std::vector<std::pair<const g3::WeatherZone*,const float*>> World::loadedWeather
   for(auto& d:dynZones)
     if(d.live) out.push_back({&d.z,d.m});
   return out;
+  }
+
+// (Fix 1839) every eCWeatherZone_PS of the layers of the world, once, on a thread; kept in cache-strefy.txt for the next starts.
+// Before, a zone came with its cell, and the zones of the layers that are neither objects nor items (loadSectorObjects of Fix 1114:
+// entities without a model thrown away) never came
+void World::readWeatherZones() {
+  const auto t0 = std::chrono::steady_clock::now();
+  const std::string key = cacheKey("weather zones");
+  std::vector<std::string> lines;
+  std::map<std::string,int> envs;
+  size_t files = 0, held = 0, bad = 0;
+  const bool fromCache = cacheRead("cache-strefy.txt",key,lines);
+  if(fromCache) {
+    for(auto& l:lines) {
+      std::vector<std::string> f;
+      for(size_t a = 0;;) { const size_t b = l.find('\t',a); f.push_back(l.substr(a,b==std::string::npos ? b : b-a)); if(b==std::string::npos) break; a = b+1; }
+      if(f.size()!=3) continue;
+      Cell::Zone z;
+      z.z.any = true; z.z.environment = f[0]; z.z.musicLocation = f[1];
+      const char* q = f[2].c_str();
+      char* qe = nullptr;
+      auto num = [&](float& v) { v = std::strtof(q,&qe); q = qe; };
+      float shape = 0;
+      num(shape); z.z.shape = int(shape);
+      num(z.z.innerRadius); num(z.z.outerRadius);
+      for(float& v:z.z.innerExtends) num(v);
+      for(float& v:z.z.outerExtends) num(v);
+      for(int k=0; k<g3::WeatherZone::FieldCount; ++k) { float m = 0; num(m); z.z.mode[k] = int(m); for(float& v:z.z.value[k]) num(v); }
+      for(float& v:z.m) num(v);
+      worldZones.push_back(z);
+      }
+    }
+  else {
+    lines.clear();
+    static constexpr char tag[] = "eCWeatherZone_PS";
+    for(const char* ext:{"_shyb.node","_cstat.node","_spg.node","_spat.node",".lrentdat"})
+      for(auto& f:vfs.find(ext)) {
+        const std::string l = g3::lowerName(f);
+        if(!l.ends_with(ext) || l.find("navzone")!=std::string::npos || l.starts_with("{")) continue;
+        std::vector<g3::PlacedObject> objects;
+        try {
+          const auto data = vfs.read(f);
+          ++files;
+          if(std::search(data.begin(),data.end(),tag,tag+sizeof(tag)-1)==data.end()) continue;
+          objects = g3::loadSectorObjects(data);
+          }
+        catch(const std::exception&) { ++bad; continue; }      // (one file that cannot be read does not take the others with it)
+        bool any = false;
+        for(auto& o:objects) {
+          if(!o.weatherZone.any) continue;
+          if(o.m[13]<-30000.f || o.m[13]>60000.f || std::fabs(o.m[12])>400000.f || std::fabs(o.m[14])>400000.f) continue;
+          Cell::Zone z;
+          z.z = o.weatherZone;
+          std::memcpy(z.m,o.m,sizeof(z.m));
+          worldZones.push_back(z);
+          any = true;
+          }
+        held += any ? 1 : 0;
+        }
+    for(auto& z:worldZones) {
+      if(z.z.environment.find_first_of("\t\n")!=std::string::npos || z.z.musicLocation.find_first_of("\t\n")!=std::string::npos) continue;
+      std::string l = z.z.environment + "\t" + z.z.musicLocation + "\t";
+      auto num = [&](float v) { char b[40]; std::snprintf(b,sizeof(b),"%.9g ",double(v)); l += b; };
+      num(float(z.z.shape)); num(z.z.innerRadius); num(z.z.outerRadius);
+      for(float v:z.z.innerExtends) num(v);
+      for(float v:z.z.outerExtends) num(v);
+      for(int k=0; k<g3::WeatherZone::FieldCount; ++k) { num(float(z.z.mode[k])); for(float v:z.z.value[k]) num(v); }
+      for(float v:z.m) num(v);
+      lines.push_back(l);
+      }
+    if(!worldZones.empty()) cacheWrite("cache-strefy.txt",key,lines);
+    }
+  // the smallest first (eCWeatherAdmin 0x1028cff0), once
+  std::stable_sort(worldZones.begin(),worldZones.end(),[](const Cell::Zone& a, const Cell::Zone& b) { return a.z.volume()<b.z.volume(); });
+  std::string big;
+  for(auto& z:worldZones) {
+    ++envs[z.z.environment.empty() ? "-" : z.z.environment];
+    const float r = z.z.shape==0 || z.z.shape==2 ? z.z.outerRadius : std::max(z.z.outerExtends[0],z.z.outerExtends[2]);
+    if(r>=10000.f && big.size()<3000) {
+      char b[120];
+      std::snprintf(b,sizeof(b)," [%s %d m at %d,%d]",z.z.environment.c_str(),int(r/100.f),int(z.m[12]),int(z.m[14]));
+      big += b;
+      }
+    }
+  std::string e;
+  for(auto& [n,k]:envs) e += " " + n + " " + std::to_string(k);
+  worldZonesNote = "weather zones of the whole world (eCWeatherZone_PS, Fix 1839): " + std::to_string(worldZones.size()) + " -" + e +
+                   (fromCache ? std::string(", from cache-strefy.txt") : ", read from " + std::to_string(files) + " files (" + std::to_string(held) + " hold some, " + std::to_string(bad) + " not read)") +
+                   ", " + std::to_string(std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now()-t0).count()) + " ms; the large ones:" + big;
+  if(worldZones.empty()) return;            // (none found: as before, those of the loaded cells)
+  worldZonesReady.store(true,std::memory_order_release);
+  }
+
+void World::weatherZonesLog() {
+  if(!worldZonesJob.valid() || worldZonesJob.wait_for(std::chrono::seconds(0))!=std::future_status::ready) return;
+  worldZonesJob.get();
+  if(onLog) onLog(worldZonesNote);
   }
 
 void World::nearLights(const Float3& p, float night, SceneUbo& ubo) const {
@@ -7106,6 +7206,27 @@ void World::armNpc(Npc& n) {
   }
 
 std::string World::regionAt(const Float3& p) const {
+  // (Fix 1839) by the ground: the nearest middle of a piece of the landscape of the loaded cells. Before, only by the nearest
+  // person of a town within 400 m: nobody lives in the open desert, so it was no land at all - taken for Myrtana, with its
+  // weather, its yellow fog and its music (the user's log 2.01: "land environment Myrtana" 100 m from the ruins of Al Shedim)
+  const float mx = p.x-landAsked.x, mz = p.z-landAsked.z;
+  if(mx*mx+mz*mz>500.f*500.f || landCells!=st.cells || landWas==0) {
+    float   near = 1e30f;
+    uint8_t land = 0;
+    for(auto& [k,c]:cells) {
+      if(c.instances.empty() || std::fabs(float(c.x)-p.x)>25000.f || std::fabs(float(c.z)-p.z)>25000.f) continue;
+      for(auto& in:c.instances) {
+        if(in.mesh==nullptr || in.mesh->land==0) continue;
+        const float dx = in.center.x-p.x, dz = in.center.z-p.z, d = dx*dx+dz*dz;
+        if(d<near && d<(in.radius+2000.f)*(in.radius+2000.f)) { near = d; land = in.mesh->land; }
+        }
+      }
+    landAsked = p; landCells = st.cells; landWas = land;
+    }
+  if(landWas!=0) {
+    static const char* names[4] = {"","myrtana","varant","nordmar"};
+    return names[landWas];
+    }
   float bd = 40000.f*40000.f;
   const Npc* best = nullptr;
   for(auto& n:npcs) {
@@ -9604,6 +9725,7 @@ void World::updateNpcs(const Float3& hero, float dt, uint8_t frame) {
     particles.update(dt,[this](float x, float z, float from, float& y) { return groundHeight(x,z,from,y); });
   updatePrints(dt);                                  // (Fix 1658)
   updateSnow(dt);                                    // (Fix 1815)
+  updateSandGround(dt);                              // (Fix 1840)
   updateDecals(dt);                                  // (Fix 1633)
   ardeaExitsUpdate(hero,dt);                         // (Fix 1754)
   int built = 0;
@@ -12763,6 +12885,7 @@ const World::GpuMesh* World::mesh(const std::string& name) {
             }
           }
         gm->parts.push_back(part);
+        if(landscape && key.find("lowpoly")==std::string::npos) takeSandLook(part,vbo,ibo,mk);      // (Fix 1840)
         // collision: everything solid (not water, not alpha-tested foliage, fences, banners)
         if(!plant && !part.water && part.cutoff<=0 && part.blend==0) {
           const uint32_t from = uint32_t(gm->solidIdx.size());
@@ -12802,6 +12925,8 @@ const World::GpuMesh* World::mesh(const std::string& name) {
           gm->cpuPos[i] = Float3{vbo[i].pos[0],vbo[i].pos[1],vbo[i].pos[2]};
         }
       // (Fix 1815) the ground with snow: what the thick snow over it takes from it (as mesh.frag mixes the two layers)
+      if(landscape && key.find("lowpoly")==std::string::npos)      // (Fix 1839) which land it is of (regionAt)
+        gm->land = key.find("varant")!=std::string::npos ? 2 : key.find("nordmar")!=std::string::npos ? 3 : key.find("myrtana")!=std::string::npos ? 1 : 0;
       if(landscape && gm->cpuPos.size()==vbo.size()) {
         size_t at = 0;
         for(size_t p=0; p<gm->parts.size() && p<gm->subVerts.size(); at+=gm->subVerts[p], ++p) {
@@ -13483,6 +13608,7 @@ void World::init() {
     if(!depthOnly(o)) addObject(tmp,o.mesh,o.m);
   horizon = std::move(tmp.instances);
   loadBarrier();         // (Fix 1696)
+  worldZonesJob = std::async(std::launch::async,[this]() { try { readWeatherZones(); } catch(const std::exception& e) { worldZonesNote = std::string("weather zones of the whole world: not read (") + e.what() + ")"; } });   // (Fix 1839)
   if(onLog) {
     onLog("world: " + std::to_string(cells.size()) + " cells, " + std::to_string(locObjects) + " objects of locations, " +
           std::to_string(horizon.size()) + " pieces of the horizon");
@@ -14943,7 +15069,7 @@ void World::draw(Encoder<CommandBuffer>& enc, const RenderPipeline& pso, const R
       }
     // (Fix 1815) the thick snow before the ground it covers
     if(!waterPass && step!=2)
-      for(const GpuMesh* gm:snowDraw) {
+      for(auto* list:{&snowDraw,&sandDraw}) for(const GpuMesh* gm:*list) {      // (Fix 1840) and the sand against the walls
         Instance t;
         t.mesh = gm; t.model = Mat4(); t.center = gm->center; t.radius = gm->radius; t.thickSnow = true;
         if(seen(t.center,t.radius)) drawOne(t,false);
