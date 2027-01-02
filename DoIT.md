@@ -1135,7 +1135,8 @@ Spis sekcji: Walka: śmierć, ogłuszenie, ciosy, wartości · Statusy i ochrony
   `shader/grassbend.glsl`; wszystkie liczby nasze, dźwięk strzały w śniegu wybrany przez nas, dla liści szukana jest nazwa kroku w trawie.
 - **[nasze]** Gałęzie zatrzymujące bohatera (Fix 1827, życzenie użytkownika – nie usuwać bez prośby): `branchesHold`, `heroThroughTrees`,
   `treehit::coreOf`; 55 % zasięgu liści, przeciskanie po 1 s, rozchylanie 42 cm – liczby nasze. Dotyczy tylko bohatera.
-- **[nasze]** Zaspa przy uskoku terenu (Fix 1825): nachylenie ok. 60°, do 160 cm.
+- **[nasze]** Zaspa przy uskoku terenu (Fix 1825, 1831): nachylenie ok. 60°, do 160 cm, wygładzona na dwóch kolumnach w każdą stronę.
+- **[nasze]** Zapominanie walki o broń (Fix 1830, życzenie użytkownika – nie usuwać bez prośby): `combat::forgetsGivenUp`, powody 6 i 8.
 - **[nasze]** Śnieg nad szczelinami terenu (Fix 1823): `closeGaps`, do 35 cm w każdą stronę.
 - **[nasze]** Ziemia i skały „ulepszone” (Fix 1819, życzenie użytkownika – nie usuwać bez prośby): kafle w dwóch przesuniętych
   miejscach (`spotted`, pomysł I. Quileza), ziarno pod nogami (`grainOf`, `grainXY`: ok. 1,3 m na kafel, siła 0,55 i 0,45, zanik
@@ -1371,9 +1372,8 @@ Spis sekcji: Walka: śmierć, ogłuszenie, ciosy, wartości · Statusy i ochrony
   woda jeszcze bez instancingu; cienie instancyjne od Fix 1054.
 - **[nasze]** (Fix 1055) Uproszczenie drzew na odległość: co rysuje niższy poziom (pień + konary + ½ kart, pień + ¼
   kart) – nasze, bo port buduje drzewa sam zamiast SpeedTree. Wzór przejścia z `Engine.dll` (0x102c5b80), granice z
-  bloku LoD `.spt` (9002/9003) – **które z tokenów to bliska i daleka granica, nieodczytane**: brana mniejsza i
-  większa wartość, gdy obie wyglądają na odległość (≥ 100 cm); inaczej nasze 6000/20000 cm. Log `tree LoD …` pokaże
-  wartości z plików.
+  plików odczytane w Fix 1833 (tokeny 2003 i 2001 × wysokość w metrach), ale port nadal używa naszych 6000/20000 cm, bo jego dalsze poziomy
+  są uboższe niż w SpeedTree. Wartości gry: log `tree …: its LoD in the game`.
 - **[nasze]** (Fix 1052) Obiekty za małe, by je było widać (promień poniżej 0,3% / 0,2% / 0,12% odległości przy zasięgu niskim / średnim / wysokim, ok. 3 / 2 / 1,3 px), nie są rysowane. Progi dobrane przez nas, nie z gry.
 - **[nasze]** (Fix 1051) Opcja testowa „Test - sam świat” (Wydajność): postacie nierysowane, bez logiki postaci, skryptów, straży i walki. Nie zapisywana; tylko do pomiaru, ile kosztuje sam świat.
 - **[nasze]** (Fix 1049) Postacie dalej niż 80 m (2× Entity.ROI) aktualizowane co 16. klatkę zamiast co 4. Poza zasięgiem

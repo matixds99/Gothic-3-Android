@@ -11460,7 +11460,12 @@ std::unique_ptr<World::GpuMesh> World::makeTree(const std::string& spt) {
     struct Range { float mn = 0, mx = 0; float at(float t) const { return mn+(mx-mn)*t; } };
     struct Level { Range length, radius, angle; int radial = 6, segs = 4; float first = 0, last = 1, freq = 0; };
     std::vector<Level> lv;
-    float size = 0, leafSize = 0;
+    // (Fix 1833) CTreeEngine reads (Engine.dll 0x102c5c20) 2001 into +0x40 and 2003 into +0x44 - the far and the near limit of the LoD,
+    // cm for each metre of the height (Read 0x1020b200 multiplies them by it) - and the size of the tree with 2006 into +0x4c, 2007
+    // how much it varies. Read scales the tree by 100: 2006 is in metres. Before, 2001 was taken for the size. The leaves: 4005
+    // (0x102d21c0, +0x3c of a leaf texture, default 0.12) is their width and height in parts of the size (0x102c5130)
+    float size = 0, leafSize = 0, lodFarM = 0, lodNearM = 0, sizeM = 0, sizeVar = 0;
+    int   leafSizes = 0;
     // (Fix 1055) the LoD block of the file (CSpeedTreeRT, Engine.dll: 9000 its beginning, 9001 its end; 9002, 9003,
     // 9004 and 9009 four bytes each into the tree, 9005 the "engine lod" block 0x102c6e50 with 9007..9014): kept as
     // they are (float), for the log and the limits of the LoD
@@ -11501,8 +11506,14 @@ std::unique_ptr<World::GpuMesh> World::makeTree(const std::string& spt) {
       if(sz==4) {
         if(t>=9002 && t<=9014 && t!=9005) lodTok[t] = f32(p);
         if(t>=16001 && t<=16012) lodTok[t] = f32(p);      // (Fix 1109) the block 16000 (Engine.dll 0x102c76xx)
-        if(t==2001) size = f32(p);
-        if(t==3000) leafSize = f32(p);
+        if(t==2001 && lodFarM==0.f)  lodFarM  = f32(p);
+        if(t==2003 && lodNearM==0.f) lodNearM = f32(p);
+        if(t==2006 && sizeM==0.f)    sizeM    = f32(p);
+        if(t==2007 && sizeVar==0.f)  sizeVar  = f32(p);
+        if(t==4005) {
+          const float s = std::max(f32(p),f32(p+4));
+          if(std::isfinite(s) && s>0.001f && s<1.5f) { leafSize += s; ++leafSizes; }
+          }
         if(!lv.empty()) {
           auto& l = lv.back();
           if(t==6008) l.radial = i32(p);
@@ -11515,6 +11526,15 @@ std::unique_ptr<World::GpuMesh> World::makeTree(const std::string& spt) {
       p += sz;
       }
 
+    const bool sized = std::isfinite(sizeM) && sizeM>0.2f && sizeM<100.f;
+    size     = sized ? sizeM*treehit::kScale : lodFarM;            // (without one: as before Fix 1833)
+    leafSize = leafSizes>0 ? leafSize/float(leafSizes) : 0.12f;
+    {
+      char b[200];
+      std::snprintf(b,sizeof(b),"; size %d cm (%s%.2f, +-%.2f; the port had %d before), leaves %d cm; its LoD in the game %.1f..%.1f cm a metre of height (Fix 1833)",
+                    int(size),sized ? "2006: " : "2006 not found: ",double(sizeM),double(sizeVar),int(lodFarM),int(leafSize*size),double(lodNearM),double(lodFarM));
+      solidSaid += b;
+      }
     if(size>10.f && size<20000.f && lv.size()>=2) {
       // branches as tubes; the last level of the file holds the leaves, they hang on the level before it
       const size_t leafHost = lv.size()-2;
@@ -11570,7 +11590,7 @@ std::unique_ptr<World::GpuMesh> World::makeTree(const std::string& spt) {
           // leaves along this branch (the leaf level gives no count of its own on palms: a few anyway)
           int nl = std::clamp(int(L.freq), 2, level==0 ? 14 : 2);
           // conifers have big cards (whole twigs of needles): at most twice the branch they hang on
-          float ls = std::clamp(leafSize*size, 40.f, std::max(70.f,length*1.6f));
+          float ls = std::clamp(leafSize*size, 15.f, std::max(70.f,length*1.6f));
           for(int k=0; k<nl; ++k) {
             float t = L.first+(L.last-L.first)*(float(k)+rnd())/float(nl);
             cards.push_back({pointAt(std::clamp(t,0.f,1.f)), ls*(0.8f+0.4f*rnd())});
@@ -11677,8 +11697,9 @@ std::unique_ptr<World::GpuMesh> World::makeTree(const std::string& spt) {
       // else ours: 6000 and 20000 cm (docs/plan_rysowania_swiata.md)
       {
         // (Fix 1109) CSpeedTreeRT::ComputeLodLevel (Engine.dll 0x102c5b80): LoD = 1 - (d - [+0x44]) / ([+0x40] - [+0x44]),
-        // 0..1, d from the camera (0x10602e50) to the tree; the parser of the file (0x102c76xx, the block 16000) puts the
-        // float after the token 16009 into +0x40 (far) and after 16010 into +0x44 (near). Before: 9002/9003 (not distances)
+        // 0..1, d from the camera (0x10602e50) to the tree. (Fix 1833) +0x40 and +0x44 are the tokens 2001 and 2003 times the
+        // height in metres (Read 0x1020b200), not 16009/16010 (0.25 / 0.3 in the files: never taken below). Still the port's
+        // own limits: its lower levels are poorer than those of SpeedTree; the ones of the game are in the line `tree ...`
         float a = lodTok.count(16010) ? lodTok[16010] : 0.f, b = lodTok.count(16009) ? lodTok[16009] : 0.f;
         const bool fromFile = std::isfinite(a) && std::isfinite(b) && std::min(a,b)>=0.f && std::max(a,b)>=100.f && std::max(a,b)<1e6f && a!=b;
         gm->lodNear = fromFile ? std::min(a,b) : 6000.f;
@@ -11689,7 +11710,7 @@ std::unique_ptr<World::GpuMesh> World::makeTree(const std::string& spt) {
           treeLodSeen[n] = l;
           onLog("tree LoD " + n + ": the LoD block of the file" + (l.empty() ? std::string(" none") : l) + "; limits " +
                 std::to_string(int(gm->lodNear)) + ".." + std::to_string(int(gm->lodFar)) + " cm " +
-                (fromFile ? "(16010 near / 16009 far of the file, ComputeLodLevel 0x102c5b80, Fix 1109)" : "(ours: not found in the file)") + ", wood " + std::to_string(wood.count/3) + "/" +
+                (fromFile ? "(16010 / 16009 of the file, Fix 1109)" : "(ours; those of the game: 2003 and 2001, Fix 1833)") + ", wood " + std::to_string(wood.count/3) + "/" +
                 std::to_string(wood.lodCount[1]/3) + "/" + std::to_string(wood.lodCount[2]/3) + " triangles, cards " +
                 std::to_string(cards.size()) + "/" + std::to_string(half) + "/" + std::to_string(quarter));
           }

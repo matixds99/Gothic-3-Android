@@ -379,6 +379,14 @@ są puste. Port podawał skryptowi slot prawej ręki zawsze (wyposażona broń, 
 `weapons[kHero]`), stąd ciągłe `WeaponDown` przy schowanej broni. Teraz sloty 1 i 2 są puste, gdy broń nie jest
 dobyta (`host.heroWeaponDrawn`).
 
+**Fix 1828–1830 (Reddock, log 2.01).** Ostrzeżenie → `ISaidWeaponDown` → atak z powodem 6 oraz dołączanie innych przez
+`AssessFightSound` (0x1002a510) z powodem 8 to zachowanie gry. Błąd był w porcie: cel stojący wyżej wypadał i wracał, a każdy powrót
+ustawiał powód 12 (zgadywany), czyli prawo do dobicia (`HasAttackReasonToKill` 0x100103b0: 12, 13, 19, 20; 10 i 11 według strefy) i
+`IsUpset` przez 1,2 zamiast 0,24. Teraz w trwającej walce (`LastFightAgainstPlayer` 4) powód zostaje, a wysokość nie odbiera celu
+(`OnAttack` 0x100147c0: koniec tylko przy braku celu, `AIMode` 8 i 9). **Nasze (życzenie użytkownika):** `CancelAttack` z powodem 6 lub 8
+ustawia `LastFightAgainstPlayer` 0 zamiast 3, więc po powrocie bohatera jest najwyżej nowe ostrzeżenie. Strzała powala na śmierć
+niezależnie od powodu (`IsDeadlyDamage`), tak samo w grze.
+
 Wybór portu (nie z DLL): `ZS_ObserveSuspect` i `ZS_ReactToZone` są wykonywane tylko, gdy bohater stoi w prywatnym
 domu (strefa wewnętrzna Type 1 z właścicielem), a `ZS_ObserveSuspect` tylko przez ludzi w tym samym domu. Wyjście
 bohatera z domu kończy obserwowanie (`ContinueRoutine`).

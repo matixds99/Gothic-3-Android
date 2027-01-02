@@ -12,6 +12,19 @@
 9. Ogień i światła nocą, dźwięki świata, kroki bohatera
 
 ## Historia
+- Fix 1833: prawdziwy rozmiar drzew. Port brał za niego token 2001 pliku `.spt`, a to daleka granica uproszczenia drzewa; rozmiar jest w
+  2006, w metrach (`Engine.dll` 0x102c5c20, 0x1020b200). Wielkość liści z tokenu 4005 zamiast zgadywanej. Drzewa mogą być teraz
+  wyższe albo niższe niż dotąd; nowy i stary rozmiar każdego jest w logu (`tree …: size N cm`).
+- Fix 1832: poprawka do Fix 1826. Kształty kolizji drzew są w metrach, z osią z w górę, a port czytał je jak centymetry, więc pnie miały
+  ok. 1 cm i nikogo nie zatrzymywały. Teraz ×100 i osie jak w silniku (0x102b8720, 0x102b4bc0).
+- Fix 1831: [nasze] krawędź zaspy przy uskoku terenu (Fix 1825) bez ząbków: teren z zaspą jest wygładzony na 10 cm wokół niej.
+- Fix 1830: [nasze, życzenie użytkownika] po walce z powodu wyciągniętej broni (6) albo rozdzielania bójki (8) postać, która zrezygnowała z
+  pościgu, zapomina o niej. Gdy bohater wróci, najwyżej go obserwuje i od nowa ostrzega. W oryginale pamięta 24 minuty gry. Po
+  zadanych ciosach i zabójstwie bez zmian, jak w DLL.
+- Fix 1829: postać wysłana na bohatera nie gubi go, gdy stoi wyżej lub niżej (`OnAttack` 0x100147c0 nie pyta o wysokość). Dotąd na
+  zboczu w Reddock traciła go i znajdowała co chwilę.
+- Fix 1828: każde takie odnalezienie port brał za nową walkę z powodem 12 „wróg”. Przez to ludzie, którzy chcieli tylko schowania
+  broni, dobijali bohatera, zarażali tym całą osadę i atakowali go po powrocie. Teraz zostaje powód, z którym walka się zaczęła.
 - Fix 1827: bohater nie przechodzi już przez środek drzewa [nasze, życzenie użytkownika; w oryginale korona nikogo nie zatrzymuje].
   Zewnętrzne gałęzie rozchylają się na boki, kołyszą i sypią śniegiem albo listkami, wewnętrzna część (55 % zasięgu liści na wysokości
   ciała) zatrzymuje i bohater ją omija. Wciśnięty między drzewo a ścianę po 1 s powoli się przeciska, żeby krzak nie zamknął drogi.

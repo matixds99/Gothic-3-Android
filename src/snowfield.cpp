@@ -121,8 +121,12 @@ bool build(const TileShape& t, const std::vector<Press>& presses, std::vector<g3
   const int H = kCells+3;
   // (Fix 1825) the drifts against the steps: a column of snow gets up to 2 cm lower a cm away from a higher one (a higher step:
   // steeper, all of it within the same reach); nothing else changes, as no snow lies on a slope of more than 53 degrees
-  std::vector<float> lift(size_t(H*H),0.f);
-  const int R = B-1;
+  // (Fix 1831) and rounded: the step of the ground follows the columns like a stair, so did the crest of the drift (a saw). The ground with
+  // its drift is smoothed over some columns round a drift - also the edge of the upper snow, which goes down a few cm
+  const int W = t.cell>kFine ? kRound-1 : kRound;
+  const int R = B-1-W, G = H+2*W;
+  std::vector<float> lift(size_t(H*H),0.f), raised(size_t(G*G),0.f);
+  std::vector<char>  round(size_t(H*H),0);
   auto lies = [](const Column& c) { return c.has && c.open && c.weight>0.5f && c.n[1]>0.6f; };
   bool steps = false;
   for(int z=0; z<S && !steps; ++z)
@@ -136,25 +140,51 @@ bool build(const TileShape& t, const std::vector<Press>& presses, std::vector<g3
         }
       }
   if(steps)
-    for(int z=0; z<H; ++z)
-      for(int x=0; x<H; ++x) {
-        const auto& c = t.cols[at(x+B-1,z+B-1)];
+    for(int z=0; z<G; ++z)
+      for(int x=0; x<G; ++x) {
+        const auto& c = t.cols[at(x+B-1-W,z+B-1-W)];
         if(!lies(c)) continue;
         float up = 0;
         for(int oz=-R; oz<=R; ++oz)
           for(int ox=-R; ox<=R; ++ox) {
             const float d = std::sqrt(float(ox*ox+oz*oz))*t.cell, reach = float(R)*t.cell;
             if(d>=reach || d<=0.f) continue;
-            const auto& q = t.cols[at(x+B-1+ox,z+B-1+oz)];
+            const auto& q = t.cols[at(x+B-1-W+ox,z+B-1-W+oz)];
             const float high = q.y-c.y;
             if(high<=d*2.f || high>160.f || !lies(q)) continue;
             up = std::max(up,(high>reach*2.f ? high*(1.f-d/reach) : high-d*2.f)*(1.f-step(110.f,160.f,high)));
             }
-        lift[size_t(z*H+x)] = up;
-        if(drift!=nullptr && up>drift->high) *drift = {t.x0()+float(x-1)*t.cell,c.y,t.z0()+float(z-1)*t.cell,up};
+        raised[size_t(z*G+x)] = up;
+        if(drift!=nullptr && up>drift->high && x>=W && z>=W && x<G-W && z<G-W)
+          *drift = {t.x0()+float(x-1-W)*t.cell,c.y,t.z0()+float(z-1-W)*t.cell,up};
+        }
+  if(steps)
+    for(int z=0; z<H; ++z)
+      for(int x=0; x<H; ++x) {
+        const auto& c = t.cols[at(x+B-1,z+B-1)];
+        if(!lies(c)) continue;
+        // pairs of opposite columns only, so a plain slope stays as it is
+        static constexpr float w[3] = {6.f,4.f,1.f};
+        auto col = [&](int ox, int oz) -> const Column& { return t.cols[at(x+B-1+ox,z+B-1+oz)]; };
+        auto up  = [&](int ox, int oz) { return raised[size_t((z+W+oz)*G+x+W+ox)]; };
+        const float y = c.y+up(0,0);
+        float sum = 0, all = 0;
+        bool  near = false;
+        for(int oz=-W; oz<=W; ++oz)
+          for(int ox=-W; ox<=W; ++ox) {
+            const float k = (W==1 ? (ox==0 ? 2.f : 1.f)*(oz==0 ? 2.f : 1.f) : w[std::abs(ox)]*w[std::abs(oz)]);
+            const auto& a = col(ox,oz); const auto& b = col(-ox,-oz);
+            all += k;
+            if(!lies(a) || !lies(b)) { sum += k*y; continue; }
+            near = near || up(ox,oz)>0.f;
+            const float ya = a.y+up(ox,oz), yb = b.y+up(-ox,-oz), most = 6.f*t.cell*float(std::max(std::abs(ox),std::abs(oz)));
+            sum += k*(std::fabs(ya-y)>most || std::fabs(yb-y)>most ? y : (ya+yb)*0.5f);
+            }
+        round[size_t(z*H+x)] = near ? 1 : 0;
+        lift[size_t(z*H+x)]  = near ? sum/all-c.y : up(0,0);
         }
   std::vector<float> high(size_t(H*H),0.f), down(size_t(H*H),0.f);
-  const float ends = float(B-1)*t.cell;      // the same in both tiles of an edge: no farther than both of them have read
+  const float ends = float(R)*t.cell;      // the same in both tiles of an edge: no farther than both of them have read
   float most = 0;
   for(int z=0; z<H; ++z)
     for(int x=0; x<H; ++x) {
@@ -189,12 +219,18 @@ bool build(const TileShape& t, const std::vector<Press>& presses, std::vector<g3
         const auto& n = t.cols[at(x+B+ox,z+B+oz)];
         return up>0.f && lies(n) && n.y-c.y>t.cell*2.f ? h(0,0)+up+t.cell*2.f : l2(ox,oz);
         };
-      const float gx = (side(1,0)-side(-1,0))/(2.f*t.cell), gz = (side(0,1)-side(0,-1))/(2.f*t.cell);
+      float gx = (side(1,0)-side(-1,0))/(2.f*t.cell), gz = (side(0,1)-side(0,-1))/(2.f*t.cell);
       const float hh = h(0,0)-kUnder*(1.f-step(0.f,2.5f,h(0,0)));
       auto& v = out[size_t(z*N+x)];
       v.pos[0] = t.x0()+float(x)*t.cell; v.pos[1] = c.y+up+hh; v.pos[2] = t.z0()+float(z)*t.cell;
       const float ny = std::max(c.n[1],0.15f);
       float n[3] = {c.n[0]/ny-gx,1.f,c.n[2]/ny-gz};
+      // (Fix 1831) on a rounded drift the surface itself tells its normal
+      auto whole = [&](int ox, int oz, float& y) { const auto& q = t.cols[at(x+B+ox,z+B+oz)]; y = q.y+l2(ox,oz); return lies(q); };
+      float yl, yr, yd, yu;
+      if(round[size_t((z+1)*H+x+1)]!=0 && whole(-1,0,yl) && whole(1,0,yr) && whole(0,-1,yd) && whole(0,1,yu)) {
+        n[0] = (yl-yr)/(2.f*t.cell); n[2] = (yd-yu)/(2.f*t.cell);
+        }
       const float k = down[size_t((z+1)*H+x+1)], l = (1.f+k)/std::sqrt(n[0]*n[0]+1.f+n[2]*n[2]);
       for(int i=0; i<3; ++i) v.nrm[i] = n[i]*l;
       v.uv[0] = c.uv[0]; v.uv[1] = c.uv[1];
@@ -206,15 +242,16 @@ bool build(const TileShape& t, const std::vector<Press>& presses, std::vector<g3
     for(int x=0; x<kCells; ++x) {
       const uint32_t q[4] = {uint32_t(z*N+x),uint32_t(z*N+x+1),uint32_t((z+1)*N+x+1),uint32_t((z+1)*N+x)};
       float lo = 1e9f, hi = -1e9f, top = -1e9f;
-      bool  ok = true;
+      bool  ok = true, drifted = false;
       for(int k=0; k<4; ++k) {
         const auto& c = t.cols[at(x+B+((k==1 || k==2) ? 1 : 0),z+B+(k>=2 ? 1 : 0))];
         ok = ok && c.has;
+        drifted = drifted || round[size_t((z+1+(k>=2 ? 1 : 0))*H+x+1+((k==1 || k==2) ? 1 : 0))]!=0;
         const float y = c.y+lift[size_t((z+1+(k>=2 ? 1 : 0))*H+x+1+((k==1 || k==2) ? 1 : 0))];
         lo = std::min(lo,y); hi = std::max(hi,y);
         top = std::max(top,out[q[k]].blend);
         }
-      if(!ok || hi-lo>drop || top<=-kUnder+0.05f) continue;
+      if(!ok || hi-lo>(drifted ? drop*2.f : drop) || top<=-kUnder+0.05f) continue;
       for(int k:{0,2,1, 0,3,2}) idx.push_back(q[k]);
       }
   return !idx.empty();

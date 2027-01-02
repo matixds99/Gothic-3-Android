@@ -31,6 +31,27 @@ inline int hostileAiMode(int mode, bool hostile, bool fights, bool hasFoe, bool 
   return mode==3 && hostile && !fights && !hasFoe && !called ? 0 : mode;
   }
 
+// (Fix 1828) One loses the hero out of its sight for a moment (too far, another level) and takes him on again: the same ZS_Attack
+// goes on (LastFightAgainstPlayer Running) with the AttackReason a script gave it - nothing starts anew. The port took it for a new
+// fight with its own guess, 12 Enemy: those who had only asked him to put his weapon away (6) or had come to stop the fight (8)
+// then wanted him dead (HasAttackReasonToKill 0x100103b0) and went for him on sight for hours (IsUpset 0x100115d0: 1.2, not 0.24)
+inline bool sameFightGoesOn(bool running, int reason) { return running && reason>0 && reason!=12; }
+
+// (Fix 1828) The reason of a fight that starts: one a script has just sent at the hero for his weapon (6) or to stop a fight (8) keeps it;
+// else the guess: 9 ReactToDamage when the target goes for it, 12 Enemy
+inline int startReason(bool sentAtHim, int given, bool goesForIt) {
+  return sentAtHim && (given==6 || given==8) ? given : goesForIt ? 9 : 12;
+  }
+
+// (Fix 1829) May the hero on another level be its target? A script sent it at him or the fight runs: OnAttack (0x100147c0) ends ZS_Attack
+// only when the target is none, dead or down, wherever it stands (ZS_Attack_WaitForFlee gives up after 5 s of chasing)
+inline bool heroInReach(bool sentAtHim, const Vec3& from, const Vec3& hero) { return sentAtHim || sameCombatArea(from,hero); }
+
+// (Fix 1830, ours - the user's wish: "they should let go, or watch") CancelAttack: a fight for the drawn weapon (6) or to stop a fight (8) is
+// forgotten once given up; back near them he is watched and warned anew (ZS_ReactToWeapon). In the game IsUpset has them go for
+// him again for 0.24 (24 minutes of the game)
+inline bool forgetsGivenUp(int reason) { return reason==6 || reason==8; }
+
 // Port approximation: companions react to hostile creatures within 20 m, not peaceful wildlife or orcs.
 inline bool companionMonsterThreat(const Vec3& from, const Vec3& to, bool hostile, bool creature,
                                    bool orc, bool available) {

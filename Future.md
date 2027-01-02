@@ -12,6 +12,7 @@ Zasady:
 - Ulepszenia grafiki (życzenie użytkownika „jak na 2027”; śnieg i przejścia podłoży gotowe: Fix 1808–1813). ~~Mapa detali podłoży, druga mapa wypukłości gór Nordmaru, ukrycie powtórzeń tekstur na dużych polach, skały~~ (Fix 1817–1819). Dalej: ładniejsza trawa i drzewa, mury (głębia `eCTexCoordSrcBumpOffset`, niżej), śnieg leżący na dachach i drzewach w czasie opadów.
 - Szczeliny w terenie (Fix 1823): zakrywa je tylko gruby śnieg do 23 m od bohatera. Poza śniegiem i w kolizji zostają; nie wiadomo, czy są w plikach gry, czy gubi je port (czeka na współrzędne z logu).
 - Korony drzew dla kamery (kule i pudła bloku 12000 `.spt`, grupa `Camera_Obstacle`, Fix 1826): w grze zatrzymują kamerę, port jeszcze nie.
+- Granice LoD drzew z gry (tokeny 2003 i 2001 `.spt`, Fix 1833) – użyć ich razem z ładniejszymi dalszymi poziomami drzew; rozmiar drzew losowany przez grę w granicach tokenu 2007 (port bierze środek).
 - Uskoki terenu (Fix 1825) poza śniegiem i dalej niż gruby śnieg: nadal widać przez nie tło. Potrzebne siatki `G3_Nordmar_Landscape_Cell_112/113`, żeby ustalić, czy ścianki nie ma w pliku gry, czy gubi ją port.
 - Inne postacie i zwierzęta nie ruszają gałęzi i przez nie przechodzą (Fix 1827: tylko bohater).
 - Gałęzie (Fix 1824): strzały, czary i przechodzące postacie ich nie ruszają; cień się nie rusza; gałązki bez liści (drewno) stoją; śnieg z gałęzi nie ubywa.

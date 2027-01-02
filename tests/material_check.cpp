@@ -369,6 +369,40 @@ static bool snowRead() {
       for(int z=0; z<N; ++z)
         if(std::fabs(a[size_t(z*N+N-1)].pos[1]-b[size_t(z*N)].pos[1])>0.01f) return bad("a step between two tiles at a step",a[size_t(z*N+N-1)].pos[1]-b[size_t(z*N)].pos[1]);
       }
+    // (Fix 1831) a step that goes aslant over the columns: its crest no saw (along a line beside it the height stays nearly the same; before
+    // up to 9 cm up and down) and no hole in it
+    for(float high:{40.f,80.f})
+      for(float turn:{0.3f,0.785f}) {
+        const float nx = std::cos(turn), nz = std::sin(turn), mid = 81.f;
+        snow::TileShape t;
+        for(int z=0; z<t.side(); ++z)
+          for(int x=0; x<t.side(); ++x) {
+            snow::Column c;
+            c.has = c.open = true; c.weight = 1.f;
+            c.y = (t.x0()+float(x-t.border)*t.cell-mid)*nx+(t.z0()+float(z-t.border)*t.cell-mid)*nz<0.f ? high : 0.f;
+            t.cols.push_back(c);
+            }
+        std::vector<g3::Vertex> a;
+        std::vector<uint32_t>   ia;
+        if(!snow::build(t,{},a,ia) || ia.size()!=size_t(snow::kCells*snow::kCells*6)) return bad("a hole at a step aslant",float(ia.size()));
+        auto height = [&](float x, float z) {
+          x /= snow::kFine; z /= snow::kFine;
+          const int   px = int(x), pz = int(z);
+          const float u = x-float(px), w0 = z-float(pz);
+          auto g = [&](int ox, int oz) { const auto& p = a[size_t((pz+oz)*N+px+ox)]; return p.pos[1]-p.blend; };
+          return (g(0,0)*(1-u)+g(1,0)*u)*(1-w0)+(g(0,1)*(1-u)+g(1,1)*u)*w0;
+          };
+        float worst = 0;
+        for(float s=-15; s<=45; s+=2.5f) {
+          float lo = 1e9f, hi = -1e9f;
+          for(float r=-50; r<=50; r+=1) {
+            const float y = height(mid+nx*s-nz*r,mid+nz*s+nx*r);
+            lo = std::min(lo,y); hi = std::max(hi,y);
+            }
+          worst = std::max(worst,hi-lo);
+          }
+        if(worst>high*0.08f) return bad("the saw of a step aslant",worst);
+        }
     auto hill = tile(0,[](float cx, snow::Column& c) { c.y = cx; c.n[0] = -0.7071f; c.n[1] = 0.7071f; });
     std::vector<g3::Vertex> a;
     std::vector<uint32_t>   ia;

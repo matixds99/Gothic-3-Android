@@ -16,8 +16,9 @@ constexpr float kDepth    = 16.f;     // cm of fresh snow, +-20 % in wide drifts
 constexpr int   kCells    = 32;       // cells of a tile along a side
 constexpr float kFine     = 5.f;      // cm, a cell near the hero (the feet are seen in it)
 constexpr float kCoarse   = 20.f;     // farther away
-constexpr int   kBorder   = 7;        // columns read round a fine tile: the snow gets lower over 30 cm towards an end of it
-constexpr int   kBorderC  = 3;
+constexpr int   kBorder   = 9;        // columns read round a fine tile: the snow gets lower over 30 cm towards an end of it
+constexpr int   kBorderC  = 4;
+constexpr int   kRound    = 2;        // (Fix 1831) columns over which a drift is rounded (farther away 1)
 
 // what stands in one column of the ground (World::snowColumn)
 struct Column {

@@ -58,7 +58,10 @@ inline bool through(const float a[3], const float b[3], const float c[3], float 
 
 // (Fix 1826) The shapes of the collision in a .spt file (the parser in Engine.dll 0x102b8720): after the token 12000 any number of
 // 12002 (a ball: its place, the radius), 12003 (a capsule: its place, the radius, the height), 12004 (a box: its place, three
-// sizes), then 12001. Centimetres, y up (CreateCollisionShape 0x1020ac60 moves the capsule up by half of its height)
+// sizes), then 12001. In the file metres, z up: the parser turns a place into (-x, z, y), and eCWraper_SpeedTreeRT::Read (0x1020b200) has the
+// whole tree computed with SetToScaling(100), the shapes too (0x102b4bc0) - here: centimetres, y up (Fix 1832; before, the
+// metres were taken for centimetres). CreateCollisionShape 0x1020ac60 moves the capsule up by half of its height
+constexpr float kScale = 100.f;
 struct Solid { int type = 0; float at[3] = {}, size[3] = {}; };       // type 0 ball, 1 capsule, 2 box
 inline std::vector<Solid> shapesOf(const std::vector<uint8_t>& d) {
   auto i32 = [&](size_t p) { int32_t v = 0; std::memcpy(&v,d.data()+p,4); return v; };
@@ -82,6 +85,9 @@ inline std::vector<Solid> shapesOf(const std::vector<uint8_t>& d) {
         (k<3 ? s.at[k] : s.size[k-3]) = v;
         }
       if(!ok) break;
+      const float x = s.at[0], y = s.at[1], z = s.at[2];
+      s.at[0] = -x*kScale; s.at[1] = z*kScale; s.at[2] = y*kScale;
+      for(float& v:s.size) v *= kScale;
       out.push_back(s);
       }
     }

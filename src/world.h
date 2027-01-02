@@ -2168,6 +2168,7 @@ class World {
       combat::Vec3                          weaponBladeFrom, weaponBladeTo;
       float                                 fMass = -1.f;       // kg for the push of a blow (<0: not put together yet)
       int                                   lastFightVsHero = 0; // gELastFightAgainstPlayer (World::npcLastFight)
+      bool                                  reasonKeptSaid = false, otherLevelSaid = false;     // (Fix 1828, 1829) in the log once a fight
       Mat4                                  weaponLocal;
       // the tools of its work in its hands (_AI_HoldItems / PSInventory::HoldStacks of the ZS_ work states: the hammer
       // and the blade at the anvil, the pickaxe, the saw, the lute ...): while it works at its point

@@ -307,16 +307,20 @@ poziomów, co psuło atlasy tekstur roślin i dawało paski na teksturach ogląd
 ## SpeedTree `.spt` (Speedtrees.pak)
 
 Strumień tokenów `i32` (1000–30000) z wartościami: napis (`i32` długość + znaki), 4, 1 albo 0 bajtów (rozmiar wynika
-z tego, gdzie zaczyna się następny token). `1000` „__IdvSpt_02_”, `2000` kora (.tga), `2001` rozmiar drzewa (cm),
-`2003` jego zmienność. Poziomy gałęzi (pień, konary, gałązki, poziom liści) zaczynają się od `6000`:
+z tego, gdzie zaczyna się następny token). `1000` „__IdvSpt_02_”, `2000` kora (.tga), `2001` daleka i
+`2003` bliska granica LoD (`CTreeEngine` +0x40 i +0x44; `Read` 0x1020b200 mnoży je przez wysokość drzewa w metrach), `2005` ziarno losowania,
+`2006` rozmiar drzewa (+0x4c) i `2007` jego zmienność (+0x50; 0x102c5c20, Fix 1833). `Read` liczy drzewo z `SetToScaling(100)`
+(0x1042677c), więc plik jest w metrach. Poziomy gałęzi (pień, konary, gałązki, poziom liści) zaczynają się od `6000`:
 `6004` długość, `6005` promień (ułamki rozmiaru), `6007` kąt od rodzica w stopniach, każde jako
 `BezierSpline min max wariancja { punkty }`; `6008` podział obwodu, `6009` podział długości, `6010`/`6011` od–do
-na rodzicu, gdzie wyrastają dzieci, `6012` ile ich jest. `3000` wielkość liści, `4003` tekstura liści,
+na rodzicu, gdzie wyrastają dzieci, `6012` ile ich jest. `4003` tekstura liści, `4005` wielkość karty liści (wektor,
+ułamki rozmiaru, domyślnie 0,12; 0x102d21c0), `3000` nieustalone (+0x20 grupy liści),
 `14002` tekstura „frond”.
 
 Blok `12000` – kolizja drzewa (czytanie 0x102b8720, `CreateCollisionShape` 0x1020ac60, `CreateEntityCollsionGeometry` 0x10216fb0 w
 `Engine.dll`; Fix 1826): dowolnie wiele wpisów, potem `12001`. Wpis: `12002` kula (x, y, z, promień), `12003` kapsuła (x, y, z, promień,
-wysokość), `12004` pudło (x, y, z, trzy rozmiary); `float`, cm, y w górę. Kapsuła: linia od podanego miejsca w górę o
+wysokość), `12004` pudło (x, y, z, trzy rozmiary); `float`, metry, z w górę; silnik zamienia miejsce na
+(−x, z, y) i mnoży wszystko przez 100 (0x102b4bc0; Fix 1832). Kapsuła: linia od podanego miejsca w górę o
 `max(wysokość − 2·promień, 0,0001)`, materiał `Wood` (1), grupa 9 (`eEShapeGroup_Tree_Trunk`). Kula i pudło: grupa 17
 (`eEShapeGroup_Camera_Obstacle`) z `SetDisableResponse(true)`, czyli nie zatrzymują nikogo. Encja dostaje grupę kolizji 12. Plik bez bloku:
 drzewo bez kolizji (ostrzeżenie, usunięty `eCCollisionShape_PS`).

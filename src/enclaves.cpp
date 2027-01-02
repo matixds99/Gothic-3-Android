@@ -619,11 +619,13 @@ void World::setNpcLastFight(size_t i, int v) {
 void World::cancelAttack(size_t i, bool other, const char* why) {
   if(i>=npcs.size()) return;
   auto& n = npcs[i];
+  const int  reason  = npcAttackReason ? npcAttackReason(i) : 0;
+  const bool forgets = other && combat::forgetsGivenUp(reason);      // (Fix 1830, ours)
   if(other) {
-    if(!heroTransformed()) setNpcLastFight(i,3);
+    if(forgets) setNpcLastFight(i,0);
+    else if(!heroTransformed()) setNpcLastFight(i,3);
     if(fightTimestamp) fightTimestamp(i);
     }
-  const int reason = npcAttackReason ? npcAttackReason(i) : 0;
   int att = -1;
   if(n.hostile && !n.startHostile && !n.raider && n.spellFoe<0 && reason!=17 && reason!=18 && npcAttitudeToHero) {
     att = npcAttitudeToHero(i);
@@ -635,7 +637,8 @@ void World::cancelAttack(size_t i, bool other, const char* why) {
   if(onLog)
     onLog("fight: " + n.e.name + " CancelAttack (0x1001a4d0, " + why + "): AttackReason " + std::to_string(reason) +
           (att<0 ? std::string() : ", GetAttitude " + std::to_string(att)) +
-          (n.hostile ? " - stays an enemy of the hero" : " - ContinueRoutine; IsUpset decides when it sees him again") + " (Fix 1798)");
+          (n.hostile ? " - stays an enemy of the hero" : forgets ? " - ContinueRoutine; it lets go and only watches him when he comes back (ours, Fix 1830)" :
+                       " - ContinueRoutine; IsUpset decides when it sees him again") + " (Fix 1798)");
   }
 
 // (Fix 1798) OnExitProcessingRange (0x100acdd0): one whose LastFightAgainstPlayer is Running (4) leaves the processing range

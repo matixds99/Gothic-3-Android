@@ -2948,6 +2948,17 @@ int main() {
     d.cs.setTarget(reb,kNone);
     expect(d.cs.target(reb)==kNone && hasOwnFoe(d.orc,d.hero),"Fix 1768: warned it has no target, a boar it fights is its own foe");
   }
+  {
+    // Reddock: a drawn weapon, a hill, and a village that took the hero for its enemy
+    expect(sameFightGoesOn(true,6) && sameFightGoesOn(true,8) && sameFightGoesOn(true,10) && !sameFightGoesOn(false,6) && !sameFightGoesOn(true,12) && !sameFightGoesOn(true,0),
+           "Fix 1828: the hero found again is the same fight with its reason, no new one as an enemy");
+    expect(startReason(true,6,true)==6 && startReason(true,8,false)==8 && startReason(false,6,false)==12 && startReason(false,0,true)==9 && startReason(true,0,false)==12,
+           "Fix 1828: sent for the weapon it starts with that reason");
+    expect(!sameCombatArea({0,0,0},{900,500,0}) && !heroInReach(false,{0,0,0},{900,500,0}) && heroInReach(true,{0,0,0},{900,500,0}),
+           "Fix 1829: sent at the hero it does not lose him on a hill");
+    expect(forgetsGivenUp(6) && forgetsGivenUp(8) && !forgetsGivenUp(9) && !forgetsGivenUp(12) && !forgetsGivenUp(13),
+           "Fix 1830: given up, a fight for the drawn weapon is forgotten; one for blows or a murder is not");
+  }
   std::printf(failures ? "%d failed\n" : "all passed\n",failures);
   return failures ? 1 : 0;
   }

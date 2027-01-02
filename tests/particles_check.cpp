@@ -177,12 +177,12 @@ int main() {
     auto put = [&](auto v) { const auto* p = reinterpret_cast<const uint8_t*>(&v); d.insert(d.end(),p,p+4); };
     put(int32_t(12000)); put(5.f);                                       // (a number that only looks like it)
     put(int32_t(12000));
-    put(int32_t(12003)); put(0.f); put(2.f); put(1.f); put(15.f); put(400.f);
-    put(int32_t(12002)); put(0.f); put(500.f); put(0.f); put(200.f);
+    put(int32_t(12003)); put(0.5f); put(0.f); put(0.25f); put(0.15f); put(4.f);      // (metres, z up: Fix 1832)
+    put(int32_t(12002)); put(0.f); put(0.f); put(5.f); put(2.f);
     put(int32_t(12001)); put(int32_t(7));
     const auto shapes = treehit::shapesOf(d);
-    expect(shapes.size()==2 && shapes[0].type==1 && shapes[0].at[1]==2.f && shapes[0].size[0]==15.f && shapes[0].size[1]==400.f &&
-           shapes[1].type==0 && shapes[1].size[0]==200.f,"Fix 1826: the shapes of the collision of a tree");
+    expect(shapes.size()==2 && shapes[0].type==1 && shapes[0].at[0]==-50.f && shapes[0].at[1]==25.f && std::fabs(shapes[0].size[0]-15.f)<0.01f && shapes[0].size[1]==400.f &&
+           shapes[1].type==0 && shapes[1].at[1]==500.f && shapes[1].size[0]==200.f,"Fix 1832: the shapes of the collision of a tree, in cm with y up");
     std::vector<std::array<float,3>> pos;
     std::vector<uint32_t>            idx;
     expect(!treehit::trunkWalls(shapes[1],pos,idx) && treehit::trunkWalls(shapes[0],pos,idx) && pos.size()==20 && idx.size()==60,"Fix 1826: only the trunk is solid");
