@@ -649,6 +649,18 @@ int main() {
         {"g3_desert_plainsand_to_rock_01_a.xshmat",0},{"g3_desert_plainsand_to_path_01_a.xshmat",0},
         {"g3_myrtana_dungeon_stone_02_f_2_plainsand_02_a.xshmat",0},{"",0}})
     if(g3::rules::printGround(m)!=kind) { std::fprintf(stderr,"%s: ground %d, not %d\n",m,g3::rules::printGround(m),kind); return 1; }
+  // Fix 1837: the sand of the desert by its pictures, and under a foot where it goes over into something else
+  {
+    using namespace g3::rules;
+    if(sandPicture("g3_nature_dunes_plainsand_01_diffuse_01")!=1.f || sandPicture("g3_nature_dunes_wavesand_01_diffuse_01")!=0.5f ||
+       sandPicture("g3_nature_dunes_plainsand_02_diffuse_03")!=0.5f || sandPicture("g3_nature_wall_stone_07_diffuse_04")!=0.f ||
+       sandPicture("g3_architecture_sandstone_05_diffuse_01")!=0.f || sandPicture("g3_nature_ground_snow_01_diffuse_01")!=0.f ||
+       !sandUnderFoot(1.f,0.f,0.1f) || sandUnderFoot(1.f,0.f,0.8f) || !sandUnderFoot(1.f,0.5f,1.f) || !sandUnderFoot(1.f,0.5f,0.f) ||
+       sandUnderFoot(0.f,0.5f,0.5f) || sandUnderFoot(0.f,0.f,1.f)) {
+      std::fprintf(stderr,"the sand of the desert (Fix 1837)\n");
+      return 1;
+      }
+  }
   // Fix 1657: a swimmer comes to his height without passing it, and faster the farther he is from it
   {
     float y = 0;

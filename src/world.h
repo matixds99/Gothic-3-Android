@@ -88,6 +88,7 @@ struct SceneUbo {
   // (Fix 1410) IP_Feedback.fx of the post effects (eCPostProcessingEffectMain): x how grey the picture is (low life:
   // Render.FeedbackGrayIntensity x how far under Render.FeedbackHPThreshold), yzw unused
   float feedback[4];   // x: the grey at low life; (Fix 1819) y: 1 = the option "Ziemia i skały" better than the game
+                       // (Fix 1836-1838) z: how much of this place is the desert, w: the wind over its sand 0..1.5
   // (Fix 1648, ours) the plants bent by the bodies near the hero (src/grassbend.h, shader/grassbend.glsl): the middle of them
   // and how far they reach; x how many; feet and radius; x, y the way they go, z the strength
   float bendAt[4];
@@ -145,6 +146,7 @@ struct SpecMat {
   const Tempest::Texture2d*         normalB = nullptr;   // (Fix 1818) the second relief
   int                               layers = 0;          // (Fix 1815) of the ground, and how much snow each is (SpecUbo lay)
   float                             snow[2] = {0,0};
+  float                             sand[2] = {0,0};     // (Fix 1837) how much dry sand each is (rules::sandPicture)
   Tempest::UniformBuffer<SpecUbo>   ubo;
   Tempest::UniformBuffer<SpecUbo>   uboPlain;   // (Fix 1387) the same without the gloss (the option off)
   Tempest::UniformBuffer<SpecUbo>   uboLow;     // (Fix 1760) people at the low detail: no gloss, no rim of the skin, coarser pictures
@@ -1281,6 +1283,10 @@ class World {
     // state whose blend is over 0.5 (factor (blend-0.5)*2; nullptr: none), moved round the camera
     void setPrecipitation(const g3::WeatherStates* s, float factor, bool clear = false);
     void updatePrecipitation(float dt, const Float3& cam);
+    // (Fix 1836-1838, ours) the desert (src/sandwind.cpp): how much of the weather here is Varant's (0: off), its sandstorm, the
+    // way to the sun, the colour of sand in this light on the screen. Gives the wind over the sand (SceneUbo feedback w)
+    float setDesert(float desert, float storm, const Float3& sun, const float* light, float clock);
+    void  updateSandWind(float dt, const Float3& eye);
     size_t precipitationAlive() const { return precip.alive()+precipFar.alive(); }
     // an effect of the effect map (Library/g3.efm) at a point, as EffectSystem::StartEffect of the scripts: its
     // sounds (to fightSounds) and the particles of the entities it spawns. False: no such effect (or no map)
@@ -3288,7 +3294,22 @@ class World {
     struct FootPrint { Float3 at[4], mid; float age = 0; bool right = false, snow = false; uint8_t sole = 0; };
     std::deque<FootPrint>             prints;
     Tempest::Texture2d                printTex;
-    static constexpr size_t           kPrints = 640, kPrintVerts = kPrints*6;    // the newest ones
+    static constexpr size_t           kPrints = 640, kPrintVerts = kPrints*12;   // the newest ones (Fix 1837: the lit edge of each)
+    // (Fix 1838, ours) the sand in the wind of the desert (src/sandwind.cpp): kind 0 a low veil, 1 off a crest, 2 a grain
+    struct SandPuff { Float3 pos, vel; float age = 0, life = 1, size0 = 0, size1 = 0, alpha = 0, ground = 0, lift = 0, turn = 0; uint8_t kind = 0; };
+    struct SandCrest { Float3 at; float age = 0; };
+    static constexpr size_t           kSandPuffs = 190;
+    std::vector<SandPuff>             sandPuffs;
+    std::vector<SandCrest>            sandCrests;
+    Tempest::Texture2d                sandTex;
+    int                               sandSlot = -1;
+    uint32_t                          sandSeed = 0x9E3779B9u, sandFrame = 0;
+    size_t                            sandCrestsFound = 0;
+    float                             sandAcc[3] = {}, sandLogIn = -1.f;
+    float                             desertNow = 0, sandWindNow = 0, sandLight[3] = {0.8f,0.6f,0.4f};
+    Float3                            sandSun = Float3{0,1,0};
+    bool                              drySandAt(float x, float z, const Float3& eye, float& y) const;
+    void                              appendSandWind(const Float3& eye, std::vector<g3::Vertex>& out, std::vector<fx::Particles::Batch>& batches);
     int                               printSlot = -1, printsLogged[2] = {0,0};
     std::unordered_map<std::string,bool> stepMarks;        // an effect of a step -> it leaves a mark of its own
     std::string                       stepEffectName;      // the last one stepEffect asked for

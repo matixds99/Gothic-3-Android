@@ -244,7 +244,7 @@ void main() {
     }
 
   float fog = fogAt(inFog);   // (Fix 1168) the game's linear fog of the weather
-  color    = mix(color, fogTint, fog);
+  color    = withFog(color, inWorld, inFog, 0.0);      // (Fix 1836) of the desert too
   through *= 1.0 - fog;
 
   // the picture behind x K + this: K = 1 - a + a x through. On the curves of the picture: right for an average ground

@@ -388,11 +388,30 @@ void World::appendPrints(const Float3& eye, std::vector<g3::Vertex>& out, std::v
     const float c0 = float(p.sole)/float(SoleCells), c1 = float(p.sole+1)/float(SoleCells);
     const float l = p.right ? c0 : c1, r = p.right ? c1 : c0;      // the left foot mirrored
     const float uv[4][2] = {{l,0},{r,0},{r,1},{l,1}};
-    for(int k:{0,1,2, 0,2,3}) {
-      g3::Vertex v = {{p.at[k].x,p.at[k].y,p.at[k].z},{rgb[0],rgb[1],rgb[2]},{uv[k][0],uv[k][1]},1.f,0};
-      v.ao = a;
-      out.push_back(v);
+    auto quad = [&](const Float3* at, const float* c, float alpha) {
+      for(int k:{0,1,2, 0,2,3}) {
+        g3::Vertex v = {{at[k].x,at[k].y,at[k].z},{c[0],c[1],c[2]},{uv[k][0],uv[k][1]},1.f,0};
+        v.ao = alpha;
+        out.push_back(v);
+        }
+      };
+    // (Fix 1837) deeper in the sand of the desert: the wall of the print away from the sun and the sand pushed up there catch the
+    // light - the same sole first a little larger and lighter, moved that way, then the dark of the hollow over it, darker than before
+    if(!p.snow && desertNow>0.05f) {
+      const Float3 ex = p.at[1]-p.at[0], ez = p.at[0]-p.at[3];
+      const float  wide = std::max(ex.length(),1.f), longs = std::max(ez.length(),1.f);
+      const Float3 x = ex*(1.f/wide), z = ez*(1.f/longs);
+      const float  flat = std::sqrt(sandSun.x*sandSun.x+sandSun.z*sandSun.z);
+      const float  low = std::clamp(flat*1.4f,0.25f,1.f)*std::clamp(sandSun.y*6.f,0.f,1.f);      // (the sun overhead: hardly any)
+      const float  deep = std::clamp(longs*0.075f,0.6f,3.2f)*low;
+      const Float3 away = (x*(-sandSun.x*x.x-sandSun.z*x.z)+z*(-sandSun.x*z.x-sandSun.z*z.z))*(deep/std::max(flat,0.05f));
+      Float3 at[4];
+      for(int k=0; k<4; ++k) at[k] = p.mid+(p.at[k]-p.mid)*1.14f+away;
+      const float lit[3] = {std::min(sandLight[0]*1.18f,1.f),std::min(sandLight[1]*1.18f,1.f),std::min(sandLight[2]*1.18f,1.f)};
+      quad(at,lit,a*1.15f*low*desertNow);
+      a *= 1.f+0.38f*desertNow;
       }
+    quad(p.at,rgb,a);
     }
   if(out.size()>first) batches.push_back({printSlot,false,true,first,out.size()-first});
   }

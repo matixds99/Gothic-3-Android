@@ -2862,7 +2862,7 @@ void World::drawParticles(Encoder<CommandBuffer>& enc, const RenderPipeline (&ps
   const bool ribbons = trailRibbonSlot>=0 && std::any_of(projectiles.begin(),projectiles.end(),
                                                          [](const Projectile& p) { return p.trailCount>0 && !p.stuck; });
   const bool blades = weaponTrailsShown();   // (Fix 1442)
-  if(particles.size()==0 && !rain && !ribbons && !blades && decals.empty() && prints.empty())
+  if(particles.size()==0 && !rain && !ribbons && !blades && decals.empty() && prints.empty() && sandPuffs.empty())
     return;
   particles.build({camPos.x,camPos.y,camPos.z},partVerts,partBatches);
   // (Fix 1633) the marks first: on the surfaces, under the particles
@@ -2878,6 +2878,7 @@ void World::drawParticles(Encoder<CommandBuffer>& enc, const RenderPipeline (&ps
       partMarks = db.size();
       }
     }
+  appendSandWind(camPos,partVerts,partBatches);        // (Fix 1838)
   if(rain) {
     // after the effects, blended (CreateShader: BlendMode 2, no lighting)
     fx::Particles::Batch b;
@@ -2892,7 +2893,7 @@ void World::drawParticles(Encoder<CommandBuffer>& enc, const RenderPipeline (&ps
   if(partVerts.empty())
     return;
   // One buffer per frame in flight, sized for the effects, rain and projectile ribbons.
-  const size_t most = (fx::Particles::kMax+kTrailQuads+kWeaponTrailQuads+size_t(std::max(0,precip.setupOf().maxParticles))+size_t(std::max(0,precipFar.setupOf().maxParticles)))*6+kDecalVerts+kPrintVerts;
+  const size_t most = (fx::Particles::kMax+kTrailQuads+kWeaponTrailQuads+size_t(std::max(0,precip.setupOf().maxParticles))+size_t(std::max(0,precipFar.setupOf().maxParticles)))*6+kDecalVerts+kPrintVerts+kSandPuffs*6;
   if(buf.size()<most)
     buf = device.vbo(Tempest::BufferHeap::Upload,std::vector<g3::Vertex>(most));
   buf.update(partVerts.data(),0,std::min(partVerts.size(),buf.size())*sizeof(g3::Vertex));
@@ -5126,6 +5127,8 @@ const SpecMat* World::specularOf(const std::string& key, const g3::MaterialInfo&
       if(!L.normal.empty())
         if(const Texture2d* n = texture(L.normal); n!=&white) (k==0 ? sm->normal1 : sm->normal2) = n;
       u.lay[2+k] = g3::rules::snowPicture(g3::lowerName(L.image));
+      sm->sand[k] = g3::rules::sandPicture(g3::lowerName(L.image));
+      if(u.lay[2+k]<=0.f) u.lay[2+k] = -sm->sand[k];            // (Fix 1837) < 0: sand
       }
     u.layUv2[2] = (g.power>=0.f ? g.power : kSpecPowerNone)*kSpecScale;
     u.layUv2[3] = glossy ? 1.f : 0.f;
@@ -5135,11 +5138,12 @@ const SpecMat* World::specularOf(const std::string& key, const g3::MaterialInfo&
     sm->ubo      = device.ubo(u);
     sm->uboPlain = device.ubo(plain);
     sm->graph = true; sm->gloss = glossy;
-    sm->layers = g.layers; sm->snow[0] = u.lay[2]; sm->snow[1] = u.lay[3];
+    sm->layers = g.layers; sm->snow[0] = std::max(u.lay[2],0.f); sm->snow[1] = std::max(u.lay[3],0.f);
     ++specStats["on: layers of the ground (Fix 1809)"];
     if(onLog && groundLogged<60) {
       ++groundLogged;
-      onLog("ground " + key + ": " + g3::describeGround(info) + "; snow " + std::to_string(u.lay[2]).substr(0,3) + "/" + std::to_string(u.lay[3]).substr(0,3) +
+      onLog("ground " + key + ": " + g3::describeGround(info) + "; snow " + std::to_string(sm->snow[0]).substr(0,3) + "/" + std::to_string(sm->snow[1]).substr(0,3) +
+            (sm->sand[0]>0.f || sm->sand[1]>0.f ? ", sand " + std::to_string(sm->sand[0]).substr(0,3) + "/" + std::to_string(sm->sand[1]).substr(0,3) + " (Fix 1837)" : std::string()) +
             (sm->normal1==nullptr ? ", no relief 1" : "") + (g.layers>1 && sm->normal2==nullptr ? ", no relief 2" : "") + (glossy ? "" : ", no gloss") +
             (g.illum>0 && u.lay[1]<0.5f ? ", its SelfIllumination map not found" : "") +
             (sm->detail1 || sm->detail2 ? ", second picture drawn" : "") + (sm->normalB ? ", second relief drawn" : "") +
@@ -10816,6 +10820,7 @@ void World::collisionFill(ColBuild& b) {
         }
       auto& tris    = list==2 ? col.waterTris : col.tris;
       auto& buckets = list==2 ? col.waterBuckets : col.buckets;
+      size_t sandAt = 0;                                 // (Fix 1837) the ranges lie in order
       for(size_t i=0; i+2<idx.size(); i+=3) {
         if(idx[i]>=world.size() || idx[i+1]>=world.size() || idx[i+2]>=world.size()) continue;
         const Float3& a = world[idx[i]]; const Float3& bb = world[idx[i+1]]; const Float3& cc = world[idx[i+2]];
@@ -10831,8 +10836,10 @@ void World::collisionFill(ColBuild& b) {
         if(list!=2) {
           col.surf.push_back(s.material);
           uint8_t sand = 0;                              // (Fix 1658)
-          if(list==0 && s.sand!=nullptr)
-            for(auto& r:*s.sand) if(i>=r.from && i<r.to) { sand = r.kind; break; }
+          if(list==0 && s.sand!=nullptr) {
+            while(sandAt<s.sand->size() && i>=(*s.sand)[sandAt].to) ++sandAt;
+            if(sandAt<s.sand->size() && i>=(*s.sand)[sandAt].from) sand = (*s.sand)[sandAt].kind;
+            }
           if(sand==0) sand = s.material==20 ? 1 : s.material==11 ? 2 : 0;       // (Fix 1659) eEShapeMaterial Sand, Snow
           col.sand.push_back(sand);
           if(list==0 && s.snow!=nullptr && s.snow->size()==world.size()) {       // (Fix 1815)
@@ -12762,6 +12769,15 @@ const World::GpuMesh* World::mesh(const std::string& name) {
           gm->solidIdx.insert(gm->solidIdx.end(),ibo.begin()+part.first,ibo.end());
           if(const int kind = g3::rules::printGround(g3::lowerName(mk)); kind!=0)     // (Fix 1658)
             gm->sandIdx.push_back({from,uint32_t(gm->solidIdx.size()),uint8_t(kind)});
+          else if(part.spec!=nullptr && part.spec->layers>1 && (part.spec->sand[0]>0.f || part.spec->sand[1]>0.f)) {
+            // (Fix 1837) two pictures: triangle by triangle, by the weights of its corners (nearly all the ground of Varant)
+            for(uint32_t i=from; i+2<gm->solidIdx.size(); i+=3) {
+              const float w = (vbo[gm->solidIdx[i]].blend+vbo[gm->solidIdx[i+1]].blend+vbo[gm->solidIdx[i+2]].blend)/3.f;
+              if(!g3::rules::sandUnderFoot(part.spec->sand[0],part.spec->sand[1],w)) continue;
+              if(!gm->sandIdx.empty() && gm->sandIdx.back().to==i && gm->sandIdx.back().kind==1 && gm->sandIdx.back().from>=from) gm->sandIdx.back().to = i+3;
+              else gm->sandIdx.push_back({i,i+3,1});
+              }
+            }
           }
         // alpha-tested but not a plant (wooden walls with gaps, fences, palisades): kept apart, solid only for
         // entities with a collision shape (the game collides with the eCCollisionShape_PS of the entity, its cooked
@@ -14588,7 +14604,8 @@ void World::draw(Encoder<CommandBuffer>& enc, const RenderPipeline& pso, const R
     // (Fix 1245) bits 1..16: the point lights that reach it (lightMaskOf), as its eCLightSet in the game
     {
       const uint32_t lm = lightMaskOf(in.center,in.radius);
-      push.model[7] = (in.maxDist>0.f && vegRange>0.f ? 1.f : 0.f) + 2.f*float(lm) + (in.thickSnow ? 131072.f : 0.f);      // (Fix 1815) bit 17
+      push.model[7] = (in.maxDist>0.f && vegRange>0.f ? 1.f : 0.f) + 2.f*float(lm) + (in.thickSnow ? 131072.f : 0.f) +      // (Fix 1815) bit 17
+                      (isHorizon ? 262144.f : 0.f);      // (Fix 1836) bit 18: the low detail land (mesh.frag: bit 17 of inLights)
       if(solidStep!=2) { ++lightMaskedObjects; lightMaskedBits += uint64_t(__builtin_popcount(lm)); }
     }
     if(in.mesh->skinBones!=nullptr) {      // (Fix 1063) skinned on the graphics card (the skin pipeline is set)

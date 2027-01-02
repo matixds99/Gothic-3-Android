@@ -26,7 +26,7 @@ layout(binding = 9, std140) uniform Spec {
   vec4 look;    // (Fix 1758) x: the gloss map a second time (0 none, 1 rgb, 2..5 a channel); (Fix 1760) y: mip bias of a person;
                 // (Fix 1819) z, w: 1 = layer 1, 2 of the ground laid at shifted places
   // (Fix 1809) the ground (src/world.h SpecUbo)
-  vec4 lay;     // x: layers, y: SelfIllumination 1 / 2 (+ 2: x the vertex alpha), z, w: how much snow each layer is
+  vec4 lay;     // x: layers, y: SelfIllumination 1 / 2 (+ 2: x the vertex alpha), z, w: how much snow each layer is (Fix 1837: < 0 sand)
   vec4 layUv;   // scales against that of colour 1 (in inUV): -, colour 2, relief 1, relief 2
   vec4 layUv2;  // scales: gloss 1, gloss 2; z: the exponent, w: 1 = the gloss on
   vec4 gloss1;  // rgb the constant, w: source (0 constant, 1 map, 2 the colour) + 4 added + 8 x (channel + 1)
@@ -84,6 +84,23 @@ vec3 layerGloss(vec4 g, vec3 map, vec3 colour) {
   vec3 s = src == 2 ? colour : ch < 0 ? map : vec3(map[min(ch, 2)]);
   return (w & 4) != 0 ? s + g.rgb : s * g.rgb;
   }
+// (Fix 1811, ours) the crystals that flash in the sun: cells on the ground, twice as large at twice the distance, so a flash
+// stays about a pixel. rare: the share of the cells without one
+float crystals(vec3 n, vec3 e, float dist, float rare, float sharp) {
+  float lv   = max(log2(max(dist, 1.0) / 260.0), 0.0), l0 = floor(lv);
+  float sum  = 0.0;
+  for(int k = 0; k < 2; ++k) {
+    float cell = 0.9 * exp2(l0 + float(k));
+    vec2  id   = floor(inWorld.xz / cell);
+    vec2  at   = fract(inWorld.xz / cell) - 0.5;
+    float s    = (l0 + float(k)) * 31.0;       // (by the size of the cell: the same crystal as it goes over)
+    if(hash12(id + s) < rare) continue;
+    vec3  f    = vec3(hash12(id + s + 3.1) - 0.5, 0.0, hash12(id + s + 7.7) - 0.5) * 1.5;
+    float g    = pow(max(dot(reflect(-e, normalize(n + f)), sunDir), 0.0), sharp);
+    sum += g * smoothstep(0.5, 0.2, length(at)) * (k == 0 ? 1.0 - fract(lv) : fract(lv));
+    }
+  return sum;
+  }
 // (Fix 1811, ours) the light in the snow: the white of the picture held back so the curve of the HDR leaves the relief in it,
 // the hollows darker, the light that goes through the snow softens the edge of the shade, the shade is blue as the sky, and
 // single crystals flash in the sun. high: the height of the drift 0..1
@@ -93,23 +110,9 @@ vec3 snowLook(vec3 color, vec3 n, float nl, float lit, float snow, float dist, f
   float sunny = nl * lit;
   vec3  snowy = color * mix(vec3(0.58, 0.63, 0.70), vec3(0.86, 0.84, 0.81), smoothstep(0.05, 0.75, sunny)) * mix(0.84, 1.08, high);
   snowy += sunColor * vec3(0.05, 0.08, 0.12) * max(soft, 0.0) * mix(0.3, 1.0, lit);
-  // the crystals: cells on the ground, twice as large at twice the distance, so a flash stays about a pixel
   float far  = clamp(1.0 - dist / 3000.0, 0.0, 1.0);
-  if(far > 0.0 && sunny > 0.02) {
-    float lv   = max(log2(max(dist, 1.0) / 260.0), 0.0), l0 = floor(lv);
-    float sum  = 0.0;
-    for(int k = 0; k < 2; ++k) {
-      float cell = 0.9 * exp2(l0 + float(k));
-      vec2  id   = floor(inWorld.xz / cell);
-      vec2  at   = fract(inWorld.xz / cell) - 0.5;
-      float s    = (l0 + float(k)) * 31.0;       // (by the size of the cell: the same crystal as it goes over)
-      if(hash12(id + s) < 0.80) continue;
-      vec3  f    = vec3(hash12(id + s + 3.1) - 0.5, 0.0, hash12(id + s + 7.7) - 0.5) * 1.5;
-      float g    = pow(max(dot(reflect(-e, normalize(n + f)), sunDir), 0.0), 90.0);
-      sum += g * smoothstep(0.5, 0.2, length(at)) * (k == 0 ? 1.0 - fract(lv) : fract(lv));
-      }
-    snowy += sunColor * (sum * 3.0 * far * lit);
-    }
+  if(far > 0.0 && sunny > 0.02)
+    snowy += sunColor * (crystals(n, e, dist, 0.80, 90.0) * 3.0 * far * lit);
   return mix(color, snowy, snow);
   }
 // (Fix 1811, ours) the wind on the snow: low ridges across the wind over wide soft drifts, the height in cm
@@ -121,6 +124,44 @@ float snowHeight(vec2 p) {
   }
 
 #if !defined(G3_GRASS) && !defined(G3_GRASS_DEPTH)
+// (Fix 1837, ours) the sand of the desert. The wind goes along +x of kSandWind * p (src/sandwind.cpp has the same one)
+const mat2 kSandWind = mat2(0.94, 0.34, -0.34, 0.94);
+vec3 vnoiseD(vec2 p) {                 // vnoise and its slope
+  vec2  i = floor(p), f = fract(p);
+  vec2  u = f * f * (3.0 - 2.0 * f), du = 6.0 * f * (1.0 - f);
+  float a = hash12(i), b = hash12(i + vec2(1, 0)), c = hash12(i + vec2(0, 1)), d = hash12(i + vec2(1, 1));
+  float k = a - b - c + d;
+  return vec3(a + (b - a) * u.x + (c - a) * u.y + k * u.x * u.y, du * (vec2(b - a, c - a) + k * u.yx));
+  }
+// waves across the wind, 'span' cm from crest to crest, their lines bent: the slope of their height (xy), the height itself
+// (-1..1, z). Gone where a wave is no longer two pixels wide (px, py: how the place changes over a pixel)
+vec3 sandWaves(vec2 p, vec2 px, vec2 py, float span, float steep) {
+  vec2  q   = kSandWind * p;
+  float k   = 6.2831853 / span;
+  vec2  s   = vec2(0.16, 0.11) / span, s2 = vec2(0.45, 0.60) / span;
+  vec3  w   = vnoiseD(q * s + span), w2 = vnoiseD(q * s2 + 5.0);      // wide bends, and small ones that break the lines
+  vec2  g   = vec2(k, 0.0) + 8.0 * w.yz * s + 2.6 * w2.yz * s2;
+  float fw  = abs(dot(g, kSandWind * px)) + abs(dot(g, kSandWind * py));
+  float vis = 1.0 - smoothstep(0.8, 2.4, fw);
+  if(vis <= 0.0)
+    return vec3(0.0);
+  float ph  = k * q.x + 8.0 * w.x + 2.6 * w2.x;
+  vis *= smoothstep(0.02, 0.60, w2.x);                   // (not equally high along their length)
+  float up  = cos(ph) + 0.35 * cos(2.0 * ph + 0.6);      // long towards the wind, short behind the crest
+  return vec3((g / k * (up * steep)) * kSandWind, sin(ph)) * vis;
+  }
+// (Fix 1838, ours) the sand that runs low over the ground with the wind: long thin snakes, in gusts
+float sandStream(vec2 p, float wind) {
+  vec2  q = kSandWind * p;
+  float t = scene.params.x;
+  float gust = smoothstep(0.34, 0.72, vnoise(vec2(q.x * 0.0004 - t * 0.27, q.y * 0.0006)));
+  if(gust <= 0.0)
+    return 0.0;
+  float a = q.x * 0.0022 - t * 1.5;                       // 6.8 m a second
+  float b = q.y * 0.021 + 2.6 * vnoise(vec2(q.x * 0.0016 - t * 0.35, q.y * 0.003));
+  float v = vnoise(vec2(a, b)) * 0.62 + vnoise(vec2(a * 2.3, b * 2.1 + 7.0)) * 0.38;
+  return smoothstep(0.50, 0.86, v) * gust * min(wind, 1.5);
+  }
 // (Fix 1819, ours: the option "Ziemia i skały") a repeated picture read at two shifted places; the patches of each place are
 // uneven and go over where the pictures differ least, so the repeat of 2..20 m is not seen from afar (after I. Quilez, "texture
 // repetition"). w: 0 the first place alone, 1 the second one alone. Where both are mixed their contrast is kept: the mean of two
@@ -230,7 +271,7 @@ void main() {
       tex = mix(tex, texture(diffuse, inUV + fract(spec.scroll.zw * t), diffuseBias), clamp(inAO, 0.0, 1.0));
     }
   // (Fix 1809) the ground: each layer by its own scale; the weight of the second one is the alpha of the vertex colour
-  float gw = 0.0, snow = 0.0, edge = 0.0;   // edge: the same weight without the grains of the pictures
+  float gw = 0.0, snow = 0.0, sand = 0.0, edge = 0.0;   // edge: the same weight without the grains of the pictures
   vec3  colour1 = tex.rgb, colour2 = tex.rgb;
 #if !defined(G3_GRASS) && !defined(G3_GRASS_DEPTH)
   if(ground) {
@@ -257,6 +298,8 @@ void main() {
       tex.rgb  = mix(colour1, colour2, gw);
       snow     = mix(spec.lay.z, spec.lay.w, gw);
       }
+    sand = clamp(-snow, 0.0, 1.0);      // (Fix 1837) 1 the smooth sand of the dunes, 0.5 one with waves of its own or trodden
+    snow = max(snow, 0.0);
     if(snow > 0.0)                       // the trodden and the leafy snow: only its bright places
       snow *= smoothstep(0.20, 0.38, dot(tex.rgb, vec3(0.212, 0.715, 0.072)));
     }
@@ -455,6 +498,34 @@ void main() {
       }
     }
 #endif
+#if !defined(G3_GRASS) && !defined(G3_GRASS_DEPTH)
+  // (Fix 1837, ours) the sand of the desert: small ripples under the feet, longer waves over them, wide forms farther away.
+  // (Fix 1836) The low detail world behind (inLights bit 17) has no relief of its own: the same forms, large, where it is sand
+  float desert  = scene.feedback.z;
+  bool  farLand = (inLights & 0x20000u) != 0u;
+  float ripple  = 0.0;
+  if(desert > 0.0 && (ground || farLand)) {
+    vec2  px = dFdx(inWorld.xz), py = dFdy(inWorld.xz);
+    vec2  sp = inWorld.xz;
+    float flatK = smoothstep(0.55, 0.85, nGeo.y) * desert;
+    vec3  w = vec3(0.0);
+    if(farLand) {
+      float warm = smoothstep(0.10, 0.30, (tex.r - tex.b) / max(tex.r, 0.01));
+      w = (sandWaves(sp, px, py, 2600.0, 0.16) + sandWaves(sp + 900.0, px, py, 9000.0, 0.24)) * warm;
+      }
+    else if(sand > 0.01) {
+      float fine  = smoothstep(0.55, 0.95, sand);
+      float patch_ = 0.30 + 0.70 * smoothstep(0.25, 0.65, vnoise(sp * 0.0031));
+      w = sandWaves(sp, px, py, 2600.0, 0.10) * min(sand * 2.0, 1.0);
+      if(fine > 0.0 && camDist < 6000.0) {
+        vec3 r = sandWaves(sp, px, py, 12.0, 0.27) * patch_ + sandWaves(sp + 50.0, px, py, 41.0, 0.085) * (1.15 - patch_);
+        ripple = r.z * fine * flatK;
+        w += (r + sandWaves(sp + 90.0, px, py, 190.0, 0.045)) * fine;
+        }
+      }
+    n = normalize(n - vec3(w.x, 0.0, w.y) * flatK);
+    }
+#endif
   // ge_default.fx PS: the hemisphere (SH) x the vertex AO x VDAScale(N.E) = 0.75 + 0.25 N.E; the sun x N.L x the
   // shadow scaled by vecShadowDensity (x density, y 1 - density); the point lights; texture x the sum; fog; then the
   // HDR picture of IP_HDRI.fx
@@ -555,6 +626,21 @@ void main() {
     }
   if(snow > 0.01)
     color = snowLook(color, n, nl, lit, snow, camDist, drift);
+#ifndef G3_GRASS_DEPTH
+  // (Fix 1837, 1838, ours) the sand: lighter on the crests of the ripples, grains that flash in the sun, the sand in the wind
+  if(ground && desert > 0.0) {
+    color *= 1.0 + 0.07 * ripple;
+    float flash = sand * desert * clamp(1.0 - camDist / 2200.0, 0.0, 1.0);
+    if(flash > 0.0 && nl * lit > 0.05)
+      color += sunColor * vec3(1.0, 0.90, 0.70) * (crystals(n, normalize(scene.camera.xyz - inWorld), camDist, 0.91, 120.0) * 1.5 * flash * lit);
+    float wind = scene.feedback.w * desert * smoothstep(0.45, 0.80, nGeo.y) * (1.0 - smoothstep(4000.0, 12000.0, camDist));
+    if(wind > 0.01) {
+      float veil = sandStream(inWorld.xz, wind) * (0.35 + 0.65 * min(sand * 2.0, 1.0));
+      vec3  air  = vec3(0.76, 0.57, 0.35) * (hemisphere(vec3(0.0, 1.0, 0.0)) + sunColor * (max(sunDir.y, 0.25) * lit * (0.25 + 0.75 * smoothstep(0.0, 0.25, dot(nGeo, sunDir)))));
+      color = mix(color, air, clamp(veil * 0.42, 0.0, 0.65));
+      }
+    }
+#endif
   // (Fix 1656, 1665) the film of water, ours: the sky by the angle (Fresnel), the sun as a glint - the first version again,
   // the user's choice (1661 and 1664, without the reflection at the edges, were hardly seen), the sky with a third of its colour
   // (Fix 1678) none on what is under the water now: no film of water there, and the sky it mirrored came out as white legs
@@ -569,7 +655,11 @@ void main() {
       color += sunColor * (0.35 * wet * lit * pow(max(dot(reflect(-sunDir, n), we), 0.0), 40.0));
     }
 #endif
-  color = mix(color, fogTint, fogAt(inFog));   // (Fix 1168) FogColor of the weather, FogStart..FogEnd
+#if !defined(G3_GRASS) && !defined(G3_GRASS_DEPTH)
+  color = withFog(color, inWorld, inFog, ground || farLand ? 1.0 : 0.35);   // (Fix 1168) FogColor of the weather, FogStart..FogEnd; (Fix 1836) the desert
+#else
+  color = withFog(color, inWorld, inFog, 0.0);
+#endif
   color = toneMapFrag(color);
   color = gammaRamp(color);   // the options Jasność / Kontrast
   if(scene.lightInfo.w < 0.0)   // the option Podgląd: the far zone tinted (magenta), the border band half

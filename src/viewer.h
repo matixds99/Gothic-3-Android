@@ -211,6 +211,7 @@ class Viewer final : public Tempest::Window {
     bool                     weatherTried = false, weatherOn = false;
     int                      weatherLoggedHour = -1;
     float                    fogNow[2] = {};   // (Fix 1168) the fog drawn: start, end (cm, after the far plane)
+    float                    weatherDesert = 0, weatherStorm = 0;   // (Fix 1836) how much of it is Varant's, its sandstorm
     int                      weatherClimate = 0;     // eEAmbientClimate of the environment (the ambient sounds)
     std::string              weatherMusicLocation = "Myrtana";   // eCWeatherAdmin +0x28c (its default)
     std::string              weatherZoneMusic;       // of the zones holding the place (over 0.5)

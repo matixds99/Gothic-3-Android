@@ -1138,6 +1138,12 @@ Spis sekcji: Walka: śmierć, ogłuszenie, ciosy, wartości · Statusy i ochrony
 - **[nasze]** Zaspa przy uskoku terenu (Fix 1825, 1831): nachylenie ok. 60°, do 160 cm, wygładzona na dwóch kolumnach w każdą stronę.
 - **[nasze]** Zapominanie walki o broń (Fix 1830, życzenie użytkownika – nie usuwać bez prośby): `combat::forgetsGivenUp`, powody 6 i 8.
 - **[nasze]** Śnieg nad szczelinami terenu (Fix 1823): `closeGaps`, do 35 cm w każdą stronę.
+- **[nasze]** Pustynia (Fix 1836–1838, życzenie użytkownika – nie usuwać bez prośby): tylko przy opcji „Ziemia i skały: ulepszone” i tyle, ile pogody
+  miejsca należy do Varantu (`eEAmbientClimate` 2). `withFog` (`shader/common.glsl`): za `FogEnd` ziemia i kraina o małej szczegółowości zostawia 48% swojego
+  światła (mniej z odległością), mgła przechodzi w kolor nieba za nią. Zmarszczki 12 i 41 cm, fale 1,9 i 26 m, na krainie dalekiej 26 i 90 m
+  (`sandWaves`), iskry (`crystals`), smugi (`sandStream`, 6,8 m/s), pył z grzbietów, zasłony i ziarna (`src/sandwind.cpp`), kierunek wiatru (stały),
+  jasny brzeg śladu – kształt i liczby nasze. Gra nie ma w kodzie żadnej z tych rzeczy; z plików gry są: która warstwa to piasek (nazwy obrazków
+  materiału), waga warstw w wierzchołkach, `FogStart`/`FogEnd`/`FogColor`, stan `Sandstormy`.
 - **[nasze]** Ziemia i skały „ulepszone” (Fix 1819, życzenie użytkownika – nie usuwać bez prośby): kafle w dwóch przesuniętych
   miejscach (`spotted`, pomysł I. Quileza), ziarno pod nogami (`grainOf`, `grainXY`: ok. 1,3 m na kafel, siła 0,55 i 0,45, zanik
   4,5–15 m); które tekstury, mówi `rules.h` `groundGrain` po nazwie. Z gry (Fix 1817–1818, zawsze): druga tekstura koloru i druga wypukłość.

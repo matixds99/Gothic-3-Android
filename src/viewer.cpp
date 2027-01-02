@@ -570,6 +570,12 @@ void Viewer::updateWeather() {
     float best = -1;
     const g3::WeatherEnvironment* top = nullptr;
     for(auto& [e,w]:envW) if(e!=nullptr && w>best) { best = w; weatherClimate = e->climate; top = e; }
+    // (Fix 1836, ours) how much of the weather here is the desert's (eEAmbientClimate 2: Varant), and its sandstorm
+    float all = 0;
+    weatherDesert = weatherStorm = 0;
+    for(auto& [e,w]:envW) if(e!=nullptr) { all += w; if(e->climate==2) weatherDesert += w; }
+    if(all>0.f) weatherDesert = std::clamp(weatherDesert/all,0.f,1.f);
+    for(auto& [st,w]:stateW) if(st!=nullptr && g3::lowerName(st->name).find("sandstorm")!=std::string::npos) weatherStorm = std::min(1.f,weatherStorm+w);
     // eCWeatherAdmin +0x28c, GetCurrentMusicLocation: of a zone, else of the environment of the largest factor
     if(!weatherZoneMusic.empty()) weatherMusicLocation = weatherZoneMusic;
     else if(top!=nullptr && !top->musicLocation.empty()) weatherMusicLocation = top->musicLocation;
@@ -1925,6 +1931,16 @@ void Viewer::drawShadows(Encoder<CommandBuffer>& enc, SceneUbo& s) {
       if(s.hdr2[3]>0.5f) rgb[i] = std::pow(std::max(1.f-std::exp(-s.hdr[0]*rgb[i]),1e-5f),s.hdr[1]);
       }
     world->setSplashLight(rgb);
+    // (Fix 1836-1838, ours) the desert, with the option "Ziemia i skały": sand in the air in this light (shader/mesh.frag has the same colour)
+    const float desert = weatherOn && settings.ground==1 ? weatherDesert : 0.f;
+    const float sandRgb[3] = {0.76f,0.57f,0.35f};
+    for(int i=0; i<3; ++i) {
+      const float e = L.ambient[i]+L.backLight[i]*(1.f-c)+L.sunLight[i]*(1.f+c)+L.sunColor[i]*std::max(sun.y,0.25f);
+      rgb[i] = sandRgb[i]*std::max(e,0.f);
+      if(s.hdr2[3]>0.5f) rgb[i] = std::pow(std::max(1.f-std::exp(-s.hdr[0]*rgb[i]),1e-5f),s.hdr[1]);
+      }
+    s.feedback[3] = world->setDesert(desert,weatherStorm,sun,rgb,clock);
+    s.feedback[2] = desert;
     }
   s.camera[0] = camPos.x; s.camera[1] = camPos.y; s.camera[2] = camPos.z;
   s.params[0] = clock;
@@ -2374,6 +2390,7 @@ void Viewer::render() {
       profSplit.pose += world->takePoseUs();
       restMark = std::chrono::steady_clock::now();
       world->updatePrecipitation((screen==Screen::Game || screen==Screen::Dialog || screen==Screen::Hint) ? dt : 0.f,camPos);
+      world->updateSandWind((screen==Screen::Game || screen==Screen::Dialog || screen==Screen::Hint) ? dt : 0.f,camPos);      // (Fix 1838)
       restAt(1);
       world->updateChest(dt,frame,(screen==Screen::Loot && lootChest && heroUse.type==0) || chestPending!=0);
       world->updateDoors(dt,frame);

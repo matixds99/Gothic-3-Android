@@ -165,8 +165,11 @@ Zasady:
 - ~~Chmury (grubość, kolor) z `WeatherStates.g3ws`~~ – Fix 1620 (kolor i krycie; tekstury chmur encji `eCSkydome_PS` nieczytane). Glow: ~~`Render.HDRGlowIntensity` dalej nieużywany~~ (Fix 1621: `Render.HDRGlow*` to bloom przy HDR); `GlowIntensity` stanów pogody dalej nieużywany.
 - Tekstury chmur nieba (`eCSkydome_PS`: `CloudTexture1/2`, `CloudSize1/2`, `CloudDirection`) – gdzie leży encja nieba (lista `probki.py`).
 - Burza piaskowa Varantu i mgła z cząsteczkami.
-- Grafika pustyni (propozycja, czeka na wybór użytkownika): piasek niesiony wiatrem nad ziemią i z grzbietów wydm, falowanie gorącego powietrza
-  w oddali, drobne zmarszczki i iskrzenie piasku, głębsze ślady i nawiany piasek przy murach, dalekie wydmy z cieniem zamiast płaskiej żółtej plamy, zamieć piaskowa.
+- Grafika pustyni (życzenie użytkownika): ~~dalekie wydmy z cieniem zamiast płaskiej żółtej plamy~~ (Fix 1836), ~~drobne zmarszczki i iskrzenie piasku,
+  głębsze ślady~~ (Fix 1837), ~~piasek niesiony wiatrem nad ziemią i z grzbietów wydm~~ (Fix 1838). Zostaje (gdy użytkownik zechce): falowanie gorącego
+  powietrza w oddali, nawiany piasek przy murach, zamieć piaskowa (stan `Sandstormy` gry – Fix 1838 wzmacnia przy nim tylko wiatr).
+- Dalekie góry i lasy Myrtany i Nordmaru: kraina o małej szczegółowości za `FogEnd` też jest tam jedną plamą koloru mgły; to samo rozwiązanie co na pustyni
+  (Fix 1836) dałoby im głębię, po sprawdzeniu Varantu w grze.
 - Światło własne materiałów z bardziej złożonym grafem (log 22.12, `not drawn`): kryształy (`g3_nature_crystal_green_01_b`), kocioł (`g3_objects_interact_cauldron_01_a`), beczka metalowa, przedmioty (`g3_objects_items_02_a`), śnieg (`SelfIllumination` z osobnego obrazka – maska). Potrzebne: ogólne liczenie grafu (sampler z innym obrazkiem, łącznik z próbką) w shaderze albo wypiekanie do tekstury; log był ograniczony do 60 materiałów (Fix 1390 zostawia w nim tylko te ciekawe).
 
 ## Dźwięk

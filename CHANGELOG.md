@@ -12,6 +12,16 @@
 9. Ogień i światła nocą, dźwięki świata, kroki bohatera
 
 ## Historia
+- Fix 1838: piasek niesiony wiatrem na pustyni (życzenie użytkownika, nasze – gra ma tam tylko dźwięk wiatru). Nad ziemią w porywach płyną cienkie
+  smugi (rysuje je sama ziemia), z grzbietów wydm schodzi pył, nad piaskiem suną niskie zasłony, a koło kamery lecą ziarna (`src/sandwind.cpp`).
+  Tylko nad suchym piaskiem pod gołym niebem; w stanie pogody gry `Sandstormy` wiatr jest mocniejszy.
+- Fix 1837: ładniejszy piasek pustyni (życzenie użytkownika, nasze): drobne zmarszczki w poprzek wiatru, dłuższe fale nad nimi i lekkie iskrzenie w słońcu;
+  gra ma na gładkim piasku wydm pustą wypukłość. Przy okazji: na pustyni prawie nie było śladów stóp, bo prawie cały grunt Varantu to
+  materiały z dwóch obrazków (piasek i skała, ścieżka, żwir), które port pomijał; teraz o tym, czy pod stopą jest piasek, decydują wagi
+  wierzchołków, trójkąt po trójkącie (także na plażach Myrtany). Ślady na pustyni są głębsze: ciemniejsze w środku, z jasnym brzegiem od strony światła.
+- Fix 1836: dalekie wydmy z cieniem zamiast płaskiej żółtej plamy (zgłoszenie ze zrzutu, życzenie użytkownika, nasze). Mgła pogody gry jest pełna na
+  `FogEnd`, więc cała kraina o małej szczegółowości za nią miała jeden kolor, jaśniejszy od nieba. W Varancie zostawia teraz część swojego światła i cienia,
+  ma duże formy wydm, a mgła przechodzi w kolor nieba za nią. Wszystkie trzy poprawki działają przy opcji „Ziemia i skały: ulepszone”.
 - Fix 1835: Saturas wtopiony w kamienną tablicę (zgłoszenie użytkownika). Pliki świata stawiają osoby w środku rzeczy, przy której
   pracują, a port zostawiał je tam, gdy stan nie miał pozy użycia. Celem planu dnia jest teraz poza tej rzeczy (jak w grze), a kto mimo to
   stoi w środku pulpitu, tablicy, kowadła, kotła, pieca, stołu alchemika albo beczki, wychodzi przed nią lub na wolne miejsce wokół (nasze).

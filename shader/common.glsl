@@ -26,6 +26,7 @@ layout(binding = 2, std140) uniform Scene {
   vec4 rim;          // (Fix 1391) colRimLight: x RimLightStart, y RimLightEnd, z RimLightIntensity, w 1 = on
   vec4 feedback;     // (Fix 1410) x: how grey the picture is (IP_Feedback.fx, Render.FeedbackGrayIntensity at low life);
                      // (Fix 1819) y: 1 = the grounds and rocks better than the game's (shader/mesh.frag)
+                     // (Fix 1836-1838) with it: z how much of this place is the desert (its weather), w the wind over the sand 0..1.5
   // (Fix 1648) the plants bent by the bodies near the hero (shader/grassbend.glsl): the middle of them, w how far they reach;
   // x how many; feet and radius; xy the way they go, z the strength
   vec4 bendAt;
@@ -61,6 +62,27 @@ float fogAt(float depth) {
   return scene.fogColor.a * clamp((depth - scene.fog.x) / max(scene.fog.y - scene.fog.x, 1.0), 0.0, 1.0);
   }
 #define fogTint scene.fogColor.rgb
+// (Fix 1836, ours - the user's wish) the far dunes of the desert. The fog of the game's weather is whole at FogEnd, so all
+// the low detail land behind it was one flat patch in the colour of the fog, brighter than the sky over it. Here the land
+// keeps a part of its own light and shade there, and the air goes over into the very colour of the sky behind it, all of it
+// at the far plane, so no edge is seen. land: 1 the ground and the low detail world, less for what stands on it
+vec3 withFog(vec3 color, vec3 world, float depth, float land) {
+  float f = fogAt(depth);
+  vec3  game = mix(color, fogTint, f);
+  float desert = scene.feedback.z;
+  if(desert <= 0.0 || f <= 0.0)
+    return game;
+  vec3  d   = normalize(world - scene.camera.xyz);
+  // the sky there, as shader/sky.frag has it low over the horizon
+  vec3  sky = mix(skyColor, scene.zenith.rgb, pow(clamp(d.y, 0.0, 1.0), 0.55));
+  sky += sunColor * (pow(max(dot(d, sunDir), 0.0), 24.0) * 0.25 * scene.horizon.w);
+  const vec3 kLuma = vec3(0.212, 0.715, 0.072);
+  vec3  tint = fogTint * min(1.0, 1.05 * dot(sky, kLuma) / max(dot(fogTint, kLuma), 0.001));
+  float over = clamp((depth - scene.fog.y) / max(scene.params.w - scene.fog.y, 1.0), 0.0, 1.0);
+  tint = mix(tint, sky, max(0.55 * smoothstep(0.3, 1.0, f), smoothstep(0.0, 0.85, over)));
+  float keep = land * 0.48 * (1.0 - smoothstep(0.0, 0.9, over));
+  return mix(game, mix(color, tint, f * (1.0 - keep)), desert);
+  }
 
 // the ambient light of the hemisphere (eCHemisphere_PS::UpdateSHHemisphere, Engine.dll 0x100ecf50; ge_globals.fx
 // CalcSHLight2rd): spherical harmonics of 2 bands, c0 + c1 n.x + c2 n.y + c3 n.z. GeneralAmbient x Intensity goes in

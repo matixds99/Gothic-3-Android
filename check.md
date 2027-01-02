@@ -38,6 +38,12 @@ Zasady:
   (`caught` przy zwykłej grze to błąd do zgłoszenia, z miejscem).
 - Wyłączenia gry 1.01.2027 o 22:16 i 22:19: w logu z 22:19+ system podaje dwa razy `SIGNALED (2), status 11` (błąd pamięci), a strażnik awarii `between frames`. Miejsce nieznane. Potrzebny
   `Gothic3Android/Gothic3-log-poprzedni.txt` wysłany zaraz po takim wyłączeniu, przed następnym uruchomieniem więcej niż raz.
+- Fix 1836–1838 (kompiluje się, w grze nie sprawdzone; wygląd dobrany na podglądzie ze sztucznymi wydmami): pustynia, opcja „Ziemia i skały: ulepszone”.
+  (1) dalekie wydmy mają cień i gubią się w kolorze nieba, bez żółtej plamy; czy nie widać szwu między ziemią a daleką krainą ani wyskakujących drzew;
+  (2) zmarszczki pod nogami nie migoczą w biegu, nie są za mocne przy niskim słońcu, iskry są delikatne; ślady bohatera i zwierząt są **na pustyni w
+  ogóle** (przedtem tylko na plaży) i wyglądają na wgłębione; na skale i kamiennych płytach ich nie ma; (3) smugi piasku płyną po ziemi w porywach, pył
+  schodzi z grzbietów wydm, nic nie leci przez mury i pod dachem; (4) płynność w Varancie przed i po (opcja włączona/wyłączona). Log: `desert (ours,
+  Fix 1836-1838): …`, `sand wind (ours, Fix 1838): wind …, N crests found …, triangles of sand …`, `ground g3_desert_…: …, sand 1.0/0.5 (Fix 1837)`.
 - Fix 1834–1835 (kompiluje się, w grze nie sprawdzone): (1) schody ruin na pustyni przy Saturasie: bohater wchodzi po nich biegiem i krokiem bez
   skakania, nie zapada się, nie wpada pod spód; niskie skrzynie i ławy do 65 cm są teraz wchodzone jak w grze (przedtem do 55 cm) – czy nigdzie
   nie przeszkadza; stoły (ok. 80 cm) nadal zatrzymują. Log: `walk: at … a surface more than 65 cm over his feet before him … (Fix 1834)` tylko przy

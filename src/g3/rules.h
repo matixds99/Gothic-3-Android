@@ -62,6 +62,19 @@ inline float snowPicture(std::string_view picture) {
   return has("ground_snow") ? 1.f : 0.6f;
   }
 
+// (Fix 1837, ours) how much dry sand a picture of the ground is, by its name: 1 the smooth sand of the dunes
+// (G3_Nature_Dunes_PlainSand_01), 0.5 one with waves of its own (WaveSand) or wet and trodden (PlainSand_02), else 0
+inline float sandPicture(std::string_view picture) {
+  auto has = [&](const char* w) { return picture.find(w)!=std::string_view::npos; };
+  return has("dunes_plainsand_01") ? 1.f : has("dunes_plainsand") || has("dunes_wavesand") ? 0.5f : 0.f;
+  }
+// (Fix 1837, ours) a ground of two pictures (sand that goes over into rock, a path, gravel): is it the sand that lies under a
+// foot. sand0, sand1: how much sand each is (sandPicture); weight: of the second one, the alpha of the vertex colour
+inline bool sandUnderFoot(float sand0, float sand1, float weight) {
+  const float w = weight<0.f ? 0.f : weight>1.f ? 1.f : weight;
+  return sand0*(1.f-w)+sand1*w>0.44f;
+  }
+
 // (Fix 1819, ours) the natural grounds and rocks by the name of their picture (small letters): 1 - its own grain once more, small,
 // under the feet; 2 - also laid at shifted places, so the repeat is not seen (not what has a pattern: ripples, paths, pictures
 // made for one place); 0 - neither (walls, bricks, paving, bark)
