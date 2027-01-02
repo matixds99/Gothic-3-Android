@@ -340,6 +340,7 @@ void World::heroCastFire() {
     p.impactFx = s->impactFx;
     const std::string look = !s->projectileFx.empty() ? s->projectileFx : !s->t.itemCast.empty() ? s->t.itemCast :
                              !s->t.itemHold.empty() ? s->t.itemHold : s->impactFx;
+    p.fxName = look; p.fxSilent = s->projectileFx.empty();
     if(!look.empty()) startEffect(look,p.pos,"spell projectile",false,&p.fx,{},nullptr,false,s->projectileFx.empty());   // (Fix 1707) silent: a stand-in look
     projectiles.push_back(p);
     res = "projectile " + p.name + " at " + std::to_string(int(speed)) + " cm/s, damage " + std::to_string(p.damage) + " type " +
@@ -655,16 +656,7 @@ void World::magicSummon(const SpellInfo& s, int target, int manaUsed, bool perk,
     a.perk = perk;
     a.mult = s.hitMult;
     if(a.kind==3) {
-      // the time zone of Smn_Timebubble (gCTimeZone_PS): TimeScale, MinDistance, MaxDistance of its template
-      const auto d = vfs.read(g3::lowerName(s.spawnName)+".tple");
-      a.bubbleScale = g3::templateFloatOr(d,"TimeScale",1.f);
-      a.bubbleMin   = g3::templateFloatOr(d,"MinDistance",0.f);
-      a.bubbleMax   = g3::templateFloatOr(d,"MaxDistance",0.f);
-      // RecognizesPlayers / NPCs / Objects / IsEnabled: bool properties of the same template (read, not guessed)
-      bool b = false;
-      a.recPlayers = !g3::templateBool(d,"RecognizesPlayers",b) || b;
-      a.recNpcs    = !g3::templateBool(d,"RecognizesNPCs",b) || b;
-      { bool e = true; g3::templateBool(d,"IsEnabled",e); a.recEnabled = e; }
+      bubbleFromTemplate(a,s.spawnName);
       if(onLog) onLog(std::string("magic: ") + s.spawnName + " time zone: IsEnabled " + (a.recEnabled ? "1" : "0") + ", RecognizesPlayers " + (a.recPlayers ? "1" : "0") +
                       ", RecognizesNPCs " + (a.recNpcs ? "1" : "0"));
       }
@@ -673,6 +665,7 @@ void World::magicSummon(const SpellInfo& s, int target, int manaUsed, bool perk,
       // keeps the status till the new mist's tick lets it go
       for(auto& o:areaSpells) if(o.kind==1 && o.t>=0.f) { o.t = -1.f; if(onLog) onLog("magic: ZS_Mist: the earlier " + o.state + " decayed (ZS_Decay)"); }
       }
+    a.fxName = !s.projectileFx.empty() ? s.projectileFx : s.impactFx; a.fxSilent = s.projectileFx.empty();
     if(!s.projectileFx.empty() || !s.impactFx.empty())
       startEffect(!s.projectileFx.empty() ? s.projectileFx : s.impactFx,a.pos,"area spell " + a.name,true,&a.fx,{},nullptr,false,s.projectileFx.empty());
     if(a.kind==1)
@@ -816,7 +809,8 @@ bool World::magicSummonFunc(const std::string& func, const SpellInfo& s, std::st
       const float d = (hp-at).length();
       if(d<=2000.f) {
         npcAttackHero(size_t(i));
-        const int reason = 12;     // [zgad] the AttackReason of the caster is not kept by the port: Enemy
+        const int ar = npcAttackReason ? npcAttackReason(size_t(caster)) : 0;
+        const int reason = ar>0 ? ar : 12;      // (Fix 1800) the caster's; none: Enemy [zgad]
         if(attackStarted) attackStarted(size_t(i),-1,reason);
         res += list[k] + " (" + how + ") PartyMemberType 5 of " + npcs[size_t(caster)].e.name + ", hero " + std::to_string(int(d)) + " cm away: AssessTarget; ";
         }
@@ -966,6 +960,19 @@ int World::addSpawnedNpc(g3::NpcEntry e, const Float3& at, float yaw, int src, c
   n.summoned = true;
   npcs.push_back(std::move(n));
   return int(npcs.size()-1);
+  }
+
+// the time zone of Smn_Timebubble (gCTimeZone_PS): TimeScale, MinDistance, MaxDistance of its template
+void World::bubbleFromTemplate(AreaSpell& a, const std::string& tpl) {
+  const auto d = vfs.read(g3::lowerName(tpl)+".tple");
+  a.bubbleScale = g3::templateFloatOr(d,"TimeScale",1.f);
+  a.bubbleMin   = g3::templateFloatOr(d,"MinDistance",0.f);
+  a.bubbleMax   = g3::templateFloatOr(d,"MaxDistance",0.f);
+  // RecognizesPlayers / NPCs / Objects / IsEnabled: bool properties of the same template (read, not guessed)
+  bool b = false;
+  a.recPlayers = !g3::templateBool(d,"RecognizesPlayers",b) || b;
+  a.recNpcs    = !g3::templateBool(d,"RecognizesNPCs",b) || b;
+  { bool e = true; g3::templateBool(d,"IsEnabled",e); a.recEnabled = e; }
   }
 
 // ---- the area spells: the routine states of the spawned entities (ZS_Summoned.cpp) ----

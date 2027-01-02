@@ -609,6 +609,49 @@ void World::setNpcLastFight(size_t i, int v) {
     }
   }
 
+// (Fix 1798) CancelAttack (Script_Game.dll 0x1001a4d0; self, other): the fight given up - ZS_Attack_WaitForFlee_Loop (0x1001a380),
+// OnReactToZone (0x100221c0) and OnExitProcessingRange (0x100acdd0) with the target, ZS_Attack_WaitOnShore_Loop (0x1001a0f0)
+// without the other. The other the player: LastFightAgainstPlayer Cancel (3) unless he is transformed, LastFightTimestamp now
+// (0x100113d0); then AIMode 1 and ContinueRoutine. It goes for him again only when it perceives him and its attitude or IsUpset
+// (0x100115d0: LastPlayerAR in time) says so. Before, whoever he had turned against himself stayed hostile for good: he could
+// run away for days and was attacked the moment he came back. Those who are his enemies anyway (GetAttitude 4 and up, the raid)
+// stay so, and the fights that end by their own rules (duel 17, arena 18)
+void World::cancelAttack(size_t i, bool other, const char* why) {
+  if(i>=npcs.size()) return;
+  auto& n = npcs[i];
+  if(other) {
+    if(!heroTransformed()) setNpcLastFight(i,3);
+    if(fightTimestamp) fightTimestamp(i);
+    }
+  const int reason = npcAttackReason ? npcAttackReason(i) : 0;
+  int att = -1;
+  if(n.hostile && !n.startHostile && !n.raider && n.spellFoe<0 && reason!=17 && reason!=18 && npcAttitudeToHero) {
+    att = npcAttitudeToHero(i);
+    if(att>0 && att<4) {
+      n.hostile = false; n.fight = 0; n.heroCall = 0.f;
+      n.giveUpT = 0.f;                     // (the 10 s of the port are not needed: its perception decides)
+      }
+    }
+  if(onLog)
+    onLog("fight: " + n.e.name + " CancelAttack (0x1001a4d0, " + why + "): AttackReason " + std::to_string(reason) +
+          (att<0 ? std::string() : ", GetAttitude " + std::to_string(att)) +
+          (n.hostile ? " - stays an enemy of the hero" : " - ContinueRoutine; IsUpset decides when it sees him again") + " (Fix 1798)");
+  }
+
+// (Fix 1798) OnExitProcessingRange (0x100acdd0): one whose LastFightAgainstPlayer is Running (4) leaves the processing range
+// (Entity.ROI round the hero): CancelAttack. Looked at once a second
+void World::lastFightTick(float dt, const Float3& hero) {
+  if((lastFightT -= dt)>0.f) return;
+  lastFightT = 1.f;
+  for(size_t i=0; i<npcs.size(); ++i) {
+    auto& n = npcs[i];
+    if(n.lastFightVsHero!=4 || !n.hostile || n.off || n.gone || n.down() || n.follow!=0 || n.saved.waits() || npcInPortBattle(i)) continue;
+    if(std::hypot(n.pos.x-hero.x,n.pos.z-hero.z)<=roi) continue;
+    cancelAttack(i,true,"OnExitProcessingRange 0x100acdd0");
+    if(!n.hostile) routineAfterFight(i,"CancelAttack (out of the processing range)");
+    }
+  }
+
 // Fix 883: the AI zones (gCAIZone_PS) kept in a cell of the world, not in a navigation or location file. Reddock has
 // none anywhere else (Fix 874 looked through 269 files of the locations: none), yet on the PC its people watch the
 // hero in their rooms and mind their chests (AssessPlayerZone 0x1002fca0, IsBotheredByPlayerTheftOf 0x10030840: an AI

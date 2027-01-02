@@ -589,6 +589,7 @@ class Viewer final : public Tempest::Window {
     bool                     pickPocket(size_t npc);
     // SetAttackReason (Script_Game.dll 0x100371c0) for the reasons the port sets itself against the hero (Fix 1152)
     bool                     setAttackReason(size_t npc, int reason, const char* why);   // the dialog command PickPocket (0x1003dd70); true: caught
+    void                     rememberPlayerReason(size_t npc, int reason);              // (Fix 1798) LastPlayerAR of the person
     std::string              gateTown(size_t npc);
     std::string              gateFightTown(int npc);
     std::string              gateFightPerceptionTown;

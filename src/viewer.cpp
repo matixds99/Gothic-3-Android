@@ -7375,6 +7375,12 @@ bool Viewer::saveGame(int i) {
       if(world!=nullptr)
         for(auto& l:world->magicSaveLines())     // summoned creatures, a hero form, the soul travel (src/transform.cpp)
           out << l << "\n";
+      if(world!=nullptr) {       // (Fix 1799) the arrows and spells in the air, the clouds of the spells
+        const auto flights = world->flightSaveLines();
+        for(auto& l:flights) out << l << "\n";
+        if(world->onLog && !flights.empty())
+          world->onLog("save: " + std::to_string(flights.size()) + " arrows, spells in flight and clouds of spells (Fix 1799)");
+        }
       out << "stats=" << stats.hp << " " << stats.hpMax << " " << stats.mana << " " << stats.manaMax << " "
           << stats.sta << " " << stats.staMax << "\n";
       for(auto& e:inventory)
@@ -7394,7 +7400,7 @@ bool Viewer::saveGame(int i) {
         for(auto& l:lost) out << "disarmed=" << l << "\n";
         size_t why = 0;
         for(auto& [n,r]:attackReasons)
-          if(r!=0 && n<world->npcCount() && world->npcHostile(n)) { out << "attackreason=" << r << " " << world->npcKey(n) << "\n"; ++why; }
+          if(r!=0 && n<world->npcCount() && world->npcHostile(n)) { out << "attackreason=" << r << " " << world->saveKey(n) << "\n"; ++why; }
         // (Fix 1792) the towns as the scripts left them (gCEnclave_PS is saved whole), the values they wrote on people
         for(auto& [t,v]:enclaveAlign) out << "townside=" << v << " " << t << "\n";
         for(auto& t:enclaveSwitched) out << "townswitched=1 " << t << "\n";
@@ -7403,7 +7409,9 @@ bool Viewer::saveGame(int i) {
         if(script.empty() && scriptDll)
           script = scriptDll->entityStateLines([this](uint32_t h) {
             size_t n;
-            return h==ScriptDll::kHero ? std::string("@hero") : ScriptDll::isNpc(h,n) && n<world->npcCount() ? world->npcKey(n) : std::string();
+            if(h==ScriptDll::kHero) return std::string("@hero");
+            const std::string key = ScriptDll::isNpc(h,n) && n<world->npcCount() ? world->saveKey(n) : std::string();
+            return key=="@none" ? std::string() : key;      // (Fix 1800: a summoned creature that is gone)
             });
         for(auto& l:script) out << "script=" << l << "\n";
         if(world->onLog)
@@ -8008,6 +8016,7 @@ bool Viewer::loadGame(int i, const std::string& path) {
   float heroPoisonSaved = 0; int heroDiseasedSaved = 0;
   float heroBurnSaved = 0, heroFreezeSaved = 0, heroWetSaved[3] = {};
   std::vector<std::string> goodsSaved, doingSaved, arenaSaved;     // (Fix 1793-1795)
+  std::vector<std::string> flightsSaved;                           // (Fix 1799)
   while(std::getline(in,line)) {
     auto eq = line.find('=');
     if(eq==std::string::npos) continue;
@@ -8108,6 +8117,7 @@ bool Viewer::loadGame(int i, const std::string& path) {
                                        &heroWetSaved[0],&heroWetSaved[1],&heroWetSaved[2]);
     if(k=="goods")   goodsSaved.push_back(v);
     if(k=="npcdoes") doingSaved.push_back(v);
+    if(k=="shot" || k=="cloud") flightsSaved.push_back(k + "=" + v);
     if(k=="arenafight") arenaSaved.push_back(v);
     if(k=="npc") npcSaved.push_back(v);
     if(k=="summon" || k=="form" || k=="soul" || k=="infospawn") magicSaved.emplace_back(k,v);
@@ -8260,7 +8270,7 @@ bool Viewer::loadGame(int i, const std::string& path) {
     }
   for(auto& l:disarmedSaved) world->disarmedLine(l);               // (Fix 1791)
   for(auto& [e,r]:reasonsSaved)
-    if(const long i = world->npcByKey(e); i>=0 && world->npcHostile(size_t(i))) attackReasons[size_t(i)] = r;
+    if(const long i = e[0]=='+' ? -1L : world->npcByKey(e); i>=0 && world->npcHostile(size_t(i))) attackReasons[size_t(i)] = r;
   for(auto& [m,p,e]:story)
     if(int i = world->npcByEntity(e); i>=0) {
       if(m==1 || m==2) {
@@ -8302,7 +8312,10 @@ bool Viewer::loadGame(int i, const std::string& path) {
   for(auto& l:goodsSaved) goodsBack += world->goodsLine(l) ? 1 : 0;
   if(world->onLog) world->onLog("load: the goods of " + std::to_string(goodsBack) + " traders as saved, the others' made anew (gCInventory_PS, Fix 1793)");
   world->heroSavedStatus(heroBurnSaved,heroFreezeSaved,heroWetSaved);
+  for(auto& [e,r]:reasonsSaved)                  // (Fix 1800) of the creatures just made again
+    if(const long i = e[0]=='+' ? world->bySaveKey(e) : -1L; i>=0) attackReasons[size_t(i)] = r;
   if(!doingSaved.empty()) world->npcStateRestore(doingSaved,pos);      // (Fix 1795, 1796)
+  world->flightsOfSave(std::move(flightsSaved));
   clockFactor = 1.f;
   engineTimeScale = 1.f;
   storyAt = 0;
@@ -11537,6 +11550,7 @@ void Viewer::sendToArena(const std::string& quest, const std::string& fighter, c
   world->npcCalm(a.npc);
   world->setFollow(a.npc,4,a.pos);
   attackReasons[a.npc] = 18;
+  rememberPlayerReason(a.npc,18);
   log("arena: SendToArena (0x100a7f80) " + fighter + " -> " + arena + " at " + std::to_string(int(a.pos.x)) + "," +
       std::to_string(int(a.pos.y)) + "," + std::to_string(int(a.pos.z)) + " (" + how + "), quest " + quest);
   dbg::scriptCall("SendToArena",dbg::Via::Port,fighter,arena);
@@ -11978,6 +11992,7 @@ void Viewer::scriptSelfTest() {
     const std::string lo = g3::lowerName(world->npcEntity(n));
     talkState.nums.erase("defeatedbyplayer."+lo);
     talkState.nums.erase("lastcrime."+lo);
+    if(scriptDll) scriptDll->forgetFight(ScriptDll::npcHandle(n));      // (Fix 1798)
     };
   world->onDefeat = [this](int a, int v) {
     if(v<0) gateFightReinforcements.clear();
@@ -12278,6 +12293,7 @@ void Viewer::scriptSelfTest() {
   host.action        = [](uint32_t) { return 0; };
   // gELastFightAgainstPlayer as the fights of the port set it (ZS_Attack, Defeat, CancelAttack, ZS_Attack_End)
   host.lastFight     = [this](size_t n) { return world->npcLastFight(n); };
+  host.setLastFight  = [this](size_t n, int v) { if(scriptActs) world->setNpcLastFight(n,v); };      // (Fix 1798)
   // PSPlayerMemory::GetPoliticalFame(gEPoliticalAlignment): the fame of the side the port keeps (1 Orc, 2 Nrd, 3 Reb,
   // 4 Mid, 5 Ass, 6 Nom); GetAttitudeToPlayer of a boss asks it (under 75 Neutral, else Friendly)
   host.setStatus = [this](size_t n, const std::string& w, bool on) {
@@ -12812,6 +12828,10 @@ void Viewer::scriptSelfTest() {
          world->npcSpecies(n)==5 && gateTown(n)==gateFightPerceptionTown && gateFightReinforcements.insert(n).second)
         log("guard: " + world->npcEntity(n) + " reinforces the gate fight in " + gateFightPerceptionTown);
       const bool before = world->npcHostile(n);
+      if(activePerception && !before && world->npcLastFight(n)==3)      // (Fix 1798)
+        log("perception: " + world->npcEntity(n) + " IsUpset (0x100115d0): the fight it gave up, LastPlayerAR " +
+            std::to_string(scriptDll ? int(scriptDll->property("LastPlayerAR@PSNpc",ScriptDll::npcHandle(n))) : 0) + " - AssessTarget with it again, " +
+            std::to_string(int((world->npcPos(n)-heroPos).length())) + " cm");
       world->npcAttackHero(n);
       if(!world->npcHostile(n)) return;
       // (Fix 1764) hostile already, but in its routine: sent again by this perception (its cry comes as it takes him on)
@@ -13059,6 +13079,7 @@ void Viewer::scriptSelfTest() {
     if(auto k = attackReasons.find(n); k!=attackReasons.end() && (k->second==10 || k->second==11 || k->second==17 || k->second==18) && target<0 && (reason==9 || reason==12))
       reason = k->second;
     attackReasons[n] = reason;
+    if(target<0) rememberPlayerReason(n,reason);      // (Fix 1798)
     attackSays.push_back(n);
     sayAttackReasons(target<0 ? ScriptDll::kHero : ScriptDll::npcHandle(size_t(target)));
     // the hero struck a calm person (ReactToDamage): it calls for help (CallHelp, Fix 647)
@@ -13363,6 +13384,9 @@ void Viewer::scriptSelfTest() {
     };
   world->onAttackEndHeroDown = [this](size_t n) {
     attackReasons[n] = 0;
+    // (Fix 1798) ZS_Attack_End (0x1001a610): the target the player, down or dead - LastFightAgainstPlayer Won (2) and the time
+    if(!world->heroTransformed()) world->setNpcLastFight(n,2);
+    if(world->fightTimestamp) world->fightTimestamp(n);
     if(world->attackEnd) world->attackEnd(int(n),-1,false);
     };
   world->knockedOutScript = [this](int a, int v) {
@@ -14784,9 +14808,11 @@ bool Viewer::scriptCommand(const g3::InfoLine& l) {
       for(size_t i=0; i<world->npcCount(); ++i)
         if((gateRaid ? gateTown(i)==town : g3::lowerName(world->npcTown(i))==town) && world->npcHostile(i)) {
           world->npcCalm(i);
+          world->setNpcLastFight(i,0);                     // (Fix 1798)
+          attackReasons.erase(i);
+          if(scriptDll) scriptDll->forgetFight(ScriptDll::npcHandle(i));
           gateFightReinforcements.erase(i);
           if(gateRaid) {
-            attackReasons.erase(i);
             const std::string name = g3::lowerName(world->npcEntity(i));
             if(guardStatusOf(i)!=3) talkState.nums.erase("guard."+name);
             talkState.nums.erase("guardlast."+name);
@@ -14886,6 +14912,7 @@ void Viewer::talkAssessTarget(size_t npc, int reason, bool notify, const std::st
   if(world==nullptr || npc>=world->npcCount()) return;
   if(notify) notifyEnclave(ScriptDll::kHero,ScriptDll::npcHandle(npc),1,why);
   attackReasons[npc] = reason;
+  rememberPlayerReason(npc,reason);
   std::string d;
   bool viaDll = false;
   if(scriptDll) {
@@ -17681,7 +17708,7 @@ void Viewer::engineEventsTick() {
       for(auto& l:scriptStateSaved)
         back += scriptDll->entityStateLine(l,[this](const std::string& who) {
           if(who=="@hero") return uint32_t(ScriptDll::kHero);
-          const long i = world->npcByKey(who);
+          const long i = world->bySaveKey(who);
           return i<0 ? uint32_t(ScriptDll::kNone) : ScriptDll::npcHandle(size_t(i));
           }) ? 1 : 0;
       if(world->onLog) world->onLog("load: " + std::to_string(back) + " of " + std::to_string(scriptStateSaved.size()) + " values of the scripts on people again (gCNPC_PS::ReadSaveGame 0x10144d00, Fix 1792)");

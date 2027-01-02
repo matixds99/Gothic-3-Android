@@ -185,6 +185,7 @@ class ScriptDll {
       std::function<bool(uint32_t, WeaponInfo&)> weapon;
       std::function<int(uint32_t)>            action;
       std::function<int(size_t)>              lastFight;
+      std::function<void(size_t,int)>         setLastFight;         // (Fix 1798) MagicCharm, ChangeEnclaveStatus
       std::function<bool(int)>                politicalCrime;
       std::function<long(int)>                politicalFame;   // PSPlayerMemory::GetPoliticalFame
       std::function<void(size_t, const std::string&, bool)> setStatus;   // PSNpc::Enable<Burning|Frozen|Poisoned|Diseased>
@@ -348,6 +349,19 @@ class ScriptDll {
       transformedStamp.clear(); consumingSet.clear(); lastZone.clear(); lastFight.clear(); storedProps.clear();
       heroTarget = 0;
       return n;
+      }
+
+    // (Fix 1798) a value the scripts keep on a person ("LastPlayerAR@PSNpc"), written and read by the port too
+    void     setProperty(const char* key, uint32_t h, uint32_t v) { storedProps[std::string(key) + "#" + std::to_string(h)] = v; }
+    uint32_t property(const char* key, uint32_t h) const {
+      const auto it = storedProps.find(std::string(key) + "#" + std::to_string(h));
+      return it==storedProps.end() ? 0u : it->second;
+      }
+    // PSNpc of the one who forgets the hero (Respawn 0x100ac3c0, ResetCrime): LastPlayerAR, LastFightComment, Discovered and
+    // LastFightTimestamp to 0
+    void     forgetFight(uint32_t h) {
+      for(const char* k:{"LastPlayerAR@PSNpc","LastFightComment@PSNpc","Discovered@PSNpc"}) storedProps.erase(std::string(k) + "#" + std::to_string(h));
+      lastFight.erase(h);
       }
 
     // (Fix 1792) what the scripts wrote on people and the game keeps in its saves: gCNPC_PS::WriteSaveGame (Game.dll 0x10144e90:

@@ -907,6 +907,8 @@ class World {
     // 2 Won / 5 Friendly): read by GetAttitudeToPlayer (1 or 3 -> Angry)
     int            npcLastFight(size_t i) const { return i<npcs.size() ? npcs[i].lastFightVsHero : 0; }
     void           setNpcLastFight(size_t i, int v);
+    void           cancelAttack(size_t i, bool other, const char* why);   // (Fix 1798) CancelAttack (Script_Game.dll 0x1001a4d0)
+    void           lastFightTick(float dt, const Float3& hero);                     // OnExitProcessingRange (0x100acdd0)
     float          npcHp(size_t i) const { return i<npcs.size() ? npcs[i].hp : 0.f; }
     float          npcHpMax(size_t i) const { return i<npcs.size() ? npcs[i].hpMax : 0.f; }
     void           npcHeal(size_t i) { if(i<npcs.size() && npcs[i].hpMax>0 && !npcs[i].down()) npcs[i].hp = npcs[i].hpMax; }
@@ -1136,8 +1138,11 @@ class World {
     // left, burning, frost, sleep - see src/transform.cpp. The restoring: after everything else of the save, the hero at `hero`
     std::vector<std::string> npcStateLines() const;
     void           npcStateRestore(const std::vector<std::string>& lines, const Float3& hero);
+    // (Fix 1799) the arrows and spells in the air, the arrows stuck, the clouds of the spells ("shot=...", "cloud=...")
+    std::vector<std::string> flightSaveLines() const;
+    void           flightsOfSave(std::vector<std::string> lines) { flightsSaved = std::move(lines); }
     void           npcSavedTick(const Float3& hero);                        // what needs them loaded and in the fight (fightUpdate)
-    bool           npcFightNow(size_t i, float& sp) const;
+    bool           npcFightNow(size_t i, float& sp, int& target) const;       // target: whom it fights, -1 the hero, -2 no one
     void           heroWetNow(float w[3]) const { w[0] = heroWet.line; w[1] = heroWet.amount; w[2] = heroWet.water; }
     void           heroSavedStatus(float burn, float freeze, const float wet[3]);
     float          heroBurnSaved = 0, heroFreezeSaved = 0;            // not yet given back (his fighter is made with the first frame)
@@ -1474,6 +1479,9 @@ class World {
     // a person in a saved game: "<index> <name>" (many share a name); back: the index when the name fits, else the first of the name
     std::string npcKey(size_t i) const { return std::to_string(i) + " " + npcs[i].e.name; }
     long        npcByKey(const std::string& k) const;
+    // (Fix 1800) the same with the creatures made by a spell or a talk: "+<their number in the save> <name>"; bySaveKey: as loaded
+    std::string saveKey(size_t i) const;
+    long        bySaveKey(const std::string& k) const;
     void disarmedLine(const std::string& v);
     // (Fix 1639) _AI_HoldInventoryItems (Script_Game.dll 0x10043720): the hero's weapon drawn (true) or put away (false),
     // whatever asked for it - the viewer plays eff_ani_fight_draw_ / undraw_
@@ -2148,8 +2156,9 @@ class World {
       // fighter), the potions (its next arming), burning / frost / a spell's state (when it is loaded)
       struct Saved {
         int   foe = -1, foeReason = 0, potions = -1, freezeKind = 1, spell = 0;
+        int   target = -2;            // (Fix 1801) CurrentTarget in a fight of two sides (-1 the hero)
         float sp = -1, burn = 0, freeze = 0, spellLeft = 0;
-        bool  waits() const { return foe>=0 || burn>0.f || freeze>0.f || spell!=0; }
+        bool  waits() const { return foe>=0 || target!=-2 || burn>0.f || freeze>0.f || spell!=0; }
         };
       Saved                                 saved;
       int                                   healthPotionsFull = 0;           // as its treasure sets give them
@@ -2585,6 +2594,9 @@ class World {
       std::string    impactFx;     // (Fix 1103) EffectPointImpact of the spawned template: where it strikes
       std::string    targetFx;     // (Fix 1166) an arrow / bolt: EffectTargetHit of its template (a character touched)
       std::vector<uint32_t> fx;
+      std::string    fxName;              // (Fix 1799) the effect flying with it, for a saved game
+      bool           fxSilent = false;
+      bool           again = false;       // (Fix 1799) out of a saved game: its trail begun where it is
       // the damage of an area spell (MagicAreaDamageTick -> gCEntity::DoDamage): the damager is the spawned entity,
       // no projectile (0x1002af20 false: no min(blow,100) x2), Fire / Ice burn and freeze (CanBurn / CanFreeze)
       bool           area = false;
@@ -2753,6 +2765,7 @@ class World {
     // species of the focus - an animal (IsAnimal), and for species 8, 0xc, 0xd, 0x10, 0x14 only with INT >= 100. false:
     // `why` names the game message ('Impossible' / 'TooHard'). The caller passes the hero's INT through heroIntelligence
     bool canTameAnimal(int species, std::string& why) const;
+    float lastFightT = 0;            // (Fix 1798) lastFightTick
     bool heroTransformed() const { return form.active || soul.active; }
     // PSCharacterMovement::SetTreatWaterAsSolid for a form of species 0x17 (the water animal; the DLL resets it for any other species,
     // 0x10080cc0 / 0x100adbf0): the hero in it does not swim, the surface of the water carries him
@@ -2916,7 +2929,14 @@ class World {
       int   owner = -1;                // the person who cast it (-1: the hero): its enemies are the victims
       bool  mist = false;              // ZS_Mist: sets the status 0x40 of the people in its radius (MagicMistTick 0x1005c820)
       std::vector<uint32_t> fx;
+      std::string fxName;              // (Fix 1799) for a saved game
+      bool  fxSilent = false;
       };
+    void bubbleFromTemplate(AreaSpell& a, const std::string& tpl);   // gCTimeZone_PS of Smn_Timebubble
+    std::vector<std::string> flightsSaved;                // (Fix 1799) of the save, given back with the first frame of the fight
+    void flightRestore();
+    std::vector<int> restoredDynamic;                     // (Fix 1800) the creatures the save made, by their number in it
+    std::vector<size_t> dynamicOrder() const;
     std::string hailstormWeather(AreaSpell& a, const Float3& at);   // (Fix 1471) ZS_Hailstorm_FadeIn
     std::vector<AreaSpell> areaSpells;
     bool areaSpellFromState(const std::string& state, AreaSpell& a, bool perk) const;

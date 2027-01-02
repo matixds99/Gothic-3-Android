@@ -1387,9 +1387,12 @@ odbytych rozmów (`known=` informacji), wpisów dziennika, reputacji, drużyny i
 podniesione przedmioty, sektory historii). Zgadywane: `QuickSlot` 1..9 → miejsca 1..9, 0 → dziesiąte; gESlot
 5/6 (plecy) jako założona broń.
 
-- Fix 1647, 1795: zapis portu nie pamięta u postaci: kroku rozmowy ze strażą, `LastAttackerEntity`, `CombatState`, kto używa
-  którego obiektu (`gCInteraction_PS` `User`); bez stanu `ZS_*` z listy Fix 1795 rutyna rusza według godziny. Pociski w locie i
-  chmury czarów nie są zapisywane (`Future.md`).
+- Fix 1647, 1795: zapis portu nie pamięta u postaci: kroku rozmowy ze strażą, `LastAttackerEntity` (ustawia go każdy cios, zanim
+  ktokolwiek go odczyta), `CombatState`, kto używa którego obiektu (`gCInteraction_PS` `User`); bez stanu `ZS_*` z listy Fix 1795
+  rutyna rusza według godziny.
+- **[nasze]** Fix 1798: `CurrentAttacker` powalonego = ten, kto zadał ostatni cios (`ZS_Attack_End`); kto po `CancelAttack` ma do bohatera
+  postawę 4 i więcej albo jest wrogiem z plików świata, zostaje wrogi (o nim decyduje walka portu, nie percepcja).
+- **[nasze]** Fix 1799: efekt zapisanej chmury czaru zaczyna się po wczytaniu od początku; w grze `eCEffect` ma własny czas.
 - **[zgad]** Fix 1646: `PutToGround` – końce mieszania współczynnika B (10 stojący, 2 w biegu), grawitacja 981 cm/s²;
   **[nasze]** granica 20 m, brak ruchu spadania u NPC (spada w swojej pozie).
 - **[nasze]** Fix 1648: trawa uginająca się pod postaciami – w grze tego nie ma, wszystkie liczby nasze.

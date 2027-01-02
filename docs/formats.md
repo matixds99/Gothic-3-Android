@@ -1466,7 +1466,12 @@ Od Fix 1793–1797 także: `goods=<numer> <encja>⇥<ile> <przedmiot>…` (handl
 <zamrożenie s> <mokry: wysokość, ilość, woda>` oraz `npcdoes=<numer> <encja>⇥<co>=<wartości>…` z polami: `foe=<gEAttackReason> <numer> <encja>`,
 `hero=1` (walczy z bohaterem), `stamina=`, `warned=<s>` (drugi cios po ostrzeżeniu), `flee=<odwrót z Ardei> <przed kim>`, `ransack=<kogo>`,
 `watch=<arena> <kogo>`, `watch2=<kogo>`, `zone=<stan 1..6, 8> <TaskPosition> <TaskTime> <poza strefą> <siedzi>`, `potions=`, `ammo=`, `burn=<s>`,
-`freeze=<s> <rodzaj>`, `spell=<1 sen, 2 ogłuszenie, 3 hipnoza> <s>`; `@hero` bohater, `@none` nikt. Many postaci nie ma: `GetMana` (0x10035d40)
+`freeze=<s> <rodzaj>`, `spell=<1 sen, 2 ogłuszenie, 3 hipnoza> <s>`; `@hero` bohater, `@none` nikt. Od Fix 1800–1801 także `target=<kogo>`
+(cel bez osobnego powodu), a dla istot z linii `summon=` / `infospawn=` `mood=<wrogi> <nie na śmierć> <tylko bohater> <LastFightAgainstPlayer>
+<trucizna>`, `owner=<kto przywołał>`, `waits=1`; ich kluczem zamiast `<numer> <encja>` jest `+<kolejność w zapisie> <encja>` (też w `script=` i
+`attackreason=`). Od Fix 1799 `shot=` (pocisk w locie albo wbity: nazwa, miejsce, prędkość, kierunek, czas, flagi 1 czar, 2 wbity, 4 perk, 8
+`PathStyle` 3, 16 cichy efekt, mnożnik, obrażenia, typ, `UseType`, jakość, mana, kto, za kim, w kim, miejsce na ciele, skrypt i efekty) oraz `cloud=`
+(stan `ZS_*`, szablon, miejsce, czas, następny takt, długość, pierścień fali, trafienia, mana, perk, mnożnik, cichy, kto, efekt). Many postaci nie ma: `GetMana` (0x10035d40)
 daje NPC zawsze 1000.
 `gCWorld::LoadGameWorld` (0x1019d170): wyłącza wszystkie warstwy dynamiczne, wczytuje je od nowa, usuwa encje z listy usuniętych i dopiero
 czyta zapisane encje – nic z poprzedniej rozgrywki nie zostaje.
@@ -1478,7 +1483,7 @@ miejsca, gdzie stała.
 
 Importy `??4Property…` (zapis) bez własnej obsługi w porcie są zapisywane w logu (`change`). Jeśli DLL importuje też getter
 `??BProperty…` tej samej właściwości (klasa + nazwa), getter oddaje ostatnią wartość zapisaną przez skrypt dla tej encji
-(≤ 4 bajty: float `M`, bool `_N`, liczby `K/J/H/I`, wyliczenia `W4`); przed zapisem 0; przebieg na sucho nic nie zapamiętuje.
+(≤ 4 bajty: float `M`, bool `_N`, liczby `K/J/H/I`, wyliczenia `W4`, w getterze `?AW4` – rozpoznawane od Fix 1798); przed zapisem 0; przebieg na sucho nic nie zapamiętuje.
 Właściwości z własną obsługą (życie, stan walki, `LastFightTimestamp` itd.) mają pierwszeństwo. Stany `ZS_*` / `PS_*` pozostają
 natywne w porcie (nie biegną w interpreterze), więc ich `GetStateTime` / `GetTaskTime` nie są podpinane bez stanu silnika.
 

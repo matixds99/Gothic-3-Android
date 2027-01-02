@@ -67,9 +67,16 @@ bool Viewer::setAttackReason(size_t npc, int reason, const char* why) {
     return false;
     }
   attackReasons[npc] = reason;
+  rememberPlayerReason(npc,reason);
   if(world->onLog) world->onLog("SetAttackReason " + world->npcEntity(npc) + " " + std::to_string(reason) + " (" + why +
                                 "): AttackReason and LastPlayerAR set (0x100371c0)");
   return true;
+  }
+
+// (Fix 1798) LastPlayerAR of the person (SetAttackReason 0x100371c0, the other the player): kept where the scripts read it
+// (IsUpset 0x100115d0, AssessActivePerception 0x100295f0), saved with their values
+void Viewer::rememberPlayerReason(size_t npc, int reason) {
+  if(scriptDll) scriptDll->setProperty("LastPlayerAR@PSNpc",ScriptDll::npcHandle(npc),uint32_t(std::max(reason,0)));
   }
 
 void Viewer::theftCount(int amount, const std::string& what, long npc, bool looseItem) {
@@ -627,6 +634,7 @@ bool Viewer::pickPocket(size_t npc) {
     else {
       world->npcAttackHero(npc);
       attackReasons[npc] = 4;
+      rememberPlayerReason(npc,4);
       attackSays.push_back(npc);
       sayAttackReasons();
       }

@@ -8856,6 +8856,7 @@ bool World::hizHidden(const Float3& c, float rIn) const {
 std::vector<std::pair<size_t,int>> World::storyNpcs() const {
   std::vector<std::pair<size_t,int>> out;
   for(size_t i=0; i<npcs.size(); ++i) {
+    if(npcs[i].summoned || npcs[i].infoSpawned) continue;      // (Fix 1800) made again by their own lines of the save
     if(npcs[i].follow==1 || (npcs[i].keptSide && npcs[i].keptFollow)) out.push_back({i,1});      // (Fix 1773) also one fighting the hero just now
     else if(npcs[i].partyWaiting) out.push_back({i,2});
     else if(npcs[i].stayed) out.push_back({i,-1});

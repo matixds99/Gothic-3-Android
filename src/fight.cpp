@@ -747,6 +747,7 @@ struct World::FightImpl : combat::ICombatWorldQuery, combat::ICombatEvents {
     bool     atGoal = false;     // the movement block: it stands where Goto leads
     bool     foeSwimming = false, selfTalking = false;
     bool     canBack = true, canLeft = true, canRight = true;   // Entity::CanEvade (GUESSED: a clear way of 2 m)
+    bool     endShore = false;   // (Fix 1798) by WaitOnShore: CancelAttack without the other
     bool     endAttack = false;  // WaitForFlee / WaitOnShore ended the fight: the update drops the foe (FUN_1001a4d0)
     std::string shout;           // an SVM it says (StandStill, YesGetLost) - taken by the update
     int      logged = 0, selLogged = 0;
@@ -1092,7 +1093,7 @@ struct World::FightImpl : combat::ICombatWorldQuery, combat::ICombatEvents {
           if(mvT<=1.f) return Action::None;
           if(foeSwimming) {
             if(dist<=ac.shoreRange) { mvT = 0; return Action::None; }
-            endAttack = true; go(AM::Loop,"the foe in the water is out of reach: ZS_Attack_End (FUN_1001a4d0)");
+            endAttack = endShore = true; go(AM::Loop,"the foe in the water is out of reach: ZS_Attack_End (FUN_1001a4d0)");
             return Action::None;
             }
           go(AM::Loop,"the foe is out of the water");
@@ -1758,6 +1759,18 @@ struct World::FightImpl : combat::ICombatWorldQuery, combat::ICombatEvents {
     else       aarghNext = r<50 ? 0 : 2;
     return now==0 ? "aargh_00" : now==1 ? "aargh_01" : "aargh_02";
     }
+  // (Fix 1798) ZS_Attack_End (0x1001a610) of everyone whose target the hero has just put down: the CurrentAttacker of that target is
+  // the player (the port: who struck the last blow) - LastFightAgainstPlayer Friendly (5) and LastFightTimestamp, unless he is
+  // transformed. IsTemporaryFriendlyToPlayer (0x100114c0): for 1.2 of the playing time it does not mind his drawn weapon
+  void helpedAgainst(combat::FighterId victim) {
+    for(auto& sl:slots) {
+      if(sl.id==victim || cs->target(sl.id)!=victim) continue;
+      const auto& n = w.npcs[sl.npc];
+      if(n.hostile || n.down() || w.heroTransformed()) continue;
+      w.setNpcLastFight(sl.npc,5);
+      if(w.fightTimestamp) w.fightTimestamp(sl.npc);
+      }
+    }
   void onKnockedOut(const combat::HitEvent& e) override {
     shout(e.victim,"down");
     // Fix 870: DoLogicalDamage (0x100b4f50) sends SendPerceptionDefeat right after AssessHit, in the same call;
@@ -1770,6 +1783,7 @@ struct World::FightImpl : combat::ICombatWorldQuery, combat::ICombatEvents {
     // Defeat (0x10027510): beaten by the player - LastFightAgainstPlayer Lost (1); the player beaten by it - Won (2)
     if(e.attacker==hero) { if(auto* v = slotOf(e.victim)) w.setNpcLastFight(v->npc,1); }
     else if(e.victim==hero) { if(auto* a = slotOf(e.attacker)) w.setNpcLastFight(a->npc,2); }
+    if(e.attacker==hero) helpedAgainst(e.victim);
     // Fix 1129: Defeat (0x10027510): the player or a member of his party beat a person whose DefeatedByPlayer is not
     // set yet - GiveXP(the beaten one, the attacker, -1) (0x1004e160: ten a level, at least 50 / 25, as for a kill)
     // and DefeatedByPlayer true; a kill afterwards (Kill 0x1001bc30) gives nothing more
@@ -1872,6 +1886,7 @@ struct World::FightImpl : combat::ICombatWorldQuery, combat::ICombatEvents {
       }
     }
   void onKill(const combat::HitEvent& e) override {
+    if(e.attacker==hero) helpedAgainst(e.victim);      // (Fix 1798) ZS_Attack_End asks for the attacker of a dead target as well
     if(e.victim==hero) shout(hero,"dead");
     // Fix 809: ZS_Attack_End of the killer (a person), its target dead (AIMode 9): StartSayAttackEnd
     if(const int vi = whoOf(e.victim), ai = whoOf(e.attacker); vi!=-2 && ai>=0 && w.attackEnd) w.attackEnd(ai,vi,true);
@@ -2566,6 +2581,7 @@ void World::npcCast(size_t i, bool power, const char* why) {
     const float speed = s->velocity>0.f ? s->velocity*(100.f/3.6f) : 2000.f;
     p.vel = dir*speed;
     const std::string look = !s->projectileFx.empty() ? s->projectileFx : !s->t.itemCast.empty() ? s->t.itemCast : s->t.itemHold;
+    p.fxName = look; p.fxSilent = s->projectileFx.empty();
     if(!look.empty()) startEffect(look,p.pos,"spell projectile",false,&p.fx,{},nullptr,false,s->projectileFx.empty());   // (Fix 1707) silent: a stand-in look
     projectiles.push_back(p);
     res = "projectile " + p.name + " " + std::to_string(int(speed)) + " cm/s, damage " + std::to_string(p.damage) + " type " + std::to_string(p.damageType) +
@@ -2583,6 +2599,7 @@ void World::npcCast(size_t i, bool power, const char* why) {
       a.pos = a.state=="ZS_Mist" ? at : (s->t.spellTarget==0 ? at : foePos);
       a.followHero = false;
       a.manaUsed = manaUsed; a.mult = s->hitMult; a.owner = int(i);
+      a.fxName = s->projectileFx;
       if(!s->projectileFx.empty()) startEffect(s->projectileFx,a.pos,"area spell " + a.name,true,&a.fx);
       res = "MagicSummon " + a.name + ": " + a.state + ", " + (a.mist ? std::string("mist, radius 1000, 20 s") : a.wave ? "wave" : "rain") + ", ManaUsed " + std::to_string(manaUsed);
       // (Fix 1471) ZS_Hailstorm_FadeIn: Wth_Hailstorm at the player's pose for a person's storm too
@@ -3362,6 +3379,7 @@ void World::fightUpdate(float dt, Float3& heroPos, float& heroYaw, HeroFight& hf
     const auto& n = npcs[i];
     return n.follow>=2 && n.follow<=4 && !n.hostile && !(raid && F.raidDefender(n)) && !monsterNear[i];
     };
+  lastFightTick(dt,heroPos);  // (Fix 1798)
   npcSavedTick(heroPos);      // (Fix 1795, 1796)
   // Fix 1160: a person a perception of a fight sent against another (AssessTarget: spellFoe) fights, and so does its
   // foe (it is struck and fights back)
@@ -3692,7 +3710,9 @@ void World::fightUpdate(float dt, Float3& heroPos, float& heroYaw, HeroFight& hf
         // Fix 920: an intruder (reason 11) that ends the attack is out of the fight (ContinueRoutine): not hostile any more, else the port
         // took the hero up again after the 10 s (the log of Montera: "goes for hero at 103 cm" after the end)
         if(b.attackReason==11 && foeId==F.hero) { n.hostile = false; n.fight = 0; }
-        if(foeId==F.hero) setNpcLastFight(s.npc,3);
+        const bool shore = b.endShore;
+        b.endShore = false;
+        if(foeId==F.hero) cancelAttack(s.npc,!shore,shore ? "ZS_Attack_WaitOnShore_Loop 0x1001a0f0" : "ZS_Attack_WaitForFlee_Loop 0x1001a380");
         routineAfterFight(s.npc,"ZS_Attack_End (gave up the chase)");   // Fix 909
         if(onLog) onLog("fight: " + n.e.name + " ZS_Attack_End after giving up the chase of " + F.nameOf(foeId) + " (FUN_1001a4d0: AIMode 1, ContinueRoutine); it does not take it up again for 10 s (ours)");
         }
@@ -4097,8 +4117,6 @@ void World::fightUpdate(float dt, Float3& heroPos, float& heroYaw, HeroFight& hf
           }
         }
       }
-    // ZS_Attack (0x10014480) against the player: LastFightAgainstPlayer Running (4)
-    if(best==F.hero && was!=F.hero) setNpcLastFight(s.npc,4);
     if(best==F.hero && n.hostile && n.heroCall>0.f) n.heroCall = kHeroCall;      // (Fix 1764) as long as it goes for him
     // ZS_Attack (0x10014480) says StartSayAttackReason as it starts: the reason ReactToDamage (9) when the target
     // goes for it, else Enemy (12) - the reasons the scripts would have set (AssessHit / AssessTarget; a guess for
@@ -4110,6 +4128,9 @@ void World::fightUpdate(float dt, Float3& heroPos, float& heroYaw, HeroFight& hf
                         attackStarted(s.npc,tgt,n.spellFoe>=0 ? n.foeReason : cs.target(best)==s.id ? 9 : 12);   // 0x11: Bloodlust; Fix 1160: AssessTarget's reason
       if(!said && F.isOrc(n)) F.shout(s.id,"dieenemy");
       }
+    // ZS_Attack (0x10014480) against the player: LastFightAgainstPlayer Running (4), after StartSayAttackReason (Fix 1798: whose
+    // IsUpset still reads the Cancel (3) of the fight before: IGetYouStill); not against a transformed one
+    if(best==F.hero && was!=F.hero && !heroTransformed()) setNpcLastFight(s.npc,4);
     if(best!=was && onLog && best!=combat::kNone)
       onLog("fight: " + n.e.name + " (team " + std::to_string(d.team) + ", level " + std::to_string(d.level) + ", hp " +
             std::to_string(int(n.hp)) + "/" + std::to_string(int(n.hpMax)) + ") goes for " + F.nameOf(best) + " at " +
@@ -4743,8 +4764,13 @@ void World::fightNpcMotion(Npc& n, NpcChar& c, float dt) {
   }
 
 // (Fix 1795) for the saved game: the stamina of one in the fight (-1: full), true when it goes for the hero
-bool World::npcFightNow(size_t i, float& sp) const {
+bool World::npcFightNow(size_t i, float& sp, int& target) const {
+  target = -2;
   if(!fightImpl || i>=npcs.size() || npcs[i].fid==combat::kNone || !fightImpl->cs->has(npcs[i].fid)) return false;
+  if(const auto t = fightImpl->cs->target(npcs[i].fid); t!=combat::kNone) {
+    if(t==fightImpl->hero) target = -1;
+    else if(const auto* o = fightImpl->slotOf(t)) target = int(o->npc);
+    }
   if(const auto* r = fightImpl->cs->resources(npcs[i].fid)) sp = r->sp()<r->spMax()-0.5f ? r->sp() : -1.f;
   return fightImpl->hero!=combat::kNone && fightImpl->cs->target(npcs[i].fid)==fightImpl->hero;
   }
@@ -4755,6 +4781,7 @@ void World::npcSavedTick(const Float3& hero) {
   // (one the hero went away from before it was loaded: out of the fight, as fightUpdate lets the far ones out)
   const float range = raidGoesOn() ? 9500.f : std::max(2500.f,roi)+500.f;
   const auto far = [&](const Npc& x) { return std::hypot(x.pos.x-hero.x,x.pos.z-hero.z)>range; };
+  if(!flightsSaved.empty()) flightRestore();      // (Fix 1799)
   auto& F = *fightImpl;
   if(F.hero!=combat::kNone && (heroBurnSaved>0.f || heroFreezeSaved>0.f)) {
     const float burn = heroBurnSaved, freeze = heroFreezeSaved;
@@ -4766,7 +4793,7 @@ void World::npcSavedTick(const Float3& hero) {
     auto& n = npcs[i];
     if(!n.saved.waits()) continue;
     if(n.off || n.gone || n.down()) { n.saved = {}; continue; }
-    if(far(n)) { n.saved.foe = -1; n.saved.burn = n.saved.freeze = 0; n.saved.spell = 0; continue; }
+    if(far(n)) { n.saved.foe = -1; n.saved.target = -2; n.saved.burn = n.saved.freeze = 0; n.saved.spell = 0; continue; }
     if(!n.ch) continue;
     auto& s = n.saved;
     if(s.foe>=0) {
@@ -4776,6 +4803,24 @@ void World::npcSavedTick(const Float3& hero) {
         n.spellFoe = s.foe; n.foeReason = s.foeReason; s.foe = -1;
         leaveSeat(n); n.chatWith = -1; n.action = 0;
         if(onLog) onLog("load: " + n.e.name + " ZS_Attack towards " + o.e.name + " again (AttackReason " + std::to_string(n.foeReason) + ", CurrentTarget of the save, Fix 1795)");
+        }
+      }
+    // (Fix 1801) whom it fought without a reason of its own (the sides of a raid, a companion and a monster, the hero): the
+    // target its brain starts from - it keeps it as long as the fight's own rules do, and takes it on without a new cry (AIMode 3)
+    if(s.target!=-2) {
+      const int t = s.target;
+      const Npc* o = t>=0 ? &npcs[size_t(t)] : nullptr;
+      if(n.flee!=0 || n.spellFoe>=0 || (o && (o->off || o->gone || o->down() || far(*o)))) s.target = -2;
+      else if(!o ? F.hero!=combat::kNone : o->ch!=nullptr) {
+        s.target = -2;
+        if(n.fid==combat::kNone) F.enlist(i);
+        if(o && o->fid==combat::kNone) F.enlist(size_t(t));
+        const combat::FighterId foe = o ? o->fid : F.hero;
+        if(n.fid!=combat::kNone && foe!=combat::kNone && F.cs->has(foe)) {
+          leaveSeat(n); n.chatWith = -1; n.action = 0; n.fight = 1;
+          F.cs->setTarget(n.fid,foe);
+          if(onLog) onLog("load: " + n.e.name + " against " + (o ? o->e.name : std::string("the hero")) + " as when saved (CurrentTarget, Fix 1801)");
+          }
         }
       }
     if(s.burn<=0.f && s.freeze<=0.f && s.spell==0) continue;

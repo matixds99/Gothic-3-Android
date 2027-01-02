@@ -529,20 +529,30 @@ bool World::goodsLine(const std::string& v) {
 // TaskPosition, CurrentState, AIMode), gCNPC_PS (0x10144e90: CurrentTarget, StatusEffects and their times), gCDamageReceiver_PS
 // (0x1003b8e0: StaminaPoints). GameReset (0x101641b0) begins the saved state anew, its StateTime and StatePosition 0 - so here:
 // the state and its TaskTime, not the step of it. "<number> <name>\t<what>=<values>...", only for those with something to say.
-// Not: the mana (GetMana 0x10035d40 gives a person 1000 always), Misted and the time bubble (their spells' clouds are not saved)
+// Not: the mana (GetMana 0x10035d40 gives a person 1000 always), Misted and the time scale (their spells' clouds are saved, Fix 1799:
+// the next tick of the mist and of the bubble sets them). (Fix 1800) The creatures made by a spell or a talk too, with their mood
 std::vector<std::string> World::npcStateLines() const {
   std::vector<std::string> out;
   char b[160];
-  const auto whom = [&](long k) { return k==-1 ? std::string("@hero") : k>=0 && size_t(k)<npcs.size() ? npcKey(size_t(k)) : std::string("@none"); };
+  const auto whom = [&](long k) { return k==-1 ? std::string("@hero") : k>=0 && size_t(k)<npcs.size() ? saveKey(size_t(k)) : std::string("@none"); };
   for(size_t i=0; i<npcs.size(); ++i) {
     const auto& n = npcs[i];
-    if(n.off || n.gone || n.down() || n.summoned || n.infoSpawned || n.puppet) continue;
+    if(n.off || n.gone || n.down() || n.puppet) continue;
     std::string l;
     const auto add = [&](const std::string& s) { l += "\t" + s; };
+    if(n.summoned || n.infoSpawned) {
+      std::snprintf(b,sizeof(b),"mood=%d %d %d %d %.1f",n.hostile ? 1 : 0,n.nonlethal ? 1 : 0,n.heroFoeOnly ? 1 : 0,n.lastFightVsHero,n.poisonLeft);
+      add(b);
+      if(n.summoned && n.summonOwner>=0) add("owner=" + whom(n.summonOwner));
+      if(n.partyWaiting) add("waits=1");
+      }
     const int foe = n.saved.foe>=0 ? n.saved.foe : n.foeReason!=0x11 ? n.spellFoe : -1;
-    if(foe>=0 && !npcs[size_t(foe)].summoned) add("foe=" + std::to_string(n.saved.foe>=0 ? n.saved.foeReason : n.foeReason) + " " + npcKey(size_t(foe)));
+    if(foe>=0) add("foe=" + std::to_string(n.saved.foe>=0 ? n.saved.foeReason : n.foeReason) + " " + saveKey(size_t(foe)));
     float sp = n.saved.sp;
-    const bool atHero = npcFightNow(i,sp);
+    int target = -2;
+    const bool atHero = npcFightNow(i,sp,target);
+    if(target==-2) target = n.saved.target;
+    if(foe<0 && target!=-2) add("target=" + whom(target));
     if(n.hostile && (n.heroCall>0.f || atHero)) add("hero=1");
     if(sp>=0.f) { std::snprintf(b,sizeof(b),"stamina=%.1f",sp); add(b); }
     if(n.heroWarnT>0.f) { std::snprintf(b,sizeof(b),"warned=%.1f",n.heroWarnT); add(b); }
@@ -567,7 +577,7 @@ std::vector<std::string> World::npcStateLines() const {
     if(n.spellKind!=0 || n.saved.spell!=0) {
       std::snprintf(b,sizeof(b),"spell=%d %.2f",n.spellKind!=0 ? n.spellKind : n.saved.spell,n.spellKind!=0 ? n.spellLeft : n.saved.spellLeft); add(b);
       }
-    if(!l.empty()) out.push_back(npcKey(i) + l);
+    if(!l.empty()) out.push_back(saveKey(i) + l);
     }
   return out;
   }
@@ -575,17 +585,19 @@ std::vector<std::string> World::npcStateLines() const {
 void World::npcStateRestore(const std::vector<std::string>& lines, const Float3& hero) {
   heroAt = hero;                          // whom they flee from and watch: where he is in this game
   const size_t said = shouts.size();
-  const auto whom = [&](const std::string& s) { return s=="@hero" ? -1L : s=="@none" ? -2L : [&]{ const long k = npcByKey(s); return k<0 ? -2L : k; }(); };
+  const auto whom = [&](const std::string& s) { return s=="@hero" ? -1L : s=="@none" ? -2L : [&]{ const long k = bySaveKey(s); return k<0 ? -2L : k; }(); };
   // the targets first: the watchers ask whether those they watch fight (npcAiMode)
   struct Later { size_t i; std::string what, v; };
   std::vector<Later> later;
   std::map<size_t,std::string> second;    // the other one of a fight watched
+  size_t sides = 0, creatures = 0;
   size_t foes = 0, heroes = 0, fled = 0, ransacks = 0, zones = 0, watched = 0, ill = 0;
   for(auto& line:lines) {
     const auto part = tabParts(line);
-    const long k = npcByKey(part[0]);
+    const long k = bySaveKey(part[0]);
     if(k<0) continue;
     auto& n = npcs[size_t(k)];
+    const bool made = n.summoned || n.infoSpawned;      // (Fix 1800)
     if(n.off || n.gone || n.down()) continue;
     for(size_t p=1; p<part.size(); ++p) {
       const auto eq = part[p].find('=');
@@ -595,6 +607,22 @@ void World::npcStateRestore(const std::vector<std::string>& lines, const Float3&
       const auto sp = v.find(' ');
       const std::string rest = sp==std::string::npos ? std::string() : v.substr(sp+1);
       if(what=="foe") { if(const long o = whom(rest); o>=0 && o!=k && !npcs[size_t(o)].down()) { n.saved.foe = int(o); n.saved.foeReason = std::atoi(v.c_str()); ++foes; } }
+      else if(what=="target")  { if(const long o = whom(v); o!=-2 && o!=k) { n.saved.target = int(o); ++sides; } }
+      else if(what=="mood")    {
+        if(!made) continue;
+        int hostile = 0, nonlethal = 0, foeOnly = 0, last = 0; float poison = 0;
+        std::sscanf(v.c_str(),"%d %d %d %d %f",&hostile,&nonlethal,&foeOnly,&last,&poison);
+        n.hostile = hostile!=0; n.nonlethal = nonlethal!=0; n.heroFoeOnly = foeOnly!=0;
+        n.lastFightVsHero = last; n.poisonLeft = std::max(0.f,poison); ++creatures;
+        }
+      else if(what=="owner")   {
+        // the creature of a person (0x10055210): on its side, not in the hero's party
+        if(const long o = whom(v); made && o>=0 && o!=k) {
+          const bool hostile = n.hostile;
+          n.follow = 0; n.partyWaiting = false; n.summonOwner = int(o); n.ally = npcs[size_t(o)].ally; n.hostile = hostile;
+          }
+        }
+      else if(what=="waits")   { if(made) waitForHero(size_t(k)); }
       else if(what=="hero")    { if(n.hostile) { n.heroCall = kHeroCall; ++heroes; } }
       else if(what=="stamina") n.saved.sp = std::max(0.f,f);
       else if(what=="warned")  n.heroWarnT = std::max(0.f,f);
@@ -644,12 +672,126 @@ void World::npcStateRestore(const std::vector<std::string>& lines, const Float3&
     onLog("load: " + std::to_string(lines.size()) + " people go on with what they did: " + std::to_string(foes) + " against another, " +
           std::to_string(heroes) + " against the hero, " + std::to_string(fled) + " flee, " + std::to_string(watched) + " watch a fight, " +
           std::to_string(zones) + " react to the hero, " + std::to_string(ransacks) + " ransack, " + std::to_string(ill) +
-          " burning / frozen / under a spell (gCScriptRoutine_PS and gCNPC_PS ReadSaveGame, Fix 1795, 1796)");
+          " burning / frozen / under a spell, " + std::to_string(sides) + " with the target they had, " + std::to_string(creatures) +
+          " creatures of spells and talks (gCScriptRoutine_PS and gCNPC_PS ReadSaveGame, Fix 1795-1801)");
   }
 
 void World::heroSavedStatus(float burn, float freeze, const float wet[3]) {
   heroBurnSaved = std::max(0.f,burn); heroFreezeSaved = std::max(0.f,freeze);
   heroWet.line = wet[0]; heroWet.amount = std::clamp(wet[1],0.f,1.f); heroWet.water = wet[2];       // (ours, Fix 1656)
+  }
+
+// (Fix 1800) the creatures made by a spell or by the Spawn of a talk, in the order magicSaveLines writes them. The game keeps every
+// dynamic entity with all its property sets in the save (eCEntityDynamicContext::WriteSaveGame 0x1021d460); their indices here are
+// others after a load, so a line names them by this order
+std::vector<size_t> World::dynamicOrder() const {
+  std::vector<size_t> out;
+  for(size_t i=0; i<npcs.size(); ++i) if(const auto& n = npcs[i]; n.summoned && !n.off && !n.down() && !n.puppet) out.push_back(i);
+  for(size_t i=0; i<npcs.size(); ++i) if(const auto& n = npcs[i]; n.infoSpawned && !n.off && !n.down()) out.push_back(i);
+  return out;
+  }
+
+std::string World::saveKey(size_t i) const {
+  if(i>=npcs.size() || (!npcs[i].summoned && !npcs[i].infoSpawned)) return npcKey(i);
+  const auto order = dynamicOrder();
+  const auto it = std::find(order.begin(),order.end(),i);
+  return it==order.end() ? std::string("@none") : "+" + std::to_string(it-order.begin()) + " " + npcs[i].e.name;
+  }
+
+long World::bySaveKey(const std::string& k) const {
+  if(k.empty() || k[0]=='@') return -1;
+  if(k[0]!='+') return npcByKey(k);
+  const size_t at = size_t(std::strtoull(k.c_str()+1,nullptr,10));
+  return at<restoredDynamic.size() ? long(restoredDynamic[at]) : -1;
+  }
+
+// (Fix 1799) What a spell or a bow has in the world: in the game each is an entity of its own (gCProjectile_PS, the summoned
+// entity with its state ZS_Mist_Loop ...), saved with it. Parts by tabs; whom: "@hero", a person, "@none"
+std::vector<std::string> World::flightSaveLines() const {
+  if(!flightsSaved.empty()) return flightsSaved;      // (read and not yet given back)
+  std::vector<std::string> out;
+  char b[400];
+  const auto whom = [&](int k) { return k==-1 ? std::string("@hero") : k>=0 && size_t(k)<npcs.size() ? saveKey(size_t(k)) : std::string("@none"); };
+  for(auto& p:projectiles) {
+    if(p.area || p.life>=99.f) continue;
+    std::string l = "shot=" + p.name;
+    std::snprintf(b,sizeof(b),"\t%.2f %.2f %.2f %.2f %.2f %.2f %.5f %.5f %.5f %.3f",p.pos.x,p.pos.y,p.pos.z,p.vel.x,p.vel.y,p.vel.z,p.dir.x,p.dir.y,p.dir.z,p.life);
+    l += b;
+    std::snprintf(b,sizeof(b),"\t%d %.4f %d %d %d %u %d",(p.spell ? 1 : 0) | (p.stuck ? 2 : 0) | (p.deityPerk ? 4 : 0) | (p.pathStyle3 ? 8 : 0) | (p.fxSilent ? 16 : 0),
+                  p.mult,p.damage,p.damageType,p.useType,p.quality,p.manaUsed);
+    l += b;
+    l += "\t" + whom(p.shooter) + "\t" + whom(p.homing>=0 ? p.homing : -2) + "\t" + whom(p.npc>=0 ? p.npc : -2);
+    std::snprintf(b,sizeof(b),"\t%.2f %.2f %.2f %.4f %.5f %.5f %.5f",p.local.x,p.local.y,p.local.z,p.localYaw,p.localDir.x,p.localDir.y,p.localDir.z);
+    l += b;
+    l += "\t" + p.onHit + "\t" + p.impactFx + "\t" + p.targetFx + "\t" + p.fxName;
+    out.push_back(std::move(l));
+    }
+  for(auto& a:areaSpells) {
+    if(a.t<0.f) continue;
+    std::string l = "cloud=" + a.state + "\t" + a.name;
+    std::snprintf(b,sizeof(b),"\t%.2f %.2f %.2f %.3f %.3f %.3f %.2f %d %d %d %.4f %d",a.pos.x,a.pos.y,a.pos.z,a.t,a.next,a.duration,a.inner,a.hits,a.manaUsed,
+                  a.perk ? 1 : 0,a.mult,a.fxSilent ? 1 : 0);
+    l += b;
+    l += "\t" + whom(a.owner) + "\t" + a.fxName;
+    out.push_back(std::move(l));
+    }
+  return out;
+  }
+
+void World::flightRestore() {
+  const auto lines = std::move(flightsSaved);
+  flightsSaved.clear();
+  const auto whom = [&](const std::string& s) { const long k = s=="@hero" ? -1L : bySaveKey(s); return s=="@hero" ? -1L : k<0 ? -2L : k; };
+  size_t flying = 0, stuck = 0, spells = 0, clouds = 0, lost = 0;
+  for(auto& line:lines) {
+    const auto eq = line.find('=');
+    if(eq==std::string::npos) continue;
+    const auto part = tabParts(line.substr(eq+1));
+    if(line.compare(0,eq,"shot")==0 && part.size()>=11) {
+      Projectile p;
+      p.name = part[0];
+      int flags = 0;
+      if(std::sscanf(part[1].c_str(),"%f %f %f %f %f %f %f %f %f %f",&p.pos.x,&p.pos.y,&p.pos.z,&p.vel.x,&p.vel.y,&p.vel.z,&p.dir.x,&p.dir.y,&p.dir.z,&p.life)!=10 ||
+         std::sscanf(part[2].c_str(),"%d %f %d %d %d %u %d",&flags,&p.mult,&p.damage,&p.damageType,&p.useType,&p.quality,&p.manaUsed)!=7) { ++lost; continue; }
+      p.spell = flags&1; p.stuck = flags&2; p.deityPerk = flags&4; p.pathStyle3 = flags&8; p.fxSilent = flags&16;
+      const long by = whom(part[3]), to = whom(part[4]), in = whom(part[5]);
+      p.shooter = by>=0 ? int(by) : -1; p.homing = to>=0 ? int(to) : -1; p.npc = in>=0 ? int(in) : -1;
+      std::sscanf(part[6].c_str(),"%f %f %f %f %f %f %f",&p.local.x,&p.local.y,&p.local.z,&p.localYaw,&p.localDir.x,&p.localDir.y,&p.localDir.z);
+      p.onHit = part[7]; p.impactFx = part[8]; p.targetFx = part[9]; p.fxName = part[10];
+      // (whoever shot it or carries it is not in this game: it goes with them)
+      if((by==-2 && !p.stuck) || (p.stuck && part[5]!="@none" && in<0)) { ++lost; continue; }
+      if(!p.spell) {
+        const auto* t = itemByName(p.name);
+        p.mesh = t && !t->mesh.empty() ? mesh(t->mesh) : nullptr;
+        p.again = !p.stuck;
+        }
+      else if(!p.fxName.empty()) startEffect(p.fxName,p.pos,"spell projectile of the save",false,&p.fx,{},nullptr,false,p.fxSilent);
+      (p.spell ? spells : p.stuck ? stuck : flying) += 1;
+      projectiles.push_back(std::move(p));
+      }
+    else if(line.compare(0,eq,"cloud")==0 && part.size()>=5) {
+      AreaSpell a;
+      Float3 at; float t = 0, next = 0, duration = 0, inner = 0, mult = 1; int hits = 0, mana = 0, perk = 0, silent = 0;
+      const long owner = whom(part[3]);
+      if(owner==-2 || !areaSpellFromState(part[0],a,false) ||
+         std::sscanf(part[2].c_str(),"%f %f %f %f %f %f %f %d %d %d %f %d",&at.x,&at.y,&at.z,&t,&next,&duration,&inner,&hits,&mana,&perk,&mult,&silent)!=12) { ++lost; continue; }
+      a.name = part[1]; a.pos = at; a.t = std::max(0.f,t); a.next = next; a.duration = duration; a.inner = inner;
+      a.hits = a.kind==0 ? hits : 0; a.manaUsed = mana; a.perk = perk!=0; a.mult = mult; a.owner = int(owner);
+      a.fxName = part[4]; a.fxSilent = silent!=0;
+      if(a.kind==3) bubbleFromTemplate(a,a.name);
+      if(!a.fxName.empty()) startEffect(a.fxName,a.pos,"area spell " + a.name + " of the save",true,&a.fx,{},nullptr,false,a.fxSilent);
+      if(a.state=="ZS_Hailstorm") hailstormWeather(a,heroAt);
+      if(onLog) onLog("load: " + a.name + " (" + a.state + ") goes on at " + std::to_string(int(a.t)) + " s" +
+                      (a.duration>=0.f ? " of " + std::to_string(int(a.delay+a.fadeIn+a.duration+a.fadeOut)) : std::string()) + ", cast by " +
+                      (owner<0 ? std::string("the hero") : npcs[size_t(owner)].e.name) + " (Fix 1799)");
+      areaSpells.push_back(std::move(a));
+      ++clouds;
+      }
+    }
+  if(onLog)
+    onLog("load: " + std::to_string(flying) + " arrows in the air, " + std::to_string(stuck) + " stuck, " + std::to_string(spells) + " spells in flight, " +
+          std::to_string(clouds) + " clouds of spells as when saved" + (lost>0 ? ", " + std::to_string(lost) + " left out" : std::string()) +
+          " (their entities in the save: eCEntityDynamicContext 0x1021d460, Fix 1799)");
   }
 
 std::vector<std::string> World::magicSaveLines() const {
@@ -687,9 +829,10 @@ void World::magicRestore(const std::string& key, const std::string& v) {
   if(key=="summon") {
     std::istringstream ss(v);
     std::string tpl; Float3 p; float y = 0;
-    if(!(ss >> tpl >> p.x >> p.y >> p.z >> y)) return;
+    if(!(ss >> tpl >> p.x >> p.y >> p.z >> y)) { restoredDynamic.push_back(-1); return; }
     std::string how;
     const int i = spawnCreature(tpl,p,y,how);
+    restoredDynamic.push_back(i);           // (Fix 1800)
     if(i<0) { if(onLog) onLog("load: summoned " + tpl + " not made (" + how + ")"); return; }
     setFollow(size_t(i),1);
     // the life of a game saved since Fix 736 (hp, hpMax); older saves: the creature comes with its full life
@@ -709,9 +852,10 @@ void World::magicRestore(const std::string& key, const std::string& v) {
     // (Fix 1213) one made by the Spawn of an info: made again where it stood, the same way (World::infoSpawn)
     std::istringstream ss(v);
     std::string tpl; Float3 p; float y = 0, hp = 0, hpMax = 0;
-    if(!(ss >> tpl >> p.x >> p.y >> p.z >> y)) return;
+    if(!(ss >> tpl >> p.x >> p.y >> p.z >> y)) { restoredDynamic.push_back(-1); return; }
     std::string how;
     const int i = spawnCreature(tpl,p,y,how);
+    restoredDynamic.push_back(i);           // (Fix 1800)
     if(i<0) { if(onLog) onLog("load: " + tpl + " of an info Spawn not made (" + how + ")"); return; }
     auto& n = npcs[size_t(i)];
     n.summoned = false; n.infoSpawned = true; n.ally = n.startAlly = false; n.e.partyMemberType.reset();
@@ -821,6 +965,16 @@ void World::magicReset() {
   if(setTimeScale) setTimeScale(1.f);
   form = HeroForm{}; soul = SoulTravel{}; dusk = DuskToDawn{};
   pendingForm_ = false;
+  // (Fix 1799) the clouds of the spells of the game before, with their effects and weather; the time at its own pace
+  for(auto& a:areaSpells) {
+    for(uint32_t id:a.fx) particles.stop(id);
+    if(a.dynZone>=0 && size_t(a.dynZone)<dynZones.size()) dynZones[size_t(a.dynZone)].live = false;
+    }
+  for(auto& p:projectiles) for(uint32_t id:p.fx) particles.stop(id);
+  areaSpells.clear();
+  flightsSaved.clear(); restoredDynamic.clear();
+  for(auto& n:npcs) { n.timeScale = 1.f; n.mistT = 0.f; }
+  heroTimeScale = 1.f; timeScaleDirty = false;
   }
 
 // ---- the camera modes (gCCameraAI_PS) ----

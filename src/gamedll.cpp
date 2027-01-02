@@ -1178,10 +1178,6 @@ void ScriptDll::bindEngine() {
       }
     c.ret(c.self());
     });
-  M.bind("??4PropertyLastFightComment@PSNpc@@QAEAAV01@AB_N@Z", [this](Machine& c) {
-    change("LastFightComment " + who(entityOf(c.self())) + (m.mem.r8(c.arg(0)) ? " true" : " false"));
-    c.ret(c.self());
-    });
   M.bind("?GetPoliticalCrimeCount@PSPlayerMemory@@QAEJW4gEPoliticalAlignment@@@Z", [this](Machine& c) {
     c.ret(host.politicalCrimeCount ? uint32_t(int32_t(host.politicalCrimeCount(int(c.arg(0))))) : 0u);
     });
@@ -1457,10 +1453,8 @@ void ScriptDll::bindEngine() {
     if(!dry && host.setAttackReason && isNpc(self(c),n)) host.setAttackReason(n,v);
     c.ret(c.self());
     });
-  M.bind("??4PropertyLastPlayerAR@PSNpc@@QAEAAV01@ABW4gEAttackReason@@@Z", [this,self](Machine& c) {
-    change("LastPlayerAR " + who(self(c)) + " " + std::to_string(m.mem.r32(c.arg(0))));
-    c.ret(c.self());
-    });
+  // (Fix 1798) LastPlayerAR, LastFightComment and Discovered: kept and read as every property of a person the port has no value of
+  // its own for (storedProps, below) - before, only written into the log, and IsUpset (0x100115d0) never found a reason
   M.bind("??4PropertyCombatState@PSNpc@@QAEAAV01@ABK@Z", [this,self](Machine& c) {
     change("CombatState " + who(self(c)) + " " + std::to_string(m.mem.r32(c.arg(0))));
     c.ret(c.self());
@@ -1822,8 +1816,10 @@ void ScriptDll::bindEngine() {
   M.bind("??BPropertyLastFightAgainstPlayer@PSNpc@@QBE?AW4gELastFightAgainstPlayer@@XZ", [this,npcOf](Machine& c) {
     size_t n; c.ret(npcOf(c,n) && host.lastFight ? uint32_t(std::max(host.lastFight(n),0)) : 0u);
     });
-  M.bind("??4PropertyLastFightAgainstPlayer@PSNpc@@QAEAAV01@ABW4gELastFightAgainstPlayer@@@Z", [this,self](Machine& c) {
+  M.bind("??4PropertyLastFightAgainstPlayer@PSNpc@@QAEAAV01@ABW4gELastFightAgainstPlayer@@@Z", [this,self,npcOf](Machine& c) {
     change("LastFightAgainstPlayer " + who(self(c)) + " " + std::to_string(m.mem.r32(c.arg(0))));
+    size_t n;
+    if(!dry && host.setLastFight && npcOf(c,n)) host.setLastFight(n,int(m.mem.r32(c.arg(0))));   // (Fix 1798)
     c.ret(c.self());
     });
   // the status effects of a person (the spells' scripts: MagicBurn, MagicFreeze, MagicCurePoison ...)
@@ -2012,11 +2008,6 @@ void ScriptDll::bindEngine() {
   M.bind("??BPropertyAttackReason@PSNpc@@QBE?AW4gEAttackReason@@XZ", [this,self](Machine& c) {
     c.ret(host.attackReason ? uint32_t(std::max(host.attackReason(self(c)),0)) : 0u);
     });
-  M.bind("??4PropertyDiscovered@PSNpc@@QAEAAV01@AB_N@Z", [this,self](Machine& c) {
-    change("Discovered " + who(self(c)) + ((m.mem.r8(c.arg(0))) ? " true" : " false"));
-    c.ret(c.self());
-    });
-  M.bind("??BPropertyDiscovered@PSNpc@@QBE_NXZ", [](Machine& c) { c.ret(0); });
   // the focus of the hero (whom he has in view to strike or speak to)
   M.bind("?GetFocusEntity@PSFocus@@QBE?AVEntity@@XZ", [this,self](Machine& c) {
     uint32_t h = kNone;
@@ -2625,7 +2616,8 @@ void ScriptDll::bindEngine() {
       const size_t q = nm.find("QBE");
       if(q==std::string::npos) continue;
       const bool isF = nm[q+3]=='M';
-      const bool isI = nm[q+3]=='K' || nm[q+3]=='J' || nm[q+3]=='H' || nm[q+3]=='I' || nm.compare(q+3,2,"_N")==0 || nm.compare(q+3,2,"W4")==0;
+      const bool isI = nm[q+3]=='K' || nm[q+3]=='J' || nm[q+3]=='H' || nm[q+3]=='I' || nm.compare(q+3,2,"_N")==0 || nm.compare(q+3,2,"W4")==0 ||
+                       nm.compare(q+3,4,"?AW4")==0;      // (Fix 1798) an enum given back by value: "?AW4gEAttackReason@@" - none was bound before
       if(!isF && !isI) continue;
       M.bind(nm,[this,key,isF](Machine& c) {
         const auto it = storedProps.find(key + "#" + std::to_string(entityOf(c.self())));

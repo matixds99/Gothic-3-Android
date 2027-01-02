@@ -3496,6 +3496,12 @@ Kolejność gałęzi:
 
   `GetPlayingTime` (Script.dll 0x1001a000) liczy godziny gry z minutami jako setnymi (Fix 805): 0.24 = 24 minuty
   gry, 1.2 = godzina i 20 minut.
+- **Port (Fix 1798):** `LastPlayerAR` trzyma magazyn właściwości skryptów (ustawia go `SetAttackReason` z DLL i powody portu wobec bohatera),
+  więc `IsUpset` liczy DLL. `CancelAttack` (0x1001a4d0; self, other): other to gracz → `LastFightAgainstPlayer` 3 (nie, gdy jest przemieniony)
+  i `LastFightTimestamp` (0x100113d0); zawsze `AIMode` 1, `ContinueRoutine`. Wołają: `ZS_Attack_WaitForFlee_Loop` (0x1001a380), `OnReactToZone`
+  (0x100221c0), `OnExitProcessingRange` (0x100acdd0, gdy `LastFightAgainstPlayer` = 4) z celem, a `ZS_Attack_WaitOnShore_Loop` (0x1001a0f0) bez
+  celu – wtedy bez pamięci. `World::cancelAttack`, `World::lastFightTick`. Potem postać nie jest już wroga (chyba że postawa ≥ 4), a o nowym
+  ataku decyduje jej `AssessActivePerception`. `StartSayAttackReason` pada przed `LastFightAgainstPlayer` = 4, stąd `IGetYouStill`.
 - **`IsTemporaryFriendlyToPlayer`** (0x100114c0): `LastFight` 5 Friendly w ciągu 1.2 (`DAT_101074a0`).
 
 ### `CallHelp` (0x100332e0, woła silnik po ataku)
@@ -3739,7 +3745,7 @@ miasta liczy się w `GetRevolutionAttitude`, gdzie postać jest porównywana ze 
   - `ZS_Attack_End` (0x1001a610) → 2, gdy gracz leży, albo 5, gdy atakujący celu to gracz;
   - `OnWatchFight` → 5;
   - `ChangeEnclaveStatus` → 0.
-  Port ustawia 4, 1 i 2.
+  Port ustawia 4, 1, 2, 3 i 5 (Fix 1798).
 - `GetPoliticalFame` z reputacji stronnictw portu.
 
 ## Magia (Fix 691–695)

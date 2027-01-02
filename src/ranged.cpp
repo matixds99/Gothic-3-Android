@@ -553,7 +553,8 @@ void World::rangedProjectiles(float dt) {
       p.trailNext = uint8_t((p.trailNext+1)%p.trail.size());
       p.trailCount = uint8_t(std::min(size_t(p.trailCount)+1,p.trail.size()));
       };
-    if(p.life==0.f) {
+    if(p.life==0.f || p.again) {
+      p.again = false;
       const auto style = g3::rules::ammoTrail(g3::lowerName(p.name),p.quality);
       // (Fix 1442) Shoot (0x10086450) sets PSStrip Enabled on the arrow / bolt it spawns: the eCStrip_PS of its template,
       // when it has one, colours the ribbon (StartColor/StartAlpha at the arrow -> EndColor/EndAlpha at the end)
@@ -568,7 +569,7 @@ void World::rangedProjectiles(float dt) {
           trailRibbonSlot = int(partTextures.size());
           partTextures.push_back(&trailRibbon);
           }
-        sampleTrail(0.f);
+        sampleTrail(p.life);
         }
       else {
         if(trailDotSlot<0) {
