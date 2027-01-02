@@ -204,12 +204,13 @@ void World::bladeTouchesLevel(uint32_t key, bool on, bool raising, float dt, con
   if(!on) { bladeTouches.erase(key); return; }
   auto& bt = bladeTouches[key];
   bt.seen = true;
-  if(raising && !bt.raising) bt.t = 0;                 // the next blow of a combination: an attack of its own
+  if(raising && !bt.raising) { bt.t = 0; bt.trees.clear(); }                 // the next blow of a combination: an attack of its own
   bt.raising = raising;
   bt.t += dt;
   if(bt.t<=0.25f) { bt.touched = false; bt.tip = b; bt.had = true; return; }
   const Float3 tipWas = bt.had ? bt.tip : b;
   bt.tip = b; bt.had = true;
+  bladeThroughTrees(bt,a,b,tipWas,owner,hero,who);     // (Fix 1824, ours)
   if(!col.valid) return;
   // the blade, then the way of its tip
   auto hit = [&](const Float3& from, const Float3& to, float& t, Float3& nrm, uint8_t& m) {

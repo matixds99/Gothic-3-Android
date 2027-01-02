@@ -11331,6 +11331,13 @@ const World::LeafAtlas& World::leafAtlas(const std::string& name) {
         for(int x=0; x<W; ++x)
           if(px[(size_t(y)*W+x)*4+3]>128)
             grid[size_t((y*GH/H)*G+(x*G/W))] = 1;
+      {
+        // (Fix 1824) the colour of its leaves as a whole
+        double sum[3] = {}; size_t n = 0;
+        for(size_t i=0; i<size_t(W)*size_t(H); i+=7)
+          if(px[i*4+3]>128) { for(size_t c=0; c<3; ++c) sum[c] += px[i*4+c]; ++n; }
+        if(n>0) for(size_t c=0; c<3; ++c) la.color[c] = float(sum[c]/double(n)/255.0);
+      }
       std::vector<int> lab(grid.size(),-1);
       std::deque<int>  q;
       int id = 0;
@@ -11422,6 +11429,9 @@ std::unique_ptr<World::GpuMesh> World::makeTree(const std::string& spt) {
     };
 
   auto gm = std::make_unique<GpuMesh>();
+  // (Fix 1824) the trees of the winter have snow on their branches
+  gm->snowyTree = n.find("winter")!=std::string::npos || n.find("snow")!=std::string::npos;
+  if(atlas!=nullptr) std::copy(atlas->color,atlas->color+3,gm->leafColor);
 
   // The .spt of SpeedTree describes the tree as a recipe: size, then one block per level (trunk, limbs, twigs,
   // leaf level) with length, radius and angle (each as "BezierSpline min max variance {...}"), the place of the
@@ -11630,6 +11640,7 @@ std::unique_ptr<World::GpuMesh> World::makeTree(const std::string& spt) {
           bi.insert(bi.end(),{b,b+1,b+2, b,b+2,b+3});
           }
         top = std::max(top,c.c.y+c.s*0.5f);
+        gm->leafCards.push_back({c.c.x,c.c.y,c.c.z,c.s*0.5f});
         }
       if(leafTex!=nullptr && bi.size()>leafFirst) {
         Part leavesPart;
@@ -11713,6 +11724,7 @@ std::unique_ptr<World::GpuMesh> World::makeTree(const std::string& spt) {
     auto card = [&](float cx, float cy, float cz, float size, float yaw, float tilt) {
       const auto& r = pick[size_t(rnd()*float(pick.size()))%pick.size()];
       const float u0 = r[0], v0 = r[1], du = r[2]-r[0], dv = r[3]-r[1];
+      gm->leafCards.push_back({cx,cy,cz,size*0.5f});
       for(int k=0; k<2; ++k) {
         float a  = yaw+float(k)*1.5707963f;
         float dx = std::cos(a)*size*0.5f, dz = std::sin(a)*size*0.5f;

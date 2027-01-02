@@ -23,12 +23,20 @@ def read_ximg(path):
     w, h = struct.unpack_from('<II', d, p + 9)
     fourcc = d[p + 33:p + 37]
     size = struct.unpack_from('<I', d, p + 41)[0]
-    data = d[p + 49:p + 49 + size]
     assert fourcc in BLOCK, f'unsupported format {fourcc!r}'
+    # (Fix 1821) size is floor(top * 4/3), a few bytes less than stored: the levels of 4x4 and less take a whole block each
+    whole, a, b = 0, w, h
+    while True:
+        whole += max(1, (a + 3) // 4) * max(1, (b + 3) // 4) * BLOCK[fourcc]
+        if a == 1 and b == 1: break
+        a, b = max(1, a // 2), max(1, b // 2)
+    top = max(1, (w + 3) // 4) * max(1, (h + 3) // 4) * BLOCK[fourcc]
+    if size > top and whole > size and p + 49 + whole + 9 <= len(d): size = whole
+    data = d[p + 49:p + 49 + size]
     assert len(data) == size
     # count mip levels contained in data
     bs, mips, total, mw, mh = BLOCK[fourcc], 0, 0, w, h
-    # size is stored as floor(top * 4/3), so keep only mips that fully fit
+    # keep only mips that fully fit
     levels = []
     while True:
         lvl = max(1, (mw + 3) // 4) * max(1, (mh + 3) // 4) * bs

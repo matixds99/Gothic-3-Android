@@ -12,6 +12,17 @@
 9. Ogień i światła nocą, dźwięki świata, kroki bohatera
 
 ## Historia
+- Fix 1824: gałęzie reagują na broń [nasze, życzenie użytkownika]: ostrze bohatera albo postaci (do 15 m), które przejdzie przez liście
+  drzewa lub krzewu, popycha je w kierunku ciosu do 30 cm, potem gałąź się kołysze ok. 2 s. Z drzew zimowych (`…_winter.spt`) sypie się
+  śnieg, z pozostałych kilka listków w kolorze liści z tekstury. Dźwięk z gry: strzała w śniegu (`eff_col_arrow_snow_01`).
+- Fix 1823: szara „piła” w śniegu. To dziura w terenie (brak ziemi między dwoma kawałkami, widać przez nią tło nieba), a gruby śnieg
+  omijał ją schodkami. Śnieg przykrywa teraz wąskie szczeliny (do 70 cm); miejsce każdej jest w logu. Kolizji to nie zmienia.
+- Fix 1822: różowe wstęgi na ziemi (Kap Dun) po Fix 1819. Przy zakrywaniu powtórzeń kontrast był liczony osobno dla każdego koloru
+  względem najmniejszego poziomu tekstury, który ma przekłamany odcień. Teraz zmienia się tylko jasność, kolor zostaje z tekstury.
+- Fix 1821: poziomy zmniejszenia tekstur (`.ximg`) były czytane z przesunięciem o dwa bloki, od początku portu. Zapisany rozmiar danych
+  jest o kilka–kilkadziesiąt bajtów mniejszy od prawdziwego, więc czytnik gubił dwa najmniejsze poziomy, a każdy inny zaczynał za wcześnie.
+  Sąsiednie poziomy pokazywały inne miejsca obrazu (zgodność ok. 0 zamiast 0,95) i karta je mieszała. Dotyczyło wszystkich tekstur z
+  poziomami: świata, postaci, przedmiotów. To samo w `tools/ximg.py`.
 - Fix 1819: ulepszona ziemia i skały [nasze, życzenie użytkownika]: naturalne podłoża i skały są kładzione w dwóch przesuniętych miejscach
   naraz, więc nie widać powtarzającego się kafla, a pod nogami (do 15 m) dochodzi drobne ziarno z tej samej tekstury i jej mapy
   wypukłości. Mury, bruk miast i kora bez zmian, leśne ścieżki i luźne kamienie tylko z ziarnem. Ustawienie „Ziemia i skały” w grafice: „jak w grze” albo

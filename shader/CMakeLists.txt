@@ -12,7 +12,7 @@ foreach(SRC mesh.vert mesh_inst.vert mesh_skin.vert shadow_inst.vert mesh.frag s
   set(OUT "${CMAKE_CURRENT_BINARY_DIR}/sprv/${SRC}.sprv")
   add_custom_command(
     OUTPUT  ${OUT}
-    DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/${SRC}" "${CMAKE_CURRENT_SOURCE_DIR}/common.glsl"
+    DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/${SRC}" "${CMAKE_CURRENT_SOURCE_DIR}/common.glsl" "${CMAKE_CURRENT_SOURCE_DIR}/grassbend.glsl"
     COMMAND ${CMAKE_COMMAND} -E make_directory "${CMAKE_CURRENT_BINARY_DIR}/sprv/"
     COMMAND ${GLSLANGVALIDATOR} -V "${CMAKE_CURRENT_SOURCE_DIR}/${SRC}" -o ${OUT})
   list(APPEND SPRV ${OUT})

@@ -1923,6 +1923,8 @@ void Viewer::drawShadows(Encoder<CommandBuffer>& enc, SceneUbo& s) {
   if(world!=nullptr) {
     const float now = clock;
     world->grassBend(s,std::clamp(now-grassClock,0.f,0.5f),heroPos,settings.grassBend!=0 && walk && placed);
+    world->treeShake(s,std::clamp(now-treeClock,0.f,0.5f));      // (Fix 1824, ours) the branches struck
+    treeClock = now;
     grassClock = now;
     }
   gammaRamp(s.ambient[3],s.sunColor[3]);   // shader/common.glsl gammaRamp: the options Jasność / Kontrast

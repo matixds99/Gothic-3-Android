@@ -124,8 +124,15 @@ float snowHeight(vec2 p) {
 // (Fix 1819, ours: the option "Ziemia i skały") a repeated picture read at two shifted places; the patches of each place are
 // uneven and go over where the pictures differ least, so the repeat of 2..20 m is not seen from afar (after I. Quilez, "texture
 // repetition"). w: 0 the first place alone, 1 the second one alone. Where both are mixed their contrast is kept: the mean of two
-// pictures is duller than either by sqrt( w^2 + (1 - w)^2 )
+// pictures is duller than either by sqrt( w^2 + (1 - w)^2 ). (Fix 1822) only of their brightness: by each colour for itself the
+// bands between the patches came out pink in Kap Dun - the mean was the last level of the picture, one texel with a hue off
 struct Spot { vec2 a; vec2 b; float w; };
+// how bright a picture is as a whole: its level of 4 x 4 texels
+float lumaOf(vec3 c) { return dot(c, vec3(0.212, 0.715, 0.072)); }
+float meanOf(sampler2D pic, vec2 uv) {
+  ivec2 s = textureSize(pic, 0);
+  return max(lumaOf(textureLod(pic, uv, max(log2(float(max(s.x, s.y))) - 2.0, 0.0)).rgb), 0.02);
+  }
 Spot spotOf(vec2 uv, float on) {
   if(on < 0.5)
     return Spot(vec2(0.0), vec2(0.0), 0.0);
@@ -140,8 +147,10 @@ vec4 spotted(sampler2D pic, vec2 uv, vec2 dx, vec2 dy, inout Spot s) {
   if(s.w >= 0.75) { s.w = 1.0; return b; }
   float edge = 4.0 * (s.w - 0.25) * (0.75 - s.w) * 4.0;
   s.w = smoothstep(0.25, 0.75, s.w - 0.12 * edge * dot(a.rgb - b.rgb, vec3(1.0)));
-  vec4 mean = textureLod(pic, uv, 16.0);
-  return clamp(mean + (mix(a, b, s.w) - mean) / length(vec2(s.w, 1.0 - s.w)), 0.0, 1.0);
+  vec4  m = mix(a, b, s.w);
+  float l = max(lumaOf(m.rgb), 0.01), mean = meanOf(pic, uv);
+  m.rgb *= clamp((mean + (l - mean) / length(vec2(s.w, 1.0 - s.w))) / l, 0.5, 1.5);
+  return min(m, 1.0);
   }
 // the normal in the plane of the picture; DXT5 normal maps keep x in the alpha
 vec2 normalXY(vec4 t) { return (t.a < 0.98 ? vec2(t.a, t.g) : t.rg) * 2.0 - 1.0; }
@@ -239,9 +248,8 @@ void main() {
       gw       = clamp(inBlend, 0.0, 1.0);
       // (Fix 1811, ours: the game mixes them evenly, a grey haze as wide as a triangle) the one that stands higher comes
       // out of the other: the bright grains and blades of a picture over its mean, the line between them uneven
-      const vec3 lw = vec3(0.212, 0.715, 0.072);
-      float h1 = dot(colour1, lw) / max(dot(textureLod(diffuse,  inUV, 16.0).rgb, lw), 0.02);
-      float h2 = dot(colour2, lw) / max(dot(textureLod(diffuse2, inUV, 16.0).rgb, lw), 0.02);
+      float h1 = lumaOf(colour1) / meanOf(diffuse, inUV);
+      float h2 = lumaOf(colour2) / meanOf(diffuse2, uv2);
       float un = vnoise(inWorld.xz * 0.004) * 0.6 + vnoise(inWorld.xz * 0.019) * 0.4 - 0.5;
       float mid = 4.0 * gw * (1.0 - gw);
       edge     = smoothstep(0.24, 0.76, gw + mid * un * 0.75);
@@ -261,9 +269,9 @@ void main() {
   if(grain > 0.0) {
     float k1 = 1.0, k2 = 1.0;
     if(spec.near.z > 0.0 && gw < 0.97)
-      k1 = grainOf(diffuse, inUV, uvx, uvy, spec.near.z, max(dot(textureLod(diffuse, inUV, 16.0).rgb, vec3(0.212, 0.715, 0.072)), 0.02));
+      k1 = grainOf(diffuse, inUV, uvx, uvy, spec.near.z, meanOf(diffuse, inUV));
     if(spec.near.w > 0.0 && gw > 0.03)
-      k2 = grainOf(diffuse2, inUV, uvx, uvy, spec.near.w, max(dot(textureLod(diffuse2, inUV, 16.0).rgb, vec3(0.212, 0.715, 0.072)), 0.02));
+      k2 = grainOf(diffuse2, inUV, uvx, uvy, spec.near.w, meanOf(diffuse2, inUV));
     tex.rgb *= mix(1.0, mix(k1, k2, gw), 0.55 * grain);
     }
 #endif

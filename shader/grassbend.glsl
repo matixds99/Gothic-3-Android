@@ -1,3 +1,18 @@
+// (Fix 1824, ours) The leaves of a tree where a weapon went through them: pushed along with it, then swinging out; the bunches
+// farther off tremble a little. world: a vertex of the leaves. Returns how far it moves (src/treehit.h works out the swing)
+vec3 treeShake(vec3 world) {
+  vec3 r = vec3(0.0);
+  for(int i = 0; i < 4; ++i) {
+    vec4 a = scene.treeAt[i];
+    if(a.w <= 0.0)
+      continue;
+    float d = distance(world, a.xyz) / a.w;
+    if(d < 2.5)
+      r += scene.treeBy[i].xyz * (0.85 * (1.0 - smoothstep(0.1, 1.0, d)) + 0.15 * (1.0 - smoothstep(1.0, 2.5, d)));
+    }
+  return r;
+  }
+
 // (Fix 1648, ours) The plants bent by those who walk through them (src/grassbend.h fills scene.bendAt / bendPos / bendDir).
 // Included after the block 'scene'. world: a vertex of the plant, already moved by the wind; root: the plant's own place.
 // Returns how far the vertex moves: turned about its root, so a blade keeps its length. The same in every pipeline (the

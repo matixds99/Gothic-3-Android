@@ -35,6 +35,9 @@ layout(binding = 2, std140) uniform Scene {
   vec4 bendInfo;
   vec4 bendPos[20];
   vec4 bendDir[20];
+  vec4 sea;
+  vec4 treeAt[4];    // (Fix 1824) the branches struck by a weapon (src/world.h)
+  vec4 treeBy[4];
   } scene;
 
 #include "grassbend.glsl"
@@ -82,6 +85,11 @@ void main() {
   gl_Position = push.mvp * vec4(p, 1.0);
   if(mode > 2.5 && mode < 3.5) {     // (Fix 1648) as in mesh_inst.vert; the clip space is linear: the move alone added
     vec3 b = grassBend(world, push.model[3].xyz);
+    world += b;
+    gl_Position += scene.viewProj * vec4(b, 0.0);
+    }
+  if(mode > 3.5 && mode < 4.5) {     // (Fix 1824) the branches struck
+    vec3 b = treeShake(world);
     world += b;
     gl_Position += scene.viewProj * vec4(b, 0.0);
     }

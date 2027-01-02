@@ -578,6 +578,7 @@ class Viewer final : public Tempest::Window {
     void                     scenDual(float dt);
     std::string              sameLogged;                 // (Fix 1652) the last line about choices that read the same
     std::string              partyLogged;                // (Fix 1649) the last line of the party's infos of a talk
+    float                    treeClock = 0;              // (Fix 1824)
     float                    grassClock = 0;             // (Fix 1648) the clock at the last bending of the grass
     uint64_t                 scriptReportSeq = 0;        // dbg::scriptSeq at the last report
     void                     talkNext();                 // the next line of the info, its commands; then the choices

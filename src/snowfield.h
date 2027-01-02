@@ -7,6 +7,7 @@
 #include "g3/mesh.h"
 
 #include <cstdint>
+#include <functional>
 #include <vector>
 
 namespace snow {
@@ -53,6 +54,12 @@ struct TileShape {
   float x0() const { return float(ix)*cell*float(kCells); }
   float z0() const { return float(iz)*cell*float(kCells); }
   };
+
+// (Fix 1823) A narrow gap between two pieces of the ground (the files have such cracks: the sky seen through them): the snow goes
+// over it. A column without ground, or with the ground far below, between two columns of snow opposite each other (35 cm each
+// way at most, about the same height) gets what lies between them. read: a column outside the square that was read - so two
+// tiles beside each other make the same of a gap at their edge. Returns how many columns; at: one of them
+int closeGaps(TileShape& t, const std::function<Column(float,float)>& read, float* at = nullptr);
 
 // the surface: a vertex has the normal 1 + how far it is pressed down long, its height over the ground in `blend`
 // (shader/mesh.vert). No triangles where no snow lies and over a step of the ground. Returns false: no snow in the tile

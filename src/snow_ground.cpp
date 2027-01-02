@@ -108,16 +108,25 @@ void World::readSnowTile(SnowTile& t, int ix, int iz, bool fine) {
   const int n = s.side();
   const bool  fresh = s.cols.size()!=size_t(n*n);
   bool        other = fresh;
+  const auto  was   = s.cols;
   s.cols.resize(size_t(n*n));
   t.atY = heroAt.y;
   t.holes = false;
   for(int z=0; z<n; ++z)
     for(int x=0; x<n; ++x) {
-      auto& c = s.cols[size_t(z*n+x)];
-      const auto now = snowColumn(s.x0()+float(x-s.border)*s.cell,s.z0()+float(z-s.border)*s.cell,heroAt.y+1500.f);
-      other = other || now.has!=c.has || now.open!=c.open || std::fabs(now.y-c.y)>0.2f || std::fabs(now.weight-c.weight)>0.01f;
-      c = now;
+      s.cols[size_t(z*n+x)] = snowColumn(s.x0()+float(x-s.border)*s.cell,s.z0()+float(z-s.border)*s.cell,heroAt.y+1500.f);
       }
+  // (Fix 1823) the narrow gaps of the ground (the sky was seen through them as a grey saw)
+  float gap[4] = {};
+  if(const int k = snow::closeGaps(s,[&](float x, float z) { return snowColumn(x,z,heroAt.y+1500.f); },gap); k>0 && onLog && fine && snowGapsLogged<12) {
+    ++snowGapsLogged;
+    onLog("snow: a gap of the ground " + std::to_string(int(gap[3])) + " cm wide at " + std::to_string(int(gap[0])) + "," + std::to_string(int(gap[1])) + "," +
+          std::to_string(int(gap[2])) + " (" + std::to_string(k) + " columns of 5 cm without ground), the snow goes over it (ours, Fix 1823)");
+    }
+  for(size_t i=0; i<s.cols.size() && !other; ++i) {
+    const auto& now = s.cols[i]; const auto& c = was[i];
+    other = now.has!=c.has || now.open!=c.open || std::fabs(now.y-c.y)>0.2f || std::fabs(now.weight-c.weight)>0.01f;
+    }
   for(auto& c:s.cols) t.holes = t.holes || !c.has;
   t.readAt = snowClock; t.gen = col.gen; t.dirty = t.dirty || other; t.read = true;
   }

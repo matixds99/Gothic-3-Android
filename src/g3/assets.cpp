@@ -1158,14 +1158,23 @@ bool g3::loadImage(const std::vector<uint8_t>& d, Image& out, int skipMips, uint
   if(std::memcmp(out.fourcc,"DXT1",4)!=0 && std::memcmp(out.fourcc,"DXT3",4)!=0 && std::memcmp(out.fourcc,"DXT5",4)!=0)
     return false;
 
-  // the stored size is floor(top level * 4/3): keep the mip levels that fully fit.
-  // They are stored from the smallest to the largest: the top level is the last one.
+  // the stored size is floor(top level * 4/3), a few bytes less than the file has: every level of 4 x 4 and less takes a whole
+  // block. (Fix 1821) Only the levels fitting in that size were taken, and as they are stored from the smallest to the
+  // largest, each of them was read two blocks too early: no level matched the next one (8 texels aside in every one of them,
+  // so 64 of the picture in the 4th), and the card mixed them - dull pictures, other places of an atlas in the distance
   uint32_t w = out.width, h = out.height, total = 0;
+  uint64_t whole = 0;
+  for(uint32_t a=w, b=h; ; a=std::max(1u,a/2), b=std::max(1u,b/2)) {
+    whole += uint64_t(std::max(1u,(a+3)/4))*std::max(1u,(b+3)/4)*block;
+    if(a==1 && b==1) break;
+    }
+  const uint64_t largest  = uint64_t(std::max(1u,(w+3)/4))*std::max(1u,(h+3)/4)*block;
+  const bool     allThere = size>largest && whole>size && data+whole+9<=d.size();      // (9: the end of the file after them)
   std::vector<uint32_t> levels;
   out.mips = 0;
   for(;;) {
     uint32_t lvl = std::max(1u,(w+3)/4)*std::max(1u,(h+3)/4)*block;
-    if(total+lvl>size)
+    if(total+lvl>size && !allThere)
       break;
     total += lvl;
     levels.push_back(lvl);

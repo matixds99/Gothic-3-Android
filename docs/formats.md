@@ -222,10 +222,12 @@ Z 1150 materiałów 651 to GENOMFLE (tablica napisów), 499 ma właściwości za
 GENOMFLE, ..., "G3IMG", u16 2, u16,
 u32 width, u32 height, 4 × u32,
 char[4] fourCC (DXT1/DXT3/DXT5), u32, u32 dataSize, u32,
-dane DXT z mipmapami (od największej), jak w DDS
+dane DXT z mipmapami (od najmniejszej, odwrotnie niż w DDS)
 ```
 
-`dataSize` = floor(rozmiar mipa 0 × 4/3). Normal mapy w DXT5 w układzie „DXT5nm”
+`dataSize` = floor(rozmiar mipa 0 × 4/3) – to mniej, niż jest w pliku (Fix 1821): poziomy 4×4, 2×2 i 1×1 zajmują po całym bloku, więc
+prawdziwy łańcuch (od 1×1) jest dłuższy o 14 bajtów (DXT1) albo 27 (DXT5) i kończy się 9 bajtów przed końcem pliku. Kto liczy początek od
+`dataSize`, czyta każdy poziom dwa bloki za wcześnie. Normal mapy w DXT5 w układzie „DXT5nm”
 (X w kanale alpha, Y w zielonym, Z do wyliczenia).
 
 ## `stringtable.ini`

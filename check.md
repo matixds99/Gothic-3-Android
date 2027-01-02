@@ -38,6 +38,10 @@ Zasady:
   (`caught` przy zwykłej grze to błąd do zgłoszenia, z miejscem).
 - Wyłączenia gry 1.01.2027 o 22:16 i 22:19: w logu z 22:19+ system podaje dwa razy `SIGNALED (2), status 11` (błąd pamięci), a strażnik awarii `between frames`. Miejsce nieznane. Potrzebny
   `Gothic3Android/Gothic3-log-poprzedni.txt` wysłany zaraz po takim wyłączeniu, przed następnym uruchomieniem więcej niż raz.
+- Fix 1821–1824 (kompiluje się; 1821 sprawdzone na plikach z próbek SNIEG, w grze nie sprawdzone): (1) wszystkie tekstury ostrzejsze i nie
+  „pływają” przy oddalaniu – twarze, pancerze, trawa, domy; czy gdzieś nie migoczą za mocno; (2) Kap Dun bez różowych wstęg; (3) miejsce
+  szarej „piły” w śniegu zakryte, log `snow: a gap of the ground N cm wide at x,y,z` (współrzędne potrzebne, żeby ustalić, czy dziura jest
+  też w plikach gry); (4) miecz przez gałęzie: ruch, sypiący się śnieg, dźwięk, log `branches: the weapon of …`.
 - Fix 1817–1819 (kompiluje się; shader obejrzany w podglądzie, ale tekstury skał i mapa plam były zastępcze, w grze nie sprawdzone):
   (1) trawa i ziemia mają z daleka duże, łagodne plamy i nie widać kafli; (2) skały i góry Myrtany – wyraźniejsze i zwykle ciemniejsze niż
   dotąd (druga skała z gry), czy nie za ciemne; (3) ostrość pod nogami; (4) mury i domy z mapą brudu – czy nic nie wygląda źle; (5) przełącznik

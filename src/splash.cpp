@@ -47,19 +47,26 @@ void World::setSplashLight(const float* rgb) {
   for(int i=0; i<3; ++i) splashLight[i] = std::clamp(rgb[i],0.f,1.f);
   }
 
+// the two pictures of the drops and of the spray, made once (also for what falls off the branches: src/treehit.cpp)
+void World::sprayTextures() {
+  if(splashSlot<0) {
+    splashTex = sprayTexture(device);
+    splashSlot = int(partTextures.size());
+    partTextures.push_back(&splashTex);
+    }
+  if(trailDotSlot<0) {
+    trailDot = trailMaskTexture(true);
+    trailDotSlot = int(partTextures.size());
+    partTextures.push_back(&trailDot);
+    }
+  }
+
 void World::waterSplash(const Float3& at, int kind, const std::string& why, float scale) {
   kind = std::clamp(kind,0,2);
   if(!splashReady) {
     splashReady = true;
     for(int k=0; k<3; ++k) splashSet[size_t(k)] = fx::makeSplash(fx::Splash(k));
-    splashTex = sprayTexture(device);
-    splashSlot = int(partTextures.size());
-    partTextures.push_back(&splashTex);
-    if(trailDotSlot<0) {
-      trailDot = trailMaskTexture(true);
-      trailDotSlot = int(partTextures.size());
-      partTextures.push_back(&trailDot);
-      }
+    sprayTextures();
     // the rings: the game's round waves of one who wades (the template eff_ani_wade_waves_01 spawns), a few at once
     if(effectMapState==0) loadEffectMap();
     if(auto e = effectMap.find("eff_ani_wade_waves_01"); e!=effectMap.end())

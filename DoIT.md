@@ -1131,6 +1131,9 @@ Spis sekcji: Walka: śmierć, ogłuszenie, ciosy, wartości · Statusy i ochrony
 - **[nasze]** Wygląd śniegu i przejść podłoży (Fix 1811, życzenie użytkownika – nie usuwać bez prośby): `snowLook`, `snowHeight`
   i postrzępiona granica w `shader/mesh.frag`; śnieg rozpoznawany po nazwie obrazu (`rules::snowPicture`). Wypukłości
   podłoży ×1,6 jak reszta świata w porcie (gra: 1).
+- **[nasze]** Gałęzie uderzone bronią (Fix 1824, życzenie użytkownika – nie usuwać bez prośby): `src/treehit.*`, `treeShake` w
+  `shader/grassbend.glsl`; wszystkie liczby nasze, dźwięk strzały w śniegu wybrany przez nas, dla liści szukana jest nazwa kroku w trawie.
+- **[nasze]** Śnieg nad szczelinami terenu (Fix 1823): `closeGaps`, do 35 cm w każdą stronę.
 - **[nasze]** Ziemia i skały „ulepszone” (Fix 1819, życzenie użytkownika – nie usuwać bez prośby): kafle w dwóch przesuniętych
   miejscach (`spotted`, pomysł I. Quileza), ziarno pod nogami (`grainOf`, `grainXY`: ok. 1,3 m na kafel, siła 0,55 i 0,45, zanik
   4,5–15 m); które tekstury, mówi `rules.h` `groundGrain` po nazwie. Z gry (Fix 1817–1818, zawsze): druga tekstura koloru i druga wypukłość.

@@ -241,6 +241,38 @@ bool groundRead() {
   return ok;
   }
 
+// (Fix 1821) a picture of 16 x 16 in DXT1: its levels from the smallest on, the size written floor( top * 4/3 ); every level must
+// come out whole, the largest first (its blocks are marked with the level and their number)
+bool levelsRead() {
+  std::vector<uint8_t> d;
+  for(char c:std::string("GENOMFLE")) d.push_back(uint8_t(c));
+  d.resize(38,uint8_t(0));
+  for(char c:std::string("G3IMG")) d.push_back(uint8_t(c));
+  d.resize(38+9,uint8_t(0));
+  append(d,uint32_t(16)); append(d,uint32_t(16));
+  d.resize(38+33,uint8_t(0));
+  for(char c:std::string("DXT1")) d.push_back(uint8_t(c));
+  d.resize(38+41,uint8_t(0));
+  append(d,uint32_t(16*8*4/3)); append(d,uint32_t(0));
+  for(int lvl=4; lvl>=0; --lvl) {
+    const int s = std::max(1,(16>>lvl)/4);
+    for(int b=0; b<s*s; ++b) for(int k=0; k<8; ++k) d.push_back(uint8_t(k==0 ? lvl+1 : k==2 ? b : 0));
+    }
+  d.insert(d.end(),9,uint8_t(0xEE));
+  g3::Image img;
+  if(!g3::loadImage(d,img) || img.mips!=5) { std::fprintf(stderr,"the levels of a picture: %u read, not 5\n",unsigned(img.mips)); return false; }
+  size_t at = 128;
+  for(int lvl=0; lvl<5; ++lvl) {
+    const int s = std::max(1,(16>>lvl)/4);
+    for(int b=0; b<s*s; ++b, at+=8)
+      if(at+8>img.dds.size() || img.dds[at]!=lvl+1 || img.dds[at+2]!=b) {
+        std::fprintf(stderr,"the level %d of a picture does not begin where it should (block %d)\n",lvl,b);
+        return false;
+        }
+    }
+  return true;
+  }
+
 // (Fix 1817, 1818) a rock: the colour ( Stone_02 * second ), each with its own scale, the relief lerp( A, B, 0.25 ). uvSet: the
 // set of texture coordinates the second picture is laid by (the proxy of its scale without a source of its own)
 bool rockRead(const char* second, uint32_t uvSet, bool twoReliefs) {
@@ -302,6 +334,23 @@ static bool snowRead() {
   if(w[mid].pos[1]>3.f || n[0]*n[0]+n[1]*n[1]+n[2]*n[2]<3.5f) return bad("the foot",w[mid].pos[1]);
   if(w[0].pos[1]!=v[0].pos[1]) return bad("the corner moved by a foot",w[0].pos[1]);
   // no snow under a roof from x = 80 on: under the ground there, lower and lower before it, nothing of it in the next tile
+  // (Fix 1823) a crack of 30 cm in the ground: the snow goes over it, the same in both tiles of an edge; one of 90 cm stays
+  for(float wide:{30.f,90.f}) {
+    auto crack = [wide](float cx, snow::Column& c) { if(std::fabs(cx-snow::kFine*float(snow::kCells))<wide*0.5f) c = snow::Column{}; };
+    auto read = [&](float cx, float) { snow::Column c; c.has = c.open = true; c.weight = 1; crack(cx,c); return c; };
+    auto t0 = tile(0,crack), t1 = tile(1,crack);
+    const int n0 = snow::closeGaps(t0,read), n1 = snow::closeGaps(t1,read);
+    std::vector<g3::Vertex> a, b;
+    std::vector<uint32_t>   ia, ib;
+    if(!snow::build(t0,{},a,ia) || !snow::build(t1,{},b,ib)) return bad("no snow beside a crack",wide);
+    const size_t whole = size_t(snow::kCells*snow::kCells*6);
+    if(wide<50.f) {
+      if(n0==0 || n1==0 || ia.size()!=whole || ib.size()!=whole) return bad("a crack not closed",float(ia.size()));
+      for(int z=0; z<N; ++z)
+        if(std::fabs(a[size_t(z*N+N-1)].pos[1]-b[size_t(z*N)].pos[1])>0.01f) return bad("a step over a crack between two tiles",a[size_t(z*N+N-1)].pos[1]-b[size_t(z*N)].pos[1]);
+      }
+    else if(n0!=0 || ia.size()==whole) return bad("a wide hole closed",float(n0));
+    }
   auto roof = [](float x, snow::Column& c) { c.open = x<80.f; };
   if(!snow::build(tile(0,roof),{},v,i)) return bad("no field beside a roof",0);
   const float a = v[size_t(M*N+4)].pos[1], b = v[size_t(M*N+M-3)].pos[1], c = v[size_t(M*N+M+1)].pos[1];
@@ -321,6 +370,7 @@ static bool snowRead() {
 
 int main() {
   if(!groundRead()) return 1;
+  if(!levelsRead()) return 1;
   // (Fix 1817, 1818) two rocks, a detail map, the second set of coordinates
   if(!rockRead("G3_Nature_Wall_Stone_03_Diffuse_01.tga",0,true) || !rockRead("G3_Misc_Detailmap_01_Diffuse_01.tga",0,false) ||
      !rockRead("G3_Architecture_DirtMap_02_Diffuse_02.tga",1,false)) return 1;

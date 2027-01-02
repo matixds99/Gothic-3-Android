@@ -3,6 +3,7 @@
 // dying on the ground, their quads and batches. Prints what happened; exit 1 on failure.
 #include "particles.h"
 #include "splash.h"
+#include "treehit.h"
 
 #include <algorithm>
 #include <cmath>
@@ -156,6 +157,21 @@ int main() {
     expect(run([](float t) { return std::max(-20.f,60.f-50.f*t); },3.f)==0,"Fix 1683: one who goes in slowly does not");
     expect(run([](float) { return -20.f; },3.f)==0,"Fix 1683: one who lies there does not");
     expect(run([](float t) { return 20.f*std::sin(t*12.f); },3.f)==0,"Fix 1683: one on the waves of his own swimming does not");
+  }
+  // (Fix 1824) a weapon through the branches
+  {
+    const float a[3] = {0,100,0}, b[3] = {100,100,0}, in[3] = {60,120,10}, out[3] = {60,190,0};
+    float at[3];
+    expect(treehit::through(a,b,in,50.f,at) && std::fabs(at[0]-60.f)<0.1f && std::fabs(at[1]-100.f)<0.1f,"Fix 1824: the blade goes through a bunch of leaves");
+    expect(!treehit::through(a,b,out,50.f,at),"Fix 1824: a bunch over the blade is not struck");
+    float most = 0, least = 0;
+    for(float t=0; t<treehit::kLife; t+=0.01f) { most = std::max(most,treehit::swing(t)); least = std::min(least,treehit::swing(t)); }
+    expect(most>0.95f && most<=1.f && least<-0.2f && least>-0.9f && treehit::swing(treehit::kLife)==0.f,"Fix 1824: the leaves swing out and back and come to rest");
+    treehit::Shakes s;
+    for(int i=0; i<6; ++i) { s.add({float(i),0,0,100,10,0,0,0}); s.update(0.1f); }
+    expect(s.size()==treehit::kMax,"Fix 1824: the oldest give their places to the new ones");
+    s.update(treehit::kLife);
+    expect(s.size()==0,"Fix 1824: over after its time");
   }
   // (Fix 1681) the splash of the water: its emitters start (one without a texture name does not), the drops go up about as
   // high as meant and are back in the water, all of it is gone after a few seconds; a dive is more than a step

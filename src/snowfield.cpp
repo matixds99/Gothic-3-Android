@@ -45,6 +45,58 @@ float pressed(const Press& p, float x, float z, float& lip) {
   return k*p.deep;
   }
 
+int closeGaps(TileShape& t, const std::function<Column(float,float)>& read, float* at) {
+  const int S = t.side(), R = std::max(1,int(35.f/t.cell+0.01f));
+  if(t.cols.size()!=size_t(S*S)) return 0;
+  const std::vector<Column> was = t.cols;
+  auto snowy = [](const Column& c) { return c.has && c.open && c.weight>0.05f; };
+  // the nearest snow from (x, z) one way: how many columns away, 0 none; far: also outside the square
+  auto find = [&](int x, int z, int dx, int dz, bool far, Column& c) {
+    for(int k=1; k<=R; ++k) {
+      const int px = x+dx*k, pz = z+dz*k;
+      const bool in = px>=0 && pz>=0 && px<S && pz<S;
+      if(!in && !far) return 0;
+      c = in ? was[size_t(pz*S+px)] : read(t.x0()+float(px-t.border)*t.cell,t.z0()+float(pz-t.border)*t.cell);
+      if(snowy(c)) return k;
+      }
+    return 0;
+    };
+  int n = 0;
+  for(int z=0; z<S; ++z)
+    for(int x=0; x<S; ++x) {
+      const auto& c = was[size_t(z*S+x)];
+      if(snowy(c) || (c.has && c.weight>0.05f)) continue;
+      static constexpr int dir[4][2] = {{1,0},{0,1},{1,1},{1,-1}};
+      float best = 1e9f;
+      for(auto& d:dir) {
+        // the nearest snow on each side (the columns outside are read only for a place that may be a gap)
+        Column a, b;
+        int ka = find(x,z,-d[0],-d[1],false,a), kb = find(x,z,d[0],d[1],false,b);
+        if((ka==0 && kb==0) || (c.has && c.y>(ka>0 ? a.y : b.y)-15.f)) continue;
+        if(ka==0) ka = find(x,z,-d[0],-d[1],true,a);
+        if(kb==0) kb = find(x,z,d[0],d[1],true,b);
+        if(ka==0 || kb==0) continue;
+        const float wide = float(ka+kb)*t.cell*(d[0]!=0 && d[1]!=0 ? 1.41421f : 1.f);
+        if(wide>=best || std::fabs(a.y-b.y)>wide*0.8f) continue;
+        const float w = float(ka)/float(ka+kb), y = a.y+(b.y-a.y)*w;
+        if(c.has && c.y>y-25.f) continue;                 // (a stone, a plank, a hollow: no gap)
+        best = wide;
+        Column m = a;
+        m.y = y;
+        for(int k=0; k<3; ++k) m.n[k] = a.n[k]+(b.n[k]-a.n[k])*w;
+        if(std::fabs(a.uv[0]-b.uv[0])+std::fabs(a.uv[1]-b.uv[1])<1.f)
+          for(int k=0; k<2; ++k) m.uv[k] = a.uv[k]+(b.uv[k]-a.uv[k])*w;
+        m.ao = a.ao+(b.ao-a.ao)*w; m.weight = a.weight+(b.weight-a.weight)*w;
+        t.cols[size_t(z*S+x)] = m;
+        }
+      if(best<1e8f) {
+        if(at!=nullptr && n==0) { at[0] = t.x0()+float(x-t.border)*t.cell; at[1] = t.cols[size_t(z*S+x)].y; at[2] = t.z0()+float(z-t.border)*t.cell; at[3] = best; }
+        ++n;
+        }
+      }
+  return n;
+  }
+
 bool build(const TileShape& t, const std::vector<Press>& presses, std::vector<g3::Vertex>& out, std::vector<uint32_t>& idx) {
   out.clear(); idx.clear();
   const int S = t.side(), B = t.border;

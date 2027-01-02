@@ -10,6 +10,8 @@ Zasady:
 ## Zgłoszenia z gry (otwarte)
 
 - Ulepszenia grafiki (życzenie użytkownika „jak na 2027”; śnieg i przejścia podłoży gotowe: Fix 1808–1813). ~~Mapa detali podłoży, druga mapa wypukłości gór Nordmaru, ukrycie powtórzeń tekstur na dużych polach, skały~~ (Fix 1817–1819). Dalej: ładniejsza trawa i drzewa, mury (głębia `eCTexCoordSrcBumpOffset`, niżej), śnieg leżący na dachach i drzewach w czasie opadów.
+- Szczeliny w terenie (Fix 1823): zakrywa je tylko gruby śnieg do 23 m od bohatera. Poza śniegiem i w kolizji zostają; nie wiadomo, czy są w plikach gry, czy gubi je port (czeka na współrzędne z logu).
+- Gałęzie (Fix 1824): strzały, czary i przechodzące postacie ich nie ruszają; cień się nie rusza; gałązki bez liści (drewno) stoją; śnieg z gałęzi nie ubywa.
 - Mury: gra przesuwa teksturę według wysokości i kierunku patrzenia (`eCTexCoordSrcBumpOffset`, `Engine.dll` 0x1025b090; właściwość `OffsetAmount` s: stałe s, 0x1048849c − s i obie × 0x10488550; wysokość z kanału źródła koloru, `XFX_TANGENTSPACE_EYE`), np. `G3_Architecture_Wall_Stone_09_B`. Port rysuje je płasko.
 - Druga tekstura koloru kładziona po drugim zestawie współrzędnych siatki (Fix 1817): port ma w wierzchołku jeden zestaw, więc jej nie rysuje (log: `by the second texture coordinates`).
 - Gruby śnieg (Fix 1815–1816): powyżej 23 m zostaje płaski obrazek; ścieżki nie są w zapisie gry i nie zasypuje ich padający śnieg; nogi i broń bohatera nie zostawiają bruzdy między krokami; lądowanie po skoku i przewrót nie wgniatają śniegu.

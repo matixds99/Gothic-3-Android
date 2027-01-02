@@ -45,6 +45,7 @@
 #include "exitfield.h"
 #include "g3/rules.h"
 #include "grassbend.h"
+#include "treehit.h"
 #include "snowfield.h"
 
 // Per frame data of shader/mesh.frag (binding 2)
@@ -96,6 +97,10 @@ struct SceneUbo {
   // (Fix 1673, ours) the sea of shader/water.frag: x how high its waves are (cm, kSeaWaves), yz the hero, w 1 = he swims
   // (no waves round him: he swims at the height of the sheet of the game)
   float sea[4];
+  // (Fix 1824, ours) the branches struck by a weapon (src/treehit.cpp, shader/grassbend.glsl treeShake): where and how far it
+  // reaches; how far the leaves there are moved now (cm), w unused
+  float treeAt[treehit::kMax][4];
+  float treeBy[treehit::kMax][4];
   };
 constexpr float kSeaWaves = 130.f;
 
@@ -1270,6 +1275,7 @@ class World {
     // (Fix 1683) the surface of a water a thing that goes from a down to b passes, at least deep cm over the floor
     bool waterPassed(const Float3& a, const Float3& b, float deep, Float3& at) const;
     void setSplashLight(const float* rgb);
+    void sprayTextures();
     // rain and snow (src/precipitation.h, Fix 511): the world's eCPrecipitation_PS, given the values of the weather
     // state whose blend is over 0.5 (factor (blend-0.5)*2; nullptr: none), moved round the camera
     void setPrecipitation(const g3::WeatherStates* s, float factor, bool clear = false);
@@ -1659,6 +1665,10 @@ class World {
       Float3                              center;
       float                             radius = 0;
       float                             top = 0;   // highest point (model space)
+      // (Fix 1824) a tree: the middles of its bunches of leaves and half their size; the colour of its leaves; snow on them
+      std::vector<std::array<float,4>>  leafCards;
+      float                             leafColor[3] = {0.25f,0.3f,0.12f};
+      bool                              snowyTree = false;
       std::vector<Float3>               torchTips; // (Fix 1339) the tips of the torches modelled into it (model space)
       std::vector<Float3>               cpuPos;    // collision: positions and the indices of the solid parts
       std::vector<uint32_t>             solidIdx;
@@ -1727,7 +1737,7 @@ class World {
     std::map<std::string,int> switchCounts;
     std::unique_ptr<GpuMesh>  makeTree(const std::string& sptName);
     // leaf atlas of SpeedTree: the texture and the rectangles (uv) of its leaf clusters
-    struct LeafAtlas { const Tempest::Texture2d* tex = nullptr; std::vector<std::array<float,4>> clusters; };
+    struct LeafAtlas { const Tempest::Texture2d* tex = nullptr; std::vector<std::array<float,4>> clusters; float color[3] = {0.25f,0.3f,0.12f}; };
     const LeafAtlas&          leafAtlas(const std::string& name);
     std::unordered_map<std::string, LeafAtlas> atlases;
     Tempest::Texture2d        bark, leaves, cloth, skin;
@@ -3241,8 +3251,19 @@ class World {
     std::unordered_map<std::string,std::unique_ptr<g3::DecalTemplate>> vfxDecals;   // by GUID (null: none)
     std::unordered_map<std::string,int> decalSlots;
     Float3                            effectUp; bool effectUpOk = false;   // the up of the effect's entity (a surface touched)
-    struct BladeTouch { bool touched = false, had = false, seen = false, raising = false; float t = 0; Float3 tip; };
+    struct BladeTouch { bool touched = false, had = false, seen = false, raising = false; float t = 0; Float3 tip; std::vector<uint64_t> trees; };
     std::unordered_map<uint32_t,BladeTouch> bladeTouches;        // fighter id * 2 + hand
+    // (Fix 1824, ours - asked for) the branches of the trees struck by the weapons (src/treehit.cpp)
+    struct NearTree { const GpuMesh* mesh = nullptr; Mat4 model; Float3 center; float radius = 0; uint64_t id = 0; };
+    std::vector<NearTree>             nearTrees;          // those round the hero, looked up anew twice a second while somebody strikes
+    float                             nearTreesAt = -1.f;
+    treehit::Shakes                   treeShakes;
+    g3::ParticleTemplate              treeFall[2][2];     // leaves / snow; the bits, the cloud
+    bool                              treeFallReady = false;
+    std::unordered_set<std::string>   treeHitLogged;
+    void                              bladeThroughTrees(BladeTouch& bt, const Float3& a, const Float3& b, const Float3& tipWas, const Float3& owner,
+                                                        bool hero, const std::string& who);
+    void                              branchesFall(const GpuMesh& tree, const Float3& at, float size);
     std::unordered_set<std::string>   bladeTouchLogged;
     std::unordered_set<std::string>   enjoyLogged;        // (Fix 1641) a thing with its motions once, not each person
     const g3::DecalTemplate*          decalTemplate(const std::string& guid, int& texSlot);
@@ -3298,7 +3319,7 @@ class World {
     uint64_t                          snowFrame = 0;
     double                            snowClock = 0, snowSaid = -1;
     float                             snowThingsIn = 0;
-    int                               snowLogged = 0;
+    int                               snowLogged = 0, snowGapsLogged = 0;
     snow::Column                      snowColumn(float x, float z, float yMax) const;
     float                             snowDeepAt(const Float3& at, float feetY) const;
     void                              pressSnow(snow::Press p, bool once);
@@ -4042,6 +4063,7 @@ class World {
     size_t                            grassLogged = 0;
   public:
     void                              grassBend(SceneUbo& s, float dt, const Float3& hero, bool on);
+    void                              treeShake(SceneUbo& s, float dt);     // (Fix 1824)
   private:
     float                             personRadius(const Npc& n) const;   // how much room a body takes (cm)
     // a way between two points over the ground around the hero (A* on a grid of 75 cm, walls from the collision,

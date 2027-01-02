@@ -33,6 +33,8 @@ layout(binding = 2, std140) uniform Scene {
   vec4 bendPos[20];
   vec4 bendDir[20];
   vec4 sea;          // (Fix 1673) x: how high the waves of the sea are (cm), yz: the hero, w: 1 = he swims (src/world.h)
+  vec4 treeAt[4];    // (Fix 1824) the branches struck by a weapon (src/world.h)
+  vec4 treeBy[4];
   } scene;
 layout(binding = 3) uniform sampler2D shadowMap;
 

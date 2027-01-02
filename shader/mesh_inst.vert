@@ -40,6 +40,9 @@ layout(binding = 2, std140) uniform Scene {
   vec4 bendInfo;
   vec4 bendPos[20];
   vec4 bendDir[20];
+  vec4 sea;
+  vec4 treeAt[4];    // (Fix 1824) the branches struck by a weapon (src/world.h)
+  vec4 treeBy[4];
   } scene;
 
 #include "grassbend.glsl"
@@ -98,6 +101,8 @@ void main() {
   vec4 world  = M * vec4(p, 1.0);
   if(mode > 2.5 && mode < 3.5)       // (Fix 1648) those who walk through it press the grass aside
     world.xyz += grassBend(world.xyz, M[3].xyz);
+  if(mode > 3.5 && mode < 4.5)       // (Fix 1824) the branches struck by a weapon
+    world.xyz += treeShake(world.xyz);
   gl_Position = scene.viewProj * vec4(world.xyz, 1.0);
   outNormal   = mat3(M) * inNormal;
   outUV       = inUV * push.model[2][3];
