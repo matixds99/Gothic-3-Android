@@ -2962,7 +2962,7 @@ void World::drawParticles(Encoder<CommandBuffer>& enc, const RenderPipeline (&ps
   const bool ribbons = trailRibbonSlot>=0 && std::any_of(projectiles.begin(),projectiles.end(),
                                                          [](const Projectile& p) { return p.trailCount>0 && !p.stuck; });
   const bool blades = weaponTrailsShown();   // (Fix 1442)
-  if(particles.size()==0 && !rain && !ribbons && !blades && decals.empty() && prints.empty() && sandPuffs.empty())
+  if(particles.size()==0 && !rain && !ribbons && !blades && decals.empty() && prints.empty() && sandPuffs.empty() && lightning.empty())
     return;
   particles.build({camPos.x,camPos.y,camPos.z},partVerts,partBatches);
   // (Fix 1633) the marks first: on the surfaces, under the particles
@@ -2978,6 +2978,7 @@ void World::drawParticles(Encoder<CommandBuffer>& enc, const RenderPipeline (&ps
       partMarks = db.size();
       }
     }
+  appendLightning(camPos,partVerts,partBatches);       // (Fix 1844) far behind everything
   appendSandWind(camPos,partVerts,partBatches);        // (Fix 1838)
   if(rain) {
     // after the effects, blended (CreateShader: BlendMode 2, no lighting)
@@ -2993,7 +2994,7 @@ void World::drawParticles(Encoder<CommandBuffer>& enc, const RenderPipeline (&ps
   if(partVerts.empty())
     return;
   // One buffer per frame in flight, sized for the effects, rain and projectile ribbons.
-  const size_t most = (fx::Particles::kMax+kTrailQuads+kWeaponTrailQuads+size_t(std::max(0,precip.setupOf().maxParticles))+size_t(std::max(0,precipFar.setupOf().maxParticles)))*6+kDecalVerts+kPrintVerts+kSandPuffs*6;
+  const size_t most = (fx::Particles::kMax+kTrailQuads+kWeaponTrailQuads+size_t(std::max(0,precip.setupOf().maxParticles))+size_t(std::max(0,precipFar.setupOf().maxParticles)))*6+kDecalVerts+kPrintVerts+kSandPuffs*6+kLightningVerts;
   if(buf.size()<most)
     buf = device.vbo(Tempest::BufferHeap::Upload,std::vector<g3::Vertex>(most));
   buf.update(partVerts.data(),0,std::min(partVerts.size(),buf.size())*sizeof(g3::Vertex));

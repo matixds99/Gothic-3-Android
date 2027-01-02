@@ -40,7 +40,7 @@ const ConCommand kCommands[] = {
   {"goto",   "<postać|miasto|obiekt|x z|x y z>", "przeniesienie bohatera (z ekranem wczytywania)"},
   {"pos",    "",                      "gdzie stoi bohater"},
   {"time",   "<godzina>",             "ustawia porę dnia (0-24)"},
-  {"weather", "[stan]",              "pogoda teraz; z nazwą stanu z pliku gry (np. snowy, snowstorm, rainy, sunny) od razu ta (Fix 1813)"},
+  {"weather", "[stan]",              "pogoda teraz; z nazwą stanu z pliku gry (np. snowy, snowstorm, rainy, sunny) od razu ta (Fix 1813); burza - deszcz z piorunami (Fix 1844)"},
   {"give",   "<przedmiot> [ile]",     "daje przedmiot (It_...), ujemne zabiera; AdanosArt albo nazwa zadania: jego przedmioty; rude: przedmioty rozmów pieca"},
   {"xp",     "<ile>",                 "doświadczenie"},
   {"heal",   "",                      "pełne życie, mana i wytrzymałość"},
@@ -245,11 +245,21 @@ void Viewer::conExec(const std::string& line) {
       const g3::WeatherStates* st = nullptr;
       for(auto& p:e->probabilities)
         if(st==nullptr && lower(p.states).find(lower(arg(1)))!=std::string::npos) st = weatherLib->find(p.states);
+      // (Fix 1844, ours) "burza" ("thunder"): the rain of the game with our lightning, in any land
+      const bool storm = lower(arg(1)).starts_with("burz") || lower(arg(1)).starts_with("thunder");
+      thunderForced = -1;
+      if(storm) {
+        st = nullptr;
+        for(auto& p:e->probabilities) if(const auto* q = weatherLib->find(p.states); st==nullptr && q!=nullptr && q->isRain()) st = q;
+        for(auto& q:weatherLib->states) if(st==nullptr && q.isRain()) st = &q;
+        if(st!=nullptr) thunderForced = double(gameDay)+double(hour)/24.0+2.0/24.0;
+        if(!settings.rain) conPrint("weather: opcja Deszcz jest wyłączona - włącz ją, inaczej burzy nie będzie",3);
+        }
       if(st==nullptr) conPrint("weather: w krainie " + e->name + " nie ma stanu '" + arg(1) + "'",3);
       else {
         weatherSeq.current = weatherSeq.next = st;
         weatherSeq.start = double(gameDay)+double(hour)/24.0; weatherSeq.duration = 2.f/24.f; weatherSeq.blend = 0.f;
-        conPrint("pogoda: " + st->name + " (2 godziny gry)",2);
+        conPrint("pogoda: " + st->name + (storm ? " z burzą" : "") + " (2 godziny gry)",2);
         }
       }
     }

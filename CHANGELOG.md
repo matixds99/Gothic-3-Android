@@ -12,6 +12,13 @@
 9. Ogień i światła nocą, dźwięki świata, kroki bohatera
 
 ## Historia
+- Fix 1846: w czasie burzy także w dzień jest ciemno: niebo, chmury i dal nie są jaśniejsze niż burzowe (nocą bez zmian), słońce i światło słabsze.
+  Bliski piorun na mgnienie zalewa niebo i ziemię białym światłem, daleki tylko je rozjaśnia (życzenie użytkownika, nasze).
+- Fix 1845: grzmoty (życzenie użytkownika, nasze). Grzmot dochodzi po czasie zależnym od odległości pioruna (340 m/s), z jego strony; bliski trzaska,
+  daleki dudni. Port szuka w plikach gry dźwięku o nazwie z „thunder”; gdy go nie ma, sam wylicza sześć grzmotów z kształtu pioruna (`src/thunder.cpp`).
+- Fix 1844: burza z piorunami (życzenie użytkownika, nasze – gra ma tylko deszcz). Cztery na dziesięć deszczowych dni to burza: ciemniejsze chmury,
+  pioruny z odgałęzieniami albo błyski w samych chmurach, a błysk rozjaśnia niebo, dal i ziemię, z cieniami. Tylko przy włączonej opcji deszczu.
+  Próba w każdej krainie: konsola `weather burza`.
 - Fix 1843: pył nad grzbietami wydm i ziarna piasku w powietrzu były żółtawe na tle nieba, a piasek pod nimi pomarańczowy; kolor pyłu policzony
   z koloru piasku na nagraniu użytkownika (nasze, jak cały wiatr z piaskiem).
 - Fix 1842: burza piaskowa (życzenie użytkownika, nasze). Stan pogody `Sandstormy(Varant)` gry dawał u nas tylko mocniejszy wiatr; teraz niebo, słońce

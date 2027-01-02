@@ -81,6 +81,10 @@ class Ambience {
     // the loop of the weather state now (eCWeatherStates LoopSample: rain, the wind of Nordmar and Varant) at the
     // volume eCWeatherAdmin::Process gives it ((blend-0.5)*2 x LoopVolume); "" or 0: silent
     void weatherLoop(const std::string& file, float volume);
+    // (Fix 1845, ours) the thunder: a sound of the game's files named for it if there is one, else made by the port (src/thunder.h).
+    // prepare: made on a thread when a storm begins. Returns what was played ("" not ready yet)
+    void prepareThunder();
+    std::string thunder(float km, const float at[3], float volume);
     // (Fix 1318) the volumes of the options (0..1): the music of exploring and fighting, the sounds of the world
     // (backgrounds, birds, weather, fire), the steps
     void setGains(float music, float ambient, float effects) { gainMusic = music; gainAmbient = ambient; gainEffects = effects; }
@@ -130,6 +134,9 @@ class Ambience {
     float                                              emitterStagger = 0, emitterLogT = 0;
     const std::string&                                 emitterFile(const std::string& sound);
     std::vector<std::string>  birds, nightBirds;
+    std::vector<std::string>  thunderFiles;            // (Fix 1845)
+    static constexpr float    kThunderKm[6] = {0.4f,0.6f,1.2f,1.8f,3.2f,4.2f};
+    int                       thunderLast = -1;
     std::unordered_map<std::string,std::vector<std::string>> steps;   // "walk_left_grass" -> files
     float                     nextCall = 3;
     bool                      left = false;

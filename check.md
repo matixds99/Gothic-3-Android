@@ -38,9 +38,15 @@ Zasady:
   (`caught` przy zwykłej grze to błąd do zgłoszenia, z miejscem).
 - Wyłączenia gry 1.01.2027 o 22:16 i 22:19: w logu z 22:19+ system podaje dwa razy `SIGNALED (2), status 11` (błąd pamięci), a strażnik awarii `between frames`. Miejsce nieznane. Potrzebny
   `Gothic3Android/Gothic3-log-poprzedni.txt` wysłany zaraz po takim wyłączeniu, przed następnym uruchomieniem więcej niż raz.
+- Fix 1846 (kompiluje się, w grze nie sprawdzone; obejrzane na podglądzie nieba): `weather burza` w dzień – ciemne chmury i dal, biały błysk bliskiego pioruna, a potem
+  widać samego pioruna; czy błysk nie jest za mocny nocą.
+- Fix 1844–1845 (kompiluje się, w grze nie sprawdzone): burza z piorunami, konsola `weather burza` (2 godziny gry; opcja Deszcz włączona). (1) pioruny stoją za
+  górami i domami, nie przed nimi, a ich dół nie wisi w powietrzu; (2) błysk rozjaśnia świat na ułamek sekundy, nie razi, po otwarciu menu nie zostaje;
+  (3) grzmot po błysku, później przy dalekim; głośność przy deszczu i muzyce; (4) czy brzmi jak grzmot na głośniku telefonu. Log: `thunderstorm (ours, Fix
+  1844): begins…`, `thunderstorm: a bolt … km away …`, `thunder (Fix 1845): …` – tu widać, czy gra ma własny dźwięk.
 - Fix 1843 (kompiluje się, w grze nie sprawdzone): pył schodzący z grzbietu wydmy ma kolor piasku, nie żółty.
 - Fix 1839–1842 (film i log 2.01: punkt 1 działa – 369 stref, pustynia włączona, daleko bez żółtej plamy, muzyka z miejsca; punkt 2 – równe 45 kl./s przy limicie
-  45; falowanie powietrza włączone, na filmie (18:20, niskie słońce) niewidoczne; burzy i piasku przy murach z bliska jeszcze nie widziano): pustynia dalej.
+  45; falowanie powietrza włączone, na filmie (18:20, niskie słońce) niewidoczne; burza piaskowa na filmie 358364 działa i wygląda dobrze; piasku przy murach z bliska jeszcze nie oceniono): pustynia dalej.
   (1) żółta plama: odejść 200–300 m od Al Shedim w wydmy – daleki piasek z cieniem, muzyka Varantu, bez żółtej mgły; granica Varantu i Myrtany bez
   nagłego skoku kolorów; miasta mają nadal swoją pogodę. Log: `weather zones of the whole world (… Fix 1839): N`, `weather: land environment Varant`,
   `desert (ours…)` bez `off` na otwartej pustyni. Pierwszy start czyta strefy raz (`cache-strefy.txt`); (2) płynność: efekty pustyni działają teraz w

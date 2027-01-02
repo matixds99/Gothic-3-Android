@@ -1147,6 +1147,9 @@ Spis sekcji: Walka: śmierć, ogłuszenie, ciosy, wartości · Statusy i ochrony
   Ciąg dalszy (Fix 1840–1842, też życzenie użytkownika): piasek przy murach (`src/sanddrift.cpp`: do 42 cm, do 175 cm od ściany, siatka 20 cm, zasięg 24 m;
   za ścianę uchodzi stromy trójkąt kolizji sięgający 30 cm nad piasek), drżenie powietrza i miraż (`shader/post.frag`), burza piaskowa (kolor pyłu, widoczność
   25–45 m, ławice w `withFog`, chmury w `src/sandwind.cpp`) – kształt, kolory i liczby nasze; z gry jest tylko to, kiedy trwa stan `Sandstormy`.
+- **[nasze]** Burza z piorunami (Fix 1844–1846, życzenie użytkownika – nie usuwać bez prośby): `src/thunder.cpp` (kiedy, kształt, dźwięk), `src/lightning.cpp`
+  (rysowanie), `Viewer::updateThunder`. Gra nie ma jej wcale (stany pogody z deszczem: tylko `Rainy`; w Engine.dll i Game.dll nic o piorunach w pogodzie).
+  Nasze są wszystkie liczby: 40% dni z deszczem (doba od 6 do 6), 0,35–4,5 km, co 4,5–26 s, błysk 2–3 razy, grzmot 7–10 s. Piorun nikogo nie rani.
 - **[nasze]** Ziemia i skały „ulepszone” (Fix 1819, życzenie użytkownika – nie usuwać bez prośby): kafle w dwóch przesuniętych
   miejscach (`spotted`, pomysł I. Quileza), ziarno pod nogami (`grainOf`, `grainXY`: ok. 1,3 m na kafel, siła 0,55 i 0,45, zanik
   4,5–15 m); które tekstury, mówi `rules.h` `groundGrain` po nazwie. Z gry (Fix 1817–1818, zawsze): druga tekstura koloru i druga wypukłość.

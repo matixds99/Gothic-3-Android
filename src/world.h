@@ -40,6 +40,7 @@
 #include "combat/body_shape.h"
 #include "particles.h"
 #include "splash.h"
+#include "thunder.h"
 #include "precipitation.h"
 #include "g3/navmap.h"
 #include "exitfield.h"
@@ -1289,6 +1290,8 @@ class World {
     // state whose blend is over 0.5 (factor (blend-0.5)*2; nullptr: none), moved round the camera
     void setPrecipitation(const g3::WeatherStates* s, float factor, bool clear = false);
     void updatePrecipitation(float dt, const Float3& cam);
+    void setLightning(const std::vector<thunder::Strike>& s, float far) { lightning = s; lightningFar = far; }      // (Fix 1844)
+    float lightningFar = 100000.f;
     // (Fix 1836-1838, ours) the desert (src/sandwind.cpp): how much of the weather here is Varant's (0: off), its sandstorm, the
     // way to the sun, the colour of sand in this light on the screen. Gives the wind over the sand (SceneUbo feedback w)
     float setDesert(float desert, float storm, const Float3& sun, const float* light, float clock);
@@ -3309,6 +3312,12 @@ class World {
     struct SandPuff { Float3 pos, vel; float age = 0, life = 1, size0 = 0, size1 = 0, alpha = 0, ground = 0, lift = 0, turn = 0; uint8_t kind = 0; };
     struct SandCrest { Float3 at; float age = 0; };
     static constexpr size_t           kSandPuffs = 300;
+    // (Fix 1844, ours) the lightning of a thunderstorm (src/lightning.cpp, src/thunder.h)
+    static constexpr size_t           kLightningVerts = 9000;
+    std::vector<thunder::Strike>      lightning;
+    Tempest::Texture2d                lightningTex;
+    int                               lightningSlot = -1;
+    void                              appendLightning(const Float3& eye, std::vector<g3::Vertex>& out, std::vector<fx::Particles::Batch>& batches);
     float                             sandStorm = 0;           // (Fix 1842)
     std::vector<SandPuff>             sandPuffs;
     std::vector<SandCrest>            sandCrests;

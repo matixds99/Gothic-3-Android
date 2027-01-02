@@ -198,6 +198,7 @@ class Viewer final : public Tempest::Window {
       float  shadowDensity = 0.65f;                  // how much of the sun the shadow takes (the port's 0.65 without weather)
       float  sunFade = 1;                            // the fade of the light at the horizon (eCWeatherAdmin::Process)
       float  day = 1;
+      float  flash[3] = {};                          // (Fix 1844) the part of sunColor that is the lightning's
       };
     Light                    lighting() const;
     // (Fix 1842) the sandstorm of the weather, 0..1, as far as the port draws it (the option "Ziemia i skały")
@@ -213,6 +214,13 @@ class Viewer final : public Tempest::Window {
     bool                     weatherTried = false, weatherOn = false;
     int                      weatherLoggedHour = -1;
     float                    fogNow[2] = {};   // (Fix 1168) the fog drawn: start, end (cm, after the far plane)
+    // (Fix 1844-1845, ours) some of the rains are thunderstorms (src/thunder.h)
+    thunder::Storm           thunderstorm;
+    float                    weatherRain = 0, flashNow = 0;      // how much of it rains now (with the option "Deszcz"), the lightning
+    double                   thunderForced = -1;                 // (the console) a storm until this time of the game
+    int                      thunderLogged = 0;
+    bool                     thunderOn = false;
+    void                     updateThunder(float dt);
     float                    weatherDesert = 0, weatherStorm = 0;   // (Fix 1836) how much of it is Varant's, its sandstorm
     std::string              weatherLandWas;                          // (Fix 1839) the land last known, where
     Float3                   weatherLandAt{1e9f,0,0}, weatherDesertAt{1e9f,0,0};

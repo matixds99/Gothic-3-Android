@@ -1,4 +1,5 @@
 #include "ambience.h"
+#include "thunder.h"
 
 #include "g3/pak.h"
 
@@ -186,6 +187,44 @@ void Ambience::weatherLoop(const std::string& file, float volume) {
     weather.file    = f;
     }
   weather.target = f.empty() ? 0.f : std::clamp(volume,0.f,1.f);
+  }
+
+void Ambience::prepareThunder() {
+  if(!thunderFiles.empty()) return;
+  for(const char* w:{"thunder","gewitter","donner"})
+    for(auto& f:find(w))
+      if((f.ends_with(".ogg") || f.ends_with(".wav")) && !f.starts_with("svm_") && !f.starts_with("info_")) thunderFiles.push_back(f);
+  const bool own = thunderFiles.empty();
+  if(own)
+    for(int i=0; i<6; ++i) {
+      const std::string name = "(port) thunder " + std::to_string(i);
+      thunderFiles.push_back(name);
+      decoding[name] = std::async(std::launch::async,[i]() -> std::unique_ptr<Sound> {
+        const auto data = thunder::wav(thunder::sound(uint32_t(100+i*37),kThunderKm[i]));
+        MemReader rd(data.data(),data.size());
+        return std::make_unique<Sound>(rd);
+        });
+      }
+  if(log) log("thunder (Fix 1845): " + (own ? std::string("no sound of the game named for it, 6 made by the port (ours)") :
+                                              std::to_string(thunderFiles.size()) + " sounds of the game, the first " + thunderFiles[0]));
+  }
+
+std::string Ambience::thunder(float km, const float at[3], float volume) {
+  if(thunderFiles.empty()) return {};
+  int k = 0;
+  if(thunderFiles[0].starts_with("(port)")) {
+    // of the two of that distance the one not heard last
+    k = km<0.9f ? 0 : km<2.4f ? 2 : 4;
+    if(thunderLast==k || (thunderLast!=k+1 && rnd()<0.5f)) ++k;
+    }
+  else k = int(rnd()*float(thunderFiles.size()))%int(thunderFiles.size());
+  const std::string& f = thunderFiles[size_t(k)];
+  bool wait = false;
+  const Sound* s = soundLater(f,wait);
+  if(s==nullptr || s->isEmpty()) return {};
+  thunderLast = k;
+  oneShot(f,at,volume,100000.f);
+  return f;
   }
 
 void Ambience::waterSounds(float dt, float oceanDistance, float riverRatio, const float listener[3], bool on) {

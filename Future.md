@@ -164,6 +164,7 @@ Zasady:
 - ~~Rim light (`XFX_PS_RIMLIGHT`)~~ (Fix 1391, kolor skóry Fix 1759); połysk od świateł punktowych.
 - ~~Chmury (grubość, kolor) z `WeatherStates.g3ws`~~ – Fix 1620 (kolor i krycie; tekstury chmur encji `eCSkydome_PS` nieczytane). Glow: ~~`Render.HDRGlowIntensity` dalej nieużywany~~ (Fix 1621: `Render.HDRGlow*` to bloom przy HDR); `GlowIntensity` stanów pogody dalej nieużywany.
 - Tekstury chmur nieba (`eCSkydome_PS`: `CloudTexture1/2`, `CloudSize1/2`, `CloudDirection`) – gdzie leży encja nieba (lista `probki.py`).
+- ~~Burza z piorunami i grzmotami~~ (Fix 1844–1845, nasza; gra jej nie ma). Zostaje: przechodnie chowający się przed deszczem.
 - ~~Burza piaskowa Varantu~~ (Fix 1842, wygląd nasz) i mgła z cząsteczkami.
 - Grafika pustyni (życzenie użytkownika): ~~dalekie wydmy z cieniem zamiast płaskiej żółtej plamy~~ (Fix 1836), ~~drobne zmarszczki i iskrzenie piasku,
   głębsze ślady~~ (Fix 1837), ~~piasek niesiony wiatrem nad ziemią i z grzbietów wydm~~ (Fix 1838), ~~nawiany piasek przy murach~~ (Fix 1840), ~~falowanie gorącego

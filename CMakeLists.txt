@@ -61,7 +61,7 @@ add_library(g3combat STATIC
 target_include_directories(g3combat PUBLIC src)
 
 set(APP_SOURCES src/main.cpp src/particles.cpp src/precipitation.cpp src/viewer.cpp src/console.cpp src/scenario.cpp src/story.cpp src/gamescript.cpp src/world.cpp src/fight.cpp src/ambience.cpp src/music.cpp src/dialog.cpp src/video.cpp
-                src/gamedll.cpp src/performance.cpp src/debuglog.cpp src/ranged.cpp src/weapon_trails.cpp src/decals.cpp src/footprints.cpp src/snowfield.cpp src/snow_ground.cpp src/sanddrift.cpp src/sand_ground.cpp src/sandwind.cpp src/splash.cpp src/treehit.cpp src/bodies.cpp src/hero_torch.cpp src/sound_emitters.cpp src/dropitems.cpp src/barrier.cpp src/magic.cpp src/transform.cpp src/routine.cpp src/interact.cpp src/tts.cpp src/androidhost.cpp
+                src/gamedll.cpp src/performance.cpp src/debuglog.cpp src/ranged.cpp src/weapon_trails.cpp src/decals.cpp src/footprints.cpp src/snowfield.cpp src/snow_ground.cpp src/sanddrift.cpp src/sand_ground.cpp src/thunder.cpp src/lightning.cpp src/sandwind.cpp src/splash.cpp src/treehit.cpp src/bodies.cpp src/hero_torch.cpp src/sound_emitters.cpp src/dropitems.cpp src/barrier.cpp src/magic.cpp src/transform.cpp src/routine.cpp src/interact.cpp src/tts.cpp src/androidhost.cpp
                 src/npc_day.cpp src/npc_perception.cpp src/npc_flee.cpp src/ardea_exits.cpp src/npc_follow.cpp src/creatures.cpp src/chests.cpp src/battles.cpp src/enclaves.cpp
                 src/viewer_crime.cpp src/viewer_story.cpp
                 lib/bink/video.cpp lib/bink/frame.cpp)
@@ -100,7 +100,7 @@ if(NOT ANDROID)
   target_link_libraries(combat_check PRIVATE g3combat)
   add_executable(npc_check tests/npc_check.cpp)
   target_link_libraries(npc_check PRIVATE g3formats)
-  add_executable(material_check tests/material_check.cpp src/snowfield.cpp src/sanddrift.cpp)
+  add_executable(material_check tests/material_check.cpp src/snowfield.cpp src/sanddrift.cpp src/thunder.cpp)
   target_link_libraries(material_check PRIVATE g3formats)
   add_executable(performance_check tests/performance_check.cpp src/performance.cpp)
   target_include_directories(performance_check PRIVATE src)

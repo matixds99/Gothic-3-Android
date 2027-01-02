@@ -1,5 +1,6 @@
 #include "snowfield.h"
 #include "sanddrift.h"
+#include "thunder.h"
 #include <iostream>
 #include <cmath>
 #include "g3/assets.h"
@@ -470,7 +471,53 @@ bool sandDrifts() {
   return true;
   }
 
+// (Fix 1844, 1845) the thunderstorm: a part of the days, the thunder after the lightning by the distance, a flash that ends, a bolt
+// from the cloud to the ground, a sound that is heard and darker from afar
+bool thunders() {
+  using namespace thunder;
+  int days = 0;
+  for(int d=0; d<1000; ++d) days += stormToday(d,1) ? 1 : 0;
+  if(days<330 || days>470 || stormToday(7,1)!=stormToday(7,1)) { std::cerr << "a storm on " << days << " of 1000 days\n"; return false; }
+  Storm s;
+  std::vector<Strike> born, heard;
+  std::vector<Strike> waiting;
+  double t = 0;
+  int    n = 0, flashes = 0;
+  for(; t<600.0; t+=0.05) {
+    s.update(0.05f,1.f,false,0.f,1.f,born,heard);
+    for(auto& b:born) { ++n; if(b.km<kNearest*0.99f || b.km>kFarthest*1.01f) { std::cerr << "a strike " << b.km << " km away\n"; return false; } }
+    for(auto& h:heard) if(std::fabs(h.age-delay(h.km))>0.11f) { std::cerr << "the thunder from " << h.km << " km after " << h.age << " s\n"; return false; }
+    flashes += s.light()>0.05f ? 1 : 0;
+    }
+  if(n<30 || n>110 || flashes==0 || flashes>2400) { std::cerr << n << " strikes in ten minutes, " << flashes << " frames lit\n"; return false; }
+  for(int k=0; k<400; ++k) s.update(0.05f,0.f,false,0.f,1.f,born,heard);
+  if(s.strength()>0.01f || s.light()>0.f) { std::cerr << "the storm does not end\n"; return false; }
+  for(uint32_t seed=1; seed<60; ++seed) {
+    if(flare(seed,0.f)<0.9f || flare(seed,2.f)!=0.f) { std::cerr << "the flash of " << seed << "\n"; return false; }
+    const auto b = bolt(seed);
+    size_t quads = 0;
+    for(auto& l:b) {
+      quads += l.x.size()-1;
+      for(size_t i=0; i<l.x.size(); ++i) if(std::fabs(l.x[i])>1.2f || l.y[i]>1.3f || l.y[i]<-0.3f) { std::cerr << "a bolt out of its place, seed " << seed << "\n"; return false; }
+      }
+    if(b[0].y.front()!=1.f || b[0].y.back()!=0.f || b[0].x.size()!=65 || quads*6>4000) { std::cerr << "the bolt " << seed << ", " << quads << " pieces\n"; return false; }
+    }
+  auto rough = [](const std::vector<int16_t>& p) {      // how much of it are high tones
+    double d = 0, a = 0;
+    for(size_t i=1; i<p.size(); ++i) { d += std::fabs(double(p[i])-p[i-1]); a += std::fabs(double(p[i])); }
+    return a>0 ? d/a : 0.0;
+    };
+  const auto near = sound(100,0.4f), far = sound(248,3.2f);
+  int top = 0;
+  for(auto v:near) top = std::max(top,std::abs(int(v)));
+  if(top<20000 || top>32700 || near.size()<size_t(kRate*5) || std::abs(int(near.back()))>200 || rough(near)<=rough(far)*1.3) {
+    std::cerr << "the thunder: peak " << top << ", high tones " << rough(near) << " near, " << rough(far) << " far\n"; return false;
+    }
+  return wav(near).size()==44+near.size()*2;
+  }
+
 int main() {
+  if(!thunders()) return 1;
   if(!sandDrifts()) return 1;
   if(!groundRead()) return 1;
   if(!levelsRead()) return 1;

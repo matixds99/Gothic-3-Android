@@ -610,6 +610,7 @@ void Viewer::updateWeather() {
     const bool hideRain = top && !settings.rain && top->isRain();
     if(hideRain) top = nullptr;
     const float f = top ? (tw-0.5f)*2.f : 0.f;
+    weatherRain = top!=nullptr && top->isRain() ? f : 0.f;      // (Fix 1844)
     // (Fix 1813, ours - the user's wish) in Nordmar a few flakes also fall between the snowfalls of the game: up to 15% of
     // its "Snowy" state, coming and going over the hours of the game (4 h with, 4 h without). No sound, no change of the light
     const g3::WeatherStates* fall = top;
@@ -646,6 +647,45 @@ void Viewer::updateWeather() {
                   w.fogColor[0],w.fogColor[1],w.fogColor[2],fogNow[0],fogNow[1],drawDistance(),
                   w.cloudColor[0],w.cloudColor[1],w.cloudColor[2],w.cloudThickness,w.glowIntensity);
     world->onLog(std::string(buf) + ", precipitation " + std::to_string(world->precipitationAlive()) + " drops" + fb);
+    }
+  }
+
+// (Fix 1844-1845, ours) the thunderstorm: 4 of 10 days of rain are one (thunder::stormToday; the day from 6 to 6, so the night belongs to it)
+void Viewer::updateThunder(float dt) {
+  if(world==nullptr) return;
+  const double time = double(gameDay)+double(hour)/24.0;
+  const bool forced = time<thunderForced && thunderForced-time<0.1;
+  const uint32_t land = weatherLandWas=="nordmar" ? 3u : weatherLandWas=="varant" ? 2u : 1u;
+  const float target = weatherOn && (forced || thunder::stormToday(int(std::floor(time-0.25)),land)) ? weatherRain : 0.f;
+  const Float3 f = forward();
+  std::vector<thunder::Strike> born, heard;
+  thunderstorm.update(dt,target,forced,f.x,f.z,born,heard);
+  // (Fix 1846) white for the first moment of a near strike, then quickly less than the bolt itself, which stands out against the dark sky
+  flashNow = dt>0.f ? std::pow(thunderstorm.light(),1.6f) : 0.f;       // (a menu opened in the middle of a flash: no bright picture standing still)
+  const bool on = thunderstorm.strength()>0.05f;
+  if(on && ambience) ambience->prepareThunder();
+  if(on!=thunderOn) {
+    thunderOn = on;
+    if(world->onLog) world->onLog(std::string("thunderstorm (ours, Fix 1844): ") + (on ? "begins" : "over") + ", rain " + std::to_string(weatherRain).substr(0,4) +
+                                  (forced ? " (by the console)" : ", day " + std::to_string(gameDay)));
+    }
+  world->setLightning(dt>0.f ? thunderstorm.strikes() : std::vector<thunder::Strike>(),drawDistance());
+  auto what = [](const thunder::Strike& s) {
+    return std::to_string(s.km).substr(0,3) + " km away, flash " + std::to_string(thunder::energy(s.km)).substr(0,4);
+    };
+  for(auto& s:born)
+    if(world->onLog && thunderLogged<24) {
+      ++thunderLogged;
+      world->onLog("thunderstorm: " + std::string(s.bolt ? "a bolt " : "lightning in the clouds ") + what(s) + ", the thunder in " + std::to_string(thunder::delay(s.km)).substr(0,4) + " s");
+      }
+  for(auto& s:heard) {
+    const float at[3] = {camPos.x+s.dirX*250.f,camPos.y+120.f,camPos.z+s.dirZ*250.f};
+    const float volume = std::clamp(1.05f-0.16f*s.km,0.3f,1.f);
+    const std::string file = ambience ? ambience->thunder(s.km,at,volume) : std::string();
+    if(world->onLog && thunderLogged<24) {
+      ++thunderLogged;
+      world->onLog("thunderstorm: the thunder from " + what(s) + ": " + (file.empty() ? std::string("no sound (not ready)") : file) + ", volume " + std::to_string(volume).substr(0,4));
+      }
     }
   }
 
@@ -715,6 +755,24 @@ Viewer::Light Viewer::lighting() const {
         L.ambient[i]  *= 1.f+(i==0 ? 0.25f : i==1 ? 0.12f : -0.05f)*storm;
         }
       L.shadowDensity *= 1.f-0.6f*storm;
+      }
+    // (Fix 1844, ours - the user's wish) a thunderstorm: darker clouds, and the lightning lights the sky, the distance and the ground
+    // (by the light there is, so with its shadows)
+    if(const float th = thunderstorm.strength(); th>0.f || flashNow>0.f) {
+      // (Fix 1846, the user's wish: white light, dark clouds by day) no brighter than a storm sky, whatever the colours of the rain are by
+      // day; at night they are darker than that already and stay
+      const float flash[3] = {0.93f*flashNow,0.97f*flashNow,1.f*flashNow};
+      const float hor[3] = {0.130f,0.143f,0.165f}, zen[3] = {0.045f,0.052f,0.067f};
+      const float day = sunUp ? sstep(-0.05f,0.15f,e) : 0.f;
+      auto down = [th](float v, float to) { return v+(std::min(v,to)-v)*0.92f*th; };
+      for(int i=0; i<3; ++i) {
+        L.horizon[i]   = down(L.horizon[i],hor[i])+1.0f*flash[i];
+        L.zenith[i]    = down(L.zenith[i],zen[i])+0.9f*flash[i];
+        L.flash[i]     = 1.7f*flash[i];
+        L.sunColor[i]  = L.sunColor[i]*(1.f-(0.25f+0.40f*day)*th)+L.flash[i];
+        L.ambient[i]   = L.ambient[i]*(1.f-(0.10f+0.22f*day)*th)+0.55f*flash[i];
+        L.backLight[i] += 0.10f*flash[i];
+        }
       }
     // day: for the lights of the night and the stars - the sun above the horizon (ours, as before)
     L.day = sunUp ? sstep(-0.05f,0.15f,e) : 0.f;
@@ -788,7 +846,7 @@ void Viewer::drawSky(Encoder<CommandBuffer>& enc, float aspect) {
   const Light L = lighting();
   push.sun[0]=L.sun.x;  push.sun[1]=L.sun.y;  push.sun[2]=L.sun.z;
   push.sun[3]=clock;    // time: the clouds drift
-  for(int i=0; i<3; ++i) { push.horizon[i]=L.horizon[i]; push.zenith[i]=L.zenith[i]; push.sunColor[i]=L.sunColor[i]; }
+  for(int i=0; i<3; ++i) { push.horizon[i]=L.horizon[i]; push.zenith[i]=L.zenith[i]; push.sunColor[i]=L.sunColor[i]-L.flash[i]; }
   push.horizon[3]=L.day;
   // the tone mapping of IP_HDRI.fx (shader/sky.frag): only with the light of the weather (its HDR values)
   if(world!=nullptr && weatherOn && settings.effects==2) {
@@ -805,8 +863,11 @@ void Viewer::drawSky(Encoder<CommandBuffer>& enc, float aspect) {
   if(world!=nullptr && weatherOn) {
     const auto& w = weatherNow;
     auto byte = [](float v, float scale) { return uint32_t(std::lround(std::clamp(v*scale,0.f,1.f)*255.f)); };
-    uint32_t bits = byte(w.cloudColor[0],0.5f) | byte(w.cloudColor[1],0.5f)<<8 | byte(w.cloudColor[2],0.5f)<<16 |
-                    uint32_t(1+std::lround(std::clamp(w.cloudThickness*(1.f-0.9f*stormNow()),0.f,1.f)*124.f))<<24;     // (Fix 1842: behind the sand)
+    // (Fix 1844) thicker and darker in a thunderstorm, lit from within by the lightning
+    const float th = thunderstorm.strength();
+    auto cloud = [&](int i, float to) { return w.cloudColor[i]+(std::min(w.cloudColor[i],to)-w.cloudColor[i])*0.92f*th+1.1f*flashNow; };      // (Fix 1846)
+    uint32_t bits = byte(cloud(0,0.050f),0.5f) | byte(cloud(1,0.056f),0.5f)<<8 | byte(cloud(2,0.070f),0.5f)<<16 |
+                    uint32_t(1+std::lround(std::clamp((w.cloudThickness+(0.95f-w.cloudThickness)*0.6f*th)*(1.f-0.9f*stormNow()),0.f,1.f)*124.f))<<24;     // (Fix 1842: behind the sand)
     std::memcpy(&push.ramp[3],&bits,4);
     }
   enc.setPipeline(psoSky);
@@ -2008,6 +2069,11 @@ void Viewer::drawShadows(Encoder<CommandBuffer>& enc, SceneUbo& s) {
       fe += (std::min(fe,4300.f-1100.f*gust)-fe)*std::pow(storm,0.35f);
       for(int i=0; i<3; ++i) s.fogColor[i] += (std::min(1.f,L.horizon[i])-s.fogColor[i])*0.9f*storm;
       }
+    if(const float th = thunderstorm.strength(); th>0.f || flashNow>0.f)      // (Fix 1844)
+      for(int i=0; i<3; ++i) {
+        const float to = i==0 ? 0.40f : i==1 ? 0.44f : 0.49f;              // (Fix 1846) the colour of that sky on the screen
+        s.fogColor[i] = std::min(1.f,s.fogColor[i]+(std::min(s.fogColor[i],to)-s.fogColor[i])*0.92f*th+0.5f*flashNow);
+        }
     s.fog[0] = fs; s.fog[1] = fe;
     s.fog[2] = world!=nullptr ? world->vegetationFadeStart() : 0.f;
     s.fog[3] = world!=nullptr ? world->vegetationViewRange() : 0.f;
@@ -2436,6 +2502,7 @@ void Viewer::render() {
       profSplit.pose += world->takePoseUs();
       restMark = std::chrono::steady_clock::now();
       world->updatePrecipitation((screen==Screen::Game || screen==Screen::Dialog || screen==Screen::Hint) ? dt : 0.f,camPos);
+      updateThunder((screen==Screen::Game || screen==Screen::Dialog || screen==Screen::Hint) ? dt : 0.f);      // (Fix 1844)
       world->updateSandWind((screen==Screen::Game || screen==Screen::Dialog || screen==Screen::Hint) ? dt : 0.f,camPos);      // (Fix 1838)
       restAt(1);
       world->updateChest(dt,frame,(screen==Screen::Loot && lootChest && heroUse.type==0) || chestPending!=0);
