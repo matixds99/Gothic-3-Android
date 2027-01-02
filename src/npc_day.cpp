@@ -515,6 +515,12 @@ void World::planDay(Npc& n, float dt, bool near) {
       }
     n.target    = n.defender ? hamlarPost : p ? p->pos : n.home;
     n.targetYaw = n.defender ? hamlarPostYaw : p ? p->yaw : n.homeYaw;
+    // (Fix 1835) the destination of one who works at a thing is its pose of use (gCNavigationMap::DetectFinalTargetAsOffset, as
+    // routineGoto has it since Fix 872), not the middle of the thing
+    if(p && movement::solidStation(p->use) && !n.defender) {
+      Float3 at; float yaw = 0; int side = -1; std::string why;
+      if(interactPoseAt(p->pos,p->use,at,yaw,side,why,&n.pos)) { n.target = at; n.targetYaw = yaw; }
+      }
     n.action    = 0;
     const std::string was = n.task;
     if(p) {
@@ -653,6 +659,7 @@ void World::planDay(Npc& n, float dt, bool near) {
     n.yawTarget = hamlarPostYaw;
     n.turning = std::fabs(std::remainder(n.yawTarget-n.yaw,6.2831853f))>0.001f;
     }
+  else if(near && stepOffObject(n,dt)) {}                 // (Fix 1835)
   else if(n.walk==2 && !routineStep(n,dt,near)) idleLife(n,dt,near);
   }
 

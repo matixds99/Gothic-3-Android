@@ -649,6 +649,65 @@ void World::routineStart(Npc& n, const char* sub, int point, bool near) {
                      ", Use_End " + std::to_string(n.enjoyEnd) + ", put away " + std::to_string(n.enjoyPut) + ")" : std::string()));
   }
 
+// (Fix 1835, ours) One who stands in the middle of a thing one works at - a bookstand, a stone plate, an anvil: the world files put the
+// people on the object of their point, and the port left them there when their state had no pose of it (the point taken, the
+// hero on it, a state without a point: ZS_HangAround_Stand, ZS_Idiot): Saturas stuck in the stone plate of Al Shedim. In the game
+// the shape of a person and that of the thing never overlap. To the pose of use of the thing, or, with someone there, to a free
+// place round it: at once where the hero does not see it, else at a walk
+bool World::stepOffObject(Npc& n, float dt) {
+  if(n.offThing) {
+    if(n.follow!=0 || n.hostile || n.fight!=0 || n.down() || n.puppet || int(&n-npcs.data())==talkNpc) { n.offThing = false; return false; }
+    const Float3 d = n.offThingTo-n.pos;
+    const float  l = d.length(), s = 130.f*dt;
+    n.pos = l<=s ? n.offThingTo : n.pos+d*(s/l);
+    n.yaw = n.yawTarget = l>1.f ? std::atan2(d.x,d.z) : n.yaw;
+    if(l<=s) { n.offThing = false; n.yaw = n.yawTarget = n.offThingYaw; }
+    n.turning = false; n.target = n.offThingTo; n.targetYaw = n.offThingYaw;
+    placeNpc(n);
+    return true;
+    }
+  n.offThingT -= dt;
+  if(n.offThingT>0.f) return false;
+  n.offThingT = 1.f;
+  if(n.walk!=2 || n.rtnPosed || n.follow!=0 || n.hostile || n.fight!=0 || n.down() || n.puppet || n.stayed || int(&n-npcs.data())==talkNpc ||
+     !(n.e.kind.empty() || n.e.kind=="orc") || !collisionReady()) return false;
+  const Cell::Stand* in = nullptr;
+  for(auto& [k,c]:cells) {
+    if(!c.loaded) continue;
+    for(auto* list:{&c.bookstands,&c.uses,&c.anvils})
+      for(auto& b:*list)
+        if(movement::solidStation(b.use) && std::hypot(b.pos.x-n.pos.x,b.pos.z-n.pos.z)<45.f && std::fabs(b.pos.y-n.pos.y)<120.f) in = &b;
+    }
+  if(in==nullptr) return false;
+  Float3 at; float yaw = 0; int side = -1; std::string why;
+  bool ok = interactPoseAt(in->pos,in->use,at,yaw,side,why,&n.pos);
+  const float r = std::max(85.f,ok ? std::hypot(at.x-in->pos.x,at.z-in->pos.z) : 0.f), a0 = ok ? std::atan2(at.x-in->pos.x,at.z-in->pos.z) : in->yaw;
+  const Float3 heroTo = heroAt-at;
+  ok = ok && std::hypot(at.x-in->pos.x,at.z-in->pos.z)>=45.f && !routineSpotOccupied(n,at) && !(heroVisible && std::hypot(heroTo.x,heroTo.z)<60.f);
+  for(int i=0; i<8 && !ok; ++i) {
+    const float a = a0+(i%2 ? -1.f : 1.f)*0.7f*float(i/2+1);
+    Float3 p = in->pos+Float3{std::sin(a)*r,0,std::cos(a)*r};
+    float g = 0;
+    if(!groundHeight(p.x,p.z,n.pos.y+67.f,g) || std::fabs(g-n.pos.y)>67.f) continue;
+    p.y = g;
+    if(routineSpotOccupied(n,p) || outOfWalls(p,68.f,165.f,30.f).length()>1.f || (heroVisible && std::hypot(heroAt.x-p.x,heroAt.z-p.z)<60.f)) continue;
+    at = p; yaw = std::atan2(in->pos.x-p.x,in->pos.z-p.z); ok = true;
+    why = "the pose taken, a free place round it";
+    }
+  const bool seen = ok && !unseenByHero(n.pos) && std::hypot(n.pos.x-heroAt.x,n.pos.z-heroAt.z)<4000.f;
+  if(onLog)
+    onLog("routine: " + n.e.name + " stands in " + in->mesh + " (use " + std::to_string(in->use) + "), task " + n.task + (n.rtnSub.empty() ? "" : " / " + n.rtnSub) +
+          ", point " + (n.rtnPoint>=0 && size_t(n.rtnPoint)<ipoints.size() ? ipoints[size_t(n.rtnPoint)].name : std::string("none")) + (n.placeTaken ? ", its point occupied" : "") + ": " +
+          (ok ? std::string(seen ? "steps " : "set ") + std::to_string(int(std::hypot(at.x-n.pos.x,at.z-n.pos.z))) + " cm out of it (" + why + ")" : std::string("no free place round it")) + " (Fix 1835)");
+  if(!ok) { n.offThingT = 10.f; return false; }
+  if(std::hypot(n.home.x-in->pos.x,n.home.z-in->pos.z)<45.f) { n.home = at; n.homeYaw = yaw; }
+  n.offThingTo = at; n.offThingYaw = yaw;
+  if(seen) { n.offThing = true; return true; }
+  n.pos = n.target = at; n.yaw = n.yawTarget = n.targetYaw = yaw; n.turning = false;
+  placeNpc(n);
+  return true;
+  }
+
 // PSRoutine::ContinueRoutine: SelectRoutineTask again - the state of its destination, a new pick
 void World::routineContinue(Npc& n, bool near, const char* why) {
   // (its point stays its own until it picks again: routineGoto frees it when it goes elsewhere)

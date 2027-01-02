@@ -12,6 +12,12 @@
 9. Ogień i światła nocą, dźwięki świata, kroki bohatera
 
 ## Historia
+- Fix 1835: Saturas wtopiony w kamienną tablicę (zgłoszenie użytkownika). Pliki świata stawiają osoby w środku rzeczy, przy której
+  pracują, a port zostawiał je tam, gdy stan nie miał pozy użycia. Celem planu dnia jest teraz poza tej rzeczy (jak w grze), a kto mimo to
+  stoi w środku pulpitu, tablicy, kowadła, kotła, pieca, stołu alchemika albo beczki, wychodzi przed nią lub na wolne miejsce wokół (nasze).
+- Fix 1834: bohater zapadał się w wysokie kamienne schody na pustyni, wpadał pod nie albo utykał (zgłoszenie użytkownika). Wchodzi teraz
+  na stopnie do 65 cm jak w grze (`StepHeight`; dotąd 55 cm), podłoga przed nim jest sprawdzana co 10 cm zamiast w jednym punkcie, więc
+  płytkie i krzywe stopnie nie zatrzymują i nie przepuszczają pod spód. Test schodów od 20 do 65 cm w `combat_check`.
 - Fix 1833: prawdziwy rozmiar drzew. Port brał za niego token 2001 pliku `.spt`, a to daleka granica uproszczenia drzewa; rozmiar jest w
   2006, w metrach (`Engine.dll` 0x102c5c20, 0x1020b200). Wielkość liści z tokenu 4005 zamiast zgadywanej. Drzewa mogą być teraz
   wyższe albo niższe niż dotąd; nowy i stary rozmiar każdego jest w logu (`tree …: size N cm`).

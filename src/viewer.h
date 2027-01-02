@@ -1554,6 +1554,7 @@ class Viewer final : public Tempest::Window {
     // screen, the most its distance changed, the most its rise changed, the longest frame
     float    stairLow = 0, stairT = 0, stairMax = 0, stairSwing = 0, stairNear = 0, stairJolt = 0, stairLong = 0;
     int      stairFrames = 0, camNarrow = 0;
+    int      stepUnderLogged = 0; // (Fix 1834) kept out from under a step (the first ones written to the log)
     int      gapHeld = 0;         // (Fix 1722) over a gap between planks (the first ones written to the log)
     float    camDistWanted = -1;  // the distance the camera mode asks for (eased)
     float    camUpS = 0.f;        // the raise of the point looked at (TargetOffsetY of the camera mode), eased

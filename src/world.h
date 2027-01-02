@@ -2288,6 +2288,10 @@ class World {
       // (Fix 1416) the routine's pose of use taken from its object (interactPoseAt) - until then the person stands on the
       // point's own place, which for a thing (anvil, saw horse) is its middle; retried while the object's cell loads
       bool                                  rtnPosed = false;
+      float                                 offThingT = 1.f;     // (Fix 1835) until the next look whether it stands in a thing
+      bool                                  offThing = false;    // stepping out of it, to offThingTo
+      Float3                                offThingTo;
+      float                                 offThingYaw = 0;
       // (Fix 1424) talked to at its routine: the way out played, the talk, then the same part begun again
       bool                                  rtnTalk = false;
       // (Fix 1425) the action played backwards (the way out of a stance with no _End file: the bookstand - its _Begin
@@ -3803,6 +3807,7 @@ class World {
     void                              fleeEntities(std::vector<FleeEntity>& out) const;
     // the states of the routines (src/routine.cpp)
     bool                              routineStep(Npc& n, float dt, bool near);
+    bool                              stepOffObject(Npc& n, float dt);      // (Fix 1835)
     bool                              atWork(const Npc& n);
     bool                              atWorkPart(const Npc& n) const;   // (Fix 1430)
     std::set<std::string>             observeFarLogged;                 // (Fix 1433)

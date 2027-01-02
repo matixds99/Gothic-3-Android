@@ -38,10 +38,15 @@ Zasady:
   (`caught` przy zwykłej grze to błąd do zgłoszenia, z miejscem).
 - Wyłączenia gry 1.01.2027 o 22:16 i 22:19: w logu z 22:19+ system podaje dwa razy `SIGNALED (2), status 11` (błąd pamięci), a strażnik awarii `between frames`. Miejsce nieznane. Potrzebny
   `Gothic3Android/Gothic3-log-poprzedni.txt` wysłany zaraz po takim wyłączeniu, przed następnym uruchomieniem więcej niż raz.
+- Fix 1834–1835 (kompiluje się, w grze nie sprawdzone): (1) schody ruin na pustyni przy Saturasie: bohater wchodzi po nich biegiem i krokiem bez
+  skakania, nie zapada się, nie wpada pod spód; niskie skrzynie i ławy do 65 cm są teraz wchodzone jak w grze (przedtem do 55 cm) – czy nigdzie
+  nie przeszkadza; stoły (ok. 80 cm) nadal zatrzymują. Log: `walk: at … a surface more than 65 cm over his feet before him … (Fix 1834)` tylko przy
+  rzeczach, pod które nie da się wejść; (2) Saturas stoi przed kamienną tablicą, nie w niej. Log: `routine: Saturas stands in … task …, point …: set / steps N cm out of it (Fix 1835)`
+  – z tej linii będzie też wiadomo, który stan go tam zostawiał.
 - Fix 1828–1833 (kompiluje się, w grze nie sprawdzone): (1) Reddock z wyciągniętą bronią: ostrzeżenie, drugie ostrzeżenie, atak; po ucieczce i
   powrocie ze schowaną bronią nikt nie atakuje. Log: `fight: … AttackReason 6 stays (Fix 1828)`, `stays at the hero on another level (Fix 1829)`,
   `it lets go and only watches him when he comes back (ours, Fix 1830)`; nigdzie `AttackReason 12` u ludzi, którym bohater nic nie zrobił; (2) krawędź zaspy w
-  Nordmarze gładka; (3) drzewa: wysokość jak na PC (zrzut tego samego miejsca), pnie zatrzymują; log `tree …: size N cm (2006: …; the port had …)`, `trunk N cm
+  Nordmarze gładka – ~~potwierdzone 2.01 („Luka naprawiona”)~~; (3) drzewa: wysokość jak na PC (zrzut tego samego miejsca), pnie zatrzymują; log `tree …: size N cm (2006: …; the port had …)`, `trunk N cm
   wide` – czy pasuje do rysowanego pnia i czy postacie nie klinują się na drzewach.
 - Fix 1825–1827: (1) ~~szpara w śniegu przykryta zaspą~~ – działa (zrzut 2.01), krawędź z ząbkami: Fix 1831; (2) ~~pnie zatrzymują~~ – nie, złe jednostki:
   Fix 1832; (3) ~~gałęzie rozchylają się i trzymają~~ – działa (2.01), log

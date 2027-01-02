@@ -1011,6 +1011,34 @@ int main() {
     expect(!movement::takesFloor(200.f,0.f,65.f,3.f,true) && movement::takesFloor(200.f,0.f,65.f,3.f,false),
            "off an edge it falls where the height is looked after, elsewhere it is put down");
     expect(movement::takesFloor(0.f,150.f,65.f,300.f,false),"the long step of one far away may climb a slope");
+    // (Fix 1834) the stone stairs of Varant: the hero sank into a step of about 55 cm and fell under the flight (StepHeight 65).
+    // Walking and sprinting up flights of steps 20-65 cm high and 30-80 deep he gets to the top; a crate of 80 cm stops him
+    {
+      auto climbs = [](float rise, float tread, float speed, float crate, float back) {
+        auto floorOf = [&](float x) { return x<0 ? 0.f : crate>0 ? crate : std::min(8.f,std::floor(x/tread)+1.f)*rise-std::fmod(x,tread)/tread*back; };
+        float x = -100.f, feet = 0.f;
+        for(int i=0; i<400 && x<9.f*tread; ++i) {
+          const float step = speed/30.f, reach = step+35.f;
+          const auto way = movement::stepWay(reach,65.f,[&](float a, float& y) { y = floorOf(x+a)-feet; return y<=movement::kWayTop; });
+          bool wall = way.blocked;
+          for(float h:{68.f,80.f,100.f,130.f,165.f})
+            for(float t=1.f; t<reach && !wall; t+=1.f)
+              if(floorOf(x+t)-feet>=h) { wall = !way.stepFront(h,floorOf(x+t+8.f)-feet); break; }
+          if(!wall && floorOf(x+step)-feet>67.f) return -1.f;            // in under the step
+          if(wall) break;
+          x += step; feet = floorOf(x);
+          }
+        return feet;
+        };
+      for(float rise:{20.f,40.f,54.f,56.f,60.f,65.f})
+        for(float tread:{30.f,40.f,55.f,80.f})
+          for(float speed:{160.f,400.f,600.f})
+            expect(climbs(rise,tread,speed,0.f,0.f)==8.f*rise,"Fix 1834: he goes up a flight of steps up to StepHeight (65 cm)");
+      for(float back:{3.f,6.f})
+        expect(climbs(57.f,55.f,400.f,0.f,back)>8.f*57.f-back-0.1f,"Fix 1834: worn steps, lower at the back than at the edge, too");
+      expect(climbs(0.f,50.f,400.f,80.f,0.f)==0.f && climbs(0.f,50.f,600.f,140.f,0.f)==0.f,"Fix 1834: a crate of 80 cm or a table stops him");
+      expect(climbs(75.f,55.f,400.f,0.f,0.f)==0.f,"Fix 1834: steps of 75 cm do, too");
+    }
     // (Fix 1722) Jared of Geldern fell 116 cm between the planks of his platform: CanFallDown (0x100ea650)
     {
       // two planks along x, the gap between them from z = -4 to 4

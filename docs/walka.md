@@ -914,6 +914,9 @@ Właścicielem kwestii w infos jest nazwa modelu: `G3_Object_Interact_Innos_Stat
 2. `PS_Interact_Bookstand` (0x10073030): `_AI_ChangeAction`, ruch akcji 0x60 (`Hero_Stand_None_None_P0_BookStand_Begin/Loop`);
    puste `ScriptUseFunc` → `BS_NothingNew`; gracz i napis z `#` → `SetGameEvent(<część przed #>)` i `BS_NothingNew`;
    inaczej `SetState(ScriptUseFunc)`. (`PS_Interact_Stoneplate` 0x10073440 to samo z akcją 0x61.)
+   Kto pracuje przy takiej rzeczy, idzie do jej pozy (`gCNavOffset_PS`, `DetectFinalTargetAsOffset`); od Fix 1835 także plan dnia ma ją za cel, nie
+   środek rzeczy. **[nasze]** kto mimo to stoi w środku pulpitu, tablicy, kowadła, kotła, pieca, stołu alchemika albo beczki (np. jego miejsce jest
+   zajęte), wychodzi przed nią albo na wolne miejsce wokół.
 3. Stany `BS_*` – każdy czeka 500 ms (`sAIWaitInstr`), mówi `_AI_SaySVM` (głos `svm_player_<klucz>[_NN]_<język>.ogg`
    z `.xlip`), na końcu `UsedByPlayer` = prawda i `ContinueRoutine`:
 
@@ -6790,6 +6793,12 @@ użycia rzeczy tylko w dół.
 Szpara w podłodze (Fix 1722): gdy podłogi nie ma w zasięgu `StepHeight`, `CheckChangedMovementStates` (0x100e5cd0) pyta `CanFallDown` (0x100ea650): czy każdy kształt
 postaci ma wolne miejsce (`HasShapeFreePlace`, skala 1). Nie ma – gra zapisuje „lost ground but can't fall down”, ustawia +0x260 i `PutToGround` nic nie robi: postać
 zostaje na swojej wysokości. Port: `World::floorHolds` (dolna kula kapsuły: 35 cm, środek 32,5 cm nad stopami; szpara do ok. 26 cm trzyma).
+
+Stopnie (Fix 1834): `StepHeight` bohatera to 65 cm (`humans_master_pc_hero.tple`; 65 u prawie wszystkich), a promień podłogi z `FindFloorWaterCeiling`
+(0x100eb030) zaczyna się 2 cm wyżej. Port miał u bohatera 55 cm (nasze) i pytał o podłogę tylko w jednym punkcie przed nim: krzywy stopień ok. 55 cm
+przepuszczał go pod spód. Teraz `movement::stepWay` (`src/grounding.h`) idzie po podłodze co 10 cm: każda próbka może być o `StepHeight` wyżej niż
+poprzednia, zatrzymuje dopiero większy skok. **[nasze]** w powietrzu dalej 55 cm; bohater nie wchodzi tam, gdzie jakaś powierzchnia przecięłaby mu
+ciało między 67 a 130 cm (w grze pilnuje tego kształt PhysX).
 
 Kamera (odczytana w Fix 1723, w porcie nieużywana od Fix 1725): `UpdatePlayerPosition` (0x10025410) dzieli drogę głowy na część wzdłuż wzroku i w poprzek. Z e = różnica² / 10000 i
 k = dt / (T · 0,025), T = 2 (+0x370): wzdłuż f = k · (3e₂ + 1) / (e₂ + 1) (e₂ z samej części w poprzek), w poprzek f = k · (e + 0,1) / (e + 2); gdy cel idzie ku kamerze,

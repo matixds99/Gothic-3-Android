@@ -1,6 +1,7 @@
 // The interactions of the hero (PS_Interact.cpp of Script_Game.dll, Fix 832-839): the doors (PS_Interact_Door and the
 // gCMover_PS of Game.dll), the places to sit and the other things used, the motions of the hero for them.
 #include "world.h"
+#include "grounding.h"
 #include <algorithm>
 #include <cmath>
 #include <cstring>
@@ -169,7 +170,7 @@ bool World::interactPoseAt(const Float3& pos, int use, Float3& at, float& yaw, i
     }
   if(best==nullptr) { why = "no object of a loaded cell there"; return false; }
   const bool seat = best->use==80 || best->use==83 || best->use==84;
-  const bool station = best->use==57 || best->use==60 || best->use==62 || best->use==64 || best->use==86 || best->use==58;
+  const bool station = movement::solidStation(best->use);
   if(best->nav && chooseNavPose(*best,from,at,yaw,aniDir,why)) {
     if(!station || std::hypot(at.x-pos.x,at.z-pos.z)>=45.f) return true;
     }

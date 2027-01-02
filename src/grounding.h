@@ -88,6 +88,54 @@ inline bool  takesFloor(float feet, float floor, float stepHeight, float moved, 
   return gap>=-(reach+2.f) && gap<=(settles ? reach : kSettleDeepest);
   }
 
+// (Fix 1835) gEUseType of the things one stands before, never in: Anvil, Forge, Cauldron, Alchemy, Bookstand (the stone plates of
+// Varant too), WaterBarrel, Stoneplate
+inline bool solidStation(int use) { return use==57 || use==58 || use==60 || use==62 || use==64 || use==86 || use==99; }
+
+// (Fix 1834) The floor on his way, sample by sample (10 cm) up to `reach`: each may lie StepHeight higher than the one before it -
+// a flight of steps - and only what rises more at once stands in the way. Before, only the floor at the reach itself was asked and
+// measured from his feet: steps of 55-65 cm stopped him or, where a worn one was lower at the back than at its edge, let him
+// walk in under it; steps less deep than the reach counted as one of twice the height.
+// floorAt(along, y): the highest surface up to kWayTop over his feet, from the feet; false: none there
+constexpr float kFloorRayMore = 2.f;       // FindFloorWaterCeiling 0x100eb030: the ray begins StepHeight + 2 over the feet
+constexpr float kWayTop = 150.f;
+struct StepWay {
+  static constexpr int kMax = 16;
+  float along[kMax] = {}, top[kMax] = {};
+  int   n = 0;
+  bool  blocked = false;
+  // a wall met at the height h over his feet, `behind` the floor just behind its front: the front of a step of the flight he goes up
+  bool stepFront(float h, float behind) const {
+    float r = 0;
+    for(int i=0; i<n; ++i) r = std::fmax(r,top[i]);
+    return !blocked && h<=r+3.f && behind>=h-3.f && behind<=r+5.f;
+    }
+  // the highest floor of the way within `a` cm
+  float highest(float a) const {
+    float r = 0;
+    for(int i=0; i<n && along[i]<=a+10.f; ++i) r = std::fmax(r,top[i]);
+    return r;
+    }
+  };
+template<class F>
+StepWay stepWay(float reach, float stepHeight, F&& floorAt) {
+  StepWay w;
+  float last = 0;
+  for(float a=10.f; w.n<StepWay::kMax; a+=10.f) {
+    const bool end = a>=reach || w.n==StepWay::kMax-1;
+    const float at = end ? reach : a;
+    float y = 0;
+    const bool any = floorAt(at,y);
+    if(any && y-last>stepHeight+kFloorRayMore) { if(end) w.blocked = true; }
+    else {
+      if(any) last = y;
+      w.along[w.n] = at; w.top[w.n] = last; ++w.n;
+      }
+    if(end) break;
+    }
+  return w;
+  }
+
 // (Fix 1722) The point of a triangle nearest to p (Ericson, Real-Time Collision Detection, 5.1.5)
 template<class V>
 V nearestOfTriangle(const V& p, const V& a, const V& b, const V& c) {

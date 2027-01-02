@@ -8,6 +8,7 @@
 #include "tts.h"
 #include "androidhost.h"
 #include "viewer.h"
+#include "grounding.h"
 #include "g3/guires.h"
 #include "debuglog.h"
 #include "g3/rules.h"
@@ -69,8 +70,12 @@ namespace {
 constexpr float kSpeed        = 1500.f;  // units per second at full stick
 constexpr float kWalkSpeed    = 400.f;   // the hero, cm per second: the speeds of the game's run and sprint motions
 constexpr float kRunSpeed     = 600.f;
-constexpr float kStepHeight   = 55.f;    // stairs and small stones are walked over
+// (Fix 1834) StepHeight of gCCharacterMovement_PS: 65 in humans_master_pc_hero.tple and nearly all templates (before: 55, ours): what
+// is no higher is stepped on. In the air 55 as before (ours: a ledge he falls past does not lift him up)
+constexpr float kStepHeight   = 65.f;
+constexpr float kBodyLow      = kStepHeight+3.f;      // from here up his body meets walls
 constexpr float kSwimDepth    = 200.f;   // gCCharacterMovement_PS SwimDepth of nearly all templates (skan.py: 1755 of 1761)
+constexpr float kAirStep      = 55.f;
 constexpr float kWadeDepth    = 65.f;    // gCCharacterMovement_PS StepHeight of the templates: from it on he wades
 constexpr float kSlowModifier = 0.375f;  // gCCharacterMovement_PS SlowModifier: GetSpeedByMode(10), wading
 constexpr float kGravity      = 2200.f;
@@ -1329,31 +1334,34 @@ void Viewer::tickWalk(float dt, float mx, float mz, bool run) {
     // Several heights (a table top sits between knees and chest) and the two sides of the body (thin legs of
     // tables and benches between the rays of the middle)
     auto wall = [&](const Float3& d, Float3& wn) {
+      // (Fix 1834) the floor before him: steps he goes up, or a flat top (table, crate) at the height of the hips (not
+      // swimming: the floor rising to the shore is climbed)
+      movement::StepWay way;
+      auto floorOver = [&](const Float3& feet, float& y) {
+        float t = 0;
+        if(!world->raycast(feet+Float3{0,movement::kWayTop,0},Float3{0,-1,0},movement::kWayTop+100.f,t)) return false;
+        y = movement::kWayTop-t;
+        return true;
+        };
+      if(heroWater!=2)
+        way = movement::stepWay(step+kRadius,onGround ? kStepHeight : kAirStep,[&](float along, float& y) { return floorOver(heroPos+d*along,y); });
       const Float3 side = Float3{d.z,0,-d.x}*(kRadius*0.7f);
-      for(float hgt:{kStepHeight+10.f, 80.f, 100.f, 130.f, 165.f})
+      for(float hgt:{kBodyLow, 80.f, 100.f, 130.f, 165.f})
         for(int k=-1; k<=1; ++k) {
           float  t = 0;
           Float3 nn;
           const Float3 o = heroPos + Float3{0,hgt,0} + side*float(k);
           if(world->raycast(o,d,step+kRadius,t,&nn) && t>2.f && std::fabs(nn.y)<0.6f) {
+            float y = 0;
+            if(way.n>0 && floorOver(heroPos+side*float(k)+d*(t+8.f),y) && way.stepFront(hgt,y)) continue;
             wn = nn;
             return true;
             }
           }
-      // a flat top (table, crate) at the height of the hips: a ray down just ahead finds it (not swimming: the
-      // floor rising to the shore is climbed)
-      if(heroWater!=2) {
-        float t = 0;
-        Float3 nn;
-        const Float3 ahead = heroPos + d*(step+kRadius) + Float3{0,150.f,0};
-        if(world->raycast(ahead,Float3{0,-1,0},150.f-kStepHeight,t,&nn) && nn.y>0.6f) {
-          wn = d*-1.f;
-          return true;
-          }
-      }
+      if(way.blocked) { wn = d*-1.f; return true; }
       // (Fix 1761) his middle never nearer than 12 cm to a steep surface on his way: the looks above leave out what he already
       // stands in (within 2 cm), and pressed so near to a wall he walked through it. Out of it he may go, never deeper
-      return world->bodyWall(heroPos,d*step,12.f,kStepHeight+10.f,165.f,wn);
+      return world->bodyWall(heroPos,d*step,12.f,std::max(kBodyLow,std::min(way.highest(step+12.f)+3.f,160.f)),165.f,wn);
       };
     // a person in the way: the step may not bring him nearer to its body (out of one he may walk); he slides
     // round it (before, the slide forgot the body and he walked through the orcs)
@@ -1387,7 +1395,23 @@ void Viewer::tickWalk(float dt, float mx, float mz, bool run) {
       branchPush = true;
       if(world->onLog) world->onLog("walk: no way round " + bodyWho + ": he presses through them (ours, Fix 1827)");
       }
-    std::string why = blocked ? (byBody ? "body " + bodyWho : std::string("wall")) : "";
+    // (Fix 1834) a surface through the middle of his body there (over what he can step on): he would stand in the thing - in under
+    // a stone step. Not asked when he is in one already: he may walk out
+    auto pierced = [&](const Float3& p) {
+      const float up = onGround ? kStepHeight+movement::kFloorRayMore : kAirStep;
+      float t = 0;
+      return world->raycast(p+Float3{0,130.f,0},Float3{0,-1,0},130.f-up,t);
+      };
+    bool under = false;
+    if(!blocked && heroWater!=2 && pierced(heroPos+n*step) && !pierced(heroPos)) {
+      blocked = under = true;
+      if(world->onLog && stepUnderLogged<10) {
+        ++stepUnderLogged;
+        world->onLog("walk: at " + std::to_string(int(heroPos.x)) + "," + std::to_string(int(heroPos.y)) + "," + std::to_string(int(heroPos.z)) +
+                     " a surface more than " + std::to_string(int(onGround ? kStepHeight : kAirStep)) + " cm over his feet before him: he does not go in under it (StepHeight, Fix 1834)");
+        }
+      }
+    std::string why = under ? "a step too high" : blocked ? (byBody ? "body " + bodyWho : std::string("wall")) : "";
     if(byBody && world->onLog && Application::tickCount()-lastBodyLog>1000) {
       lastBodyLog = Application::tickCount();
       world->onLog("walk: " + bodyWho + " in the way" + (blocked ? ", stopped" : ", sliding round"));
@@ -1396,7 +1420,7 @@ void Viewer::tickWalk(float dt, float mx, float mz, bool run) {
       // no ground at all (edge of the loaded world, a hole): stay
       Float3 next = heroPos + n*step;
       float  g = 0, wy2 = 0;
-      if(world->groundHeight(next.x,next.z,heroWater==2 ? heroWaterY+10.f : next.y+kStepHeight,g) ||
+      if(world->groundHeight(next.x,next.z,heroWater==2 ? heroWaterY+10.f : next.y+(onGround ? kStepHeight+movement::kFloorRayMore : kAirStep),g) ||
          (heroWater==2 && world->waterHeight(next.x,next.z,heroWaterY+10.f,wy2)))
         heroPos = next;
       else
@@ -1415,7 +1439,7 @@ void Viewer::tickWalk(float dt, float mx, float mz, bool run) {
   // 150 cm/s (80 standing), where a floor is; not while he goes to a thing to use it, nor in the motions of a fight
   if(placed && onGround && !busy && !approach && !sliding && !sleepBedOn && heroWater!=2) {
     const float radius = std::min(world->heroRadius(),45.f)+2.f;
-    Float3 out = world->outOfWalls(heroPos,kStepHeight+10.f,165.f,radius);
+    Float3 out = world->outOfWalls(heroPos,kBodyLow,165.f,radius);
     const float mvx = heroPos.x-before.x, mvz = heroPos.z-before.z, went = std::hypot(mvx,mvz);
     if(went>0.5f) {
       const float back = (out.x*mvx+out.z*mvz)/went;
@@ -1426,7 +1450,8 @@ void Viewer::tickWalk(float dt, float mx, float mz, bool run) {
       const Float3 way{out.x/want,0,out.z/want}, next = heroPos+way*by;
       float t = 0, g = 0;
       Float3 wn;
-      const bool free = !world->raycast(heroPos+Float3{0,100.f,0},way,by+5.f,t) && !world->bodyWall(heroPos,way*by,5.f,kStepHeight+10.f,165.f,wn) &&   // (Fix 1761)
+      const bool free = !world->raycast(heroPos+Float3{0,100.f,0},way,by+5.f,t) && !world->bodyWall(heroPos,way*by,5.f,kBodyLow,165.f,wn) &&   // (Fix 1761)
+                        !world->raycast(next+Float3{0,130.f,0},Float3{0,-1,0},130.f-kStepHeight-movement::kFloorRayMore,t) &&      // (Fix 1834) nor in under a step
                         world->groundHeight(next.x,next.z,next.y+kStepHeight,g) && g>heroPos.y-65.f;
       if(free) heroPos = next;
       if(world->onLog && want>8.f && wallPushLogged<12 && Application::tickCount()-wallPushAt>3000) {
@@ -1459,7 +1484,7 @@ void Viewer::tickWalk(float dt, float mx, float mz, bool run) {
     // a water animal (species 0x17, SetTreatWaterAsSolid): the surface is his floor, he does not swim (GUESSED reading of the flag)
     const bool waterSolid = inWater0 && world->heroWaterSolid();
     const bool inWater = inWater0 && !waterSolid;
-    bool hasGround = world->groundHeight(heroPos.x,heroPos.z,heroWater==2 && inWater ? wy+10.f : heroPos.y+kStepHeight,g);
+    bool hasGround = world->groundHeight(heroPos.x,heroPos.z,heroWater==2 && inWater ? wy+10.f : heroPos.y+(onGround ? kStepHeight+movement::kFloorRayMore : kAirStep),g);
     // (Fix 1728, ours) a gap up to 30 cm wide between two boards, less than 65 cm deep: he goes over it (a deeper one: floorHolds)
     if(profiled && profile.holds && hasGround && g<heroPos.y-20.f && profile.stand>g+15.f && profile.stand<=heroPos.y+1.f) g = profile.stand;
     if(waterSolid && (!hasGround || g<wy)) {
@@ -10896,8 +10921,8 @@ void Viewer::slideUpdate(float dt, const Float3& dir, float len, bool hasGround)
   float  t = 0, g2 = 0;
   Float3 nn;
   Float3 wall;
-  if((world->raycast(heroPos+Float3{0,kStepHeight+10.f,0},down,step+kRadius,t,&nn) && std::fabs(nn.y)<0.6f) ||
-     world->bodyWall(heroPos,down*step,std::min(world->heroRadius(),kRadius),kStepHeight+10.f,165.f,wall))     // (Fix 1761) all of him
+  if((world->raycast(heroPos+Float3{0,kBodyLow,0},down,step+kRadius,t,&nn) && std::fabs(nn.y)<0.6f) ||
+     world->bodyWall(heroPos,down*step,std::min(world->heroRadius(),kRadius),kBodyLow,165.f,wall))     // (Fix 1761) all of him
     slideSpeed = 0;            // a wall below him
   else if(world->groundHeight(next.x,next.z,heroPos.y+kStepHeight,g2))
     heroPos = Float3{next.x,heroPos.y,next.z};
@@ -10966,13 +10991,13 @@ void Viewer::caughtUpdate(float dt, const Float3& before, const Float3& dir, flo
       boxed = true;
       for(int i=0; i<16 && boxed; ++i) {
         const float a = float(i)*0.39269908f;
-        boxed = world->bodyWall(heroPos,Float3{std::sin(a)*30.f,0,std::cos(a)*30.f},12.f,kStepHeight+10.f,165.f,n);
+        boxed = world->bodyWall(heroPos,Float3{std::sin(a)*30.f,0,std::cos(a)*30.f},12.f,kBodyLow,165.f,n);
         }
       }
     }
   else if(!busy && len<=0.3f) pushStuck = 0;
   const bool good = onGround && hasGround && !sliding && !boxed && slope<=(heroMove.steepMax>0.f ? heroMove.steepMax : 49.f);
-  if(good && !busy && goodPlaces.wants(heroPos) && world->outOfWalls(heroPos,kStepHeight+10.f,165.f,20.f).length()<0.5f)
+  if(good && !busy && goodPlaces.wants(heroPos) && world->outOfWalls(heroPos,kBodyLow,165.f,20.f).length()<0.5f)
     goodPlaces.add(heroPos);
   // (jumping in place: in the air he is neither caught nor free)
   const bool air = !onGround && !cliff && hasGround && fallStuck<=0.3f;
