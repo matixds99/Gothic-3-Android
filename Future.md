@@ -20,6 +20,7 @@ Zasady:
 - Strefy poziomu 3 pod gołym niebem (Faring – zamek, Ishtar; Fix 1787): w grze pytają tylko o reputację u strony miasta, u nas intruzem jest dopiero ten, komu brakuje i jej, i reputacji miasta (Fix 1780).
 - Strefa własna całego miasta (Montera, Geldern, Silden, Faring, Bakaresh, Ben Erai, Ishtar): reaguje strona strażników w 30 m (Fix 915), w grze każdy, kto bohatera widzi (`AssessPlayerZone` 0x1002fca0). Po Fix 1787 można przejść na regułę gry.
 - Arena po wczytaniu zapisu w trakcie walki: stan walki nie jest zapisywany.
+- Zapis gry, czego jeszcze brak względem oryginału (Fix 1792): stan `ZS_*` postaci i jej cel (`CurrentTask`, `CurrentTarget`), wytrzymałość i mana postaci, podpalenie i zamrożenie, `LastPlayerAR` i `LastFightComment` (port ich nie trzyma), krok sceny trwającego czaru bohatera.
 - Siadanie i pogawędki stojących bez zajęcia (`idleLife`) tylko dla postaci z plików miast.
 - Strażnik bramy a strefa (Fix 1781): w grze także on reaguje na bohatera w strefie poziomu 2/3 (`AssessPlayerZone` 0x1002fca0 przed gałęzią strażnika w 0x100295f0), u nas tylko pilnuje bramy.
 - NegZony stref przy drogach prowadzących i uciekających (`roadRoute`): strefę przecina się prosto, przeszkody omija dopiero szukanie drogi z bliska.
@@ -108,7 +109,7 @@ Zasady:
 ## Interakcje, rzemiosło, przedmioty
 
 - ~~Pochodnia (Fix 1453): ruchy gry z pochodnią (`Hero_Stand_Torch_None_P0_HoldLeft_Begin/End`, `Hero_Stand_Torch_1H_P0..P3_*`, `Hero_Sneak_Torch_None`)~~ – Fix 1454.
-- Pochodnia: picie mikstury z pochodnią (`Hero_Stand_Torch_Potion_*`), pochodnia u NPC w nocy, zapis pochodni w ręce w zapisie gry.
+- Pochodnia: picie mikstury z pochodnią (`Hero_Stand_Torch_Potion_*`), pochodnia u NPC w nocy, ~~zapis pochodni w ręce w zapisie gry~~ (Fix 1788).
 - ~~Ruchy czynności: żyła rudy, kłoda, bęben, ruszt, beczka, tablica (dziś tylko obrót i efekt od razu)~~ – beczka Fix 1461, reszta Fix 1693.
 - Kamienna tablica: stany podane w `UseFunc` (port zna tylko `BS_NothingNew`).
 - Patrzenie postaci (`SetLookAtTarget`): siedzący rozmówca w grze obraca głowę do bohatera, port nie.

@@ -1124,8 +1124,10 @@ class World {
         if(n.raider) { n.pos = n.home = n.start; n.yaw = n.yawTarget = n.homeYaw = n.startYaw; n.walk = 0; n.phase = -1; n.path.clear(); placeNpc(n); }
         if(n.follow!=0 || n.stayed) { n.follow = 0; n.arrived = false; n.stayed = false; n.pos = n.home = n.start; n.phase = -1; n.walk = 0; placeNpc(n); }
         }
+      freshPoses();                                    // (Fix 1790)
       if(newGame) startPlaces();
       }
+    int            freshPoses();      // (Fix 1790) no pose, motion, routine step or ragdoll of the game before on anyone
     void           startPlaces();     // (Fix 1518) a new game: everyone where the world files put them, as they were made
     // lines said by the people (SVM of the game: smalltalk): the voice, what, where
     // who: the person (its index), -1 the hero, -2 nobody to move the mouth of (Fix 663: the .xlip of the SVM)
@@ -1443,6 +1445,17 @@ class World {
     // silent: PSInventory::HoldStacks alone (PS_Swim) or the weapon gone from the hand another way; else the sound of
     // _AI_HoldInventoryItems through onHeroHold
     bool heroHolsterNow(bool silent = false);
+    // (Fix 1789) a game loaded, a new game: nothing of the hero's pose, hands and motions of the game before (src/transform.cpp)
+    void heroFresh(const char* why);
+    // (Fix 1788) the weapon worn in his hands at once, as it was when saved: no motion, no sound
+    bool heroWeaponInHands();
+    bool heroStaffInLeft() const { return heroStaffLeft; }
+    // (Fix 1791) those whose weapon fell from the hand: "<index> <id of the item it goes back for> <name>"
+    std::vector<std::string> disarmedLines() const;
+    // a person in a saved game: "<index> <name>" (many share a name); back: the index when the name fits, else the first of the name
+    std::string npcKey(size_t i) const { return std::to_string(i) + " " + npcs[i].e.name; }
+    long        npcByKey(const std::string& k) const;
+    void disarmedLine(const std::string& v);
     // (Fix 1639) _AI_HoldInventoryItems (Script_Game.dll 0x10043720): the hero's weapon drawn (true) or put away (false),
     // whatever asked for it - the viewer plays eff_ani_fight_draw_ / undraw_
     std::function<void(bool draw)> onHeroHold;
@@ -1538,7 +1551,7 @@ class World {
     // (Fix 1669) blade: its own line (eCStrip_PS of its template), nullptr: that of the right weapon
     void setHeroOffWeapon(const std::string& mesh, const combat::Vec3* bladeFrom = nullptr, const combat::Vec3* bladeTo = nullptr);
     // (Fix 1453) the burning torch in his hand (src/hero_torch.cpp): "" puts it away; its state for the viewer
-    std::string setHeroTorch(const std::string& item, const std::string& why);
+    std::string setHeroTorch(const std::string& item, const std::string& why, bool motion = true);   // (Fix 1788) motion false: there at once
     bool        heroTorchHeld() const { return heroTorch!=nullptr && !heroTorchLeaving; }
     const std::string& heroTorchName() const { return heroTorchItem; }
     std::function<void()> onTorchPutAway;   // put away by the world (a weapon of both hands drawn)

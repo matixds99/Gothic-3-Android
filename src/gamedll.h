@@ -11,7 +11,10 @@
 
 #include "x86/x86.h"
 
+#include <algorithm>
 #include <cstdint>
+#include <cstdlib>
+#include <cstring>
 #include <functional>
 #include <map>
 #include <set>
@@ -345,6 +348,37 @@ class ScriptDll {
       transformedStamp.clear(); consumingSet.clear(); lastZone.clear(); lastFight.clear(); storedProps.clear();
       heroTarget = 0;
       return n;
+      }
+
+    // (Fix 1792) what the scripts wrote on people and the game keeps in its saves: gCNPC_PS::WriteSaveGame (Game.dll 0x10144e90:
+    // DefeatedByPlayer, LastFightTimestamp, Level, Class ...), gCDialog_PS, gCParty_PS and gCInventory_PS whole. Not gCScriptRoutine_PS
+    // and gCNavigation_PS (their states begin anew, GameReset 0x101641b0). "Prop@Class <the 4 bytes> <person>"; name: "" not saved
+    std::vector<std::string> entityStateLines(const std::function<std::string(uint32_t)>& name) const {
+      std::vector<std::string> out;
+      for(const auto& [k,v]:storedProps) {
+        const size_t at = k.find('@'), h = k.rfind('#');
+        if(at==std::string::npos || h==std::string::npos || h<at) continue;
+        const std::string cls = k.substr(at+1,h-at-1);
+        if(cls!="PSNpc" && cls!="PSDialog" && cls!="PSParty" && cls!="PSInventory") continue;
+        const std::string who = name(uint32_t(std::strtoul(k.c_str()+h+1,nullptr,10)));
+        if(!who.empty()) out.push_back(k.substr(0,h) + " " + std::to_string(v) + " " + who);
+        }
+      for(const auto& [h,t]:lastFight) {
+        uint32_t v; std::memcpy(&v,&t,4);
+        if(const std::string who = name(h); !who.empty()) out.push_back("LastFightTimestamp@PSNpc " + std::to_string(v) + " " + who);
+        }
+      std::sort(out.begin(),out.end());
+      return out;
+      }
+    bool entityStateLine(const std::string& line, const std::function<uint32_t(const std::string&)>& handle) {
+      const size_t a = line.find(' '), b = a==std::string::npos ? a : line.find(' ',a+1);
+      if(b==std::string::npos) return false;
+      const std::string key = line.substr(0,a);
+      const uint32_t v = uint32_t(std::strtoul(line.c_str()+a+1,nullptr,10)), h = handle(line.substr(b+1));
+      if(h==kNone) return false;
+      if(key=="LastFightTimestamp@PSNpc") { float t; std::memcpy(&t,&v,4); lastFight[h] = t; }
+      else storedProps[key + "#" + std::to_string(h)] = v;
+      return true;
       }
 
     // dry: the engine functions that change the world only write what they would do (into the log of the call)

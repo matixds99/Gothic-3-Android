@@ -7364,6 +7364,39 @@ bool Viewer::saveGame(int i) {
           << stats.sta << " " << stats.staMax << "\n";
       for(auto& e:inventory)
         out << "item=" << e.count << " " << e.tmpl.name << "\n";
+      // (Fix 1791) what gCInventory_PS keeps of a stack besides its amount: the quality put on it (sharpened, poisoned, blessed ...)
+      for(auto& e:inventory)
+        if(e.quality!=0) out << "quality=" << e.quality << " " << e.tmpl.name << "\n";
+      // (Fix 1788) what he has in his hands (the slots RightHand / LeftHand of gCInventory_PS) and how he goes (AniState of
+      // gCScriptRoutine_PS, WriteSaveGame 0x10164aa0): weapon drawn, the staff in the left hand, walking, sneaking; the torch, the rune
+      if(world!=nullptr) {
+        const bool drawn = world->heroArmed(), rune = world->heroRuneInHand() && !world->heroRuneHiding() && !magicSel.empty();
+        out << "hands=" << (drawn ? 1 : 0) << " " << (world->heroStaffInLeft() ? 1 : 0) << " " << (runToggle ? 1 : 0) << " " << (sneakOn ? 1 : 0) << "\n";
+        if(world->heroTorchHeld()) out << "torch=" << world->heroTorchName() << "\n";
+        if(rune) out << "rune=" << magicSel << "\n";
+        // (Fix 1791) those who lost their weapon; why those fight the hero (AttackReason of gCNPC_PS::WriteSaveGame 0x10144e90)
+        const auto lost = world->disarmedLines();
+        for(auto& l:lost) out << "disarmed=" << l << "\n";
+        size_t why = 0;
+        for(auto& [n,r]:attackReasons)
+          if(r!=0 && n<world->npcCount() && world->npcHostile(n)) { out << "attackreason=" << r << " " << world->npcKey(n) << "\n"; ++why; }
+        // (Fix 1792) the towns as the scripts left them (gCEnclave_PS is saved whole), the values they wrote on people
+        for(auto& [t,v]:enclaveAlign) out << "townside=" << v << " " << t << "\n";
+        for(auto& t:enclaveSwitched) out << "townswitched=1 " << t << "\n";
+        for(auto& t:enclaveUnswitched) out << "townswitched=0 " << t << "\n";
+        std::vector<std::string> script = scriptStateSaved;        // (loaded and not yet given to the scripts)
+        if(script.empty() && scriptDll)
+          script = scriptDll->entityStateLines([this](uint32_t h) {
+            size_t n;
+            return h==ScriptDll::kHero ? std::string("@hero") : ScriptDll::isNpc(h,n) && n<world->npcCount() ? world->npcKey(n) : std::string();
+            });
+        for(auto& l:script) out << "script=" << l << "\n";
+        if(world->onLog)
+          world->onLog(std::string("save: the weapon ") + (drawn ? "drawn" : "put away") + (rune ? ", the rune " + magicSel + " in the hand" : std::string()) +
+                       (world->heroTorchHeld() ? ", the torch in the hand" : "") + "; " + std::to_string(lost.size()) + " people without their weapon, " +
+                       std::to_string(why) + " attack reasons, " + std::to_string(enclaveAlign.size()+enclaveSwitched.size()+enclaveUnswitched.size()) +
+                       " town states, " + std::to_string(script.size()) + " values of the scripts (Fix 1788-1792)");
+        }
       if(!weapon.empty())
         out << "weapon=" << weapon << "\n";
       if(!armour.empty())
@@ -7408,6 +7441,20 @@ bool Viewer::saveGame(int i) {
       world->onLog(std::string("save failed: ") + e.what());
     return false;
     }
+  }
+
+// (Fix 1789) the hero of the viewer: his way, fall, slide and the sounds of the game before (LoadGameWorld 0x1019d170 deactivates every
+// layer; that the sounds of its entities end with it is a guess)
+void Viewer::heroStill(const char* why) {
+  if(sliding) slideEffect(false);
+  sliding = slideFront = slideBlockWait = slideLanded = false; slideSpeed = slideTime = slideStuck = slideBrake = slideWay = slideBlock = 0;
+  heroSpeed = 0; heroSprint = heroJumped = jumpReq = turning = jumpArc = false; heroDir = heroTurn = 0;
+  heroWater = 0; fallTime = fallTop = fallSpeed = 0; fallHeld = backOn = false; fallStuck = pushStuck = 0;
+  heroHeightSet = false; camLift = camLiftV = camEyeRate = 0; camDistWanted = -1;
+  sleepStep = 0; sleepBedOn = false;            // (loaded while he slept: he was put beside the bed of the game before)
+  castTouch = -1; magicSel.clear(); runePutAwayPending = false; chestPending = 0;
+  shoutsPlaying.clear(); fightPlaying.clear();
+  if(world!=nullptr) world->heroFresh(why);
   }
 
 // (Fix 1483) "Nowa gra" as a reset of the whole story: what the scripts and the story changed in the world while the
@@ -7467,6 +7514,8 @@ void Viewer::resetGame() {
   crimeSeen.clear();
   gathered = false;
   resetMemories("a new game");
+  scriptStateSaved.clear();
+  heroStill("a new game");            // (Fix 1789)
   // (Fix 1518) resetGame is the new game's alone: everyone back to the places of the world files
   if(world!=nullptr) { world->resetSectors(); world->resetBattles(); world->reviveAll(true); world->setChestStates({}); world->spellUnlocked.clear();
                       world->doorsRefresh(); }
@@ -7930,6 +7979,10 @@ bool Viewer::loadGame(int i, const std::string& path) {
   std::set<uint64_t> spellUnlockedSaved;             // chests unlocked by a spell (Fix 709)
   std::vector<std::tuple<int,Float3,std::string>> story;   // going with the hero, staying elsewhere
   std::string wpn, arm, shd, offw, ammo;
+  int handsSaved[4] = {0,0,0,0};     // (Fix 1788) the weapon drawn, the staff in the left hand, walking, sneaking
+  std::string torchSaved, runeSaved;
+  std::vector<std::string> disarmedSaved, scriptSaved;                                  // (Fix 1791, 1792)
+  std::vector<std::pair<std::string,int>> reasonsSaved, townSide, townSwitched;
   std::array<std::string,3> jw;      // worn jewellery (its attributes are in the saved ones already)
   std::vector<std::pair<std::string,int>> battlesSaved;
   std::vector<std::pair<std::string,std::string>> routinesSaved;   // person, routine
@@ -8049,6 +8102,14 @@ bool Viewer::loadGame(int i, const std::string& path) {
     if(k=="shield") shd = v;
     if(k=="offweapon") offw = v;
     if(k=="ammo")   ammo = v;
+    if(k=="hands")  std::sscanf(v.c_str(),"%d %d %d %d",&handsSaved[0],&handsSaved[1],&handsSaved[2],&handsSaved[3]);
+    if(k=="torch")  torchSaved = v;
+    if(k=="rune")   runeSaved = v;
+    if(k=="disarmed") disarmedSaved.push_back(v);
+    if(k=="script") scriptSaved.push_back(v);
+    if(k=="attackreason" || k=="townside" || k=="townswitched")
+      if(const auto sp = v.find(' '); sp!=std::string::npos)
+        (k=="attackreason" ? reasonsSaved : k=="townside" ? townSide : townSwitched).emplace_back(v.substr(sp+1),std::atoi(v.c_str()));
     if(k.size()==6 && k.rfind("jewel",0)==0 && k[5]>='0' && k[5]<='2') jw[size_t(k[5]-'0')] = v;
     if(k=="stats")  std::sscanf(v.c_str(),"%f %f %f %f %f %f",&st.hp,&st.hpMax,&st.mana,&st.manaMax,&st.sta,&st.staMax);
     if(k=="item") {
@@ -8079,6 +8140,7 @@ bool Viewer::loadGame(int i, const std::string& path) {
   intruderTowns.clear(); intruderSince.clear(); intruderGate.clear(); intruderGateD.clear(); intruderWasIn.clear();   // Fix 1010: a loaded game starts with no intruder
   attr = at; talkState = std::move(ts);
   resetMemories("a game loaded");     // (Fix 1526)
+  heroStill("a game loaded");         // (Fix 1789) before the things of this save are put into his hands
   arenas.clear();
   heroUse = HeroUse{};
   lootFry = false; fryPick = {};
@@ -8120,6 +8182,10 @@ bool Viewer::loadGame(int i, const std::string& path) {
   talkState.hour = hr;
   crimeSeen.clear();
   resetStory("a game loaded");     // (Fix 1483) nothing of the game before; the routines of the save come back below
+  // (Fix 1792) the towns as the scripts left them (an older save has none: the refresh of the town runs again, as before)
+  for(auto& [t,a]:townSide) enclaveAlign[t] = a;
+  for(auto& [t,s]:townSwitched) (s ? enclaveSwitched : enclaveUnswitched).insert(t);
+  scriptStateSaved = std::move(scriptSaved);
   world->resetSectors();
   for(auto& [sec,on]:secs)
     world->setSector(sec,on);
@@ -8167,6 +8233,9 @@ bool Viewer::loadGame(int i, const std::string& path) {
       world->onLog("load: " + std::to_string(back) + " of " + std::to_string(npcSaved.size()) + " saved people and creatures back at their place with their "
                    "life and attitude, the others where the world files put them (eCEntityDynamicContext::ReadSaveGame 0x1021d850, Fix 1647)");
     }
+  for(auto& l:disarmedSaved) world->disarmedLine(l);               // (Fix 1791)
+  for(auto& [e,r]:reasonsSaved)
+    if(const long i = world->npcByKey(e); i>=0 && world->npcHostile(size_t(i))) attackReasons[size_t(i)] = r;
   for(auto& [m,p,e]:story)
     if(int i = world->npcByEntity(e); i>=0) {
       if(m==1 || m==2) {
@@ -8214,6 +8283,19 @@ bool Viewer::loadGame(int i, const std::string& path) {
   equipShield(shd);
   if(!offw.empty()) equipOffWeapon(offw,"game loaded");
   jewels = jw;
+  // (Fix 1788) his hands as saved (an older save: the weapon put away)
+  runToggle = handsSaved[2]!=0; sneakOn = handsSaved[3]!=0;
+  std::string hands = "the weapon put away";
+  if(handsSaved[0]!=0 && !weapon.empty()) hands = world->heroWeaponInHands() ? "the weapon drawn" : "the weapon put away (its motions are missing)";
+  else if(handsSaved[1]!=0 && !weapon.empty()) { world->heroSetStaffLeft(true,"as saved (Fix 1788)"); hands = "the staff in the left hand"; }
+  if(!torchSaved.empty() && itemCount(torchSaved)>0) { world->setHeroTorch(torchSaved,"as saved (Fix 1788)",false); hands += ", the torch"; }
+  if(!runeSaved.empty() && handsSaved[0]==0 && itemCount(runeSaved)>0) { magicSel = runeSaved; world->heroRuneDraw(runeSaved); hands += ", the rune " + runeSaved; }
+  if(world->onLog) {
+    size_t q = 0; for(auto& e:inventory) q += e.quality!=0 ? 1 : 0;
+    world->onLog("load: " + hands + (sneakOn ? ", sneaking" : runToggle ? ", walking" : "") + "; " + std::to_string(q) + " stacks with a quality of their own, " +
+                 std::to_string(disarmedSaved.size()) + " people without their weapon, " + std::to_string(reasonsSaved.size()) + " attack reasons, " +
+                 std::to_string(townSide.size()+townSwitched.size()) + " town states, " + std::to_string(scriptStateSaved.size()) + " values of the scripts (Fix 1788-1792)");
+    }
   if(world->onLog)
     world->onLog("loaded game " + (path.empty() ? std::to_string(i+1) : path) + ": " + std::to_string(inventory.size()) + " items, " +
                  std::to_string(taken.size()) + " taken from the world");
@@ -17546,6 +17628,17 @@ void Viewer::engineEventsTick() {
   if(onInitPending && scriptDll) {
     onInitPending = false;
     std::string done;
+    if(!scriptStateSaved.empty()) {        // (Fix 1792)
+      size_t back = 0;
+      for(auto& l:scriptStateSaved)
+        back += scriptDll->entityStateLine(l,[this](const std::string& who) {
+          if(who=="@hero") return uint32_t(ScriptDll::kHero);
+          const long i = world->npcByKey(who);
+          return i<0 ? uint32_t(ScriptDll::kNone) : ScriptDll::npcHandle(size_t(i));
+          }) ? 1 : 0;
+      if(world->onLog) world->onLog("load: " + std::to_string(back) + " of " + std::to_string(scriptStateSaved.size()) + " values of the scripts on people again (gCNPC_PS::ReadSaveGame 0x10144d00, Fix 1792)");
+      scriptStateSaved.clear();
+      }
     for(const char* f:{"OnInit","OnPlayerChanged","OnPlayerScriptFinished"}) {
       int r = 0;
       scriptActs = true;

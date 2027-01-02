@@ -697,6 +697,7 @@ class Viewer final : public Tempest::Window {
     std::string              storyEventSource(const std::string& event) const;
     std::vector<StoryWalk::Options::Script> storyScripts() const;
     bool                     startEnclavePending = false;
+    std::vector<std::string> scriptStateSaved;                // (Fix 1792) PSNpc values of the saved game, given to the scripts when they are there
     bool                     onInitPending = true;            // OnInit ... once the scripts are there (a game begun or loaded)
     uint64_t                 areaCheckAt = 0;
     void                     engineEventsTick();               // Fix 847-855: the engine's events each frame
@@ -767,6 +768,7 @@ class Viewer final : public Tempest::Window {
     uint64_t                 chestPending = 0;  // a chest opened: when (its window waits for the kneeling and the lid)
     std::map<std::string,uint64_t> guardTalkAt;   // guard/info: when it last began the talk itself (20 s apart)
     void                     storyUpdate();      // Ardea after the battle: the friends come to speak; leading
+    void                     heroStill(const char* why);    // (Fix 1789) his movement of the game before ends, its sounds too
     void                     resetStory(const char* why);   // (Fix 1483) the story back to the world files (a new game, loading)
     uint64_t                 storyAt = 0;
     bool                     gathered = false;

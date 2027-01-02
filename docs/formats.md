@@ -1457,7 +1457,14 @@ Krótkie zapisy (kolejność pól):
 Zapis portu (`Viewer::saveGame`, tekstowy) ma od Fix 1647 linie `npcstate=1` i `npc=<numer> <x y z> <zwrot> <życie>
 <życie max> <flagi> <LastFightAgainstPlayer> <trucizna> <PoliticalAlignment> <Type> <encja>` dla żywych, którzy się
 zmienili. Flagi (nasze): 1 nastawienie inne niż na początku, 2 wrogi, 4 walka nie na śmierć, 8 wrogi tylko bohaterowi, 16 choroba,
-32 przeszukany. Zapisany stan `ZS_*` i encje celów nie są odtwarzane: port zaczyna rutynę według godziny od miejsca, gdzie
+32 przeszukany.
+Od Fix 1788–1792 także: `hands=<broń wyjęta> <kij w lewej> <chód> <skradanie>`, `torch=<przedmiot>`, `rune=<przedmiot>`, `quality=<flagi>
+<przedmiot>`, `disarmed=<numer> <id przedmiotu> <nazwa>`, `attackreason=<gEAttackReason> <numer> <encja>`, `townside=<strona> <miasto>`,
+`townswitched=<0/1> <miasto>`, `script=<właściwość>@<klasa> <4 bajty> <numer> <encja>` (`@hero`: bohater).
+`gCWorld::LoadGameWorld` (0x1019d170): wyłącza wszystkie warstwy dynamiczne, wczytuje je od nowa, usuwa encje z listy usuniętych i dopiero
+czyta zapisane encje – nic z poprzedniej rozgrywki nie zostaje.
+
+Zapisany stan `ZS_*` i encje celów nie są odtwarzane: port zaczyna rutynę według godziny od miejsca, gdzie
 postać stała, a wróg szuka celu na nowo.
 
 ### Interpreter: właściwości zapisywane tylko przez skrypty (Fix 997)

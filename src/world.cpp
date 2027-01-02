@@ -15065,33 +15065,55 @@ bool World::npcUseRanged(size_t i, bool ranged, const char* why) {
   return true;
   }
 
+// (Fix 1790) also for a loaded game: gCWorld::LoadGameWorld (Game.dll 0x1019d170) deactivates and loads again every dynamic layer, then
+// kills what is left and reads the saved entities over the files' - no motion, state or ragdoll of the game before stays on anyone.
+// Before, only a new game did this (Fix 1518): after a load people went on with the motion they were in
+int World::freshPoses() {
+  int armed = 0, busy = 0;
+  for(auto& n:npcs) {
+    if(n.ch && (n.ch->cur!=0 || n.action!=0 || n.rtnStage!=0)) ++busy;
+    leaveSeat(n);                                      // its seat, its point and the step of its routine
+    routineReset(n,false); n.rtnOn = false;
+    n.walk = 0; n.phase = -1; n.action = 0; n.path.clear(); n.turning = false; n.ghostT = n.dropT = n.liftTo = 0; n.settled = false;
+    n.chatWith = -1; n.chatForced = false; n.zone = 0; n.fClip = -1;
+    n.detourT = n.strafeT = n.asideT = n.knockT = 0; n.knockX = n.knockZ = 0;
+    n.giveUpFoe = combat::kNone; n.giveUpT = 0;        // (the numbers of the fighters are given anew)
+    n.deathRagdoll = n.deathPierced = n.ragReady = n.deathHitKnown = n.musclesOn = false; n.deathLie = -1;
+    n.fallDir = {}; n.fallPush = {}; n.fallT = n.fallU = 0; n.fallLogged = 0;
+    n.spellKind = 0; n.spellLeft = 0; n.spellClip = -1; n.spellFoe = -1; n.misted = false;
+    n.freezeLeft = 0; n.poisonLeft = 0; n.burnLeft = 0; n.frozenStatus = n.diseasedStatus = false;
+    if(!n.weapon && !n.weaponMesh.empty()) { n.weapon = mesh(n.weaponMesh); ++armed; }
+    n.weaponDropped = false; n.droppedName.clear(); n.fetchId = 0; n.fetchT = 0;
+    if(!n.ch) continue;
+    auto& c = *n.ch;
+    c.rag = {}; c.stop = {}; c.flinch = {};
+    c.cur = 0; c.t = 0; c.wait = 6; c.stepMotion = c.fxMotion = -1;
+    c.shown = c.prev = c.mixClip = c.mixShown = c.mixPrev = -1; c.fade = 1.f; c.gait = c.gaitWas = false;
+    c.paradeUpper = false; c.paradeUpperW = c.rangedW = c.rangedT = 0; c.rangedLast = -1;
+    c.speaking = false; c.talkLeft = c.gestureLeft = 0;
+    }
+  if(onLog)
+    onLog("poses: " + std::to_string(busy) + " people and creatures in the middle of a motion or a step of their routine begin afresh, " +
+          std::to_string(armed) + " given back the weapon they had lost (LoadGameWorld 0x1019d170 loads every layer again, Fix 1790)");
+  return armed;
+  }
+
 // (Fix 1518) "Nowa gra": every person and creature back where the world files put it, with its weapon in the hand and no
 // pose of a death before. reviveAll put back only the raiders of Ardea and those following the hero (Fix 1484): the
 // friends of the hero who fought in the raid (Diego, Gorn, Milten) stayed where their fight ended, the orcs killed
 // had their weapons gone with the things on the ground (log 24.12: "ZS_FetchWeapon: ... finds its weapon gone"), the
 // lying pose and the ragdoll of their death stayed with them
 void World::startPlaces() {
-  int moved = 0, armed = 0;
+  int moved = 0;
   for(auto& n:npcs) {
     const float dx = n.pos.x-n.start.x, dz = n.pos.z-n.start.z;
     if(dx*dx+dz*dz>1.f) ++moved;
     n.pos = n.home = n.start;
     n.yaw = n.yawTarget = n.homeYaw = n.startYaw;
-    n.walk = 0; n.phase = -1; n.path.clear(); n.turning = false; n.ghostT = n.dropT = n.liftTo = 0; n.settled = false;
-    n.deathRagdoll = n.deathPierced = n.ragReady = n.deathHitKnown = n.musclesOn = false;
-    n.fallDir = {}; n.fallPush = {}; n.fallT = n.fallU = 0; n.fallLogged = 0;
     n.nonlethal = false; n.heroFoeOnly = false;       // (Fix 1527) what the hero's blows of the game before left
-    n.spellKind = 0; n.spellLeft = 0; n.misted = false; n.freezeLeft = 0; n.poisonLeft = 0; n.burnLeft = 0;
-    n.frozenStatus = n.diseasedStatus = false;
-    if(n.weaponDropped && !n.weaponMesh.empty()) {
-      n.weapon = mesh(n.weaponMesh);
-      n.weaponDropped = false; n.droppedName.clear(); n.fetchId = 0; n.fetchT = 0;
-      ++armed;
-      }
-    if(n.ch) { n.ch->rag = {}; n.ch->cur = 0; n.ch->t = 0; n.ch->prev = -1; n.ch->fade = 1.f; n.ch->stop = {}; }
     placeNpc(n);
     }
   if(onLog)
     onLog("new game: all " + std::to_string(npcs.size()) + " people and creatures where the world files put them (" + std::to_string(moved) +
-          " moved back), " + std::to_string(armed) + " given back the weapon they dropped, no pose of a death before (Fix 1518)");
+          " moved back; Fix 1518)");
   }

@@ -640,6 +640,7 @@ Spis sekcji: Walka: śmierć, ogłuszenie, ciosy, wartości · Statusy i ochrony
 - **[zgad]** Wiadomość `WaitPlayerParty` to `GO_SlaveDismiss` – taki klucz podaje DLL, choć nazwa sugeruje niewolnika.
 - Fix 1010 `[zgad]`: koniec stanu intruza 15 m od minionego stanowiska strażnika (po zewnętrznej stronie); wyjątek Kap Dun usunięty (Fix 1786). W `AssessActivePerception` (0x100295f0) strażnik każdego miasta atakuje (powód 10) dopiero po drugim ostrzeżeniu, gdy bohater jest o 80 cm bliżej punktu straży; kto obejdzie go bokiem, tego zatrzymują dopiero ludzie strefy (`ZS_ReactToZone`).
 - **[nasze]** (Fix 1786, życzenie użytkownika) Strażnik bramy sam nie atakuje także w Kap Dun; po wejściu do strzeżonego domu reaguje strona strażników w 30 m (`ZS_ReactToZone`, atak po 8 s), puszcza 5 m za strefą. DLL: strażnik atakuje z powodem 10 (0x100295f0).
+- **[zgad]** (Fix 1789) Głosy i odgłosy walki sprzed wczytania milkną od razu (oryginał wyłącza warstwy świata; czy z nimi milkną dźwięki encji, nie odczytano). Muzyka gra dalej (Fix 1687).
 - **[nasze]** (Fix 1787) Podwórza strzeżone pod gołym niebem: `ZS_ReactToZone` ze skryptów działa tylko w miastach bez własnej strefy (Braga, Trelis); w pozostałych robi to łańcuch intruza (Fix 915).
 - **[nasze]** (Fix 1784) Punkt rutyny, którego nie ma w plikach świata: gdy nie znaleziono żadnego z trzech, postać stoi u siebie (gra liczy same ustawione identyfikatory i próbuje iść do `None`).
 - Fix 1042 `[zgad]`: intruz, który stał już w strefie miasta, przestaje nim być po wyjściu ze strefy którąkolwiek stroną i 15 m od stanowiska (bez warunku „zewnętrznej strony”). Dobicie intruza (powód 11): `GetZoneAttitudeToPlayer` liczone z miasta właściciela strefy, gdy właścicielem jest osoba (szef miasta, np. Varek) – w DLL osoba bez `PSEnclave` daje 1 i oszczędza bohatera; `Entity::GetAIZoneOwner` z `Script.dll` nieodczytane (do sprawdzenia po dekompilacji `Script.dll`).
@@ -769,7 +770,7 @@ Spis sekcji: Walka: śmierć, ogłuszenie, ciosy, wartości · Statusy i ochrony
 - **[nasze]** (Fix 1456) Płomień pochodni w ręce: skala 0,4 (`kTorchFxScale`, Fix 1457), 10 cm nad końcem pochodni (`kTorchFlameLift`), cząstki płomienia niesione z pochodnią (dym nie).
 - **[nasze]** (Fix 1455) Pochodnia bez broni w prawej ręce: ruchy gry `Torch_None` w lustrze, przełożenie do lewej przy wyciąganiu broni (w czasie przejścia ruchów, 0,2 s) – życzenie użytkownika.
 - (Fix 1454) Z ruchami gry pochodnia jest w lewej ręce jak w grze; poniższe [nasze] z Fix 1453 zostaje tylko, gdy w plikach brak ruchów `Hero_Stand_Torch_None_P0_Move_*`.
-- **[nasze]** (Fix 1453) Pochodnia bez broni w prawej ręce (gra: zawsze lewa, FUN_10002550 case 0x18) – życzenie użytkownika; trzymana pionowo w gnieździe dłoni (ruchy `Torch` nieużywane). **[zgad]** chowana przy pływaniu. Nie zapisuje się w zapisie gry.
+- **[nasze]** (Fix 1453) Pochodnia bez broni w prawej ręce (gra: zawsze lewa, FUN_10002550 case 0x18) – życzenie użytkownika; trzymana pionowo w gnieździe dłoni (ruchy `Torch` nieużywane). **[zgad]** chowana przy pływaniu.
 
 - **[nasze]** Fix 1169: okno smażenia zamyka się samo bez surowego mięsa (gra zostawia pustą stronę `OpenFry`).
 - **[zgad]** Kamienna tablica (Fix 1693): `Begin` i jedna pętla, który plik daje `GetAni(97)` – nieodczytane; stany z

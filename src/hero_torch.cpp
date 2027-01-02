@@ -65,8 +65,8 @@ void World::heroWeaponSets(const char* why) {
                   (both && !twoH ? " (no 2H moving set in the files - the 1H's)" : "") + " (Fix 1454/1460)");
   }
 
-std::string World::setHeroTorch(const std::string& item, const std::string& why) {
-  if(item.empty() && heroTorch!=nullptr && !heroTorchLeaving && heroAnim) {
+std::string World::setHeroTorch(const std::string& item, const std::string& why, bool motion) {
+  if(motion && item.empty() && heroTorch!=nullptr && !heroTorchLeaving && heroAnim) {
     // (Fix 1454) putting it away: HoldLeft_End first (Hero_Stand_Torch_None / _Torch_1H), the torch gone when it ends
     auto& a = *heroAnim;
     const int k = a.inHand ? 1 : 0, m = a.torchPut[k];
@@ -98,7 +98,7 @@ std::string World::setHeroTorch(const std::string& item, const std::string& why)
   heroTorch = m; heroTorchItem = item;
   if(!had) heroTorchSets(true);
   // (Fix 1454) taking it: HoldLeft_Begin (no weapon / a 1H drawn)
-  if(!had && heroAnim) {
+  if(motion && !had && heroAnim) {
     auto& a = *heroAnim;
     const int tk = a.torchTake[a.inHand ? 1 : 0];
     if(tk>=0 && a.taking==0 && a.drawing==0 && a.kneel==0 && a.seq.empty() && !heroFightBusy()) {

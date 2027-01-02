@@ -572,6 +572,80 @@ void World::magicRestore(const std::string& key, const std::string& v) {
     }
   }
 
+// (Fix 1789) the hero of a loaded or a new game: gCScriptRoutine_PS, gCInventory_PS and eCVisualAnimation_PS of PC_Hero are read from the
+// saved game (docs/formats.md), so neither the item in his hand nor the motion he was in comes over from the game before. The port set
+// only what it had a line for: the drawn weapon, the motion (a blow, a cast, kneeling at a chest, eating), the rune and the torch stayed
+void World::heroFresh(const char* why) {
+  std::string was;
+  if(heroCast.phase!=0) was += " a cast";
+  for(uint32_t id:heroCast.fx) particles.stop(id);
+  heroCast = HeroCast{};
+  heroCastCut = heroCastHeld = false; heroCastReloadLeft = 0;
+  if(heroMagic || heroRuneShown) was += " a rune in the hand";
+  heroMagic = heroRuneShown = heroSpellAim = false; heroRuneMesh = nullptr; heroRuneHideLeft = 0;
+  if(heroStaffLeft) { was += " the staff in the left hand"; heroSetStaffLeft(false,why); }
+  if(heroTorch!=nullptr) { was += " the torch"; setHeroTorch("",why,false); }
+  if(heroHeldL!=nullptr || heroHeldR!=nullptr) was += " things held";
+  heroHeldL = heroHeldR = nullptr; heroUseItem.clear();
+  bookstandHeld = heroSneaking = false;
+  if(heroHolsterNow(true)) was += " the weapon drawn";
+  if(heroAnim) {
+    auto& a = *heroAnim;
+    if(a.kneel!=0) was += " a use (kind " + std::to_string(a.kneelKind) + ")";
+    if(a.taking!=0) was += " taking";
+    if(!a.seq.empty()) was += " a chain of motions";
+    if(a.fightClip>=0) was += " a motion of the fight";
+    if(a.cur>=0 && size_t(a.cur)<a.motions.size() && a.motions[size_t(a.cur)]) was += " (" + a.motions[size_t(a.cur)]->name + ")";
+    a.taking = 0; a.takingFor = 0; a.useLeft = a.useLeftPotion = false; a.useLeftTime = 0;
+    a.kneel = 0; a.kneelMid = false; a.kneelTime = 0; a.seq.clear(); a.seqAt = 0;
+    a.fightClip = -1; a.fightLoop = false; a.fightRate = 1.f; a.fightHold = 0; a.fightShown = a.fightSeq;
+    a.paradeUpperW = a.runeUpperW = a.rClipW = 0; a.rClipLast = -1;
+    a.airTime = 0; a.speaking = a.talkGesture = false; a.idleWait = 8;
+    a.cur = a.prev = a.fxMotion = -1; a.t = a.tPrev = 0; a.fade = 1.f;
+    a.reverse = a.prevReverse = a.joinFade = a.curMir = a.prevMir = a.torchMirror = false;
+    a.stop = BladeStop{}; a.offStop = BladeStop{};
+    a.waterMode = -1;                  // the moving set picked again
+    }
+  if(onLog) onLog(std::string("hero: fresh (") + why + "), left over from before:" + (was.empty() ? std::string(" nothing") : was) + " (Fix 1789)");
+  }
+
+bool World::heroWeaponInHands() {
+  if(!heroAnim || heroWeapon==nullptr || heroAnim->drawBegin<0 || heroAnim->drawEnd<0 || heroAnim->backSlot<0) return false;
+  auto& a = *heroAnim;
+  useSet(a,1);
+  a.inHand = true; a.drawing = a.drawPhase = 0;
+  a.waterMode = -1;
+  return true;
+  }
+
+std::vector<std::string> World::disarmedLines() const {
+  std::vector<std::string> out;
+  for(size_t i=0; i<npcs.size(); ++i) {
+    const auto& n = npcs[i];
+    if(!n.weaponDropped || n.weapon!=nullptr || n.looted || n.off || n.summoned || n.infoSpawned || n.puppet) continue;
+    out.push_back(std::to_string(i) + " " + std::to_string(n.fetchId) + " " + (n.droppedName.empty() ? std::string("-") : n.droppedName));
+    }
+  return out;
+  }
+
+long World::npcByKey(const std::string& k) const {
+  const size_t sp = k.find(' ');
+  if(sp==std::string::npos) return npcByEntity(k);
+  const size_t i = size_t(std::strtoull(k.c_str(),nullptr,10));
+  const std::string name = k.substr(sp+1);
+  return i<npcs.size() && npcs[i].e.name==name ? long(i) : npcByEntity(name);
+  }
+
+void World::disarmedLine(const std::string& v) {
+  std::istringstream ss(v);
+  size_t i = 0; uint64_t id = 0; std::string item;
+  if(!(ss >> i >> id >> item) || i>=npcs.size()) return;
+  auto& n = npcs[i];
+  if(!n.armed) armNpc(n);              // (its values of the weapon; not again when it comes near)
+  n.weapon = nullptr; n.weaponDropped = true; n.fetchId = id; n.fetchT = 0;
+  n.droppedName = item=="-" ? std::string() : item;
+  }
+
 // a game loaded or a new one: no summoned creatures, no forms, the clock at its speed
 void World::magicReset() {
   for(auto& n:npcs) {
