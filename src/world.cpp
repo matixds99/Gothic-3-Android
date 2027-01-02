@@ -2793,6 +2793,12 @@ void World::setPrecipitation(const g3::WeatherStates* s, float factor, bool clea
       if(set.found) break;
       }
     precip.setup(set);
+    // (Fix 1812, ours - the user's wish) the game lets it snow only in the cube of +-10 m round the camera; the port adds a
+    // thinner snow to 30 m
+    g3::PrecipitationSetup wide = set;
+    wide.cubeSize = std::max(1.f,set.cubeSize)*3.f;
+    wide.maxParticles = 2000; wide.maxSpawnPoints = 400;
+    precipFar.setup(wide);
     std::string stem = g3::lowerName(set.texture);
     if(auto dot = stem.rfind('.'); dot!=std::string::npos) stem.resize(dot);
     partTextures.push_back(texture(stem));
@@ -2814,19 +2820,35 @@ void World::setPrecipitation(const g3::WeatherStates* s, float factor, bool clea
     }
   const int before = precip.perSecond();
   precip.set(s,factor);
+  const bool snow = s!=nullptr && !s->isRain() && s->particlesPerSecond>0;
+  precip.look(snow ? 0.45f : 0.f,false);
+  if(snow) {
+    g3::WeatherStates w;                       // only what Precipitation::set reads
+    w.particlesPerSecond = s->particlesPerSecond*2/5;
+    w.speedMin = s->speedMin; w.speedMax = s->speedMax;
+    for(int i=0; i<2; ++i) { w.size[i] = s->size[i]*1.6f; w.splashSizeScale[i] = s->splashSizeScale[i]; }
+    w.directionScale = s->directionScale; w.currentTextureTile = s->currentTextureTile;
+    w.spawnPointDizzer = s->spawnPointDizzer*4.f;
+    w.jitterPower = s->jitterPower; w.jitterSpeed = s->jitterSpeed;
+    precipFar.look(0.45f,true);
+    precipFar.set(&w,factor);
+    } else precipFar.set(nullptr,0.f);
   if(clear && precip.alive()>0) precip.clear();
   // in the log when it starts or stops falling
   if((before>0)!=(precip.perSecond()>0) && onLog)
     onLog("weather: precipitation " + (precip.perSecond()>0 ? std::string("starts: ") + (s ? s->name : std::string("?")) + " " +
           std::to_string(precip.perSecond()) + "/s, speed " + std::to_string(int(s->speedMin)) + "-" +
           std::to_string(int(s->speedMax)) + ", tile " + std::to_string(s->currentTextureTile) + ", splash " +
-          std::to_string(s->splashDuration).substr(0,4) + " s" : std::string("stops")));
+          std::to_string(s->splashDuration).substr(0,4) + " s" + (snow ? ", size " + std::to_string(s->size[0]).substr(0,4) + ", sway " +
+          std::to_string(s->jitterPower).substr(0,5) + " x " + std::to_string(s->jitterSpeed).substr(0,5) + "; far snow " +
+          std::to_string(precipFar.perSecond()) + "/s (ours, Fix 1812)" : std::string()) : std::string("stops")));
   }
 
 void World::updatePrecipitation(float dt, const Float3& cam) {
   if(precipTex<0 || dt<=0.f) return;
-  if(precip.perSecond()<=0 && precip.alive()==0) return;
-  precip.update(dt,{cam.x,cam.y,cam.z},[this](float x, float z, float from, float& y) { return groundHeight(x,z,from,y); });
+  const auto ground = [this](float x, float z, float from, float& y) { return groundHeight(x,z,from,y); };
+  if(precip.perSecond()>0 || precip.alive()>0) precip.update(dt,{cam.x,cam.y,cam.z},ground);
+  if(precipFar.perSecond()>0 || precipFar.alive()>0) precipFar.update(dt,{cam.x,cam.y,cam.z},ground);
   }
 
 void World::drawParticles(Encoder<CommandBuffer>& enc, const RenderPipeline (&pso)[2][2],
@@ -2836,7 +2858,7 @@ void World::drawParticles(Encoder<CommandBuffer>& enc, const RenderPipeline (&ps
   partVerts.clear();
   partBatches.clear();
   partMarks = 0;
-  const bool rain = precipTex>=0 && precip.alive()>0;
+  const bool rain = precipTex>=0 && precipitationAlive()>0;
   const bool ribbons = trailRibbonSlot>=0 && std::any_of(projectiles.begin(),projectiles.end(),
                                                          [](const Projectile& p) { return p.trailCount>0 && !p.stuck; });
   const bool blades = weaponTrailsShown();   // (Fix 1442)
@@ -2861,6 +2883,7 @@ void World::drawParticles(Encoder<CommandBuffer>& enc, const RenderPipeline (&ps
     fx::Particles::Batch b;
     b.texture = precipTex; b.added = false; b.depthTest = true; b.first = partVerts.size();
     precip.build({camPos.x,camPos.y,camPos.z},precipAlpha,partVerts);
+    precipFar.build({camPos.x,camPos.y,camPos.z},precipAlpha,partVerts);
     b.count = partVerts.size()-b.first;
     if(b.count>0) partBatches.push_back(b);
     }
@@ -2869,7 +2892,7 @@ void World::drawParticles(Encoder<CommandBuffer>& enc, const RenderPipeline (&ps
   if(partVerts.empty())
     return;
   // One buffer per frame in flight, sized for the effects, rain and projectile ribbons.
-  const size_t most = (fx::Particles::kMax+kTrailQuads+kWeaponTrailQuads+size_t(std::max(0,precip.setupOf().maxParticles)))*6+kDecalVerts+kPrintVerts;
+  const size_t most = (fx::Particles::kMax+kTrailQuads+kWeaponTrailQuads+size_t(std::max(0,precip.setupOf().maxParticles))+size_t(std::max(0,precipFar.setupOf().maxParticles)))*6+kDecalVerts+kPrintVerts;
   if(buf.size()<most)
     buf = device.vbo(Tempest::BufferHeap::Upload,std::vector<g3::Vertex>(most));
   buf.update(partVerts.data(),0,std::min(partVerts.size(),buf.size())*sizeof(g3::Vertex));
@@ -5020,12 +5043,12 @@ std::string World::switchTexture(const std::string& image, int sw, uint32_t repe
 // (Fix 1159) the gloss of a material (g3::loadMaterial reads EnableSpecular and the sources of the proxies Specular and
 // SpecularPower of its shader). Read from Engine.dll: XFX_SPECULAR only with EnableSpecular (GetDeclarations 0x10242cb0),
 // XFX_PS_SPECULAR / XFX_PS_SPECULARPOWER from the sources of the proxies, the swizzle of the component (GetSwizzle
-// 0x102635e0). NOT read (the shader files of the game, ge_default.fx / ge_globals.fx, are not at hand): how the
-// exponent is made from a value of 0..1 and the exponent without a SpecularPower source - kSpecScale and kSpecDefault
-// are guesses; and the gloss without a Specular source (none drawn).
+// 0x102635e0). (Fix 1810) ge_default.fx CalcPhongSpecular: the exponent = value x 128, XFX_PS_SPECULARPOWER 0.5 without
+// that source (before the file was at hand: x 64 and 16, guessed). The gloss without a Specular source is not drawn.
 namespace {
-constexpr float kSpecScale   = 64.f;   // GUESS: exponent = value x 64 for a value of 0..1 (a map channel, a constant <= 1)
-constexpr float kSpecDefault = 16.f;   // GUESS: the exponent when the material has no SpecularPower source
+constexpr float kSpecScale     = 128.f;
+constexpr float kSpecPowerNone = 0.5f;     // XFX_PS_SPECULARPOWER of a material without that source (ge_default.fx)
+constexpr float kSpecDefault   = kSpecPowerNone*kSpecScale;
 float channelOf(uint32_t comp) { return comp>=2 && comp<=5 ? float(comp-2) : -1.f; }   // .r .g .b .a -> 0..3, else rgb
 }
 
@@ -5049,6 +5072,52 @@ const SpecMat* World::specularOf(const std::string& key, const g3::MaterialInfo&
     if(level>0) std::copy(info.skinRim,info.skinRim+4,u.rim);
     u.look[1] = level>1 ? -0.5f : level==1 ? 0.5f : 1.25f;       // [ours: the numbers]
     };
+  // (Fix 1809) the ground: one or two layers, every picture with its own scale
+  if(info.ground.on && !people) {
+    SpecUbo u = {};
+    auto sm = std::make_unique<SpecMat>();
+    sm->map = sm->map2 = &white;
+    const auto& g = info.ground;
+    u.lay[0] = float(g.layers);
+    bool glossy = false;
+    for(int k=0; k<g.layers; ++k) {
+      const auto& L = g.lay[k];
+      const Texture2d* gloss = L.gloss.empty() ? &white : texture(L.gloss);
+      int src = L.glossSrc;
+      if(src==1 && gloss==&white) src = -1;             // the map not in the archives: no gloss
+      float* out = k==0 ? u.gloss1 : u.gloss2;
+      if(src>=0) {
+        std::memcpy(out,L.glossConst,12);
+        out[3] = float(src+(L.glossAdd ? 4 : 0)+8*(L.glossChan+1));
+        glossy = glossy || src>0 || out[0]>0 || out[1]>0 || out[2]>0;
+        }
+      (k==0 ? sm->map : sm->map2) = gloss;
+      if(g.illum==k+1 && gloss!=&white) u.lay[1] = float(g.illum+(g.illumVertex ? 2 : 0));
+      const float uv0 = g.lay[0].uv;
+      u.layUv[k]  = L.uv/uv0; u.layUv[2+k] = L.normalUv/uv0; u.layUv2[k] = L.glossUv/uv0;
+      if(!L.normal.empty())
+        if(const Texture2d* n = texture(L.normal); n!=&white) (k==0 ? sm->normal1 : sm->normal2) = n;
+      u.lay[2+k] = g3::rules::snowPicture(g3::lowerName(L.image));
+      }
+    u.layUv2[2] = (g.power>=0.f ? g.power : kSpecPowerNone)*kSpecScale;
+    u.layUv2[3] = glossy ? 1.f : 0.f;
+    SpecUbo plain = u;
+    plain.layUv2[3] = 0.f;
+    sm->ubo      = device.ubo(u);
+    sm->uboPlain = device.ubo(plain);
+    sm->graph = true; sm->gloss = glossy;
+    ++specStats["on: layers of the ground (Fix 1809)"];
+    if(onLog && groundLogged<60) {
+      ++groundLogged;
+      onLog("ground " + key + ": " + g3::describeGround(info) + "; snow " + std::to_string(u.lay[2]).substr(0,3) + "/" + std::to_string(u.lay[3]).substr(0,3) +
+            (sm->normal1==nullptr ? ", no relief 1" : "") + (g.layers>1 && sm->normal2==nullptr ? ", no relief 2" : "") + (glossy ? "" : ", no gloss") +
+            (g.illum>0 && u.lay[1]<0.5f ? ", its SelfIllumination map not found" : "") + " (Fix 1809)");
+      }
+    const SpecMat* out = sm.get();
+    specMats[key]       = std::move(sm);
+    specOfMaterial[key] = out;
+    return out;
+    }
   std::string why;
   if(!info.hasEnableSpecular)   why = "no EnableSpecular";
   else if(!info.enableSpecular) why = "EnableSpecular 0";
@@ -5100,7 +5169,7 @@ const SpecMat* World::specularOf(const std::string& key, const g3::MaterialInfo&
       }
     else if(sp.kind==2) {
       const float v = sp.comp==5 ? sp.alpha : sp.comp==3 ? sp.color[1] : sp.comp==4 ? sp.color[2] : sp.color[0];
-      u.power[0] = v<=1.f ? std::max(1.f,v*kSpecScale) : v;
+      u.power[0] = std::max(0.f,v)*kSpecScale;
       powFrom = "constant";
       }
     else if(sp.kind!=0) powFrom = "default (its source not usable)";
@@ -12527,6 +12596,7 @@ const World::GpuMesh* World::mesh(const std::string& name) {
             }
           }
         part.spec    = mt->second.spec;
+        if(part.spec!=nullptr && part.spec->normal1!=nullptr) part.normal = part.spec->normal1;     // (Fix 1809)
         if(!mt->second.texture2.empty()) {
           part.tex2 = texture(mt->second.texture2);
           if(part.tex2==&white)
@@ -14353,6 +14423,9 @@ void World::draw(Encoder<CommandBuffer>& enc, const RenderPipeline& pso, const R
     if(static_cast<const void*>(ubo)==bound9) return;
     enc.setBinding(8,*sm->map,texSampler);
     enc.setBinding(9,*ubo);
+    // (Fix 1809) the second layer of the ground
+    enc.setBinding(12,sm->normal2!=nullptr && reliefOn && !noRelief ? *sm->normal2 : flatNormal,texSampler);
+    enc.setBinding(13,sm->map2!=nullptr ? *sm->map2 : white,texSampler);
     bound9 = ubo;
     };
   size_t bindsSkipped = 0, bindsSet = 0;

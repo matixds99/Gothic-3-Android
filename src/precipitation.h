@@ -28,6 +28,9 @@ class Precipitation {
     using Ground = Particles::Ground;
 
     void setup(const g3::PrecipitationSetup& s);
+    // (Fix 1812, ours) the flakes of different sizes (each x 1 - spread .. 1 + spread) and, with soft, fading out at the edge
+    // of the cube, so the far snow has no wall
+    void look(float spread, bool soft) { sizeSpread = spread; softEdge = soft; }
     const g3::PrecipitationSetup& setupOf() const { return cfg; }
 
     // the values of the state now (nullptr or factor <= 0: nothing new falls, what falls lands)
@@ -51,6 +54,8 @@ class Precipitation {
     float speedMin = 800, speedMax = 1000, size[2] = {0.2f,0.2f}, dirScale = 0, dizzer = 20;
     float jitterPower = 0, jitterSpeed = 0, splashDuration = 0, splashScale[2] = {1,1};
     int   tile = 0, splashTile = 0;
+    float sizeSpread = 0;
+    bool  softEdge = false;
 
     std::vector<Spawn> spawns;
     std::vector<Drop>  drops;

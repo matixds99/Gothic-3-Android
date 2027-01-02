@@ -9,6 +9,9 @@ Zasady:
 
 ## Zgłoszenia z gry (otwarte)
 
+- Ulepszenia grafiki (życzenie użytkownika „jak na 2027”; śnieg i przejścia podłoży gotowe: Fix 1808–1813). Dalej: mapa detali podłoży (`G3_Misc_Detailmap_01`, gra ją ma, port nie rysuje), druga mapa wypukłości gór Nordmaru, ukrycie powtórzeń tekstur na dużych polach, ładniejsza trawa, skały i mury, śnieg leżący na dachach i drzewach w czasie opadów.
+- Połysk świateł punktowych i statycznych: wzór odczytany (Fix 1810), brakuje `SpecularColor` świateł.
+- Log 5b59e882, linia `inventory:`: 17 GUID-ów w torbach postaci, których port nie zna jako przedmiotów.
 - `RefreshWeaponry` (0x100ab9b0): człowiek albo ork pokonany przez bohatera wraca z losową gorszą bronią; jakość „zużyta” (0x100) broni w łupie (Fix 1804).
 - Skóra postaci: światło przenikające (`SubSurface` z `eCShaderSkin`), potrzebny wzór z `ge_default.fx`. Twarze ruszają się tylko w rozmowie (Fix 1062); mruganie nieodczytane.
 - ~~Wygląd NPC: twarze i włosy~~ (Fix 1368: postacie fabularne z `sysdyn` dostają swoje części – wariant twarzy, włosy, brodę; test w `check.md`).
@@ -216,7 +219,7 @@ Od Fix 1553 plan pracy z DLL prowadzimy w `x86.md` (otwarte punkty niżej przeni
 - Ruch nóg (Fix 1653): mieszanie przodu z bokiem (`Game.dll` 0x100db690) i start od nowa przy ostrym skręcie (0x10308548); to samo mieszanie według prędkości u bohatera (ma tempo według prędkości, ale nie mieszanie); obrót w miejscu ruchem `Turn` (0x100d9d80).
 - Wyhamowanie (`MoveDecceleration`) także przy dojściu do miejsca rutyny (Fix 1654 ma je tylko towarzysz).
 - Mokre ciało (Fix 1656): broń, tarcza i pochodnia zostają suche; deszcz nie moczy; ~~stan nie jest w zapisie~~ (Fix 1797, tylko bohater).
-- Ślady stóp (Fix 1658): ~~stworzenia (łapy, kopyta, racice), śnieg w Nordmarze~~ (Fix 1659–1660); miejsca, gdzie piasek przechodzi w skałę lub trawę (wagi w wierzchołkach), ślady obu stóp po lądowaniu.
+- Ślady stóp (Fix 1658): ~~stworzenia (łapy, kopyta, racice), śnieg w Nordmarze~~ (Fix 1659–1660); miejsca, gdzie piasek albo śnieg przechodzi w skałę lub trawę (wagi w wierzchołkach; drugi obraz czytany od Fix 1808), ślady obu stóp po lądowaniu.
 - Efekty `eff_step_human_*_sand` i `_snow` z `g3.efm`: w żadnym logu ich jeszcze nie było; sprawdzić w Varancie i Nordmarze, co zawierają.
 - Ciała (Fix 1666–1668): kształty grupy 7 (`WeaponTrigger`) z szablonów zamiast domyślnych; wysokość kapsuły ruchu w walce; ~~pysk i ogon długiego stworzenia o ściany (kolizja ze światem liczy koło); lewe ostrze przy dwóch broniach jednoręcznych~~ (Fix 1669–1670); NPC z dwiema broniami 1H (druga broń nierysowana); tarcza i kostur NPC poza ciałami; bohater zmieniony w zwierzę (kapsuły kości).
 - ~~Muzyka tytułowa z pliku (gdy gra ją port, zanim wstanie sekwencer) jest ucinana na końcu pierwszego ładowania; w grze sekwencer przechodzi z `title` w `explore` przejściem (Fix 1687 robi to już dla muzyki granej sekwencerem).~~ – Fix 1689.

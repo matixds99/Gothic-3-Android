@@ -113,9 +113,20 @@ struct SpecUbo {
   float rim[4] = {0,0,0,0};   // (Fix 1759) the rim light of a skin: RimColor, RimPower (0: that of the options)
   float look[4] = {0,0,0,0};  // (Fix 1758) x: the gloss map a second time (0 none, 1 rgb, 2..5 a channel); (Fix 1760) y: the
                               // bias of the mip levels of a person
+  // (Fix 1809) the ground (g3::MaterialInfo::Ground), every picture with its own scale
+  float lay[4]    = {0,0,0,0};   // x: 0 none, 1 one layer, 2 two mixed by the vertex alpha; y: SelfIllumination 1 / 2 the gloss map of
+                                 // that layer, + 2 x the vertex alpha; z, w: how much snow the picture of each layer is (Fix 1811)
+  float layUv[4]  = {1,1,1,1};   // the scales against that of colour 1 (Part::uvScale): -, colour 2, relief 1, relief 2
+  float layUv2[4] = {1,1,0,0};   // gloss map 1, gloss map 2; z: the exponent of the gloss; w: 1 = the gloss on
+  float gloss1[4] = {0,0,0,0};   // rgb its constant, w: source (0 the constant, 1 the map, 2 the colour) + 4 added to it + 8 x (channel + 1)
+  float gloss2[4] = {0,0,0,0};
   };
 struct SpecMat {
   const Tempest::Texture2d*         map = nullptr;
+  // (Fix 1809) the ground: the gloss map of its second layer, the relief of both (nullptr: none)
+  const Tempest::Texture2d*         map2 = nullptr;
+  const Tempest::Texture2d*         normal1 = nullptr;
+  const Tempest::Texture2d*         normal2 = nullptr;
   Tempest::UniformBuffer<SpecUbo>   ubo;
   Tempest::UniformBuffer<SpecUbo>   uboPlain;   // (Fix 1387) the same without the gloss (the option off)
   Tempest::UniformBuffer<SpecUbo>   uboLow;     // (Fix 1760) people at the low detail: no gloss, no rim of the skin, coarser pictures
@@ -1251,7 +1262,7 @@ class World {
     // state whose blend is over 0.5 (factor (blend-0.5)*2; nullptr: none), moved round the camera
     void setPrecipitation(const g3::WeatherStates* s, float factor, bool clear = false);
     void updatePrecipitation(float dt, const Float3& cam);
-    size_t precipitationAlive() const { return precip.alive(); }
+    size_t precipitationAlive() const { return precip.alive()+precipFar.alive(); }
     // an effect of the effect map (Library/g3.efm) at a point, as EffectSystem::StartEffect of the scripts: its
     // sounds (to fightSounds) and the particles of the entities it spawns. False: no such effect (or no map)
     // persistent: the emitters started for good, their ids added there. silent: no sounds and voices (Fix 1707: before, none
@@ -3184,6 +3195,7 @@ class World {
     std::set<std::string>             splashLogged;
     std::array<Tempest::VertexBuffer<g3::Vertex>,2> partVbo;   // per frame in flight
     fx::Precipitation                 precip;             // rain and snow (eCPrecipitation_PS)
+    fx::Precipitation                 precipFar;          // (Fix 1812, ours) the same snow farther than the game's 10 m
     Tempest::Texture2d                 trailRibbon, trailDot;
     int                               trailRibbonSlot = -1, trailDotSlot = -1;
     int                               precipTex = -1;     // its texture slot (-1: not set up yet)
@@ -3288,7 +3300,7 @@ class World {
     std::unique_ptr<SpecMat>                                 noSpec;
     bool                                                     specularOn = true;
     std::map<std::string,int>                                specStats;    // log: materials by what their gloss is
-    int                                                      specLogged = 0, specMaterials = 0;
+    int                                                      specLogged = 0, specMaterials = 0, groundLogged = 0;
     int                                                      peopleMatLogged = 0;       // (Fix 1758)
     bool                                                     peopleDetailSet = false;   // (Fix 1760)
     const SpecMat*                                           specularOf(const std::string& key, const g3::MaterialInfo& info, bool people = false, int matSwitch = -1);

@@ -168,9 +168,20 @@ z osobnym submeshem dla każdego rodzaju podłoża (trawa, ścieżka, żwir, ska
 Warstwy podłoża stykają się krawędziami (wspólne wierzchołki). Warstwy przejściowe (np. `Forest_01_01_A`, `Gravel_02_A`)
 mają materiał z dwiema teksturami koloru mieszanymi węzłem `eCColorSrcBlend` według `eCColorSrcVertexColor`:
 waga = alpha strumienia typu 4 (0 = pierwsza tekstura, 255 = druga, np. trawa na granicy z warstwą trawy).
+**Warstwy (Fix 1808–1809):** `eCColorSrcBlend` stoi osobno w źródłach `Diffuse`, `Specular`, `SpecularPower` i `Normal`, a
+każdy próbnik ma własną skalę: śnieg kolor × 0,05, wypukłości i połysk × 0,143 (w `Trans_Grass_Snow` kolor śniegu × 0,5).
+`SelfIllumination` śniegu to jego mapa połysku (w przejściu × alfa wierzchołka), dodawana do światła; połysk śniegu =
+mapa + stała, trawy = stała × kolor.
 Tekstura `G3_Misc_Detailmap_01` to mapa detali, nie kolor. Punkt zaczepienia kafelka bywa
 daleko od jego geometrii, więc o wczytaniu decyduje bryła otaczająca. Pliki `G3_Myrtana_Landscape_0x_SpG.node`
 odwołują się do siatek, których nie ma w danych gry (pozostałość po edytorze).
+
+## Połysk (`ge_default.fx`) – Fix 1810
+
+`CalcPhongSpecular`: P = `SpecularPower` × 128 (bez źródła 0,5 × 128), R = odbicie kierunku do oka,
+saturate((0,1591549 P + 0,3183098) × max(1e-5, L·R)^P × N·L / max(1e-5, N·E)); cień własny saturate(4 N·L) z normalną
+wypukłości. Kolor = `Diffuse` × światło + połysk × `Specular` + `SelfIllumination`, potem mgła. Światło punktowe ma ten
+sam połysk z `colSpecular`, światło statyczne: kolor × (połysk × 2) – obu port jeszcze nie rysuje.
 
 ## `.xshmat` – materiał
 
@@ -1186,6 +1197,7 @@ kierunku na ekranie × (długość kierunku na ekranie × `DirectionScale` + 1),
 `PrecipitationCubeSize` i `TextureTileCountU` w `.wrldat`, `.wrldatasc`, `.wrl`, `.lrentdat`), `World::setPrecipitation`,
 `Ambience::weatherLoop`. Różnice: ziemia punktu szukana pionowo (`groundHeight`), nie wzdłuż `Direction`; bez encji
 w plikach – białe krople z alfą 0,5 (nasze), bo tekstura opadów jest właśnie w tej encji.
+Nasze dodatki (Fix 1812–1813): drugi, rzadszy śnieg w kostce ± 30 m i prószenie w Nordmarze między opadami gry.
 
 ## Nawigacja (`NavigationMap.xnav`) – Fix 513
 

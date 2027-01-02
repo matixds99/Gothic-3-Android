@@ -40,6 +40,7 @@ const ConCommand kCommands[] = {
   {"goto",   "<postać|miasto|obiekt|x z|x y z>", "przeniesienie bohatera (z ekranem wczytywania)"},
   {"pos",    "",                      "gdzie stoi bohater"},
   {"time",   "<godzina>",             "ustawia porę dnia (0-24)"},
+  {"weather", "[stan]",              "pogoda teraz; z nazwą stanu z pliku gry (np. snowy, snowstorm, rainy, sunny) od razu ta (Fix 1813)"},
   {"give",   "<przedmiot> [ile]",     "daje przedmiot (It_...), ujemne zabiera; AdanosArt albo nazwa zadania: jego przedmioty; rude: przedmioty rozmów pieca"},
   {"xp",     "<ile>",                 "doświadczenie"},
   {"heal",   "",                      "pełne życie, mana i wytrzymałość"},
@@ -230,6 +231,27 @@ void Viewer::conExec(const std::string& line) {
     float h = 0;
     if(num(arg(1),h) && h>=0 && h<=24) { hour = std::fmod(h,24.f); conPrint("godzina " + std::to_string(hour),2); }
     else conPrint("time: podaj godzinę 0-24",3);
+    }
+  else if(cmd=="weather") {
+    // (Fix 1813) the states of the environment here; one of them by a part of its name, for two hours of the game
+    const auto* e = weatherSeq.env;
+    if(e==nullptr || weatherSeq.current==nullptr) conPrint("weather: brak pogody z plików gry",3);
+    else if(arg(1).empty()) {
+      std::string all;
+      for(auto& p:e->probabilities) all += (all.empty() ? "" : ", ") + p.states + " " + std::to_string(int(p.chance*100.f+0.5f)) + "%";
+      conPrint(e->name + ": teraz " + weatherSeq.current->name + "; stany: " + all,2);
+      }
+    else {
+      const g3::WeatherStates* st = nullptr;
+      for(auto& p:e->probabilities)
+        if(st==nullptr && lower(p.states).find(lower(arg(1)))!=std::string::npos) st = weatherLib->find(p.states);
+      if(st==nullptr) conPrint("weather: w krainie " + e->name + " nie ma stanu '" + arg(1) + "'",3);
+      else {
+        weatherSeq.current = weatherSeq.next = st;
+        weatherSeq.start = double(gameDay)+double(hour)/24.0; weatherSeq.duration = 2.f/24.f; weatherSeq.blend = 0.f;
+        conPrint("pogoda: " + st->name + " (2 godziny gry)",2);
+        }
+      }
     }
   else if(cmd=="give" && (lower(arg(1))=="adanosart" || (world->itemByName(arg(1))==nullptr && world->dialogs().quest(arg(1))!=nullptr))) {
     // (Fix 1384) the items a quest asks for (its DeliveryEntities with DeliveryAmounts, read from the .quest file):

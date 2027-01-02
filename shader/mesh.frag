@@ -8,6 +8,9 @@ layout(binding = 4) uniform sampler2D normalMap;  // relief of the picture (flat
 layout(binding = 8) uniform sampler2D specMap;
 // (Fix 1432) the cube picture of the reflections (G3_Misc_Cubemap_01) unfolded: longitude x latitude, y up
 layout(binding = 11) uniform sampler2D envMap;
+// (Fix 1809) the second layer of the ground: its relief and its gloss map
+layout(binding = 12) uniform sampler2D normalMap2;
+layout(binding = 13) uniform sampler2D specMap2;
 layout(binding = 9, std140) uniform Spec {
   vec4 color;   // rgb: constant colour (1 with a map), w: 1 on
   vec4 power;   // x: exponent, y: channel of the map for the colour (-1 rgb, 0..3, -2 no map), z: channel for the
@@ -17,6 +20,12 @@ layout(binding = 9, std140) uniform Spec {
   vec4 illum;   // rgb: the constant of the SelfIllumination, w: the weight of the vertex alpha in it
   vec4 rim;     // (Fix 1759) the rim light of a skin: RimColor, RimPower (0: the rim light of the options)
   vec4 look;    // (Fix 1758) x: the gloss map a second time (0 none, 1 rgb, 2..5 a channel); (Fix 1760) y: mip bias of a person
+  // (Fix 1809) the ground (src/world.h SpecUbo)
+  vec4 lay;     // x: layers, y: SelfIllumination 1 / 2 (+ 2: x the vertex alpha), z, w: how much snow each layer is
+  vec4 layUv;   // scales against that of colour 1 (in inUV): -, colour 2, relief 1, relief 2
+  vec4 layUv2;  // scales: gloss 1, gloss 2; z: the exponent, w: 1 = the gloss on
+  vec4 gloss1;  // rgb the constant, w: source (0 constant, 1 map, 2 the colour) + 4 added + 8 x (channel + 1)
+  vec4 gloss2;
   } spec;
 
 layout(location = 0) in vec3  inNormal;
@@ -56,6 +65,54 @@ layout(early_fragment_tests) in;
 
 #include "common.glsl"
 
+// (Fix 1810) CalcPhongSpecular of ge_default.fx: P = SpecularPower x 128 (given), 1/(2 pi) P + 1/pi the normalisation
+float phongSpecular(vec3 l, vec3 r, float nl, float ne, float p) {
+  return clamp((0.1591549 * p + 0.3183098) * pow(max(dot(l, r), 0.00001), p) * nl / max(ne, 0.00001), 0.0, 1.0);
+  }
+// (Fix 1809) XFX_PS_SPECULAR of a layer of the ground
+vec3 layerGloss(vec4 g, vec3 map, vec3 colour) {
+  int  w = int(g.w + 0.5), src = w & 3, ch = (w >> 3) - 1;
+  if(src == 0)
+    return g.rgb;
+  vec3 s = src == 2 ? colour : ch < 0 ? map : vec3(map[min(ch, 2)]);
+  return (w & 4) != 0 ? s + g.rgb : s * g.rgb;
+  }
+// (Fix 1811, ours) the light in the snow: the white of the picture held back so the curve of the HDR leaves the relief in it,
+// the hollows darker, the light that goes through the snow softens the edge of the shade, the shade is blue as the sky, and
+// single crystals flash in the sun. high: the height of the drift 0..1
+vec3 snowLook(vec3 color, vec3 n, float nl, float lit, float snow, float dist, float high) {
+  vec3  e     = normalize(scene.camera.xyz - inWorld);
+  float soft  = clamp((dot(n, sunDir) + 0.30) / 1.30, 0.0, 1.0) - nl;
+  float sunny = nl * lit;
+  vec3  snowy = color * mix(vec3(0.58, 0.63, 0.70), vec3(0.86, 0.84, 0.81), smoothstep(0.05, 0.75, sunny)) * mix(0.84, 1.08, high);
+  snowy += sunColor * vec3(0.05, 0.08, 0.12) * max(soft, 0.0) * mix(0.3, 1.0, lit);
+  // the crystals: cells on the ground, twice as large at twice the distance, so a flash stays about a pixel
+  float far  = clamp(1.0 - dist / 3000.0, 0.0, 1.0);
+  if(far > 0.0 && sunny > 0.02) {
+    float lv   = max(log2(max(dist, 1.0) / 260.0), 0.0), l0 = floor(lv);
+    float sum  = 0.0;
+    for(int k = 0; k < 2; ++k) {
+      float cell = 0.9 * exp2(l0 + float(k));
+      vec2  id   = floor(inWorld.xz / cell);
+      vec2  at   = fract(inWorld.xz / cell) - 0.5;
+      float s    = (l0 + float(k)) * 31.0;       // (by the size of the cell: the same crystal as it goes over)
+      if(hash12(id + s) < 0.80) continue;
+      vec3  f    = vec3(hash12(id + s + 3.1) - 0.5, 0.0, hash12(id + s + 7.7) - 0.5) * 1.5;
+      float g    = pow(max(dot(reflect(-e, normalize(n + f)), sunDir), 0.0), 90.0);
+      sum += g * smoothstep(0.5, 0.2, length(at)) * (k == 0 ? 1.0 - fract(lv) : fract(lv));
+      }
+    snowy += sunColor * (sum * 3.0 * far * lit);
+    }
+  return mix(color, snowy, snow);
+  }
+// (Fix 1811, ours) the wind on the snow: low ridges across the wind over wide soft drifts, the height in cm
+float snowHeight(vec2 p) {
+  vec2  q = mat2(0.94, 0.34, -0.34, 0.94) * p;
+  float bend = vnoise(q * 0.006) * 5.0;
+  float a = vnoise(vec2(q.x * 0.045 + bend, q.y * 0.011));
+  return a * a * 3.5 + vnoise(q * 0.0045) * 30.0;
+  }
+
 void main() {
 #ifndef G3_OPAQUE
   if(inGhost >= 0.0) {
@@ -75,6 +132,7 @@ void main() {
   // metres on the smaller levels melt it into the white of the eye and the picture around it
   float diffuseBias = inCutoff < 0.0 ? -3.0 : (inCutoff > 2.0 && inCutoff <= 3.0) ? min(-0.75 + max(spec.look.y, 0.0), 0.5) :
                       farBias + ((inCutoff > 1.0 && inCutoff <= 2.0) ? 0.0 : spec.look.y);   // (Fix 1760) not the strands of hair
+  bool ground = spec.lay.x > 0.5;
   vec4 tex = texture(diffuse, inUV, diffuseBias);
   // (Fix 1387) the colour graph of the material (Engine.dll): a sampler fed by eCTexCoordSrcScroller reads at
   // "( uv + offset )", offset = Direction x Rate x t (t in seconds, frac of the repeat); eCColorSrcBlend "lerp( Color1,
@@ -94,6 +152,33 @@ void main() {
     if(spec.layer.x > 1.5)
       tex = mix(tex, texture(diffuse, inUV + fract(spec.scroll.zw * t), diffuseBias), clamp(inAO, 0.0, 1.0));
     }
+  // (Fix 1809) the ground: each layer by its own scale; the weight of the second one is the alpha of the vertex colour
+  float gw = 0.0, snow = 0.0, edge = 0.0;   // edge: the same weight without the grains of the pictures
+  vec3  colour1 = tex.rgb, colour2 = tex.rgb;
+#if !defined(G3_GRASS) && !defined(G3_GRASS_DEPTH)
+  if(ground) {
+    snow = spec.lay.z;
+    if(spec.lay.x > 1.5) {
+      vec2 uv2 = inUV * spec.layUv.y;
+      colour2  = texture(diffuse2, uv2, farBias).rgb;
+      gw       = clamp(inBlend, 0.0, 1.0);
+      // (Fix 1811, ours: the game mixes them evenly, a grey haze as wide as a triangle) the one that stands higher comes
+      // out of the other: the bright grains and blades of a picture over its mean, the line between them uneven
+      const vec3 lw = vec3(0.212, 0.715, 0.072);
+      float h1 = dot(colour1, lw) / max(dot(textureLod(diffuse,  inUV, 16.0).rgb, lw), 0.02);
+      float h2 = dot(colour2, lw) / max(dot(textureLod(diffuse2, inUV, 16.0).rgb, lw), 0.02);
+      float un = vnoise(inWorld.xz * 0.004) * 0.6 + vnoise(inWorld.xz * 0.019) * 0.4 - 0.5;
+      float mid = 4.0 * gw * (1.0 - gw);
+      edge     = smoothstep(0.24, 0.76, gw + mid * un * 0.75);
+      gw       = smoothstep(0.24, 0.76, gw + mid * (un * 0.75 + clamp(h2 - h1, -1.0, 1.0) * 0.16));
+      tex.rgb  = mix(colour1, colour2, gw);
+      snow     = mix(spec.lay.z, spec.lay.w, gw);
+      }
+    if(snow > 0.0)                       // the trodden and the leafy snow: only its bright places
+      snow *= smoothstep(0.20, 0.38, dot(tex.rgb, vec3(0.212, 0.715, 0.072)));
+    }
+  else
+#endif
   if(inWater > 1.5 && inWater < 2.5)   // terrain transition: the second texture by the weight of the vertex
     tex.rgb = mix(tex.rgb, texture(diffuse2, inUV, farBias).rgb, clamp(inBlend, 0.0, 1.0));
   if(inWater > 5.2 && inWater < 5.4) {
@@ -207,10 +292,15 @@ void main() {
     vec3  dp1 = dFdx(inWorld), dp2 = dFdy(inWorld);
     vec2  du1 = dFdx(inUV),    du2 = dFdy(inUV);
     if(farK < 1.0) {       // the far zone: no relief (neither the fetch nor the frame of the surface)
-      float nk = exp2(spec.look.y);            // (Fix 1760) the relief of a person as sharp as its picture
-      vec4  nm = textureGrad(normalMap, inUV, du1 * nk, du2 * nk);
+      float nk = exp2(spec.look.y) * (ground ? spec.layUv.z : 1.0);   // (Fix 1760) the relief of a person as sharp as its picture
+      vec4  nm = textureGrad(normalMap, ground ? inUV * spec.layUv.z : inUV, du1 * nk, du2 * nk);
       // Explicit DXT5 actor maps carry X in alpha even where that channel is close to 1.
       vec2  xy = (inWater < -0.5 || nm.a < 0.98 ? vec2(nm.a, nm.g) : nm.rg) * 2.0 - 1.0;
+      // (Fix 1809) the relief of both layers, mixed as their colours (eCColorSrcBlend of Normal)
+      if(ground && spec.lay.x > 1.5) {
+        vec4 n2 = textureGrad(normalMap2, inUV * spec.layUv.w, du1 * spec.layUv.w, du2 * spec.layUv.w);
+        xy = mix(xy, (n2.a < 0.98 ? vec2(n2.a, n2.g) : n2.rg) * 2.0 - 1.0, gw);
+        }
       xy.y = -xy.y;
       vec3  tn = vec3(xy * 1.6, sqrt(max(0.0, 1.0 - dot(xy, xy))));
       vec3  p2  = cross(dp2, n), p1 = cross(n, dp1);
@@ -228,6 +318,28 @@ void main() {
       }
     }
 #endif
+#ifndef G3_GRASS
+  float drift = 0.5;
+  // (Fix 1811, ours) the snow: the drifts and the ridges of the wind, and a soft lip where it ends on the grass or the rock
+  if(snow > 0.01 && farK < 1.0) {
+    vec2  sp = inWorld.xz;
+    float nearK = (1.0 - farK) * snow;
+    float e  = 3.0 + camDist * 0.004;
+    float h0 = snowHeight(sp);
+    vec2  gr = vec2(snowHeight(sp + vec2(e, 0.0)) - h0, snowHeight(sp + vec2(0.0, e)) - h0) / e;
+    drift = mix(0.5, clamp(h0 / 30.0, 0.0, 1.0), nearK);
+    n = normalize(n - vec3(gr.x, 0.0, gr.y) * nearK);
+    if(spec.lay.x > 1.5 && camDist < 2500.0) {
+      vec3  dx = dFdx(inWorld), dy = dFdy(inWorld);
+      vec3  r1 = cross(dy, nGeo), r2 = cross(nGeo, dx);
+      float det = dot(dx, r1);
+      float lip = (spec.lay.w > spec.lay.z ? edge : 1.0 - edge) * 9.0;     // 9 cm deep
+      vec3  up  = (dFdx(lip) * r1 + dFdy(lip) * r2) * (sign(det) / max(abs(det), 1e-6));
+      up *= min(1.0, 1.2 / max(length(up), 1e-6));                     // (the edge of a triangle: no wild slopes)
+      n = normalize(n - up * nearK * (1.0 - camDist / 2500.0));
+      }
+    }
+#endif
   // ge_default.fx PS: the hemisphere (SH) x the vertex AO x VDAScale(N.E) = 0.75 + 0.25 N.E; the sun x N.L x the
   // shadow scaled by vecShadowDensity (x density, y 1 - density); the point lights; texture x the sum; fog; then the
   // HDR picture of IP_HDRI.fx
@@ -236,10 +348,10 @@ void main() {
   float shadow = farK < 1.0 ? mix(sunShadow(inWorld, n), 1.0, farK) : 1.0;   // beyond the zone: no shadow lookups
   float dens   = clamp(scene.backLight.w, 0.0, 1.0);
   float lit    = max(0.0, shadow * dens + (1.0 - dens));
-  // (Fix 1159) ge_default.fx: with a normal map the shadow x saturate(4 N.L) of the surface itself, so the relief does
-  // not light the side turned away from the sun
+  // (Fix 1159) ge_default.fx: with a normal map the shadow x saturate(4 N.L), (Fix 1810) N the normal of the relief itself
+  // (fNDotL of CalcDirLight), not of the surface under it
   if(relief)
-    lit *= clamp(4.0 * dot(nGeo, sunDir), 0.0, 1.0);
+    lit *= clamp(4.0 * nl, 0.0, 1.0);
   // (Fix 1392) a vertex lightmap (XFX_VERTEXLIGHTMAP): its static light in place of the static point lights of the object
   // (XFX_INSTANCELIGHTMAP, the negative radii of pointLights): ge_default.fx colDiffuse = vSpec.rgb, then the ambient,
   // the sun and the dynamic lights
@@ -257,6 +369,19 @@ void main() {
   else if(scene.rim.w > 0.5)
     light += (clamp(light, 0.0, 0.5) * scene.rim.x + scene.rim.y) * (smoothstep(scene.rim.x, scene.rim.y, 1.0 - ne) * scene.rim.z);
   vec3  color  = tex.rgb * light;
+#ifndef G3_GRASS
+  // (Fix 1809) the SelfIllumination of the ground: the gloss map of the snow, added as it is - what makes its snow bright
+  vec3  map1 = vec3(0.0), map2 = vec3(0.0);
+  if(ground) {
+    bool gl = spec.layUv2.w > 0.5 && farK < 1.0;
+    if(gl || (spec.lay.y > 0.5 && mod(spec.lay.y, 2.0) > 0.5))
+      map1 = texture(specMap, inUV * spec.layUv2.x, farBias).rgb;
+    if(spec.lay.x > 1.5 && (gl || (spec.lay.y > 0.5 && mod(spec.lay.y, 2.0) < 0.5)))
+      map2 = texture(specMap2, inUV * spec.layUv2.y, farBias).rgb;
+    if(spec.lay.y > 0.5)
+      color += (mod(spec.lay.y, 2.0) > 0.5 ? map1 : map2) * (spec.lay.y > 2.5 ? gw : 1.0);
+    }
+#endif
   // (Fix 1387) XFX_PS_SELFILLUMINATION (eCShaderDefault::GetDeclarations 0x10242cb0): the source of the material (the lava:
   // the diffuse x (vertex alpha + 0.196), eCColorSrcCombiner Multiply of an Add) added to the lit colour, not lit.
   // (Fix 1388) so ge_default.fx: added to the colour after the light and the gloss (not in the additional pass of the
@@ -299,10 +424,18 @@ void main() {
         pw = max(1.0, sm[int(spec.power.z)] * spec.power.w);
       }
     vec3  e  = normalize(scene.camera.xyz - inWorld);
-    vec3  r  = reflect(-sunDir, n);
-    float ph = pow(max(dot(r, e), 0.0), pw);
-    color += sc * scene.sunSpec.rgb * (ph * lit * (1.0 - farK));
+    color += sc * scene.sunSpec.rgb * (phongSpecular(sunDir, reflect(-e, n), nl, ne, pw) * lit * (1.0 - farK));
     }
+  // (Fix 1809) the gloss of the ground, of both layers
+  if(ground && spec.layUv2.w > 0.5 && farK < 1.0 && nl > 0.0) {
+    vec3  e  = normalize(scene.camera.xyz - inWorld);
+    vec3  sc = layerGloss(spec.gloss1, map1, colour1);
+    if(spec.lay.x > 1.5)
+      sc = mix(sc, layerGloss(spec.gloss2, map2, colour2), gw);
+    color += sc * scene.sunSpec.rgb * (phongSpecular(sunDir, reflect(-e, n), nl, ne, spec.layUv2.z) * lit * (1.0 - farK));
+    }
+  if(snow > 0.01)
+    color = snowLook(color, n, nl, lit, snow, camDist, drift);
   // (Fix 1656, 1665) the film of water, ours: the sky by the angle (Fresnel), the sun as a glint - the first version again,
   // the user's choice (1661 and 1664, without the reflection at the edges, were hardly seen), the sky with a third of its colour
   // (Fix 1678) none on what is under the water now: no film of water there, and the sky it mirrored came out as white legs

@@ -1123,13 +1123,16 @@ Spis sekcji: Walka: śmierć, ogłuszenie, ciosy, wartości · Statusy i ochrony
   obiektów z AO wierzchołka – port liczy światła statyczne jak dynamiczne (spadek z `ge_default.fx`, AO = 1).
   Do sprawdzenia, który strumień koloru siatki to `vCol1`.
 - **[brak]** Połysk od świateł punktowych (mają `colSpecular`) nierysowany – tylko od słońca.
-- **[zgad]** Połysk (Fix 1159): wzór Phonga (R·E)^wykładnik przyjęty z nazwy `CalcPhongSpecular` – tekstu
-  `ge_default.fx`/`ge_globals.fx` nie było pod ręką (poprosić o te pliki albo ich fragment ze wzorem). Zgadywane też:
-  wykładnik = wartość 0..1 (kanał mapy, stała ≤ 1) × 64, bez źródła `SpecularPower` 16; kolor odbić słońca
-  `LightSpecularColor` × `Intensity` × zanik (czy stała `colSpecular` jest mnożona przez `Intensity` – nieodczytane);
-  współrzędne mapy połysku = współrzędne mapy koloru (próbnik ma własny `eCTexCoordSrcProxy`); materiał z
-  `EnableSpecular` bez źródła `Specular` lub ze źródłem innym niż próbnik, stała albo ich iloczyn (Fix 1758) – bez połysku.
+- ~~**[zgad]** Połysk (Fix 1159): wzór i wykładnik~~ – Fix 1810: z `ge_default.fx` (`CalcPhongSpecular`, `docs/formats.md`).
+  **[zgad]** zostaje: kolor odbić słońca `LightSpecularColor` × `Intensity` × zanik (czy stała `colSpecular` jest mnożona przez
+  `Intensity` – nieodczytane); współrzędne mapy połysku = współrzędne mapy koloru poza podłożami (Fix 1809 czyta je osobno);
+  materiał z `EnableSpecular` ze źródłem innym niż próbnik, stała, ich iloczyn albo warstwy podłoża – bez połysku.
   Rozmiar `bCGuid` w strumieniu (16 albo 20 B) rozpoznawany z pliku. Opcja „Połysk powierzchni” – nasza.
+- **[nasze]** Wygląd śniegu i przejść podłoży (Fix 1811, życzenie użytkownika – nie usuwać bez prośby): `snowLook`, `snowHeight`
+  i postrzępiona granica w `shader/mesh.frag`; śnieg rozpoznawany po nazwie obrazu (`rules::snowPicture`). Wypukłości
+  podłoży ×1,6 jak reszta świata w porcie (gra: 1).
+- **[nasze]** Padający śnieg (Fix 1812–1813, życzenie użytkownika): daleki śnieg do 30 m, rozmiary płatków ± 45%, prószenie
+  w Nordmarze między opadami gry.
 - ~~**[brak]** Z `WeatherStates.g3ws` nieużywane: chmury (grubość, kolor), Glow.~~ – Fix 1620: `CloudColor` i
   `CloudThickness` barwią i kryją chmury. **[zgad]** kształt chmur dalej z szumu portu (tekstury `CloudTexture1/2` encji
   `eCSkydome_PS` nieczytane), jaśniejsza strona od słońca – nasza; kolor do 2,0 (zapis 8-bitowy). Glow nieużywany.

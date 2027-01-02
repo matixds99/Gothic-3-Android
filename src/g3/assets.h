@@ -123,10 +123,32 @@ struct MaterialInfo {
     int         chan[2] = {0,0};           // the channel taken of each
     };
   Warp        warp;
+  // (Fix 1809) the sources of eCShaderDefault as the ground uses them: one layer, or two mixed by the alpha of the vertex colour
+  // (eCColorSrcBlend "lerp( Color1, Color2, Blend )"), and every picture with its own eCTexCoordSrcScale - the snow of Nordmar:
+  // colour x 0.05, relief and gloss x 0.143, the gloss map also the SelfIllumination. One scale and one relief for all before
+  struct Ground {
+    bool        on = false;
+    int         layers = 0;                // 1 or 2
+    struct Lay {
+      std::string image, normal, gloss;    // the colour, its relief, its gloss map (empty: none)
+      float       uv = 1, normalUv = 1, glossUv = 1;
+      // its Specular: glossSrc 0 the constant alone, 1 the gloss map, 2 the colour of the layer; that + or x the constant
+      int         glossSrc = 0, glossChan = -1;
+      bool        glossAdd = false;
+      float       glossConst[3] = {0,0,0};
+      };
+    Lay         lay[2];
+    float       power = -1;                // SpecularPower (-1: none, the 0.5 of ge_default.fx)
+    int         illum = 0;                 // SelfIllumination: 0 none, 1 or 2 the gloss map of that layer
+    bool        illumVertex = false;       // x the alpha of the vertex colour
+    std::string note;                      // what of it is not drawn (log)
+    };
+  Ground      ground;
   };
 MaterialInfo loadMaterial(const std::vector<uint8_t>& data);
 // (Fix 1159) one line about the gloss of a material for the log
 std::string describeSpecular(const MaterialInfo& m);
+std::string describeGround(const MaterialInfo& m);      // (Fix 1809)
 
 // Texture (.ximg): DXT data with mip levels, returned as an in-memory DDS file.
 struct Image {

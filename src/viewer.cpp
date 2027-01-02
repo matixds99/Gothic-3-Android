@@ -578,7 +578,21 @@ void Viewer::updateWeather() {
     const bool hideRain = top && !settings.rain && top->isRain();
     if(hideRain) top = nullptr;
     const float f = top ? (tw-0.5f)*2.f : 0.f;
-    world->setPrecipitation(top,f,hideRain);
+    // (Fix 1813, ours - the user's wish) in Nordmar a few flakes also fall between the snowfalls of the game: up to 15% of
+    // its "Snowy" state, coming and going over the hours of the game (4 h with, 4 h without). No sound, no change of the light
+    const g3::WeatherStates* fall = top;
+    float amount = f;
+    if(weatherClimate==1 && (top==nullptr || !top->isRain())) {
+      const float few = 0.15f*std::max(0.f,std::sin(float(time-std::floor(time))*2.f*3.14159265f*3.f));
+      if(top==nullptr || top->particlesPerSecond<=0) {
+        const g3::WeatherStates* snowy = nullptr;
+        for(auto& we:weatherLib->environments) if(we.climate==1) for(auto& p:we.probabilities)
+          if(const auto* st = weatherLib->find(p.states); st!=nullptr && st->particlesPerSecond>0 && !st->isRain() &&
+             (snowy==nullptr || st->particlesPerSecond<snowy->particlesPerSecond)) snowy = st;
+        if(snowy!=nullptr && few>0.f) { fall = snowy; amount = few; }
+        } else amount = std::max(f,few);
+      }
+    world->setPrecipitation(fall,amount,hideRain);
     if(ambience) ambience->weatherLoop(top ? top->loopSample : std::string(),top ? f*top->loopVolume : 0.f);
   }
   if(int(hour)!=weatherLoggedHour && world->onLog) {

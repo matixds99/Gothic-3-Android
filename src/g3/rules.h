@@ -54,6 +54,14 @@ inline int printGround(std::string_view material) {
   return has("plainsand") || has("wavesand") || has("wetsand") || has("drysand") ? 1 : 0;
   }
 
+// (Fix 1811, ours) how much snow a picture of the ground is, by its name (1 snow alone, 0.6 snow trodden or with leaves, its
+// dark places none: shader/mesh.frag takes its brightness too)
+inline float snowPicture(std::string_view picture) {
+  auto has = [&](const char* w) { return picture.find(w)!=std::string_view::npos; };
+  if(!has("snow")) return 0.f;
+  return has("ground_snow") ? 1.f : 0.6f;
+  }
+
 // (Fix 1657) the height of a swimmer: gCCharacterMovement_PS::PutToGround (Game.dll 0x100e94f0), as of anyone's feet, with
 // the surface of the water less SwimDepth for the floor (0x100e97e9): e = difference^2 / 100000,
 // f = (4e + 1) / (e + 1) * dt / (k * 0.025), k = 2 + 8 * (1 - speed / ForwardSpeedMax) within 2..10; y = (y + f * floor) / (1 + f)

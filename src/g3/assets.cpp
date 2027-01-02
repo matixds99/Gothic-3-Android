@@ -751,7 +751,154 @@ void readColorGraph(const std::vector<uint8_t>& d, const std::vector<std::string
      note.find("not drawn")==std::string::npos)
     ret.layers = 0;
   }
+
+// (Fix 1809) MaterialInfo::Ground. Taken only when every part of the colour is understood; what of the relief, the gloss and the
+// SelfIllumination is not goes into the note and is left out
+void readGround(const std::vector<uint8_t>& d, const std::vector<std::string>& S, size_t tableAt, MaterialInfo& ret) {
+  if(ret.layers>1 || ret.illum || ret.envIllum || ret.warp.on || ret.blendMode==7) return;
+  const auto G = readGraph(d,S,tableAt);
+  const GraphElem* shader = nullptr;
+  for(auto& e:G) if(e.cls=="eCShaderDefault") { shader = &e; break; }
+  if(shader==nullptr || shader->proxies.size()<6) return;
+  auto chan = [](uint32_t c) { return c>=2 && c<=5 ? int(c)-2 : -1; };
+  MaterialInfo::Ground g;
+  using Proxy = GraphElem::Proxy;
+  // the two sides of a blend by the vertex colour; anything else is the same on both sides
+  bool mixed = false;
+  auto sides = [&](const Proxy& p, const Proxy* out[2]) {
+    out[0] = out[1] = &p;
+    const GraphElem* e = graphFind(G,p);
+    if(e==nullptr || e->cls!="eCColorSrcBlend" || e->proxies.size()!=3) return false;
+    const GraphElem* w = graphFind(G,e->proxies[2]);
+    if(w==nullptr || w->cls!="eCColorSrcVertexColor" || chan(e->proxies[2].comp)!=3) return false;
+    out[0] = &e->proxies[0]; out[1] = &e->proxies[1];
+    return true;
+    };
+  // a still picture with one scale
+  auto picture = [&](const GraphElem* e, std::string& image, float& uv) {
+    if(e==nullptr || e->cls!="eCColorSrcSampler" || e->image.empty()) return false;
+    float sc[2], mv[2];
+    graphCoords(G,*e,sc,mv);
+    if(mv[0]!=0.f || mv[1]!=0.f || !(sc[0]>0.f) || std::fabs(sc[0]-sc[1])>1e-4f*sc[0]) return false;
+    image = imageStem(e->image); uv = sc[0];
+    return true;
+    };
+  // the colour of a layer: a picture, or ( picture * detail map ) - the detail map is not drawn
+  auto colour = [&](const GraphElem* e, std::string& image, float& uv) {
+    if(picture(e,image,uv)) return !isAuxiliaryTexture(image);
+    if(e==nullptr || e->cls!="eCColorSrcCombiner" || e->combiner!=2 || e->proxies.size()!=2) return false;
+    std::string other; float ouv = 1;
+    if(!picture(graphFind(G,e->proxies[0]),image,uv) || !picture(graphFind(G,e->proxies[1]),other,ouv)) return false;
+    if(isAuxiliaryTexture(image)) { std::swap(image,other); std::swap(uv,ouv); }
+    return !isAuxiliaryTexture(image) && isAuxiliaryTexture(other);
+    };
+  const Proxy* part[2];
+  mixed    = sides(shader->proxies[0],part);
+  g.layers = mixed ? 2 : 1;
+  for(int k=0; k<g.layers; ++k)
+    if(!colour(graphFind(G,*part[k]),g.lay[k].image,g.lay[k].uv)) return;
+  // (one picture with one scale: the scale of the colour itself, not the largest of all the nodes)
+  if(!mixed && lower(g.lay[0].image)==lower(ret.diffuse)) ret.uvScale = g.lay[0].uv;
+  // the relief (Normal, 5): of a blend by a constant its first picture
+  if(shader->proxies[5].valid) {
+    sides(shader->proxies[5],part);
+    for(int k=0; k<g.layers; ++k) {
+      const GraphElem* e = graphFind(G,*part[k]);
+      if(e!=nullptr && e->cls=="eCColorSrcBlend" && !e->proxies.empty()) { g.note += " relief " + std::to_string(k+1) + " of two pictures: the first;"; e = graphFind(G,e->proxies[0]); }
+      if(!picture(e,g.lay[k].normal,g.lay[k].normalUv)) g.note += " relief " + std::to_string(k+1) + " not read: " + graphText(G,e,1) + ";";
+      }
+    }
+  // the gloss (Specular, 3): a picture or the colour, + or x a constant
+  if(ret.enableSpecular && shader->proxies[3].valid) {
+    sides(shader->proxies[3],part);
+    for(int k=0; k<g.layers; ++k) {
+      auto& L = g.lay[k];
+      auto source = [&](const Proxy& p) {
+        const GraphElem* e = graphFind(G,p);
+        std::string im; float uv = 1;
+        if(colour(e,im,uv) && lower(im)==lower(L.image)) { L.glossSrc = 2; return true; }
+        if(!picture(e,im,uv)) return false;
+        L.gloss = im; L.glossUv = uv; L.glossSrc = 1; L.glossChan = chan(p.comp);
+        return true;
+        };
+      auto constant = [&](const Proxy& p) {
+        const GraphElem* e = graphFind(G,p);
+        if(e==nullptr || e->cls!="eCColorSrcConstant") return false;
+        const int c = chan(p.comp);
+        for(int i=0; i<3; ++i) L.glossConst[i] = c==3 ? e->alpha : c>=0 ? e->color[c] : e->color[i];
+        return true;
+        };
+      const GraphElem* e = graphFind(G,*part[k]);
+      bool ok = false;
+      if(source(*part[k])) { L.glossConst[0] = L.glossConst[1] = L.glossConst[2] = 1.f; ok = true; }
+      else if(constant(*part[k])) ok = true;
+      else if(e!=nullptr && e->cls=="eCColorSrcCombiner" && (e->combiner==0 || e->combiner==2) && e->proxies.size()==2) {
+        L.glossAdd = e->combiner==0;
+        ok = (source(e->proxies[0]) && constant(e->proxies[1])) || (constant(e->proxies[0]) && source(e->proxies[1]));
+        }
+      if(!ok) {
+        L.glossSrc = 0; L.gloss.clear(); L.glossAdd = false;
+        L.glossConst[0] = L.glossConst[1] = L.glossConst[2] = 0.f;
+        g.note += " gloss " + std::to_string(k+1) + " not read: " + graphText(G,e,1) + ";";
+        }
+      }
+    if(const GraphElem* p = graphFind(G,shader->proxies[4]); p!=nullptr && p->cls=="eCColorSrcConstant") {
+      const int c = chan(shader->proxies[4].comp);
+      g.power = c==3 ? p->alpha : p->color[std::max(0,c)];
+      }
+    }
+  // the SelfIllumination (2): a gloss map again, perhaps x the alpha of the vertex colour
+  if(shader->proxies[2].valid) {
+    const GraphElem* e = graphFind(G,shader->proxies[2]);
+    if(e!=nullptr && e->cls=="eCColorSrcCombiner" && e->combiner==2 && e->proxies.size()==2)
+      for(int k=0; k<2; ++k) {
+        const GraphElem* v = graphFind(G,e->proxies[size_t(k)]);
+        if(v!=nullptr && v->cls=="eCColorSrcVertexColor" && chan(e->proxies[size_t(k)].comp)==3) {
+          g.illumVertex = true; e = graphFind(G,e->proxies[size_t(1-k)]);
+          break;
+          }
+        }
+    std::string im; float uv = 1;
+    if(picture(e,im,uv)) {
+      for(int k=0; k<g.layers && g.illum==0; ++k)
+        if(lower(g.lay[k].gloss)==lower(im) && std::fabs(g.lay[k].glossUv-uv)<1e-4f) g.illum = k+1;
+      for(int k=0; k<g.layers && g.illum==0; ++k)      // a layer without a gloss map of its own carries it
+        if(g.lay[k].glossSrc!=1) { g.lay[k].gloss = im; g.lay[k].glossUv = uv; g.illum = k+1; }
+      }
+    if(g.illum==0) g.note += " SelfIllumination not drawn: " + graphText(G,graphFind(G,shader->proxies[2]),1) + ";";
+    }
+  // one layer whose pictures go by one scale and which has no light of its own: nothing the plain way does not draw
+  if(!mixed && g.illum==0) {
+    const auto& L = g.lay[0];
+    const bool same = (L.normal.empty() || std::fabs(L.normalUv-L.uv)<1e-4f) && (L.gloss.empty() || std::fabs(L.glossUv-L.uv)<1e-4f);
+    if(same && ret.specular.kind<3) return;    // (the gloss of the grass, its colour x a constant, only this way draws)
+    }
+  g.on = true;
+  ret.ground   = g;
+  ret.layers   = 0;
+  ret.diffuse  = g.lay[0].image;
+  ret.diffuse2 = mixed ? g.lay[1].image : std::string();
+  ret.uvScale  = g.lay[0].uv;                // (the others against it: World::specularOf)
+  }
 }
+
+std::string g3::describeGround(const MaterialInfo& m) {
+  std::string t;
+  char b[220];
+  for(int k=0; k<m.ground.layers; ++k) {
+    const auto& L = m.ground.lay[k];
+    std::snprintf(b,sizeof(b),"%s%s x%.3f, relief %s x%.3f, gloss %s%s%.2f %.2f %.2f",k ? " | mixed by the vertex alpha with " : "",L.image.c_str(),double(L.uv),
+                  L.normal.empty() ? "-" : L.normal.c_str(),double(L.normalUv),
+                  L.glossSrc==1 ? L.gloss.c_str() : L.glossSrc==2 ? "its colour" : "-",L.glossSrc==0 ? " " : L.glossAdd ? " + " : " x ",
+                  double(L.glossConst[0]),double(L.glossConst[1]),double(L.glossConst[2]));
+    t += b;
+    }
+  std::snprintf(b,sizeof(b),"; power %.2f",double(m.ground.power));
+  t += b;
+  if(m.ground.illum>0)
+    t += std::string("; SelfIllumination ") + m.ground.lay[m.ground.illum-1].gloss + (m.ground.illumVertex ? " x the vertex alpha" : "");
+  return t + (m.ground.note.empty() ? "" : ";" + m.ground.note);
+  }
 
 std::string g3::describeSpecular(const MaterialInfo& m) {
   static const char* sw[] = {"","rgb","r","g","b","a"};
@@ -864,6 +1011,7 @@ MaterialInfo g3::loadMaterial(const std::vector<uint8_t>& d) {
     ret.alphaCutoff = ret.mask>0 ? float(ret.mask)/255.f : (ret.blendMode!=0 ? 0.5f : 0.f);
     readSpecular(d,inlineBlocks(d),ret);
     readSpecularProduct(d,S,0,ret);          // (Fix 1758)
+    readGround(d,S,0,ret);                   // (Fix 1809)
     readWaterShader(d,S,0,ret);              // (Fix 1672)
     return ret;
     }
@@ -932,13 +1080,15 @@ MaterialInfo g3::loadMaterial(const std::vector<uint8_t>& d) {
     // Stone_07, Misc_Detailmap) - so it is the next one that is no detail, normal or specular map. (Fix 260 took
     // the first named _Diffuse_, which the detail maps are too: white patches on the ground, in Myrtana as well)
     for(auto& i:images)
-      if(lower(i).find("diffuse")!=std::string::npos && !isAuxiliaryTexture(i) && stem(i)!=ret.diffuse) {
-        ret.diffuse2 = stem(i);
+      // (Fix 1808) names without their folders, as ret.diffuse is: with the folder the first picture was never the same as
+      // itself and came out as the second one too - grass mixed with grass, a sharp edge at the snow, on all the ground
+      if(lower(i).find("diffuse")!=std::string::npos && !isAuxiliaryTexture(i) && lower(textureStem(i))!=lower(ret.diffuse)) {
+        ret.diffuse2 = textureStem(i);
         break;
         }
     for(auto& i:images)
-      if(ret.diffuse2.empty() && !isAuxiliaryTexture(i) && stem(i)!=ret.diffuse)
-        ret.diffuse2 = stem(i);
+      if(ret.diffuse2.empty() && !isAuxiliaryTexture(i) && lower(textureStem(i))!=lower(ret.diffuse))
+        ret.diffuse2 = textureStem(i);
     }
   ret.images = images;
   ret.blendMode   = blend;
@@ -948,6 +1098,7 @@ MaterialInfo g3::loadMaterial(const std::vector<uint8_t>& d) {
   readSpecular(d,blocks,ret);
   readSpecularProduct(d,S,end,ret);          // (Fix 1758)
   readColorGraph(d,S,end,ret);
+  readGround(d,S,end,ret);                   // (Fix 1809)
   readWaterShader(d,S,end,ret);              // (Fix 1672)
   return ret;
   }

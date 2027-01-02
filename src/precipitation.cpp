@@ -158,7 +158,8 @@ void Precipitation::update(float dt, const V3& cam, const Ground& ground) {
     d.hit = s.hit;
     d.hasHit = s.hasHit;
     d.speed = rnd()*(speedMax-speedMin)+speedMin;
-    d.sx = size[0]; d.sy = size[1];
+    const float k = sizeSpread>0.f ? 1.f+(rnd()*2.f-1.f)*sizeSpread : 1.f;
+    d.sx = size[0]*k; d.sy = size[1]*k;
     d.splash = 0;
     tileUV(tile,d.u,d.v);
     ++live;
@@ -171,6 +172,12 @@ void Precipitation::build(const V3& camPos, float alpha, std::vector<g3::Vertex>
   for(const Drop& d:drops) {
     if(d.dead) continue;
     V3 p = d.pos;
+    float fade = 1.f;
+    if(softEdge) {
+      const float far = length(d.pos-camPos)/cfg.cubeSize;
+      if(far>=1.f) continue;
+      fade = std::min(1.f,(1.f-far)*3.f);
+      }
     // the sway (Update, the vertices): x + sin((x+y) JitterSpeed) JitterPower, z + cos((y+z) JitterSpeed) JitterPower
     if(jitterPower>0.f && jitterSpeed>0.f) {
       p.x += std::sin((d.pos.x+d.pos.y)*jitterSpeed)*jitterPower;
@@ -194,7 +201,7 @@ void Precipitation::build(const V3& camPos, float alpha, std::vector<g3::Vertex>
       x.pos[0] = cr[k].x; x.pos[1] = cr[k].y; x.pos[2] = cr[k].z;
       x.nrm[0] = x.nrm[1] = x.nrm[2] = 1.f;       // colour 0xFFFFFFFF
       x.uv[0] = uv[k][0]; x.uv[1] = uv[k][1];
-      x.ao = alpha;
+      x.ao = alpha*fade;
       out.push_back(x);
       }
     }

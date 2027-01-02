@@ -203,9 +203,44 @@ bool skinRead(uint32_t combiner) {
                        int(sc.product),sc.times,double(m.skinRim[0]),double(m.skinRim[1]),double(m.skinRim[2]),double(m.skinRim[3]));
   return ok;
   }
+
+// (Fix 1808, 1809) the ground between the grass and the snow: lerp( grass, snow, vertex alpha ), each picture (named with its
+// folders) with its own scale, the gloss map of the snow x the vertex alpha the SelfIllumination. Before, the grass was both layers
+bool groundRead() {
+  std::vector<uint8_t> d(4,uint8_t(0));
+  auto picture = [&](uint8_t id, uint8_t scale, const char* name) {
+    std::vector<uint8_t> p;
+    text(p,std::string("Data/Materials/Images/") + name);
+    element(d,"eCColorSrcSampler",id,{{"ImageFilePath","bCImageResourceString",p}},1,{{0,scale}});
+    };
+  auto scale = [&](uint8_t id, float s) { element(d,"eCTexCoordSrcScale",id,{{"Scale","bCVector2",bytes<float>({s,s})}},1,{{0,0}}); };
+  auto type  = [](uint16_t t) { return bytes<uint16_t>({1,t,0}); };
+  auto color = [](float v) { auto c = bytes<uint32_t>({0}); for(int i=0; i<3; ++i) append(c,v); return c; };
+  element(d,"eCShaderDefault",20,{{"EnableSpecular","bool",{1}}},2,{{0,10},{0,0},{0,11},{0,12},{5,7},{0,13},{0,0}});
+  picture(2,8,"Grass_Diffuse_01.tga"); picture(3,9,"Snow_Diffuse_01.tga"); picture(4,8,"Snow_Specular_01.tga");
+  picture(5,8,"Grass_Normal_01.tga");  picture(6,8,"Snow_Normal_01.tga");
+  element(d,"eCColorSrcConstant",7,{{"Color","bCFloatColor",color(0.25f)},{"Alpha","float",bytes<float>({0.5f})}},1,{});
+  scale(8,0.125f); scale(9,0.5f);
+  element(d,"eCColorSrcVertexColor",14,{},1,{});
+  element(d,"eCColorSrcBlend",10,{},1,{{0,2},{0,3},{5,14}});
+  element(d,"eCColorSrcCombiner",11,{{"CombinerType","bTPropertyContainer<enum eEColorSrcCombinerType>",type(2)}},1,{{5,14},{0,4}});
+  element(d,"eCColorSrcCombiner",15,{{"CombinerType","bTPropertyContainer<enum eEColorSrcCombinerType>",type(2)}},1,{{0,7},{0,2}});
+  element(d,"eCColorSrcCombiner",16,{{"CombinerType","bTPropertyContainer<enum eEColorSrcCombinerType>",type(0)}},1,{{0,4},{0,7}});
+  element(d,"eCColorSrcBlend",12,{},1,{{0,15},{0,16},{5,14}});
+  element(d,"eCColorSrcBlend",13,{},1,{{0,5},{0,6},{5,14}});
+  const auto  m = g3::loadMaterial(d);
+  const auto& g = m.ground;
+  const bool ok = g.on && g.layers==2 && m.diffuse=="Grass_Diffuse_01" && m.diffuse2=="Snow_Diffuse_01" && m.uvScale==0.125f &&
+                  g.lay[1].uv==0.5f && g.lay[1].normalUv==0.125f && g.lay[0].normal=="Grass_Normal_01" && g.lay[1].normal=="Snow_Normal_01" &&
+                  g.lay[0].glossSrc==2 && !g.lay[0].glossAdd && g.lay[1].glossSrc==1 && g.lay[1].glossAdd && g.lay[1].glossConst[0]==0.25f &&
+                  g.power==0.5f && g.illum==2 && g.illumVertex && g.note.empty();
+  if(!ok) std::fprintf(stderr,"the ground of two layers: on %d, %s\n",int(g.on),g3::describeGround(m).c_str());
+  return ok;
+  }
 }
 
 int main() {
+  if(!groundRead()) return 1;
   if(!skinRead(2) || !skinRead(0)) return 1;      // (Fix 1758, 1759)
   g3::ActorMesh mesh;
   mesh.material = "G3_Head_Hero_Special_Diego_01_B";
