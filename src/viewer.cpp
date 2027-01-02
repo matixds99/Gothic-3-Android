@@ -1967,9 +1967,11 @@ void Viewer::drawShadows(Encoder<CommandBuffer>& enc, SceneUbo& s) {
       if(s.hdr2[3]>0.5f) rgb[i] = std::pow(std::max(1.f-std::exp(-s.hdr[0]*rgb[i]),1e-5f),s.hdr[1]);
       }
     world->setSplashLight(rgb);
-    // (Fix 1836-1838, ours) the desert, with the option "Ziemia i skały": sand in the air in this light (shader/mesh.frag has the same colour)
+    // (Fix 1836-1838, ours) the desert, with the option "Ziemia i skały": sand in the air in this light.
+    // (Fix 1843) the colour worked out from the sand of the ground on the user's video: the paler one of before (still that of the streams
+    // in shader/mesh.frag, which lie on the sand) was yellow against the sky over the crests
     const float desert = weatherOn && settings.ground==1 ? weatherDesert : 0.f;
-    const float sandRgb[3] = {0.76f,0.57f,0.35f};
+    const float sandRgb[3] = {0.70f,0.42f,0.29f};
     for(int i=0; i<3; ++i) {
       const float e = L.ambient[i]+L.backLight[i]*(1.f-c)+L.sunLight[i]*(1.f+c)+L.sunColor[i]*std::max(sun.y,0.25f);
       rgb[i] = sandRgb[i]*std::max(e,0.f);

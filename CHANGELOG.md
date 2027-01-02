@@ -12,6 +12,8 @@
 9. Ogień i światła nocą, dźwięki świata, kroki bohatera
 
 ## Historia
+- Fix 1843: pył nad grzbietami wydm i ziarna piasku w powietrzu były żółtawe na tle nieba, a piasek pod nimi pomarańczowy; kolor pyłu policzony
+  z koloru piasku na nagraniu użytkownika (nasze, jak cały wiatr z piaskiem).
 - Fix 1842: burza piaskowa (życzenie użytkownika, nasze). Stan pogody `Sandstormy(Varant)` gry dawał u nas tylko mocniejszy wiatr; teraz niebo, słońce
   i światło przechodzą w kolor pyłu, widać ok. 25–45 m (zależnie od porywów), przez obraz suną ławice piasku, a wokół kamery lecą całe chmury i więcej
   ziaren. Kiedy burza przychodzi, ustala nadal pogoda gry. Próba: konsola `weather sandstorm`.
