@@ -999,7 +999,7 @@ class World {
       if(n.off || n.down()) return 9;
       if(n.knocked) return 8;
       if(n.flee!=0) return 4;
-      if(n.hostile || n.fight!=0 || n.spellFoe>=0) return 3;   // (Fix 1160: ZS_Attack towards a person sets AIMode 3 at once)
+      if(n.hostile || n.fight!=0 || n.spellFoe>=0 || n.saved.foe>=0) return 3;   // (Fix 1160: ZS_Attack towards a person sets AIMode 3 at once)
       if(int(i)==talkNpc) return 6;
       if(n.zone==7) return 2;      // ZS_WatchFight sets AIMode 2 (Fix 809)
       if(n.zone!=0) return 1;
@@ -1103,6 +1103,7 @@ class World {
       // after loading a saved game (the scenario copy) Slave_01..08 fought the orcs again (scenarios.txt of 21.12)
       raidersLooked = false;
       raiders.clear();
+      heroBurnSaved = heroFreezeSaved = 0;
       for(auto& [t,v]:attackSpots) for(auto& sp:v) sp.taken = -1;   // (Fix 1491)
       for(auto& n:npcs) {
         n.hostile = n.startHostile; n.ally = n.startAlly; n.flee = 0; n.fleePoint = -1; n.militia = n.startMilitia;
@@ -1113,6 +1114,7 @@ class World {
         n.knocked = n.knockedInCombat = false; n.knockPhase = 0; n.knockTimer = 0; n.hitReq = 0;
         n.partyWaiting = n.keptSide = false;
         n.embedLogged = n.embedRecovered = false;
+        n.goodsMade = false; n.goods.clear(); n.ammo = 0; n.saved = {};      // (Fix 1793, 1795) the things of the game before
         n.inRangeWas = false;      // (Fix 1686) a loaded game: they enter the processing range again
         n.settled = false; n.fallV = 0; n.loadedAway = false;     // (Fix 1646/1647)
         // what the scripts of the towns changed (NotifyEnclave, ChangeEnclaveStatus): as the world files have it
@@ -1126,6 +1128,23 @@ class World {
         }
       freshPoses();                                    // (Fix 1790)
       if(newGame) startPlaces();
+      }
+    // (Fix 1793) the goods of the traders met (gCInventory_PS is saved whole, GeneratedTrade with it)
+    std::vector<std::string> goodsLines() const;
+    bool           goodsLine(const std::string& v);
+    // (Fix 1795, 1796) what the people are doing: whom they fight, flee from, watch or search, a warning given, the stamina, the potions
+    // left, burning, frost, sleep - see src/transform.cpp. The restoring: after everything else of the save, the hero at `hero`
+    std::vector<std::string> npcStateLines() const;
+    void           npcStateRestore(const std::vector<std::string>& lines, const Float3& hero);
+    void           npcSavedTick(const Float3& hero);                        // what needs them loaded and in the fight (fightUpdate)
+    bool           npcFightNow(size_t i, float& sp) const;
+    void           heroWetNow(float w[3]) const { w[0] = heroWet.line; w[1] = heroWet.amount; w[2] = heroWet.water; }
+    void           heroSavedStatus(float burn, float freeze, const float wet[3]);
+    float          heroBurnSaved = 0, heroFreezeSaved = 0;            // not yet given back (his fighter is made with the first frame)
+    // (Fix 1797) how a body lies: killed from behind, killed lying (Fix 1465, 1741)
+    void           npcBodyPose(size_t i, bool& pierced, int& lie) const { if(i<npcs.size()) { pierced = npcs[i].deathPierced; lie = npcs[i].deathLie; } }
+    void           setNpcBodyPose(size_t i, bool pierced, int lie) {
+      if(i<npcs.size() && npcs[i].down()) { npcs[i].deathPierced = pierced; npcs[i].deathLie = std::clamp(lie,-1,2); }
       }
     int            freshPoses();      // (Fix 1790) no pose, motion, routine step or ragdoll of the game before on anyone
     void           startPlaces();     // (Fix 1518) a new game: everyone where the world files put them, as they were made
@@ -2125,6 +2144,15 @@ class World {
       Arm                                   armMelee, armRanged;
       bool                                  hasMelee = false, hasRanged = false;
       float                                 selectT = 0;        // the next _AI_SelectWeapon
+      // (Fix 1795, 1796) read from a saved game and not yet given back: its foe (when both are loaded), the stamina (its next
+      // fighter), the potions (its next arming), burning / frost / a spell's state (when it is loaded)
+      struct Saved {
+        int   foe = -1, foeReason = 0, potions = -1, freezeKind = 1, spell = 0;
+        float sp = -1, burn = 0, freeze = 0, spellLeft = 0;
+        bool  waits() const { return foe>=0 || burn>0.f || freeze>0.f || spell!=0; }
+        };
+      Saved                                 saved;
+      int                                   healthPotionsFull = 0;           // as its treasure sets give them
       int                                   healthPotions = 0;  // It_Potion_Health of its treasure sets (ZS_Attack_DrinkPotion): the minimal inventory of an NPC
       int                                   npcClass = -1;      // gCNPC_PS Class (gEClass; ZS_Attack_Loop: 1 and 2 do not drink); -1 unknown
       std::vector<std::string>              treasure;           // its treasure sets (TS_Plunder_..., TS_Trophy_...)

@@ -6889,6 +6889,8 @@ void World::armNpc(Npc& n) {
     if(n.spellGuid.empty() && !cached->second.spell.empty()) { n.spellGuid = cached->second.spell; n.spellItem = cached->second.spellItem; }
     }
   if(!n.spellGuid.empty() && onLog) onLog("npc " + n.e.name + ": spell item " + n.spellItem + " in its treasure sets (ZS_Attack_Cast, FAI_Magic)");
+  n.healthPotionsFull = n.healthPotions;
+  if(n.saved.potions>=0) { n.healthPotions = std::min(n.saved.potions,n.healthPotions); n.saved.potions = -1; }   // (Fix 1795)
   if(n.healthPotions>0 && onLog) {
     onLog("npc " + n.e.name + ": " + std::to_string(n.healthPotions) + " It_Potion_Health in its treasure sets (ZS_Attack_DrinkPotion)");
     if(n.npcClass<0) onLog("npc " + n.e.name + ": gEClass Class is unavailable; health potion use is skipped");
@@ -8858,6 +8860,11 @@ std::vector<std::pair<size_t,int>> World::storyNpcs() const {
     else if(npcs[i].partyWaiting) out.push_back({i,2});
     else if(npcs[i].stayed) out.push_back({i,-1});
     }
+  // (Fix 1797) in the order they joined the hero (PSParty::GetMembers): the loading joins them one after another
+  std::stable_sort(out.begin(),out.end(),[this](const auto& a, const auto& b) {
+    const bool pa = a.second>0, pb = b.second>0;
+    return pa!=pb ? pa : pa && npcs[a.first].partyJoined<npcs[b.first].partyJoined;
+    });
   return out;
   }
 
@@ -8924,6 +8931,26 @@ void World::placeSectorItems(const std::string& sector) {
 
 void World::resetSectors() {
   sectorChanged.clear();
+  // (Fix 1797) the items a sector brought (Fix 1115) out of the cells again: a game saved before the story switched it on has
+  // none of them. The cells load again with the items taken (setTakenItems), a sector on in the save brings its own again
+  size_t gone = 0;
+  for(auto& s:sectorItemsPlaced)
+    for(auto& o:sectorItems[s]) {
+      const auto cell = cells.find(cellKey(cellCentre(o.m[12]),cellCentre(o.m[14])));
+      if(cell==cells.end()) continue;
+      auto& c = cell->second;
+      for(size_t k=c.locations.size(); k-->0;) {
+        const auto& l = c.locations[k];
+        if(l.mesh!=o.mesh || l.name!=o.name || !std::equal(std::begin(l.m),std::end(l.m),std::begin(o.m))) continue;
+        c.locations.erase(c.locations.begin()+long(k));
+        if(c.locNext>k) --c.locNext;
+        ++gone;
+        break;
+        }
+      }
+  if(onLog && !sectorItemsPlaced.empty())
+    onLog("sectors: " + std::to_string(gone) + " items of " + std::to_string(sectorItemsPlaced.size()) + " sectors of the game before out of the world (Fix 1797)");
+  sectorItemsPlaced.clear();
   for(auto& p:npcs) {
     const bool off = (!p.sector.empty() && !sectorOn(p.sector)) || p.gone;
     if(off && !p.off) p.ch.reset();

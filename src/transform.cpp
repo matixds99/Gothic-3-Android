@@ -487,6 +487,171 @@ bool World::npcSavedLine(const std::string& v) {
   return true;
   }
 
+// (Fix 1793) gCInventory_PS (GetSaveGameRelevance 2: saved whole, WriteSaveGame 0x100b3630 with GeneratedTrade): what the hero bought
+// of a trader stays gone, what he sold him stays with him. Before, the goods were in no save and were not put back either: after a
+// load a trader had what the game before had left him
+std::vector<std::string> World::goodsLines() const {
+  std::vector<std::string> out;
+  for(size_t i=0; i<npcs.size(); ++i) {
+    const auto& n = npcs[i];
+    if(!n.goodsMade || n.goods.empty() || n.summoned || n.puppet) continue;
+    std::string l = npcKey(i);
+    for(auto& [name,amount]:n.goods) if(amount>0) l += "\t" + std::to_string(amount) + " " + name;
+    out.push_back(std::move(l));
+    }
+  return out;
+  }
+
+// "a\tb\tc" -> its parts
+static std::vector<std::string> tabParts(const std::string& v) {
+  std::vector<std::string> out;
+  for(size_t a = 0;;) {
+    const size_t b = v.find('\t',a);
+    out.push_back(v.substr(a,b==std::string::npos ? b : b-a));
+    if(b==std::string::npos) return out;
+    a = b+1;
+    }
+  }
+
+bool World::goodsLine(const std::string& v) {
+  const auto part = tabParts(v);
+  const long i = npcByKey(part[0]);
+  if(i<0) return false;
+  auto& n = npcs[size_t(i)];
+  n.goodsMade = true; n.goods.clear();
+  for(size_t k=1; k<part.size(); ++k)
+    if(const auto sp = part[k].find(' '); sp!=std::string::npos && std::atoi(part[k].c_str())>0)
+      n.goods.emplace_back(part[k].substr(sp+1),std::atoi(part[k].c_str()));
+  return true;
+  }
+
+// (Fix 1795, 1796) What the people are doing, as the game saves it: gCScriptRoutine_PS (Game.dll 0x10164aa0: CurrentTask, TaskTime,
+// TaskPosition, CurrentState, AIMode), gCNPC_PS (0x10144e90: CurrentTarget, StatusEffects and their times), gCDamageReceiver_PS
+// (0x1003b8e0: StaminaPoints). GameReset (0x101641b0) begins the saved state anew, its StateTime and StatePosition 0 - so here:
+// the state and its TaskTime, not the step of it. "<number> <name>\t<what>=<values>...", only for those with something to say.
+// Not: the mana (GetMana 0x10035d40 gives a person 1000 always), Misted and the time bubble (their spells' clouds are not saved)
+std::vector<std::string> World::npcStateLines() const {
+  std::vector<std::string> out;
+  char b[160];
+  const auto whom = [&](long k) { return k==-1 ? std::string("@hero") : k>=0 && size_t(k)<npcs.size() ? npcKey(size_t(k)) : std::string("@none"); };
+  for(size_t i=0; i<npcs.size(); ++i) {
+    const auto& n = npcs[i];
+    if(n.off || n.gone || n.down() || n.summoned || n.infoSpawned || n.puppet) continue;
+    std::string l;
+    const auto add = [&](const std::string& s) { l += "\t" + s; };
+    const int foe = n.saved.foe>=0 ? n.saved.foe : n.foeReason!=0x11 ? n.spellFoe : -1;
+    if(foe>=0 && !npcs[size_t(foe)].summoned) add("foe=" + std::to_string(n.saved.foe>=0 ? n.saved.foeReason : n.foeReason) + " " + npcKey(size_t(foe)));
+    float sp = n.saved.sp;
+    const bool atHero = npcFightNow(i,sp);
+    if(n.hostile && (n.heroCall>0.f || atHero)) add("hero=1");
+    if(sp>=0.f) { std::snprintf(b,sizeof(b),"stamina=%.1f",sp); add(b); }
+    if(n.heroWarnT>0.f) { std::snprintf(b,sizeof(b),"warned=%.1f",n.heroWarnT); add(b); }
+    if(n.flee!=0) add("flee=" + std::to_string(n.ardeaRetreat ? 1 : 0) + " " + whom(n.fleeFrom));
+    if(n.ransack>=0 && n.ransackStage<2) add("ransack=" + whom(n.ransack));
+    if(n.zone==7 && (n.watchT!=-2 || n.watchA!=-2)) {
+      add("watch=" + std::to_string(n.watchPart==3 || n.watchPart==4 ? 1 : 0) + " " + whom(n.watchT));
+      add("watch2=" + whom(n.watchA));
+      }
+    else if(n.zone==8) add("zone=8");
+    else if(n.zone>=1 && n.zone<=6) {
+      std::snprintf(b,sizeof(b),"zone=%d %d %.2f %d %d",n.zone,n.zonePos,n.zoneTaskT,n.zoneFree ? 1 : 0,n.zoneSeated ? 1 : 0);
+      add(b);
+      }
+    const int potions = n.saved.potions>=0 ? n.saved.potions : n.armed && n.healthPotions<n.healthPotionsFull ? n.healthPotions : -1;
+    if(potions>=0) add("potions=" + std::to_string(potions));
+    if(n.ammo>0)   add("ammo=" + std::to_string(n.ammo));
+    if(const float t = std::max(n.burnLeft,n.saved.burn); t>0.f) { std::snprintf(b,sizeof(b),"burn=%.2f",t); add(b); }
+    if(const float t = std::max(n.freezeLeft,n.saved.freeze); t>0.f) {
+      std::snprintf(b,sizeof(b),"freeze=%.2f %d",t,n.freezeLeft>0.f ? n.freezeKind : n.saved.freezeKind); add(b);
+      }
+    if(n.spellKind!=0 || n.saved.spell!=0) {
+      std::snprintf(b,sizeof(b),"spell=%d %.2f",n.spellKind!=0 ? n.spellKind : n.saved.spell,n.spellKind!=0 ? n.spellLeft : n.saved.spellLeft); add(b);
+      }
+    if(!l.empty()) out.push_back(npcKey(i) + l);
+    }
+  return out;
+  }
+
+void World::npcStateRestore(const std::vector<std::string>& lines, const Float3& hero) {
+  heroAt = hero;                          // whom they flee from and watch: where he is in this game
+  const size_t said = shouts.size();
+  const auto whom = [&](const std::string& s) { return s=="@hero" ? -1L : s=="@none" ? -2L : [&]{ const long k = npcByKey(s); return k<0 ? -2L : k; }(); };
+  // the targets first: the watchers ask whether those they watch fight (npcAiMode)
+  struct Later { size_t i; std::string what, v; };
+  std::vector<Later> later;
+  std::map<size_t,std::string> second;    // the other one of a fight watched
+  size_t foes = 0, heroes = 0, fled = 0, ransacks = 0, zones = 0, watched = 0, ill = 0;
+  for(auto& line:lines) {
+    const auto part = tabParts(line);
+    const long k = npcByKey(part[0]);
+    if(k<0) continue;
+    auto& n = npcs[size_t(k)];
+    if(n.off || n.gone || n.down()) continue;
+    for(size_t p=1; p<part.size(); ++p) {
+      const auto eq = part[p].find('=');
+      if(eq==std::string::npos) continue;
+      const std::string what = part[p].substr(0,eq), v = part[p].substr(eq+1);
+      const float f = float(std::atof(v.c_str()));
+      const auto sp = v.find(' ');
+      const std::string rest = sp==std::string::npos ? std::string() : v.substr(sp+1);
+      if(what=="foe") { if(const long o = whom(rest); o>=0 && o!=k && !npcs[size_t(o)].down()) { n.saved.foe = int(o); n.saved.foeReason = std::atoi(v.c_str()); ++foes; } }
+      else if(what=="hero")    { if(n.hostile) { n.heroCall = kHeroCall; ++heroes; } }
+      else if(what=="stamina") n.saved.sp = std::max(0.f,f);
+      else if(what=="warned")  n.heroWarnT = std::max(0.f,f);
+      else if(what=="potions") n.saved.potions = std::max(0,std::atoi(v.c_str()));
+      else if(what=="ammo")    n.ammo = std::max(0,std::atoi(v.c_str()));
+      else if(what=="burn")    { n.saved.burn = f; ++ill; }
+      else if(what=="freeze")  { n.saved.freeze = f; n.saved.freezeKind = rest.empty() ? 1 : std::atoi(rest.c_str()); ++ill; }
+      else if(what=="spell")   { n.saved.spell = std::clamp(std::atoi(v.c_str()),0,3); n.saved.spellLeft = float(std::atof(rest.c_str())); ++ill; }
+      else if(what=="watch2")  second[size_t(k)] = v;
+      else                     later.push_back({size_t(k),what,v});
+      }
+    }
+  for(auto& l:later) {
+    auto& n = npcs[l.i];
+    const auto sp = l.v.find(' ');
+    const std::string rest = sp==std::string::npos ? std::string() : l.v.substr(sp+1);
+    if(l.what=="flee") {
+      n.fleeSayT = 5.f;                   // (AIMode 4 is saved: ZS_Flee begun again says nothing)
+      const long from = whom(rest);
+      npcFlee(l.i,from==-2 ? kFleeFromNone : int(from),l.v[0]=='1');
+      if(n.flee!=0) ++fled;
+      }
+    else if(l.what=="ransack") {
+      if(const long o = whom(l.v); o>=0 && ransackWish(l.i,int(o),"as saved (Fix 1795)")) ++ransacks;
+      }
+    else if(l.what=="watch") {
+      const long t = whom(rest), a = second.count(l.i) ? whom(second[l.i]) : -2L;
+      if(t!=-2 || a!=-2) { npcWatchFight(l.i,t,a,l.v[0]=='1'); watched += n.zone==7 ? 1 : 0; }
+      }
+    else if(l.what=="zone" && !n.knocked && !n.hostile && n.flee==0) {
+      int kind = 0, pos = 0, free = 0, seated = 0; float t = 0;
+      std::sscanf(l.v.c_str(),"%d %d %f %d %d",&kind,&pos,&t,&free,&seated);
+      if(kind==8) { npcGotoPlayerZone(l.i); ++zones; continue; }
+      if(kind<1 || kind>6) continue;
+      static const char* tasks[7] = {"","ZS_ObserveSuspect","ZS_ReactToZone","ZS_Threaten","ZS_ReactToSneak","ZS_ReactToWeapon","ZS_ReactToDamage"};
+      leaveSeat(n); n.chatWith = -1; n.action = 0; n.walk = 2; n.path.clear();
+      n.zone = kind; n.zonePos = pos; n.zoneTaskT = t; n.zoneStateT = 0; n.zoneFree = free!=0; n.zoneFoe = -1;
+      n.zoneSeated = false; (void)seated;      // (its seat is not in the save: it watches him standing)
+      if(kind==6) { n.watchT = -1; n.watchA = -2; }
+      if(kind==3) n.action = std::max(0,taskMotion(n,"warn"));
+      n.task = tasks[kind]; n.taskSub.clear();
+      ++zones;
+      }
+    }
+  shouts.resize(std::min(said,shouts.size()));       // (the lines of the states' beginnings were said before the saving)
+  if(onLog)
+    onLog("load: " + std::to_string(lines.size()) + " people go on with what they did: " + std::to_string(foes) + " against another, " +
+          std::to_string(heroes) + " against the hero, " + std::to_string(fled) + " flee, " + std::to_string(watched) + " watch a fight, " +
+          std::to_string(zones) + " react to the hero, " + std::to_string(ransacks) + " ransack, " + std::to_string(ill) +
+          " burning / frozen / under a spell (gCScriptRoutine_PS and gCNPC_PS ReadSaveGame, Fix 1795, 1796)");
+  }
+
+void World::heroSavedStatus(float burn, float freeze, const float wet[3]) {
+  heroBurnSaved = std::max(0.f,burn); heroFreezeSaved = std::max(0.f,freeze);
+  heroWet.line = wet[0]; heroWet.amount = std::clamp(wet[1],0.f,1.f); heroWet.water = wet[2];       // (ours, Fix 1656)
+  }
+
 std::vector<std::string> World::magicSaveLines() const {
   std::vector<std::string> out;
   char b[256];

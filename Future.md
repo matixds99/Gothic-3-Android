@@ -19,8 +19,10 @@ Zasady:
 - Postać, której `Routine` w pliku świata nie jest pierwszą z `RoutineNames` (kilka na całą grę: Braga, MoraSul_Revolution, PreStart), zaczyna u nas od pierwszej.
 - Strefy poziomu 3 pod gołym niebem (Faring – zamek, Ishtar; Fix 1787): w grze pytają tylko o reputację u strony miasta, u nas intruzem jest dopiero ten, komu brakuje i jej, i reputacji miasta (Fix 1780).
 - Strefa własna całego miasta (Montera, Geldern, Silden, Faring, Bakaresh, Ben Erai, Ishtar): reaguje strona strażników w 30 m (Fix 915), w grze każdy, kto bohatera widzi (`AssessPlayerZone` 0x1002fca0). Po Fix 1787 można przejść na regułę gry.
-- Arena po wczytaniu zapisu w trakcie walki: stan walki nie jest zapisywany.
-- Zapis gry, czego jeszcze brak względem oryginału (Fix 1792): stan `ZS_*` postaci i jej cel (`CurrentTask`, `CurrentTarget`), wytrzymałość i mana postaci, podpalenie i zamrożenie, `LastPlayerAR` i `LastFightComment` (port ich nie trzyma), krok sceny trwającego czaru bohatera.
+- ~~Arena po wczytaniu zapisu w trakcie walki: stan walki nie jest zapisywany.~~ Fix 1794.
+- ~~Zapis gry, czego jeszcze brak względem oryginału (Fix 1792): stan `ZS_*` postaci i jej cel (`CurrentTask`, `CurrentTarget`), wytrzymałość postaci, podpalenie i zamrożenie~~ – Fix 1795–1796. Mana postaci nie jest brakiem: `GetMana` (0x10035d40) daje NPC zawsze 1000; krok sceny czaru bohatera też nie – gra go zeruje przy wczytaniu (`GameReset` 0x101641b0).
+- Zapis gry, co zostaje (Fix 1797): pociski w locie i chmury czarów (mgła, deszcz ognia, bańka czasu) – gra zapisuje je jako encje; zamglenie (`Misted`) i spowolnienie kończą się z nimi. Cele i stany istot przywołanych oraz dodanych przez rozmowę. Poza ciała ułożona przez ragdoll (po wczytaniu leży w ostatniej pozie ruchu). Kto jest czyim celem w walce stron bez osobnego powodu (wybiera znów najbliższego).
+- `LastPlayerAR`, `LastFightComment`, `Discovered` (`gCNPC_PS`): skrypty je ustawiają, port tylko wypisuje w logu, a odczyt daje 0. Przez to `IsUpset` (0x100115d0) zawsze mówi „nie”: w grze ktoś, komu bohater przerwał walkę (`LastFightAgainstPlayer` 3), atakuje go znowu przy następnym spotkaniu. Najpierw `SetAttackReason` (0x100371c0) w walce portu, potem zapis.
 - Siadanie i pogawędki stojących bez zajęcia (`idleLife`) tylko dla postaci z plików miast.
 - Strażnik bramy a strefa (Fix 1781): w grze także on reaguje na bohatera w strefie poziomu 2/3 (`AssessPlayerZone` 0x1002fca0 przed gałęzią strażnika w 0x100295f0), u nas tylko pilnuje bramy.
 - NegZony stref przy drogach prowadzących i uciekających (`roadRoute`): strefę przecina się prosto, przeszkody omija dopiero szukanie drogi z bliska.
@@ -115,7 +117,7 @@ Zasady:
 - Patrzenie postaci (`SetLookAtTarget`): siedzący rozmówca w grze obraca głowę do bohatera, port nie.
 - Interpreter DLL: brak importu `PSInteraction::PropertyUseType` (odczyt), woła go `AssessTalk` (log 1.01, `Orc_Scout_06`).
 - Mapa wyjść (Fix 1754) jest tylko dla Ardei; w innych wsiach uciekający i idący za daleko od bohatera nadal szukają drogi tylko w kwadracie 35 m wokół niego.
-- Ocalały ork z Ardei zapisany w połowie drogi do Vengardu rusza dalej dopiero, gdy bohater się do niego zbliży.
+- ~~Ocalały ork z Ardei zapisany w połowie drogi do Vengardu rusza dalej dopiero, gdy bohater się do niego zbliży.~~ Fix 1795.
 - ~~Perki spoza złodziejskich nieobsługiwane w porcie: `Perk_Hunter_1/2`, `Perk_OrcHunter`, `Perk_ImmuneToDisease`~~ – Fix 1467 (łowca: typ pocisku w `GetPlayerSkillDamageBonus`), Fix 1468 (choroba bohatera). ~~Ruch `ZS_PiercedDead` (Fix 1464)~~ – Fix 1465.
 - Rzemiosło: ruchy z bronią w ręku, `End` po zamknięciu okna, dźwięk stołu alchemicznego, jakość poza ostrzeniem.
 - Skrypt przedmiotu (`gCItem_PS::ExecuteScript`: `SetGameEvent`, `RunQuest`, `AddQuestLog` przy użyciu).
@@ -204,13 +206,13 @@ Od Fix 1553 plan pracy z DLL prowadzimy w `x86.md` (otwarte punkty niżej przeni
 - Sterowanie drążkiem w czasie ślizgu: `ProcessPhysicsMovements` (`Game.dll` 0x100e5110) dodaje ruch gracza, gdy nie pcha pod górę (Fix 1635 tego nie ma).
 - Skala prędkości na zboczach dla NPC i stworzeń (`CalcGroundSlopeTransScale` 0x100ebc80, najmniej 0,3) – dziś tylko bohater (Fix 1635).
 - Import zapisu z PC: czytać krótkie zapisy klas według Fix 1647 (`docs/formats.md`): `gCPlayerMemory_PS` (XP, punkty nauki, `PlayerKnows`, przestępstwa), `gCClock_PS` (dzień i godzina), `gCDamageReceiver_PS` i macierze postaci (zabici, położenia). Potrzebny przykładowy zapis z PC.
-- Zapis portu: stan `ZS_*` postaci (`CurrentTask`, `CurrentState`) i encje celów, jak `gCScriptRoutine_PS` / `gCNPC_PS` gry (Fix 1647 zapisuje miejsce, życie i nastawienie).
+- ~~Zapis portu: stan `ZS_*` postaci (`CurrentTask`, `CurrentState`) i encje celów, jak `gCScriptRoutine_PS` / `gCNPC_PS` gry (Fix 1647 zapisuje miejsce, życie i nastawienie).~~ Fix 1795.
 - Ruch spadania NPC (tryb 13): postać spada w swojej pozie (Fix 1646).
 - ~~Tryb rozmów podrzędnych (`ChildMode`, `GetChildInfoList` 0x101ce750): po rozmowie z dostępnymi dziećmi menu to tylko one, jedna pozycja wykonuje się sama; zastąpi zgadywane Fix 1395 i 1348. Razem z tym pełne `IsPermanent` (typy 0 i 4, warunki 52 i 53, wszystkie rozmowy gracza) – opis w `docs/zadania.md` (Fix 1649).~~ Fix 1652.
 - Rozmowy typu 1 (Important) w trakcie rozmowy: `GetInfoList` bierze je tylko na jej początku (0x101cd830), potem tylko typy 7 i 2; port mówi też nowe typu 1 od razu. Typ 7 z jego odstępem godzin (`AreConditionsFulfilled`, koniec) i zwykłe rozmowy PC_Hero (warunek 3) w menu każdej postaci – nie zrobione (lista w logu: `dialogues: the infos of PC_Hero`).
 - Ruch nóg (Fix 1653): mieszanie przodu z bokiem (`Game.dll` 0x100db690) i start od nowa przy ostrym skręcie (0x10308548); to samo mieszanie według prędkości u bohatera (ma tempo według prędkości, ale nie mieszanie); obrót w miejscu ruchem `Turn` (0x100d9d80).
 - Wyhamowanie (`MoveDecceleration`) także przy dojściu do miejsca rutyny (Fix 1654 ma je tylko towarzysz).
-- Mokre ciało (Fix 1656): broń, tarcza i pochodnia zostają suche; deszcz nie moczy; stan nie jest w zapisie.
+- Mokre ciało (Fix 1656): broń, tarcza i pochodnia zostają suche; deszcz nie moczy; ~~stan nie jest w zapisie~~ (Fix 1797, tylko bohater).
 - Ślady stóp (Fix 1658): ~~stworzenia (łapy, kopyta, racice), śnieg w Nordmarze~~ (Fix 1659–1660); miejsca, gdzie piasek przechodzi w skałę lub trawę (wagi w wierzchołkach), ślady obu stóp po lądowaniu.
 - Efekty `eff_step_human_*_sand` i `_snow` z `g3.efm`: w żadnym logu ich jeszcze nie było; sprawdzić w Varancie i Nordmarze, co zawierają.
 - Ciała (Fix 1666–1668): kształty grupy 7 (`WeaponTrigger`) z szablonów zamiast domyślnych; wysokość kapsuły ruchu w walce; ~~pysk i ogon długiego stworzenia o ściany (kolizja ze światem liczy koło); lewe ostrze przy dwóch broniach jednoręcznych~~ (Fix 1669–1670); NPC z dwiema broniami 1H (druga broń nierysowana); tarcza i kostur NPC poza ciałami; bohater zmieniony w zwierzę (kapsuły kości).

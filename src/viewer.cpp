@@ -7300,7 +7300,9 @@ bool Viewer::saveGame(int i) {
         for(auto i:world->deadNpcs()) {
           out << (world->npcLooted(i) ? "looted=" : "dead=") << i << "\n";
           const Float3 p = world->npcPos(i);
-          out << "body=" << i << " " << p.x << " " << p.y << " " << p.z << " " << world->npcYaw(i) << "\n";
+          bool pierced = false; int lie = -1;
+          world->npcBodyPose(i,pierced,lie);              // (Fix 1797) how it lies
+          out << "body=" << i << " " << p.x << " " << p.y << " " << p.z << " " << world->npcYaw(i) << " " << (pierced ? 1 : 0) << " " << lie << "\n";
           if(world->npcLootMade(i)) {
             out << "bodyloot=" << i;
             for(auto& [name,n]:world->npcLoot(i)) out << "\t" << n << " " << name;
@@ -7351,8 +7353,21 @@ bool Viewer::saveGame(int i) {
       // (Fix 1647) the living: place, turn, life, attitude (eCDynamicEntity::WriteSaveGame, Engine.dll 0x10229a70)
       if(world!=nullptr) {
         const auto lines = world->npcSaveLines();
-        out << "npcstate=1\n" << "herostatus=" << world->heroPoisonLeft << " " << (world->heroDiseased ? 1 : 0) << "\n";
+        float wet[3]; world->heroWetNow(wet);
+        out << "npcstate=1\n" << "herostatus=" << world->heroPoisonLeft << " " << (world->heroDiseased ? 1 : 0) << " "
+            << std::max(world->heroBurnLeft,world->heroBurnSaved) << " " << std::max(world->heroFreezeLeft,world->heroFreezeSaved) << " "
+            << wet[0] << " " << wet[1] << " " << wet[2] << "\n";      // (Fix 1796, 1797)
         for(auto& l:lines) out << "npc=" << l << "\n";
+        // (Fix 1793-1795) the goods of the traders, what the people are doing, the fights of the arenas
+        const auto goods = world->goodsLines(), doing = world->npcStateLines();
+        for(auto& l:goods) out << "goods=" << l << "\n";
+        for(auto& l:doing) out << "npcdoes=" << l << "\n";
+        size_t fights = 0;
+        for(auto& a:arenas)
+          if(a.phase>0 && a.phase!=3 && a.npc<world->npcCount()) { out << "arenafight=" << a.phase << " " << world->npcKey(a.npc) << "\n"; ++fights; }
+        if(world->onLog)
+          world->onLog("save: the goods of " + std::to_string(goods.size()) + " traders, " + std::to_string(doing.size()) +
+                       " people with a state of their own (target, flight, warning, burning ...), " + std::to_string(fights) + " arena fights (Fix 1793-1797)");
         if(world->onLog)
           world->onLog("save: " + std::to_string(lines.size()) + " of " + std::to_string(world->npcCount()) +
                        " people and creatures changed since the world files: place, turn, life, attitude (eCEntityDynamicContext::WriteSaveGame 0x1021d460, Fix 1647)");
@@ -7971,7 +7986,7 @@ bool Viewer::loadGame(int i, const std::string& path) {
   std::vector<World::LandedSave> landedSaved;
   std::vector<std::pair<std::string,bool>> secs;   // sectors switched by the story
   std::vector<size_t> dead, looted, livingLooted, knockedSaved;                 // the fallen, the searched
-  struct Body { size_t i; Float3 p; float yaw; };
+  struct Body { size_t i; Float3 p; float yaw; int pierced = 0, lie = -1; };
   std::vector<Body> bodies;                         // where they lie
   std::vector<std::pair<size_t,std::vector<std::pair<std::string,int>>>> bodyLoot;   // what is still on them
   std::unordered_map<uint64_t,std::vector<std::pair<std::string,int>>> chestsSaved;   // chests opened
@@ -7991,6 +8006,8 @@ bool Viewer::loadGame(int i, const std::string& path) {
   std::vector<std::string> npcSaved;                               // (Fix 1647) the living
   bool npcState = false;
   float heroPoisonSaved = 0; int heroDiseasedSaved = 0;
+  float heroBurnSaved = 0, heroFreezeSaved = 0, heroWetSaved[3] = {};
+  std::vector<std::string> goodsSaved, doingSaved, arenaSaved;     // (Fix 1793-1795)
   while(std::getline(in,line)) {
     auto eq = line.find('=');
     if(eq==std::string::npos) continue;
@@ -8041,7 +8058,11 @@ bool Viewer::loadGame(int i, const std::string& path) {
     if(k=="body") {
       std::istringstream ss(v);
       size_t i = 0; Float3 p; float y = 0;
-      if(ss >> i >> p.x >> p.y >> p.z >> y) bodies.push_back({i,p,y});
+      if(ss >> i >> p.x >> p.y >> p.z >> y) {
+        Body b{i,p,y};
+        if(!(ss >> b.pierced >> b.lie)) { b.pierced = 0; b.lie = -1; }      // (Fix 1797; an older save has none)
+        bodies.push_back(b);
+        }
       }
     if(k=="bodyloot") {
       std::vector<std::pair<std::string,int>> l;
@@ -8083,7 +8104,11 @@ bool Viewer::loadGame(int i, const std::string& path) {
       if(ss >> r >> e) routinesSaved.emplace_back(e,r);
       }
     if(k=="npcstate") npcState = true;
-    if(k=="herostatus") std::sscanf(v.c_str(),"%f %d",&heroPoisonSaved,&heroDiseasedSaved);
+    if(k=="herostatus") std::sscanf(v.c_str(),"%f %d %f %f %f %f %f",&heroPoisonSaved,&heroDiseasedSaved,&heroBurnSaved,&heroFreezeSaved,
+                                       &heroWetSaved[0],&heroWetSaved[1],&heroWetSaved[2]);
+    if(k=="goods")   goodsSaved.push_back(v);
+    if(k=="npcdoes") doingSaved.push_back(v);
+    if(k=="arenafight") arenaSaved.push_back(v);
     if(k=="npc") npcSaved.push_back(v);
     if(k=="summon" || k=="form" || k=="soul" || k=="infospawn") magicSaved.emplace_back(k,v);
     if(k=="taken")  taken.insert(std::strtoull(v.c_str(),nullptr,10));
@@ -8209,7 +8234,7 @@ bool Viewer::loadGame(int i, const std::string& path) {
   for(auto i:livingLooted)
     world->setLivingNpcLooted(i);
   for(auto& b:bodies)
-    world->setNpcBodyAt(b.i,b.p,b.yaw);
+    { world->setNpcBodyAt(b.i,b.p,b.yaw); world->setNpcBodyPose(b.i,b.pierced!=0,b.lie); }
   // (Fix 1319) the knocked out lie again where they lay (their own time to get up, as after a blow)
   for(auto i:knockedSaved)
     if(world->knockNpc(i) && world->onLog) world->onLog("load: " + world->npcEntity(i) + " knocked out, as when saved (Fix 1319)");
@@ -8253,8 +8278,31 @@ bool Viewer::loadGame(int i, const std::string& path) {
     for(const auto& e:d->delivery)
       sendToArena(d->name,e,d->destination,d->folder);
     }
+  // (Fix 1794) the fights of the arenas as they stood (gCArena_PS is saved whole, the fighter keeps AttackReason 18 and its target):
+  // waiting there, fighting. One just over (ZS_Attack_Arena_End, 0.7 s): ended - before, its fighter went on against the hero
+  for(auto& v:arenaSaved) {
+    const auto sp = v.find(' ');
+    const int phase = std::atoi(v.c_str());
+    const long n = sp==std::string::npos ? -1 : world->npcByKey(v.substr(sp+1));
+    if(n<0) continue;
+    if(phase==4) { world->npcCalm(size_t(n)); attackReasons[size_t(n)] = 0; }
+    for(auto& a:arenas)
+      if(a.npc==size_t(n) && (phase==1 || phase==2)) {
+        a.phase = phase;
+        if(phase==2) world->npcAttackHero(a.npc);
+        }
+    if(world->onLog)
+      world->onLog("arena: " + world->npcEntity(size_t(n)) + (phase==4 ? " - its fight was over when saved, calm" : phase==2 ? " fights the hero, as saved" :
+                   " waits for the hero in the arena, as saved") + " (Fix 1794)");
+    }
   for(auto& [k,v]:magicSaved)
     world->magicRestore(k,v);        // the summoned creatures, a hero form, the soul travel
+  // (Fix 1793) the goods of the traders (without a line: made anew when he trades with them, as at a game's beginning)
+  size_t goodsBack = 0;
+  for(auto& l:goodsSaved) goodsBack += world->goodsLine(l) ? 1 : 0;
+  if(world->onLog) world->onLog("load: the goods of " + std::to_string(goodsBack) + " traders as saved, the others' made anew (gCInventory_PS, Fix 1793)");
+  world->heroSavedStatus(heroBurnSaved,heroFreezeSaved,heroWetSaved);
+  if(!doingSaved.empty()) world->npcStateRestore(doingSaved,pos);      // (Fix 1795, 1796)
   clockFactor = 1.f;
   engineTimeScale = 1.f;
   storyAt = 0;

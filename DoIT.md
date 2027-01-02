@@ -708,7 +708,7 @@ Spis sekcji: Walka: śmierć, ogłuszenie, ciosy, wartości · Statusy i ochrony
   gdy rozmowę zaczyna postać, nieodczytane).
 - **[zgadywane, Fix 624]** Arena: obszar areny = strefa nawigacji o nazwie `DestinationEntity` albo (Fix 1785) własny
   wielokąt tej encji; bez niego okrąg miejsc widzów wokół niej, a bez nich 1000 cm (zgadnięte). Porażka bohatera (`OnNPCDefeated` → Lost) i śmierć
-  przeciwnika (`OnNPCKilled` → Failed) od Fix 689. Stan areny po wczytaniu zapisu – jeszcze nie. `gCArena_PS::Status`
+  przeciwnika (`OnNPCKilled` → Failed) od Fix 689. Stan areny w zapisie od Fix 1794. `gCArena_PS::Status`
   (ustawiany przez silnik) port zastępuje własnym sprawdzaniem obszaru.
 - **[zgad]** Nazwy w nagrodach: `PoliticalSuccess` / `EnclaveSuccess` jako klucze reputacji portu (te same co
   `ModReputPol` / `ModReputEnc`?), `AttribSuccess` przez `attribByTag` (inne nazwy → `NOT MAPPED` w logu).
@@ -763,7 +763,7 @@ Spis sekcji: Walka: śmierć, ogłuszenie, ciosy, wartości · Statusy i ochrony
 
 ## Interakcje, rzemiosło, pulpity, handel, przedmioty
 
-- **[brak]** (Fix 1464) ~~`ZS_PiercedDead`: własny ruch nie wczytywany~~ – Fix 1465–1466 (warianty `_N_Back` – kierunek z tyłu z opisu nazw, nie z `_AI_PierceStumble`; stan po wczytaniu zapisu: leży jak po zwykłej śmierci, flaga nie zapisywana). `Perk_Assassin` na postać bez `CanBeKilled`: w grze życie 0 bez śmierci, port daje zwykły cios. `AIMode` 0 z `World::npcAiMode` (rutyna portu) – reakcje portu (strefy, obserwacja broni) mogą go zmienić wcześniej niż w grze. `IsInFOV` tylko w poziomie (wysokość pominięta).
+- **[brak]** (Fix 1464) ~~`ZS_PiercedDead`: własny ruch nie wczytywany~~ – Fix 1465–1466 (warianty `_N_Back` – kierunek z tyłu z opisu nazw, nie z `_AI_PierceStumble`; flaga w zapisie od Fix 1797). `Perk_Assassin` na postać bez `CanBeKilled`: w grze życie 0 bez śmierci, port daje zwykły cios. `AIMode` 0 z `World::npcAiMode` (rutyna portu) – reakcje portu (strefy, obserwacja broni) mogą go zmienić wcześniej niż w grze. `IsInFOV` tylko w poziomie (wysokość pominięta).
 - **[zgad]** (Fix 1463) Miejsce przy beczce z wodą i palenisku bez `gCNavOffset_PS`: pół szerokości modelu + 35 cm; dźwięk i efekt picia na początku pętli (zdarzenia klatek ruchu nieczytane).
 - **[nasze]** (Fix 1461) Palenisko kowala (UseType 58) do użycia przez gracza: w grze PS_Interact (0x1006da40) kieruje je do `default` (ContinueRoutine). Stan PS_Interact_Forge z DLL odgrywany na życzenie użytkownika, bez _AI_HoldItems (młot, miecz) – Fix 1462; klucz nazwy `FO_Forge` zgadywany. Beczka z wodą: który plik ruchu daje GetAni akcji – nie odczytane (początek + jedna pętla).
 - (Fix 1459) Gdy szablon pochodni ma własny efekt: efekt gry w skali 1 w miejscu `Offset`; poniższe [nasze] tylko dla efektu zastępczego `eff_item_torch_01`.
@@ -843,7 +843,7 @@ Spis sekcji: Walka: śmierć, ogłuszenie, ciosy, wartości · Statusy i ochrony
       port i tak prowadzi NPC do drzwi (bez obsługi porażki `Goto` w rutynach).
     - **[brak]** Dotyk drzwi przez bohatera (`RecognizesPlayers`), `RecognizesEntityName`, `FireDelaySec`,
       `MaxCountPerEntity`, `gCTouchDamage_PS::TriggerTarget`; odwrócenie ruchu drzwi w trakcie (port gra jeden ruch
-      drzwi naraz); `MaxActivationCount` nie trafia do zapisu.
+      drzwi naraz); `MaxActivationCount` nie trafia do zapisu (bez znaczenia: w danych gry tylko -1 i 0, `skan.py`).
   - **[dane]** `AssureItems` daje `It_Sword` przy kowadle oraz `It_Stick` / `It_Meat` przy ognisku, gdy ich brak (tak jest w DLL).
     Sprawdzić w grze, czy to nie są przedmioty-rekwizyty widoczne w ekwipunku.
   - `PS_Interact_Forge` i `PS_Interact_CarryStone*` w DLL nic nie woła.
@@ -967,7 +967,7 @@ Spis sekcji: Walka: śmierć, ogłuszenie, ciosy, wartości · Statusy i ochrony
   `eCLocString` w szablonach.
 - **[zgad]** Fix 1095: księga zaklęć bez `Spell_template_*`, `Spell_teleport_*`, `Spell_transform_*` (nie porównane z PC);
   ikony czarów bez `Texture` w szablonie stosu dobierane po podobnej nazwie obrazka.
-- **[zgad]** Fix 1115: przedmioty sektora włączonego przez fabułę zostają w świecie po jego wyłączeniu (i po wczytaniu starszego zapisu w tej samej sesji).
+- **[zgad]** Fix 1115: przedmioty sektora włączonego przez fabułę zostają w świecie po jego wyłączeniu w trakcie gry (po wczytaniu zapisu już nie, Fix 1797).
 - **[zgad]** Fix 1119: separatory `;` na krawędziach tekstów tabeli napisów odcinane (podział kolumn w `eCLocAdmin::ReadUnicode`
   nieodczytany do końca).
 - **[zgad]** Fix 1123: slajdy ekranu wczytywania losowane z `g3_hud_slides_00..43.dds` (gui.pak; lista plików gracza: dokładnie
@@ -1387,9 +1387,9 @@ odbytych rozmów (`known=` informacji), wpisów dziennika, reputacji, drużyny i
 podniesione przedmioty, sektory historii). Zgadywane: `QuickSlot` 1..9 → miejsca 1..9, 0 → dziesiąte; gESlot
 5/6 (plecy) jako założona broń.
 
-- Fix 1647: zapis portu nie pamięta u żywych postaci: stanu `ZS_*` i kroku rozmowy ze strażą, encji celów
-  (`CurrentTargetEntity`, `LastAttackerEntity`), `CombatState`, kto używa którego obiektu (`gCInteraction_PS` `User`);
-  po wczytaniu rutyna rusza według godziny, wróg szuka celu na nowo. Podpalenie i zamrożenie nie są zapisywane.
+- Fix 1647, 1795: zapis portu nie pamięta u postaci: kroku rozmowy ze strażą, `LastAttackerEntity`, `CombatState`, kto używa
+  którego obiektu (`gCInteraction_PS` `User`); bez stanu `ZS_*` z listy Fix 1795 rutyna rusza według godziny. Pociski w locie i
+  chmury czarów nie są zapisywane (`Future.md`).
 - **[zgad]** Fix 1646: `PutToGround` – końce mieszania współczynnika B (10 stojący, 2 w biegu), grawitacja 981 cm/s²;
   **[nasze]** granica 20 m, brak ruchu spadania u NPC (spada w swojej pozie).
 - **[nasze]** Fix 1648: trawa uginająca się pod postaciami – w grze tego nie ma, wszystkie liczby nasze.

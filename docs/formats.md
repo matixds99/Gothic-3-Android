@@ -1461,11 +1461,18 @@ zmienili. Flagi (nasze): 1 nastawienie inne niż na początku, 2 wrogi, 4 walka 
 Od Fix 1788–1792 także: `hands=<broń wyjęta> <kij w lewej> <chód> <skradanie>`, `torch=<przedmiot>`, `rune=<przedmiot>`, `quality=<flagi>
 <przedmiot>`, `disarmed=<numer> <id przedmiotu> <nazwa>`, `attackreason=<gEAttackReason> <numer> <encja>`, `townside=<strona> <miasto>`,
 `townswitched=<0/1> <miasto>`, `script=<właściwość>@<klasa> <4 bajty> <numer> <encja>` (`@hero`: bohater).
+Od Fix 1793–1797 także: `goods=<numer> <encja>⇥<ile> <przedmiot>…` (handlarz z wylosowanym towarem), `arenafight=<faza: 1 czeka, 2 walczy,
+4 kończy> <numer> <encja>`, w `body=` na końcu `<zabity od tyłu> <zabity leżąc: -1, 0..2>`, w `herostatus=` po chorobie `<podpalenie s>
+<zamrożenie s> <mokry: wysokość, ilość, woda>` oraz `npcdoes=<numer> <encja>⇥<co>=<wartości>…` z polami: `foe=<gEAttackReason> <numer> <encja>`,
+`hero=1` (walczy z bohaterem), `stamina=`, `warned=<s>` (drugi cios po ostrzeżeniu), `flee=<odwrót z Ardei> <przed kim>`, `ransack=<kogo>`,
+`watch=<arena> <kogo>`, `watch2=<kogo>`, `zone=<stan 1..6, 8> <TaskPosition> <TaskTime> <poza strefą> <siedzi>`, `potions=`, `ammo=`, `burn=<s>`,
+`freeze=<s> <rodzaj>`, `spell=<1 sen, 2 ogłuszenie, 3 hipnoza> <s>`; `@hero` bohater, `@none` nikt. Many postaci nie ma: `GetMana` (0x10035d40)
+daje NPC zawsze 1000.
 `gCWorld::LoadGameWorld` (0x1019d170): wyłącza wszystkie warstwy dynamiczne, wczytuje je od nowa, usuwa encje z listy usuniętych i dopiero
 czyta zapisane encje – nic z poprzedniej rozgrywki nie zostaje.
 
-Zapisany stan `ZS_*` i encje celów nie są odtwarzane: port zaczyna rutynę według godziny od miejsca, gdzie
-postać stała, a wróg szuka celu na nowo.
+Zapisany stan `ZS_*` zaczyna się od początku, jak po `GameReset` (Fix 1795). Postać bez takiego stanu zaczyna rutynę według godziny od
+miejsca, gdzie stała.
 
 ### Interpreter: właściwości zapisywane tylko przez skrypty (Fix 997)
 

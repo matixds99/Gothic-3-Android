@@ -2114,7 +2114,8 @@ struct World::FightImpl : combat::ICombatWorldQuery, combat::ICombatEvents {
     s.brain->parades = d.canParade;
     s.brain->weaponUse = n.weapon ? n.weaponUseType : 8;      // (Fix 1744)
     s.id = cs->add(d,weaponOf(n),moves ? *moves : none,s.body.get(),s.anim.get(),s.brain.get());
-    cs->setResources(s.id,n.hp,n.hpMax,100.f,100.f);
+    cs->setResources(s.id,n.hp,n.hpMax,n.saved.sp>=0.f ? std::min(n.saved.sp,100.f) : 100.f,100.f);     // (Fix 1795) the stamina of the save
+    n.saved.sp = -1.f;
     if(d.staffParade && w.onLog)
       w.onLog("fight: " + n.e.name + " HasStaffMagicParade (0x1000dc20): gEClass 1, staff UseType " +
               std::to_string(n.weaponUseType));
@@ -3361,6 +3362,7 @@ void World::fightUpdate(float dt, Float3& heroPos, float& heroYaw, HeroFight& hf
     const auto& n = npcs[i];
     return n.follow>=2 && n.follow<=4 && !n.hostile && !(raid && F.raidDefender(n)) && !monsterNear[i];
     };
+  npcSavedTick(heroPos);      // (Fix 1795, 1796)
   // Fix 1160: a person a perception of a fight sent against another (AssessTarget: spellFoe) fights, and so does its
   // foe (it is struck and fights back)
   std::vector<bool> foeOfSomeone(npcs.size(),false);
@@ -4738,6 +4740,70 @@ void World::fightNpcMotion(Npc& n, NpcChar& c, float dt) {
   if(size_t(m)>=motions.size()) m = 0;
   if(c.cur!=m) { c.cur = m; c.t = 0; }
   c.t = std::fmod(std::max(0.f,c.t),std::max(0.05f,motions[size_t(m)]->duration));
+  }
+
+// (Fix 1795) for the saved game: the stamina of one in the fight (-1: full), true when it goes for the hero
+bool World::npcFightNow(size_t i, float& sp) const {
+  if(!fightImpl || i>=npcs.size() || npcs[i].fid==combat::kNone || !fightImpl->cs->has(npcs[i].fid)) return false;
+  if(const auto* r = fightImpl->cs->resources(npcs[i].fid)) sp = r->sp()<r->spMax()-0.5f ? r->sp() : -1.f;
+  return fightImpl->hero!=combat::kNone && fightImpl->cs->target(npcs[i].fid)==fightImpl->hero;
+  }
+
+// Those of npcStateRestore that wait for the person (its foe) to be loaded, in the fight's frame before its roster
+void World::npcSavedTick(const Float3& hero) {
+  if(!fightImpl) return;
+  // (one the hero went away from before it was loaded: out of the fight, as fightUpdate lets the far ones out)
+  const float range = raidGoesOn() ? 9500.f : std::max(2500.f,roi)+500.f;
+  const auto far = [&](const Npc& x) { return std::hypot(x.pos.x-hero.x,x.pos.z-hero.z)>range; };
+  auto& F = *fightImpl;
+  if(F.hero!=combat::kNone && (heroBurnSaved>0.f || heroFreezeSaved>0.f)) {
+    const float burn = heroBurnSaved, freeze = heroFreezeSaved;
+    heroBurnSaved = heroFreezeSaved = 0;
+    if(burn>0.f)   { heroSetStatus("burning",true,"the saved game (Fix 1796)"); if(heroBurnLeft>0.f) heroBurnLeft = burn; }
+    if(freeze>0.f) { heroSetStatus("frozen",true,"the saved game (Fix 1796)"); if(heroFreezeLeft>0.f) { heroFreezeLeft = freeze; F.cs->freezeFor(F.hero,freeze); } }
+    }
+  for(size_t i=0; i<npcs.size(); ++i) {
+    auto& n = npcs[i];
+    if(!n.saved.waits()) continue;
+    if(n.off || n.gone || n.down()) { n.saved = {}; continue; }
+    if(far(n)) { n.saved.foe = -1; n.saved.burn = n.saved.freeze = 0; n.saved.spell = 0; continue; }
+    if(!n.ch) continue;
+    auto& s = n.saved;
+    if(s.foe>=0) {
+      const auto& o = npcs[size_t(s.foe)];
+      if(o.off || o.gone || o.down() || n.flee!=0 || far(o)) s.foe = -1;
+      else if(o.ch) {
+        n.spellFoe = s.foe; n.foeReason = s.foeReason; s.foe = -1;
+        leaveSeat(n); n.chatWith = -1; n.action = 0;
+        if(onLog) onLog("load: " + n.e.name + " ZS_Attack towards " + o.e.name + " again (AttackReason " + std::to_string(n.foeReason) + ", CurrentTarget of the save, Fix 1795)");
+        }
+      }
+    if(s.burn<=0.f && s.freeze<=0.f && s.spell==0) continue;
+    if(n.fid==combat::kNone) F.enlist(i);
+    if(n.fid==combat::kNone) { s.burn = s.freeze = 0; s.spell = 0; continue; }
+    n.shotKeep = std::max({n.shotKeep,s.burn,s.freeze,s.spellLeft});       // in the fight of the port till it ends
+    std::string what;
+    if(s.burn>0.f) {
+      n.burnLeft = s.burn; n.burnTick = 0;
+      startBodyEffect("eff_magic_firespell_target_01",i,n.pos,"burning " + n.e.name,n.burnFx,n.burnFxCap);
+      what += " burning " + std::to_string(int(std::ceil(s.burn))) + " s";
+      }
+    if(s.freeze>0.f) {
+      n.freezeLeft = s.freeze; n.freezeKind = std::clamp(s.freezeKind,1,3);
+      F.cs->freezeFor(n.fid,n.freezeLeft);
+      startBodyEffect("eff_magic_icespell_target_0" + std::to_string(n.freezeKind),i,n.pos,"frozen " + n.e.name,n.freezeFx,n.freezeFxCap);
+      what += " frozen " + std::to_string(int(std::ceil(s.freeze))) + " s";
+      }
+    if(s.spell!=0 && s.spellLeft>0.f) {
+      const int clip = s.spell!=2 && (n.e.kind.empty() || n.e.kind=="orc") ? taskMotion(n,"sleepground") : 0;
+      if(s.spell==2 || clip>0) { F.cs->idleFor(n.fid,s.spellLeft); n.spellClip = clip>0 ? clip : -1; }
+      else F.cs->downFor(n.fid,s.spellLeft);
+      n.spellKind = s.spell; n.spellLeft = s.spellLeft;
+      what += std::string(s.spell==1 ? " ZS_MagicSleep " : s.spell==2 ? " ZS_Stunned " : " ZS_MagicHypnosis ") + std::to_string(int(std::ceil(s.spellLeft))) + " s";
+      }
+    s.burn = s.freeze = s.spellLeft = 0; s.spell = 0;
+    if(onLog) onLog("load: " + n.e.name + " again:" + what + " (StatusEffects of the save, Fix 1796)");
+    }
   }
 
 bool World::spellTaskOnNpc(size_t i, const std::string& task) {
