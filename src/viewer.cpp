@@ -5731,6 +5731,9 @@ void Viewer::mapSignsUpdate(const std::vector<World::MapIcon>& icons, const floa
         for(auto& [k,v]:all[i].attrs) {
           if(k.find("Bitmap")==std::string::npos || v.empty()) continue;
           std::string n = g3::lowerName(v);
+          // (Fix 1806) the name without its folders (/data/gui/icons/hud/v3/backgrounds/views/...): with
+          // them it was never found in g3.igl, and the map with the painted signs was drawn
+          if(const auto cut = n.find_last_of("/\\"); cut!=std::string::npos) n.erase(0,cut+1);
           if(const auto dot = n.rfind('.'); dot!=std::string::npos) n.resize(dot);
           const g3::UiImage* im = uiImage(n);
           if(int(i)==got.dialog || (im!=nullptr && im->w>=300.f))
@@ -5820,7 +5823,9 @@ void Viewer::mapSignsUpdate(const std::vector<World::MapIcon>& icons, const floa
       if(!mp.own)                                                          // known by its picture already
         for(size_t i=0; i<icons.size() && i<mapIconLoc.size(); ++i)
           if(mapIconLoc[i]==l) { at[l].on = true; iconAt(i,at[l].x,at[l].y); at[l].w = icons[i].size*mw; at[l].h = icons[i].size*mh; at[l].d = 0; break; }
-      if(!at[l].on) if(const auto* im = uiImage(g3::lowerName(journalPlace(l).icon))) bySheet[im->tex].push_back(l);
+      // (Fix 1806) on the view's own map the game draws every sign itself (the 25 buttons of gCHUDViewWorld2 with their
+      // GUI.Static.Bitmap, 0x10085000): nothing to look for
+      if(!mp.own && !at[l].on) if(const auto* im = uiImage(g3::lowerName(journalPlace(l).icon))) bySheet[im->tex].push_back(l);
       }
     for(auto& [sheet,ls]:bySheet) {
       std::vector<std::array<float,4>> pic;
@@ -5924,7 +5929,7 @@ void Viewer::mapSignsUpdate(const std::vector<World::MapIcon>& icons, const floa
   if(world->onLog)
     world->onLog("journal map: " + std::to_string(mapSigns.size()) + " of 25 places; " + log + "; painted on the map " +
                  std::to_string(std::count_if(mapSigns.begin(),mapSigns.end(),[](const MapSign& m){ return m.painted; })) +
-                 "; drawn:" + (drawn.empty() ? std::string(" none") : drawn) + "; not found:" + (none.empty() ? std::string(" none") : none) + " (Fix 1642, 1802)");
+                 "; drawn:" + (drawn.empty() ? std::string(" none") : drawn) + "; not found:" + (none.empty() ? std::string(" none") : none) + " (Fix 1642, 1802, 1806)");
   }
 
 // The quests page of the game (IDD_VIEW_QUESTS at 14,16): the title, the map of the world (later), the reputation,
@@ -6149,8 +6154,10 @@ void Viewer::paintQuests(Painter& p, const PageXf& pg) {
       // the names under the signs Main and World (the labels 0x502b and 0x502a of the view)
       for(int k=0; k<2; ++k)
         if(mapLabels[k][2]>0)
-          centred(fontItem,14,text(journalPlace(23+k).nameKey,journalPlace(23+k).fallback),X(mapLabels[k][0]),
-                  X(mapLabels[k][0]+mapLabels[k][2]),Y(mapLabels[k][1]+mapLabels[k][3]*0.5f+5.f),journalLoc==23+k ? goldC : light);
+          // (Fix 1806) from the left edge: their GUI.Window.Style 0x10000024 has no 1 (centre) [the bits as DrawText's: 1 centre,
+          // 4 middle of the height, 0x20 one line - the 0x25 Game.dll passes to CalcTextRect, 0x100a8a60]
+          put(fontItem,14,text(journalPlace(23+k).nameKey,journalPlace(23+k).fallback),X(mapLabels[k][0]),
+              Y(mapLabels[k][1]+mapLabels[k][3]*0.5f+5.f),journalLoc==23+k ? goldC : light);
     }
     // (Fix 1293) [nasze] the buttons of the main quests and of all of them, in the lower right corner of the map: the same as
     // the signs Main and World (3698 Main, 3699 World). (Fix 1642) only when the places of those two signs are not known
@@ -6345,6 +6352,83 @@ void Viewer::paintInventory(Painter& p) {
       }
     thumb(t.mesh,x,y,sz);
     return false;
+    };
+  // the values of an item, label and number, each given to `stat` (the item view; Fix 1807: the result of a recipe too)
+  auto itemStats = [&](const InvItem& e, auto&& stat) {
+    stat(text("HUD_GoldValue","Wartość w złocie"),thousands(e.tmpl.gold),goldC);
+    // what it does: the damage of a weapon, the protection of armour, what eating or drinking gives
+    // Fix 860: the damage the item view shows is OnPlayerGetDamage (Script_Game.dll 0x1006ae30, called by Game.dll
+    // 0x100a4270 with the DamageAmount and the quality of the template | the stack): halved when damaged (0x100), +10 for
+    // each of 0x20, 0x40, 0x80 - the same sum as GetQualityBonus
+    if(e.tmpl.damage>0) stat("Obrażenia",std::to_string(e.tmpl.damage+qualityBonus(e.quality|uint32_t(e.tmpl.quality),e.tmpl.damage)),light);
+    // what it needs (gCItem_PS ReqAttrib): red while the hero has less; each lowered by OnPlayerGetEquipBonus of the
+    // quality as CanEquip lowers it (Game.dll 0x100a3720 asks it for the view too)
+    const int eqBonus = equipBonus(e.quality|uint32_t(e.tmpl.quality));
+    for(auto& [tag,v0]:e.tmpl.reqAttribs) {
+      const int v = std::max(0,v0+eqBonus);
+      const std::string t = upperTag(tag);
+      const int* have = attribByTag(tag);
+      const int hv = have!=nullptr ? *have : t=="HP" ? int(stats.hpMax) : t=="MP" ? int(stats.manaMax) : t=="SP" ? int(stats.staMax) : v;
+      stat(text("ATTRIB_"+t,t.c_str()) + " (" + text("G3A_Needed","potrzebne") + ")",std::to_string(v),
+           hv<v ? Color(0.86f,0.32f,0.26f,1.f) : light);
+      }
+    // (Fix 1019) the skills it needs (gCItem_PS RequiredSkill1..2, HUD_Req_Skill): red while not learned
+    for(auto& g:e.tmpl.requiredSkills)
+      if(world!=nullptr)
+        if(const auto* rq = world->skillByGuid(g)) {
+          const bool has = itemCount(rq->name)>0 || itemCount("It_"+rq->name)>0;
+          stat(text("HUD_Req_Skill","Wymaga"),text("FO_It_"+rq->name,rq->name.c_str()),has ? light : Color(0.86f,0.32f,0.26f,1.f));
+          }
+    // (Fix 1019) a spell's item (scroll, rune, transformation, summoning): what CanCast (0x100798d0) and the cast ask -
+    // MinManaCost (HUD_Req_MP; a potion of category 4 pays no mana), MaxManaCost for the PowerCast (CastType 1), the
+    // learned spell of a rune (OnPlayerAssignStackKey 0x1006b900: HasLearnedSpell), a target (SpellTarget 1 when not
+    // CastType 1), Spl_AnimalForm an animal of species 8..0x14/0x16/0x17/0x1a/0x27, Spl_DuskToDawn only at night,
+    // Spl_DestroyEvil an evil target; the deity (GetPlayerSkillDamageBonus: its perk)
+    if(world!=nullptr && !e.tmpl.spell.empty())
+      if(const auto* si = world->spellInfo(e.tmpl.spell)) {
+        const Color red(0.86f,0.32f,0.26f,1.f);
+        const bool mana = e.tmpl.category!=4;
+        const int now = int(stats.mana);
+        if(mana && si->t.minMana>0)
+          stat(text("HUD_Req_MP","Mana") + " (" + text("G3A_Needed","potrzebne") + ")",std::to_string(si->t.minMana),now<si->t.minMana ? red : light);
+        if(mana && si->t.castType==1 && si->t.maxMana>si->t.minMana)
+          stat("Mana na pełną moc",std::to_string(si->t.maxMana),now<si->t.maxMana ? red : light);
+        if(e.tmpl.category==9) {
+          const bool learned = spellOfItemLearned(e);
+          stat("Znajomość czaru",learned ? "tak" : "nie",learned ? green : red);
+          }
+        const std::string sn = g3::lowerName(si->t.name);
+        if(sn=="spl_animalform") stat("Cel","zwierzę",light);
+        else if(sn=="spl_destroyevil") stat("Cel","istota zła",light);
+        else if(si->t.spellTarget==1 && si->t.castType!=1) stat("Cel","wymagany",light);
+        if(sn=="spl_dusktodawn") stat("Działa","tylko w nocy",light);
+        if(si->t.deity<3) {
+          static const char* dn[3] = {"Adanos","Beliar","Innos"};
+          static const char* pk[3] = {"Perk_Watermage","Perk_Darkmage","Perk_Firemage"};
+          const bool perk = itemCount(pk[si->t.deity])>0;
+          stat("Bóstwo",std::string(dn[si->t.deity]) + (perk ? " (atut)" : ""),perk ? green : light);
+          }
+        if(si->damage>0) {
+          // gEDamageType 4 Fire, 5 Ice (as CanBurn / CanFreeze compare); the others not named here
+          const std::string t = si->damageType==4 ? " (ogień)" : si->damageType==5 ? " (lód)" : "";
+          stat("Obrażenia",std::to_string(si->damage) + t,light);
+          }
+        }
+    if(e.tmpl.armor) {
+      static const char* pn[3] = {"Ochrona przed ostrzem","Ochrona przed obuchem","Ochrona przed pociskami"};
+      for(int k=0; k<3; ++k) if(e.tmpl.prot[k]>0) stat(pn[k],std::to_string(e.tmpl.prot[k]),light);
+      }
+    if(e.tmpl.category==4 || (e.tmpl.category==2 && !e.tmpl.armor) || (e.tmpl.category==3 && e.tmpl.useType==44))
+      for(auto& m:e.tmpl.mods) {
+        const std::string nm = m.tag=="HP" ? text("ATTRIB_HP","Energia życiowa") : m.tag=="SP" ? text("ATTRIB_SP","Wytrzymałość") :
+                               m.tag=="MP" ? text("ATTRIB_MP","Mana") : text("ATTRIB_" + m.tag,m.tag.c_str());
+        const std::string v  = m.op==0 ? "+" + std::to_string(m.value) :
+                               m.op==1 ? "+" + std::to_string(m.value) + " maks." :
+                               m.op==2 ? "+" + std::to_string(m.value) + "%" :
+                               m.op==3 ? "+" + std::to_string(m.value) + "% maks." :
+                               "= " + std::to_string(m.value) + (m.op==6 ? "%" : "");
+        stat(nm,v,green);
+        }
     };
   // (Fix 1185) the bag window holds the items, the documents and the quests; the character window (the button with the
   // figure) the stats (page 5, ours), the skills and the spells
@@ -6757,7 +6841,7 @@ void Viewer::paintInventory(Painter& p) {
     // gCHUDViewDocument2 - HL_Recipes_SMT, HL_Recipes_Cooking, HL_Recipes_ALC, HL_Books, HL_Maps (Game.dll strings;
     // their icons G3_HUD_Icon_Document_*), the title of the tab, a row a thing: its icon, its name; on the left the
     // one selected read: a book (and a letter) open, Header and LeftText on its left page, RightText on the right; a
-    // map: its picture. Places measured on a screenshot of the PC game (1600 x 1000); g3.gui.res not read for them
+    // map: its picture. The list measured on a screenshot of the PC game (1600 x 1000), the views from g3.gui.res
     static const char* tabKey[5]  = {"HL_Recipes_SMT","HL_Recipes_Cooking","HL_Recipes_ALC","HL_Books","HL_Maps"};
     static const char* tabFall[5] = {"Przepisy kowalskie","Przepisy kucharskie","Przepisy alchemiczne","Księgi i listy","Mapy"};
     static const char* tabIcon[5] = {"g3_hud_icon_document_recipe_smithing","g3_hud_icon_document_recipe_cooking",
@@ -6788,6 +6872,7 @@ void Viewer::paintInventory(Painter& p) {
     {
       const float vx = 634, vy = 16;
       HudSprite back = hud::inventory;
+      imgSprite(uiImage("g3_hud_view_documents_back"),back);     // (Fix 1807) IDD_VIEW_DOCUMENTS_2, 634,16 .. 946,654
       sprite(p,back,X(vx),Y(vy),312*S,638*S);
       centred(fontTitle,22,text(tabKey[docTab],tabFall[docTab]),X(vx+26),X(vx+284),Y(vy+33),head);
       for(int i=0; i<5; ++i) {
@@ -6842,12 +6927,17 @@ void Viewer::paintInventory(Painter& p) {
       menuItems.push_back({X(sx-6),Y(ly-6),(sw+12)*S,(sw+30)*S,1990});
       menuItems.push_back({X(sx-6),Y(ly+lh-sw-24),(sw+12)*S,(sw+30)*S,1991});
     }
-    // ---- the view of the document (14,16 .. 634,654): a dark glass with the frame of the theme [zgad: its picture
-    // not found], over it the picture of the book / letter / map
+    // ---- the view of the document (14,16 .. 635,654, IDD_VIEW_DOCUMENT_2 of g3.gui.res) and in it the book, the letter, the
+    // recipe or the map (Fix 1807: pictures, places and styles of the texts all from that file; the vftables of their classes
+    // in Game.dll: gCHUDViewBook2 0x102d0a3c, gCHUDViewLetter2 0x102d1044, gCHUDViewRecipe2 0x102cff6c, gCHUDViewMap2 0x102d1154)
     {
-      const float vx = 14, vy = 16, vw = 620, vh = 638;
-      sprite(p,hud::stoneDark,X(vx),Y(vy),vw*S,vh*S,Color(0.10f,0.09f,0.08f,0.55f));
-      sprite(p,hud::frameGold,X(vx),Y(vy),vw*S,vh*S,Color(0.85f,0.72f,0.55f,1.f));
+      const float vx = 14, vy = 16, vw = 621, vh = 638;
+      if(HudSprite dv; imgSprite(uiImage("g3_hud_view_document_back"),dv))
+        sprite(p,dv,X(vx),Y(vy),vw*S,vh*S);
+      else {
+        sprite(p,hud::stoneDark,X(vx),Y(vy),vw*S,vh*S,Color(0.10f,0.09f,0.08f,0.55f));
+        sprite(p,hud::frameGold,X(vx),Y(vy),vw*S,vh*S,Color(0.85f,0.72f,0.55f,1.f));
+        }
       if(docSel>=0 && world!=nullptr) {
         const auto& e = inventory[size_t(docs[size_t(docSel)])];
         const auto& t = e.tmpl;
@@ -6861,34 +6951,20 @@ void Viewer::paintInventory(Painter& p) {
         if(fromDesc) left = world->itemDescription(t);
         if(header.empty()) header = e.title;
         const int kind = t.docKind!=0 ? t.docKind : t.map ? 4 : 1;
-        // the picture: on g3_hud_backgrounds_16.dds the book (about 594 x 501), on _15 the letter, the recipe, the map
-        // of the world; by name when g3.igl names them so, else by size
-        const g3::UiImage* pic = nullptr;
-        {
-          const char* want = kind==4 ? "map" : kind==3 ? "recipe" : kind==2 ? "letter" : "book";
-          uiImage("");
-          for(auto& [n,im]:uiImgs)
-            if(im.tex.find("backgrounds")!=std::string::npos && n.find(want)!=std::string::npos && im.w>=300 && im.h>=300 &&
-               (pic==nullptr || im.w*im.h>pic->w*pic->h)) pic = &im;
-          if(pic==nullptr && kind!=4) {
-            for(auto& [n,im]:uiImgs)
-              if(im.tex=="g3_hud_backgrounds_16.dds" && im.w>=560 && im.w<=640 && im.h>=470 && im.h<=540) pic = &im;
-            }
+        // the picture and the rectangle of the view on the page
+        const char* backName = kind==3 ? "g3_hud_view_recipe_back" : kind==2 ? "g3_hud_view_letter_back" : "g3_hud_view_book_back";
+        const float view[4] = {kind==4 ? 36.f : kind==1 ? 24.f : 158.f,kind==4 ? 51.f : kind==1 ? 83.f : 81.f,
+                               kind==4 ? 576.f : kind==1 ? 601.f : 333.f,kind==4 ? 568.f : kind==1 ? 504.f : 507.f};
+        const float bx = view[0], by = view[1];
+        const g3::UiImage* pic = kind==4 ? nullptr : uiImage(backName);
+        if(kind!=4) {
+          HudSprite ps;
+          if(imgSprite(pic,ps)) sprite(p,ps,X(bx),Y(by),view[2]*S,view[3]*S);
+          else sprite(p,hud::stoneDark,X(bx),Y(by),view[2]*S,view[3]*S,Color(0.80f,0.68f,0.48f,1.f));
           }
-        float bx = 29.7f, by = 84.5f, bw = 593.7f, bh = 500.8f;
-        HudSprite ps;
-        if(kind!=4 && imgSprite(pic,ps)) {
-          const float k = std::min(1.f,std::min((vw-20)/ps.w,(vh-20)/ps.h));
-          bw = ps.w*k; bh = ps.h*k;
-          bx = vx+vw*0.5f-bw*0.5f; by = 335.f-bh*0.5f;
-          if(kind==1 || kind==2) { bx = 29.7f; by = 84.5f; bw = std::min(bw,593.7f*1.05f); }
-          sprite(p,ps,X(bx),Y(by),bw*S,bh*S);
-          }
-        else if(kind!=4)
-          sprite(p,hud::stoneDark,X(bx),Y(by),bw*S,bh*S,Color(0.80f,0.68f,0.48f,1.f));
-        // a map: its own picture (Bitmap: a picture of g3.igl, on the sheets g3_hud_maps_NN.dds) over the view, the
-        // hero on it by WorldTopLeft / WorldBottomRight of its gCMap_PS; the map of the world without a Bitmap found:
-        // g3_hud_maps_03.dds (the one of the journal)
+        // a map: its own picture (Bitmap of its gCMap_PS, on the sheets g3_hud_maps_NN.dds) over the whole view: gCHUDStaticMap
+        // (0x100a8770) gives it to the control and places the hero by its rectangle (CalcUV 0x101a42e0: WorldTopLeft /
+        // WorldBottomRight); a map of the world without a Bitmap found [nasze]: g3_hud_maps_03.dds
         bool mapDrawn = false;
         std::string mapFrom;
         if(kind==4) {
@@ -6900,12 +6976,9 @@ void Viewer::paintInventory(Painter& p) {
           if(!have && !bm.empty())
             if(const Texture2d* tx = world->uiTexture(bm)) {
               ms = HudSprite{nullptr,0,0,float(tx->w()),float(tx->h())};
-              const float k = std::min((vw-40)/ms.w,(vh-40)/ms.h);
-              const float mw = ms.w*k, mh = ms.h*k;
               p.setBrush(Brush(*tx,PaintDevice::Alpha,ClampMode::ClampToEdge));
-              p.drawRect(X(vx+vw*0.5f-mw*0.5f),Y(vy+vh*0.5f-mh*0.5f),mw*S,mh*S,0.f,0.f,ms.w,ms.h);
+              p.drawRect(X(bx),Y(by),view[2]*S,view[3]*S,0.f,0.f,ms.w,ms.h);
               mapDrawn = true; mapFrom = "texture " + bm;
-              bx = vx+vw*0.5f-mw*0.5f; by = vy+vh*0.5f-mh*0.5f; bw = mw; bh = mh;
               }
           if(!have && !mapDrawn) {
             const std::string l = g3::lowerName(t.name) + " " + g3::lowerName(header);
@@ -6914,36 +6987,59 @@ void Viewer::paintInventory(Painter& p) {
               }
             }
           if(have) {
-            const float k = std::min((vw-40)/ms.w,(vh-40)/ms.h);
-            bw = ms.w*k; bh = ms.h*k; bx = vx+vw*0.5f-bw*0.5f; by = vy+vh*0.5f-bh*0.5f;
-            sprite(p,ms,X(bx),Y(by),bw*S,bh*S);
+            sprite(p,ms,X(bx),Y(by),view[2]*S,view[3]*S);
             mapDrawn = true;
             }
           if(mapDrawn && t.map && t.mapArea[2]!=t.mapArea[0] && t.mapArea[3]!=t.mapArea[1]) {
             const float u = (heroPos.x-t.mapArea[0])/(t.mapArea[2]-t.mapArea[0]), v = (heroPos.z-t.mapArea[1])/(t.mapArea[3]-t.mapArea[1]);
             if(u>0.f && u<1.f && v>0.f && v<1.f) {
-              const float cx = X(bx)+u*bw*S, cy = Y(by)+v*bh*S, r = 6.f*S;
-              p.setBrush(Brush(Color(0.f,0.f,0.f,0.8f)));
-              p.drawRect(int(cx-r),int(cy-r),int(2*r),int(2*r));
-              p.setBrush(Brush(Color(0.85f,0.12f,0.08f,1.f)));
-              p.drawRect(int(cx-r*0.6f),int(cy-r*0.6f),int(1.2f*r),int(1.2f*r));
+              // the hero (0x100a87f0): G3_HUD_Arrow.tga, 32 x 32 (0x100a86a0), turned to where he looks (0: up, +z)
+              const float cx = X(bx)+u*view[2]*S, cy = Y(by)+v*view[3]*S, r = 16.f*S;
+              const g3::UiImage* ar = uiImage("g3_hud_arrow");
+              const Texture2d* at = ar!=nullptr && res()!=nullptr ? res()->uiTexture(ar->tex) : nullptr;
+              if(at!=nullptr) {
+                const float s = std::sin(heroYaw), c = std::cos(heroYaw);
+                float qx[4], qy[4];
+                for(int k=0; k<4; ++k) {
+                  const float lx = (k==1 || k==2) ? r : -r, ly = k>=2 ? r : -r;
+                  qx[k] = cx+lx*c-ly*s; qy[k] = cy+lx*s+ly*c;
+                  }
+                const float u0 = ar->x, v0 = ar->y, u1 = ar->x+ar->w, v1 = ar->y+ar->h;
+                p.setBrush(Brush(*at,PaintDevice::Alpha,ClampMode::ClampToEdge));
+                p.drawTriangle(qx[0],qy[0],u0,v0, qx[1],qy[1],u1,v0, qx[2],qy[2],u1,v1);
+                p.drawTriangle(qx[0],qy[0],u0,v0, qx[2],qy[2],u1,v1, qx[3],qy[3],u0,v1);
+                mapFrom += ", the hero at " + std::to_string(u).substr(0,5) + "," + std::to_string(v).substr(0,5) + " (G3_HUD_Arrow)";
+                }
+              else {
+                const float d = 6.f*S;
+                p.setBrush(Brush(Color(0.85f,0.12f,0.08f,1.f)));
+                p.drawRect(int(cx-d),int(cy-d),int(2*d),int(2*d));
+                }
               }
             }
           }
+        const g3::RecipeTemplate* recipe = nullptr;
+        if(kind==3)
+          for(const auto& r:world->recipeTemplates()) if(r.name==t.name) { recipe = &r; break; }
+        const g3::ItemTemplate* made = recipe!=nullptr ? world->itemByGuid(recipe->result) : nullptr;
         if(docLogged.insert(t.name).second && world->onLog)
           world->onLog("document " + t.name + ": kind " + std::to_string(kind) + " (1 book 2 letter 3 recipe 4 map), tab " +
                        tabKey[docTab] + ", picture " + (pic ? pic->name + " " + std::to_string(int(pic->w)) + "x" + std::to_string(int(pic->h)) : std::string("none")) +
                        ", Header '" + t.docHeader + "' LeftText '" + t.docLeft + "' RightText '" + t.docRight + "' Bitmap '" +
-                       t.docBitmap + "'" + (mapDrawn ? " (map drawn from " + mapFrom + ")" : kind==4 ? " (map picture not found)" : "") + (fromDesc ? " (no text of its own: its description shown)" : ""));
+                       t.docBitmap + "'" + (mapDrawn ? " (map drawn from " + mapFrom + ")" : kind==4 ? " (map picture not found)" : "") +
+                       (kind==3 ? ", the recipe of " + (made!=nullptr ? made->name : std::string("? (not found)")) : std::string()) +
+                       (fromDesc && kind!=3 && !mapDrawn ? " (no text of its own: its description shown)" : "") + " (Fix 1807)");
         if(!mapDrawn) {
-          // the ink of the pages, without the dark shadow of the other texts
-          const Color ink(0.30f,0.17f,0.08f,1.f), glow(1.f,0.93f,0.78f,0.30f);
+          // the ink of the pages [nasze: the file gives these texts no GUI.Static.TextColor], without the dark shadow of the others
+          const Color ink(0.30f,0.17f,0.08f,1.f), glow(1.f,0.93f,0.78f,0.30f), lack(0.62f,0.10f,0.05f,1.f);
+          Color pen = ink;
+          auto penTo = [&](Color c) { pen = c; };
           auto inkPut = [&](Font& f, float px, const std::string& s, float x, float base) {
             f.setPixelSize(px*S);
             p.setFont(f);
             p.setBrush(Brush(glow));
             p.drawText(int(x+S),int(base+S),s);
-            p.setBrush(Brush(ink));
+            p.setBrush(Brush(pen));
             p.drawText(int(x),int(base),s);
             };
           auto wrap = [&](Font& f, float px, const std::string& src, float width) {
@@ -6966,18 +7062,78 @@ void Viewer::paintInventory(Painter& p) {
             if(!line.empty()) out.push_back(line);
             return out;
             };
-          // in parts of the measured book (593.7 x 500.8): the left page from 29.3, the right from 319.8, 236 wide;
-          // the header (bold italic, 21.5 a line) from 42, the text 33 below it, the right page from 57.6; 16.9 a line
-          const float kx = bw/593.7f, ky = bh/500.8f;
-          const float colW = 236*kx, lx = bx+29.3f*kx, rx = bx+319.8f*kx, bottom = by+455*ky, lh = 16.9f*ky;
-          float yy = by+42*ky;
-          for(auto& l:wrap(fontTitle,17,header,colW)) { inkPut(fontTitle,17,l,X(lx),Y(yy)); yy += 21.5f*ky; }
-          yy += 33*ky-21.5f*ky;
-          std::vector<std::string> a = wrap(fontItem,14.5f,left,colW), b = wrap(fontItem,14.5f,rightT,colW);
-          const int rowsL = std::max(0,int((bottom-yy)/lh)+1), rowsR = int((bottom-(by+57.6f*ky))/lh)+1;
-          if(b.empty() && int(a.size())>rowsL) { b.assign(a.begin()+rowsL,a.end()); a.resize(size_t(rowsL)); }
-          for(int k=0; k<rowsL && k<int(a.size()); ++k) inkPut(fontItem,14.5f,a[size_t(k)],X(lx),Y(yy+lh*float(k)));
-          for(int k=0; k<rowsR && k<int(b.size()); ++k) inkPut(fontItem,14.5f,b[size_t(k)],X(rx),Y(by+57.6f*ky+lh*float(k)));
+          // a text of a control: its rectangle in the view; the headers (20538, 20535, 20438, 20442, 20443) bold italic of 19, the
+          // others bold of 14 units high; 21.5 and 16.9 a line (measured on the PC). Centred ones are of one line, in the
+          // middle of their rectangle (GUI.Window.Style 0x10000025)
+          auto head1 = [&](const std::string& s, float x0, float y0, float x1, float y1) {
+            fontTitle.setPixelSize(17*S);
+            inkPut(fontTitle,17,s,X(bx+(x0+x1)*0.5f)-textW(fontTitle,s)*0.5f,Y(by+(y0+y1)*0.5f+5.5f));
+            };
+          auto lines = [&](const std::vector<std::string>& ls, size_t from, float x0, float y0, float y1) {
+            size_t k = from;
+            for(float y=y0+13.f; k<ls.size() && y<=y1+1.f; ++k, y+=16.9f) inkPut(fontItem,14.5f,ls[k],X(bx+x0),Y(by+y));
+            return k;
+            };
+          auto pairRow = [&](const std::string& l, const std::string& r, float x0, float x1, float y, bool ok) {
+            if(!ok) { penTo(lack); }
+            inkPut(fontItem,14.5f,l,X(bx+x0),Y(by+y));
+            fontItem.setPixelSize(14.5f*S);
+            inkPut(fontItem,14.5f,r,X(bx+x1)-textW(fontItem,r),Y(by+y));
+            if(!ok) { penTo(ink); }
+            };
+          if(kind==3 && recipe!=nullptr) {
+            // gCHUDViewRecipe2::SetRecipe (0x1007f500): the name and the description of the thing made, its picture and values
+            const InvItem res{made!=nullptr ? *made : g3::ItemTemplate{},made!=nullptr ? world->itemTitle(*made) : e.title,1,
+                              uint32_t(std::max(0,recipe->resultQuality))};
+            head1(res.title,6,28,318,53);
+            if(made!=nullptr) {
+              if(HudSprite ip; itemPicture(*made,ip)) {
+                const float k = std::min(64.f/ip.w,68.f/ip.h);
+                sprite(p,ip,X(bx+70-ip.w*k*0.5f),Y(by+94-ip.h*k*0.5f),ip.w*k*S,ip.h*k*S);
+                }
+              else thumb(made->mesh,X(bx+38),Y(by+62),64*S);
+              lines(wrap(fontItem,14.5f,world->itemDescription(*made),172),0,114,60,132);
+              float sy = 138+13;
+              itemStats(res,[&](const std::string& l, const std::string& v, Color) {
+                if(sy<=288) { pairRow(l,v,38,286,sy,true); sy += 16.9f; }
+                });
+              }
+            // HUD_Ingredients: gCHUDTableRecipeStats (0x100a4b10) has the fourth first; "%3u x " and the name, "%3u x " and
+            // HUD_In_Inventory (0x100a4c10)
+            head1(text("HUD_Ingredients","Składniki"),6,295,318,324);
+            float ry = 331+13;
+            for(int k=3; k>=0; --k) {
+              const auto& in = recipe->ingredients[k];
+              const auto* it = in.guid.empty() || in.amount<=0 ? nullptr : world->itemByGuid(in.guid);
+              if(it==nullptr) continue;
+              const int have = itemCount(it->name);
+              pairRow(std::to_string(in.amount) + " x " + world->itemTitle(*it),
+                      std::to_string(have) + " x " + text("HUD_In_Inventory","w ekwipunku"),38,286,ry,have>=in.amount);
+              ry += 16.9f;
+              }
+            // HUD_Req_Knowledge: the skill of ReqSkill1, its FO_It_<name>; hidden without one
+            if(const auto* sk = recipe->reqSkill.empty() ? nullptr : world->skillByGuid(recipe->reqSkill); sk!=nullptr) {
+              head1(text("HUD_Req_Knowledge","Wymagana wiedza"),6,408,318,433);
+              const std::string s = text("FO_It_"+sk->name,sk->name.c_str());
+              const bool knows = itemCount(sk->name)>0 || itemCount("It_"+sk->name)>0;
+              fontItem.setPixelSize(14.5f*S);
+              if(!knows) penTo(lack);
+              inkPut(fontItem,14.5f,s,X(bx+162)-textW(fontItem,s)*0.5f,Y(by+463));
+              if(!knows) penTo(ink);
+              }
+            }
+          else if(kind==2 || kind==3) {
+            head1(header,11,33,323,58);
+            lines(wrap(fontItem,14.5f,rightT.empty() ? left : left + "\n" + rightT,288),0,20,71,485);
+            }
+          else {
+            float yy = 33+17;
+            for(auto& l:wrap(fontTitle,17,header,244)) { if(yy>80) break; inkPut(fontTitle,17,l,X(bx+36),Y(by+yy)); yy += 21.5f; }
+            const auto a = wrap(fontItem,14.5f,left,244);
+            const size_t n = lines(a,0,36,89,471);
+            // [nasze] what does not fit on the left page goes on on the right one when that is empty
+            if(rightT.empty()) lines(a,n,326,33,471); else lines(wrap(fontItem,14.5f,rightT,244),0,326,33,471);
+            }
           }
         }
     }
@@ -7196,80 +7352,7 @@ void Viewer::paintInventory(Painter& p) {
     if(weapon==e.tmpl.name || armour==e.tmpl.name || shield==e.tmpl.name || offWeapon==e.tmpl.name ||
        std::find(jewels.begin(),jewels.end(),e.tmpl.name)!=jewels.end())
       stat("Założone","",green);
-    stat(text("HUD_GoldValue","Wartość w złocie"),thousands(e.tmpl.gold),goldC);
-    // what it does: the damage of a weapon, the protection of armour, what eating or drinking gives
-    // Fix 860: the damage the item view shows is OnPlayerGetDamage (Script_Game.dll 0x1006ae30, called by Game.dll
-    // 0x100a4270 with the DamageAmount and the quality of the template | the stack): halved when damaged (0x100), +10 for
-    // each of 0x20, 0x40, 0x80 - the same sum as GetQualityBonus
-    if(e.tmpl.damage>0) stat("Obrażenia",std::to_string(e.tmpl.damage+qualityBonus(e.quality|uint32_t(e.tmpl.quality),e.tmpl.damage)),light);
-    // what it needs (gCItem_PS ReqAttrib): red while the hero has less; each lowered by OnPlayerGetEquipBonus of the
-    // quality as CanEquip lowers it (Game.dll 0x100a3720 asks it for the view too)
-    const int eqBonus = equipBonus(e.quality|uint32_t(e.tmpl.quality));
-    for(auto& [tag,v0]:e.tmpl.reqAttribs) {
-      const int v = std::max(0,v0+eqBonus);
-      const std::string t = upperTag(tag);
-      const int* have = attribByTag(tag);
-      const int hv = have!=nullptr ? *have : t=="HP" ? int(stats.hpMax) : t=="MP" ? int(stats.manaMax) : t=="SP" ? int(stats.staMax) : v;
-      stat(text("ATTRIB_"+t,t.c_str()) + " (" + text("G3A_Needed","potrzebne") + ")",std::to_string(v),
-           hv<v ? Color(0.86f,0.32f,0.26f,1.f) : light);
-      }
-    // (Fix 1019) the skills it needs (gCItem_PS RequiredSkill1..2, HUD_Req_Skill): red while not learned
-    for(auto& g:e.tmpl.requiredSkills)
-      if(world!=nullptr)
-        if(const auto* rq = world->skillByGuid(g)) {
-          const bool has = itemCount(rq->name)>0 || itemCount("It_"+rq->name)>0;
-          stat(text("HUD_Req_Skill","Wymaga"),text("FO_It_"+rq->name,rq->name.c_str()),has ? light : Color(0.86f,0.32f,0.26f,1.f));
-          }
-    // (Fix 1019) a spell's item (scroll, rune, transformation, summoning): what CanCast (0x100798d0) and the cast ask -
-    // MinManaCost (HUD_Req_MP; a potion of category 4 pays no mana), MaxManaCost for the PowerCast (CastType 1), the
-    // learned spell of a rune (OnPlayerAssignStackKey 0x1006b900: HasLearnedSpell), a target (SpellTarget 1 when not
-    // CastType 1), Spl_AnimalForm an animal of species 8..0x14/0x16/0x17/0x1a/0x27, Spl_DuskToDawn only at night,
-    // Spl_DestroyEvil an evil target; the deity (GetPlayerSkillDamageBonus: its perk)
-    if(world!=nullptr && !e.tmpl.spell.empty())
-      if(const auto* si = world->spellInfo(e.tmpl.spell)) {
-        const Color red(0.86f,0.32f,0.26f,1.f);
-        const bool mana = e.tmpl.category!=4;
-        const int now = int(stats.mana);
-        if(mana && si->t.minMana>0)
-          stat(text("HUD_Req_MP","Mana") + " (" + text("G3A_Needed","potrzebne") + ")",std::to_string(si->t.minMana),now<si->t.minMana ? red : light);
-        if(mana && si->t.castType==1 && si->t.maxMana>si->t.minMana)
-          stat("Mana na pełną moc",std::to_string(si->t.maxMana),now<si->t.maxMana ? red : light);
-        if(e.tmpl.category==9) {
-          const bool learned = spellOfItemLearned(e);
-          stat("Znajomość czaru",learned ? "tak" : "nie",learned ? green : red);
-          }
-        const std::string sn = g3::lowerName(si->t.name);
-        if(sn=="spl_animalform") stat("Cel","zwierzę",light);
-        else if(sn=="spl_destroyevil") stat("Cel","istota zła",light);
-        else if(si->t.spellTarget==1 && si->t.castType!=1) stat("Cel","wymagany",light);
-        if(sn=="spl_dusktodawn") stat("Działa","tylko w nocy",light);
-        if(si->t.deity<3) {
-          static const char* dn[3] = {"Adanos","Beliar","Innos"};
-          static const char* pk[3] = {"Perk_Watermage","Perk_Darkmage","Perk_Firemage"};
-          const bool perk = itemCount(pk[si->t.deity])>0;
-          stat("Bóstwo",std::string(dn[si->t.deity]) + (perk ? " (atut)" : ""),perk ? green : light);
-          }
-        if(si->damage>0) {
-          // gEDamageType 4 Fire, 5 Ice (as CanBurn / CanFreeze compare); the others not named here
-          const std::string t = si->damageType==4 ? " (ogień)" : si->damageType==5 ? " (lód)" : "";
-          stat("Obrażenia",std::to_string(si->damage) + t,light);
-          }
-        }
-    if(e.tmpl.armor) {
-      static const char* pn[3] = {"Ochrona przed ostrzem","Ochrona przed obuchem","Ochrona przed pociskami"};
-      for(int k=0; k<3; ++k) if(e.tmpl.prot[k]>0) stat(pn[k],std::to_string(e.tmpl.prot[k]),light);
-      }
-    if(e.tmpl.category==4 || (e.tmpl.category==2 && !e.tmpl.armor) || (e.tmpl.category==3 && e.tmpl.useType==44))
-      for(auto& m:e.tmpl.mods) {
-        const std::string nm = m.tag=="HP" ? text("ATTRIB_HP","Energia życiowa") : m.tag=="SP" ? text("ATTRIB_SP","Wytrzymałość") :
-                               m.tag=="MP" ? text("ATTRIB_MP","Mana") : text("ATTRIB_" + m.tag,m.tag.c_str());
-        const std::string v  = m.op==0 ? "+" + std::to_string(m.value) :
-                               m.op==1 ? "+" + std::to_string(m.value) + " maks." :
-                               m.op==2 ? "+" + std::to_string(m.value) + "%" :
-                               m.op==3 ? "+" + std::to_string(m.value) + "% maks." :
-                               "= " + std::to_string(m.value) + (m.op==6 ? "%" : "");
-        stat(nm,v,green);
-        }
+    itemStats(e,stat);
     // buttons of the touch screen (the game uses the mouse): on the quick bar, wear
     int onBar = -1;
     for(int i=0; i<10; ++i)

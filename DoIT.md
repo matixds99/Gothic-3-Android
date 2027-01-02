@@ -898,9 +898,9 @@ Spis sekcji: Walka: śmierć, ogłuszenie, ciosy, wartości · Statusy i ochrony
 - **[zgad]** (Fix 1234, 1642) Mapa dziennika: położenia znaków są w `g3.gui.res`, ale nazwa atrybutu z numerem kontrolki
   nieznana (plik czyta `GUI.dll`, której nie mamy) – port szuka atrybutu, pod którym stoją numery 0x4fb2…, potem nazw miejsc.
   Bez nich: znak namalowany rozpoznawany po kolorach (próg 0,08 zgadnięty), a nienamalowany stoi w środku ludzi miasta.
-  **[zgad]** (Fix 1802) Który obraz mapy rysuje gra w `IDD_VIEW_WORLD_2` (442 × 392), nie wiadomo bez plików: położenia
-  kontrolek nie pasują do `g3_hud_maps_03`. Port bierze obraz nazwany w widoku, a gdy go nie ma – dopasowuje położenia prostą do
-  znaków znanych z obrazu. **[nasze]** Próg „znak już namalowany” 0,04 (namalowane ≤ 0,017, pergamin ≥ 0,087 na zrzucie).
+  Obraz mapy: `g3_hud_view_world_back` nazwany w widoku (Fix 1806). Że jest rozciągany na pole widoku, wynika z 20 znaków
+  wspólnych z `G3_Map_World`: po rozciągnięciu skala wychodzi jednakowa w obu osiach (różnica 3%), bez niego nie (20%); kod rysowania jest w `GUI.dll`, której nie mamy. Bez tego obrazu port bierze
+  `g3_hud_maps_03` i dorysowuje brakujące znaki (Fix 1802; **[nasze]** próg „znak już namalowany” 0,04).
 - **[zgad]** (Fix 1803) Rzeczy w slotach ciała postaci (włosy, zarost, głowa, ciało: 4, 15–17) nie trafiają do łupu; czy gra daje
   zdjąć zbroję ze slotu ciała, nieodczytane.
 - **[nasze]** (Fix 124, 1805) Kupiec z zestawem `TS_Trader…_General` ma zawsze strzały (50) i bełty (30), gdy nie ma ich w zestawach.
@@ -966,11 +966,12 @@ Spis sekcji: Walka: śmierć, ogłuszenie, ciosy, wartości · Statusy i ochrony
   PC (`g3.gui.res` nie odczytany). Nienauczony perk: drugi obrazek ikony z `g3.igl` (`icon …: variants …` w logu), a bez niego
   ikona pod szarą zasłoną; brak ikon `Perk_1H1H_Se…` i ~~`Perk_OrcHunter…`~~ (Fix 1469: zostaje w siatce, ikona szukana po nazwie bez podkreśleń [zgad]) (przyczyna w `skill icon …`). Księga pokazuje tylko nauczone zaklęcia; miejsce księgi na stronie (środek) zgadywane.
   Puste pola siatek rysowane przez port – jeśli tło już je ma, będą ciemniejsze.
-- **[zgad]** Strona Dokumenty (Fix 595): położenia zmierzone na zrzucie z PC; tło lewego widoku (ciemna szyba z ramką)
-  i tło listy (tło ekwipunku) nasze, obraz księgi szukany w `g3.igl` po nazwie lub rozmiarze (ok. 594 × 501 na
-  arkuszu 16). Listu, przepisu i mapy nie widziałem na PC – układ tekstu jak w księdze.
-- **[zgad]** Dokumenty: mapa rysowana z `Bitmap` (obraz z `g3.igl` albo tekstura), a mapa świata bez obrazu –
-  z `g3_hud_maps_03.dds` (wybór po nazwie przedmiotu, nasze). Mapy świata na stronie zadań (`PlayerOpenMap`) brak.
+- **[nasze]** Strona Dokumenty (Fix 595, 1807): widoki z `g3.gui.res`, ale kolor atramentu i czerwień braków nasze (plik nie podaje
+  koloru), lista po prawej mierzona na zrzucie z PC, wielkości pisma 14,5 i 17 oraz odstępy wierszy z tego samego zrzutu; tekst
+  księgi bez prawej strony przechodzi na nią. Mapa świata bez obrazu `Bitmap` – z `g3_hud_maps_03.dds` (wybór po nazwie).
+- **[nasze]** Strzałka bohatera na mapie dziennika: widok `gCHUDViewWorld2` jej nie ma; położenie przeliczane ze znaków wspólnych
+  z `G3_Map_World`, dokładność kilka pikseli (Fix 1802).
+- **[zgad]** Dokumenty:
   `Header`/`LeftText`/`RightText` czytane jako indeks napisu (u16) – jeśli w logu puste, inny zapis
   `eCLocString` w szablonach.
 - **[zgad]** Fix 1095: księga zaklęć bez `Spell_template_*`, `Spell_teleport_*`, `Spell_transform_*` (nie porównane z PC);

@@ -10,8 +10,10 @@ Zasady:
 - Każdy punkt mówi, czego potrzeba: log (i jaka linia), nagranie z PC, raport `skan.py`, lista `probki.py`, DLL.
 
 ## Postacie i walka
-- Fix 1802–1805 (kompiluje się, w grze nie sprawdzone): (1) dziennik, mapa: każde miasto jeden raz, Reddock, Okara i Nemora
-  są; log `journal map: … (Fix 1642, 1802)` – czy widok ma własny obraz (`its picture`). (2) Nowa gra, Ardea: w łupie herszta orków
+- Fix 1807 (kompiluje się, w grze nie sprawdzone): strona dokumentów – księga, list, przepis (składniki, wymagana wiedza) i mapa ze
+  strzałką obróconą w stronę, w którą patrzy bohater; tekst nie wychodzi poza kartkę. Log: `document …: kind … picture … (Fix 1807)`.
+- Fix 1802–1806 (kompiluje się, w grze nie sprawdzone): (1) dziennik, mapa: obraz `g3_hud_view_world_back`, każde miasto jeden raz,
+  znaki na swoich miejscach, strzałka bohatera tam, gdzie stoi; log `journal map: … its picture: … g3_hud_backgrounds_15.dds`. (2) Nowa gra, Ardea: w łupie herszta orków
   mapa świata; log `inventory: …` przy wczytaniu (ile GUID-ów nie jest przedmiotem portu) i `searched Ardea_Orkboss … own: It_Map_World`.
   (3) Inne ciała: broń z zestawu i 1–4 rzeczy; `searched …` mówi, co z którego zestawu. (4) Handlarz po ponad 24 h gry: `goods of … refreshed`.
 

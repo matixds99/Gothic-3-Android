@@ -135,7 +135,9 @@ Zasady:
 
 ## Interfejs
 
-- `g3.gui.res` czytany jest tylko dla mapy dziennika (Fix 1642); położenia pozostałych okien (dziennik, handel, ekwipunek, opcje)
+- Przepis na broń: wiersz „+10” w wartościach wyrobu (`gCHUDTableItemStats`, `Game.dll` 0x100a4980; nazwa wiersza nieodczytana).
+- ~~Układ okien dokumentów z `g3.gui.res`~~ (Fix 1807).
+- `g3.gui.res` czytany jest w grze tylko dla mapy dziennika (Fix 1642); położenia pozostałych okien (dziennik, handel, ekwipunek, opcje)
   są wpisane w kod albo zgadnięte – można je brać z tego samego pliku.
 - ~~Skrzynie bez strefy z właścicielem: nasza reguła zastępcza (atak świadków) zamiast reguły gry – do decyzji użytkownika (Fix 1684 zmienił tylko przedmioty).~~ Zostaje: decyzja użytkownika z 1.01 (realistyczna).
 - Ognik bez dźwięków lotu (`WSP_FLARE1`, `WSP_WHOSH1–3`): to pliki Gothic 2, nie ma ich w `Union_Ognik.vdf` ani w Gothic 3.
