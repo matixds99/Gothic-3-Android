@@ -1034,6 +1034,9 @@ reakcji na atak oraz załadowanych postaci.
    `WorkingPoint` +0x20, `RelaxingPoint` +0x34 w `gCNavigation_PS`), uruchamia funkcję skryptu `OnProcessRoutine`.
    Kto ma mniej punktów, nie dostaje rutyny i zostaje tam, gdzie stoi w pliku świata, przy swoim zadaniu
    (`gCScriptRoutine_PS.CurrentTask`: `ZS_Guard`, `ZS_HangAround`, `ZS_Sleep`, `ZS_Smith` …).
+   Funkcja nie rozróżnia, z którego pliku jest postać. Port do Fix 1782 szukał punktów tylko postaciom z plików miast
+   (`*_npc_*`); od Fix 1783 także postaciom fabularnym (`sysdyn`, np. Urkrass) i obozom – razem ze stworzeniami
+   (`World::readCreaturePlaces`).
 2. `OnProcessRoutine` (Script_Game 0x100afa70): bez nawigacji → `ZS_HangAround`. Przy statusie enklawy 1/2 albo
    `AIMode` 8/9 nic nie robi. Gdy od dojścia na miejsce (`IsOnDestinationTimeStamp`) minęło mniej niż **2160 s**
    (120 s w trybie testowym skryptów, bajt 0x10118aaa), też nic nie robi. W przeciwnym razie woła

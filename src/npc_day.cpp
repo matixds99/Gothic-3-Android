@@ -311,7 +311,11 @@ int World::routineTime(int species, float h) {
 
 bool World::routineSpotOccupied(const Npc& n, const Float3& at) const {
   for(const auto& other:npcs) {
-    if(&other==&n || other.off || other.down() || other.puppet || other.town!=n.town) continue;
+    // (Fix 1783) those of no town's file stand on the same points as the people of the town: only two towns are told apart. The
+    // far ones left out first (thousands of them: a plan of the day asks this for each person)
+    const auto far = [&](const Float3& p) { return std::fabs(at.x-p.x)>500.f || std::fabs(at.z-p.z)>500.f; };
+    if(far(other.pos) && (other.walk!=1 || far(other.target))) continue;
+    if(&other==&n || other.off || other.down() || other.puppet || (!other.town.empty() && !n.town.empty() && other.town!=n.town)) continue;
     const float clearance = (personRadius(n)+personRadius(other))*0.9f;
     const auto overlaps = [&](const Float3& pos) {
       return movement::routineSpotOverlaps(at.x-pos.x,at.y-pos.y,at.z-pos.z,clearance);
@@ -422,7 +426,12 @@ void World::planDay(Npc& n, float dt, bool near) {
   // gCNavigationAdmin::CallTheNextOnProcessRoutine (Game.dll 0x101205a0) runs OnProcessRoutine only for people with
   // at least two of the three points (or roaming/patrol points): the others stay where the world file put them,
   // at their task (ZS_Guard, ZS_Smith ...)
-  const int points = int(n.place[0].ok)+int(n.place[1].ok)+int(n.place[2].ok);
+  // (Fix 1783, ours) the friends of the hero beside him during the raid on Ardea: they have places now too, but do not leave him for
+  // their day before the raid is over (in the game they are in the fight, gEAIMode 3, and OnProcessRoutine is for routines)
+  const bool raidFriend = n.ally && n.e.kind.empty() && n.town.empty() && raidGoesOn();
+  if(n.dayHeld && !raidFriend) n.phase = -1;
+  n.dayHeld = raidFriend;
+  const int points = raidFriend ? 0 : int(n.place[0].ok)+int(n.place[1].ok)+int(n.place[2].ok);
   // Fix 912: such an orc has no plan of the day, but it still walks when something sent it somewhere (walk 1: back
   // to its home after a fight, World::routineAfterFight)
   const bool noPlan = n.e.kind=="orc" && points<2;
@@ -467,7 +476,7 @@ void World::planDay(Npc& n, float dt, bool near) {
   // (Fix 1776) its point was occupied: OnProcessRoutine (0x100afa70) calls SelectRoutineDestination again every 2160 s, it
   // is not given up for the whole part of the day (before: it stood where it was till the next one)
   bool again = false;
-  if(n.placeTaken && !noPlan && ph==n.phase && settled && n.rtnPoint<0 && (n.place[ph].ok || n.place[0].ok)) {
+  if(n.placeTaken && !noPlan && !raidFriend && ph==n.phase && settled && n.rtnPoint<0 && (n.place[ph].ok || n.place[0].ok)) {
     again = !routineSpotOccupied(n,n.place[ph].ok ? n.place[ph].pos : n.place[0].pos);
     if(!again) n.arrivedHour = h;
     }
@@ -526,7 +535,15 @@ void World::planDay(Npc& n, float dt, bool near) {
       return;
       }
     const float dx = n.target.x-n.pos.x, dz = n.target.z-n.pos.z;
-    if(!near || dx*dx+dz*dz<60.f*60.f) {
+    // (Fix 1783) the first plan of one near the hero already (the orcs are planned only there): the game sends everyone, however far
+    // (CallTheNextOnProcessRoutine 0x101205a0), so it is at its place before the hero comes - put there when he sees neither place
+    const bool first = !n.dayPlanned;
+    n.dayPlanned = true;
+    const bool unseen = near && first && p!=nullptr && dx*dx+dz*dz>=60.f*60.f && unseenByHero(n.pos) && unseenByHero(n.target);
+    if(unseen && onLog)
+      onLog("day: " + n.e.name + " at its " + (ph==0 ? "working" : ph==1 ? "relaxing" : "sleeping") + " point " + p->name + " before the hero comes, " +
+            std::to_string(int(std::sqrt(dx*dx+dz*dz))) + " cm from where the world file has it (Fix 1783)");
+    if(!near || unseen || dx*dx+dz*dz<60.f*60.f) {
       n.pos = n.target; n.yaw = n.yawTarget = n.targetYaw; n.walk = 2; n.turning = false;
       n.arrivedHour = h;
       placeNpc(n);

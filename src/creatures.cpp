@@ -379,19 +379,47 @@ void World::npcEatBody(size_t i, size_t body) {
                   std::to_string(int(std::hypot(npcs[body].pos.x-n.pos.x,npcs[body].pos.z-n.pos.z))) + " cm");
   }
 
+// The three places of the day of one person or creature, of its present routine, from the points found before (pointsKnown);
+// how many of them it has
+int World::placesFromKnown(Npc& n) {
+  const size_t idx = size_t(std::max(n.routine,0));
+  int got = 0;
+  for(int k=0; k<3; ++k) {
+    auto& p = n.place[k];
+    p.ok = false;
+    if(idx>=n.e.points[k].size()) continue;
+    auto it = pointsKnown.find(n.e.points[k][idx]);
+    if(it==pointsKnown.end()) continue;
+    p.pos  = Float3{it->second.m[12],it->second.m[13],it->second.m[14]};
+    p.yaw  = std::atan2(it->second.m[8],it->second.m[10]);
+    p.use  = it->second.use;
+    p.name = it->second.name;
+    p.anchorPoint = it->second.anchorPoint;
+    p.ok   = true;
+    ++got;
+    }
+  return got;
+  }
+
 void World::readCreaturePlaces() {
   creaturePlacesRead_ = true;
   const auto t0 = std::chrono::steady_clock::now();
   std::vector<std::string> guids;
-  size_t with = 0, creatures = 0;
+  size_t with = 0, creatures = 0, story = 0;
   for(auto& n:npcs) {
-    if(n.e.kind.empty() || n.e.kind=="orc") continue;
-    ++creatures;
+    // (Fix 1783) the people and orcs of no town's file too (sysdyn: Urkrass, Jens; the camps): resolvePlaces looks only up those of
+    // the towns' *_npc_* files, so the others never had a place of their day and stood where the world file put them
+    if(n.e.kind.empty() || n.e.kind=="orc") {
+      if(!n.town.empty()) continue;
+      if(!n.e.guardPoint.empty()) guids.push_back(n.e.guardPoint);
+      ++story;
+      }
+    else ++creatures;
     const size_t idx = size_t(std::max(n.routine,0));
     bool any = false;
     for(int k=0; k<3; ++k)
       if(idx<n.e.points[k].size()) { guids.push_back(n.e.points[k][idx]); any = true; }
-    if(any) ++with;
+    if(any && !n.e.kind.empty() && n.e.kind!="orc") ++with;
     }
   std::sort(guids.begin(),guids.end());
   guids.erase(std::unique(guids.begin(),guids.end()),guids.end());
@@ -455,27 +483,21 @@ void World::readCreaturePlaces() {
     for(auto& g:pointsNowhere) if(g.find_first_of("\t\n")==std::string::npos) lines.push_back("n\t" + g);
     cacheWrite("cache-miejsca.txt",ck,lines);
     }
-  size_t two = 0;
-  std::map<int,int> uses;
+  size_t two = 0, storyTwo = 0, guards = 0;
+  std::map<int,int> uses, storyUses;
   for(auto& n:npcs) {
-    if(n.e.kind.empty() || n.e.kind=="orc") continue;
-    const size_t idx = size_t(std::max(n.routine,0));
-    int got = 0;
-    for(int k=0; k<3; ++k) {
-      auto& p = n.place[k];
-      p.ok = false;
-      if(idx>=n.e.points[k].size()) continue;
-      auto it = found.find(n.e.points[k][idx]);
-      if(it==found.end()) continue;
-      p.pos  = Float3{it->second.m[12],it->second.m[13],it->second.m[14]};
-      p.yaw  = std::atan2(it->second.m[8],it->second.m[10]);
-      p.use  = it->second.use;
-      p.name = it->second.name;
-      p.anchorPoint = it->second.anchorPoint;
-      p.ok   = true;
-      ++got; ++uses[p.use];
-      }
-    if(got>=2) ++two;
+    const bool person = n.e.kind.empty() || n.e.kind=="orc";
+    if(person && !n.town.empty()) continue;
+    const int got = placesFromKnown(n);
+    for(auto& p:n.place) if(p.ok) ++(person ? storyUses : uses)[p.use];
+    if(got>=2) ++(person ? storyTwo : two);
+    if(person && !n.e.guardPoint.empty())
+      if(auto it = pointsKnown.find(n.e.guardPoint); it!=pointsKnown.end()) {
+        n.guardPos = Float3{it->second.m[12],it->second.m[13],it->second.m[14]};
+        n.hasGuardPt = true; ++guards;
+        if(onLog) onLog("guard " + n.e.name + ": guard point " + it->second.name + " at " + std::to_string(int(n.guardPos.x)) + "," +
+                        std::to_string(int(n.guardPos.y)) + "," + std::to_string(int(n.guardPos.z)) + ", status " + std::to_string(n.e.guardStatus) + " (of no town's file, Fix 1783)");
+        }
     }
   if(onLog) {
     std::string u;
@@ -485,6 +507,11 @@ void World::readCreaturePlaces() {
           std::to_string(found.size()) + " of " + std::to_string(guids.size()) + " points found (" + std::to_string(files) + " files, " +
           std::to_string(ms) + " ms" + (fromCache ? std::string(", the rest from cache-miejsca.txt, Fix 1285") : std::string()) + "), " +
           std::to_string(two) + " with two or more (OnProcessRoutine); UseType of the points:" + (u.empty() ? std::string(" none") : u));
+    u.clear();
+    for(auto& [k,v]:storyUses) u += " " + std::to_string(k) + ":" + std::to_string(v);
+    onLog("places of the people of no town's file: " + std::to_string(story) + " people and orcs, " + std::to_string(storyTwo) +
+          " with two places or more (they follow the day as those of the towns), " + std::to_string(guards) + " guard points; UseType" +
+          (u.empty() ? std::string(" none") : u) + " (Fix 1783)");
     }
   }
 

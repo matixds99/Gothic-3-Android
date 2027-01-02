@@ -981,6 +981,8 @@ class World {
       std::string why;
       for(size_t i=0; i<npcs.size(); ++i)
         if(npcs[i].routine>0 && !npcs[i].e.routines.empty()) setRoutine(i,npcs[i].e.routines[0],why,true);
+        // (Fix 1783) told to stay somewhere in the game before (stayHere took its places): its day again
+        else if(auto& p = npcs[i].place; (npcs[i].e.kind.empty() || npcs[i].e.kind=="orc") && !p[0].ok && !p[1].ok && !p[2].ok) placesFromKnown(npcs[i]);
       }
     std::string    npcTask(size_t i) const { return i<npcs.size() ? npcs[i].task + (npcs[i].taskSub.empty() ? "" : "_" + npcs[i].taskSub) : std::string(); }
     bool           guideArrived(size_t i) const { return i<npcs.size() && npcs[i].arrived; }
@@ -2130,6 +2132,8 @@ class World {
       struct Place { Float3 pos; float yaw = 0; int use = -1; std::string name, anchorPoint; bool ok = false; };
       Place                                 place[3];
       bool                                  placesLooked = false;
+      bool                                  dayHeld = false;      // (Fix 1783) no plan during the raid (a friend of the hero)
+      bool                                  dayPlanned = false;   // (Fix 1783) it has had a plan of the day
       bool                                  placeTaken = false;   // (Fix 1776) the point of its hour was occupied: it stays where it was, tries again
       Float3                                guardPos;            // its GuardPoint (hasGuardPt: found)
       bool                                  hasGuardPt = false;
@@ -3508,6 +3512,7 @@ class World {
     // the points of the routines of the creatures (gCNavigation_PS of their world file), read once behind the
     // loading screen (World::warmUp): the towns' resolvePlaces looked up only the people of the towns
     void                              readCreaturePlaces();
+    int                               placesFromKnown(Npc& n);   // (Fix 1783) place[] of its routine from pointsKnown
     void                              controlledReturnHome(Npc& n, const char* where);
     // the parties of the people of the world file (PartyLeaderEntity -> Npc::leader), and their states
     void                              resolveParties();

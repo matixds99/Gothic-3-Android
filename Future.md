@@ -15,7 +15,9 @@ Zasady:
 - ~~Plusk (Fix 1681): powalone i martwe ciała, stworzenia, wrzucone przedmioty i strzały (`eff_col_arrow_water_01`) wpadają do wody bez rozbryzgu.~~ Fix 1683. Zostało: kręgi nie załamują odbicia w tafli; pociski czarów i ptaki ze stad bez plusku; strzała leci pod wodą bez hamowania, a broń tonie od razu na dno (czy w grze tafla zatrzymuje pocisk, nieodczytane); pliki `VFX_Env_Watersplashes_01` (kafelki deszczu z gry) nieobejrzane.
 - Fale brodzenia (Fix 1680): gra kładzie je 113 + 5 cm nad punktem encji bohatera; czy i jak idą za głębokością wody, nieodczytane (port: na tafli).
 - Stopy na stopniach (Fix 1731): na schodach ciało idzie po pochylni, więc stopa bywa do ok. 20–25 cm nad stopniem albo w nim. Brakuje stawiania stóp (kolano i kostka do wysokości stopnia).
-- Urkrass w magazynie Kap Dun: przyczyna nieznana (czeka na log z Fix 1782 albo próbki `kap_dun`).
+- ~~Urkrass w magazynie Kap Dun: przyczyna nieznana (czeka na log z Fix 1782 albo próbki `kap_dun`).~~ Fix 1783 (próbki: nie ma go w plikach miasta).
+- Postać, której `Routine` w pliku świata nie jest pierwszą z `RoutineNames` (kilka na całą grę: Braga, MoraSul_Revolution, PreStart), zaczyna u nas od pierwszej.
+- Siadanie i pogawędki stojących bez zajęcia (`idleLife`) tylko dla postaci z plików miast.
 - Strażnik bramy a strefa (Fix 1781): w grze także on reaguje na bohatera w strefie poziomu 2/3 (`AssessPlayerZone` 0x1002fca0 przed gałęzią strażnika w 0x100295f0), u nas tylko pilnuje bramy.
 - NegZony stref przy drogach prowadzących i uciekających (`roadRoute`): strefę przecina się prosto, przeszkody omija dopiero szukanie drogi z bliska.
 - Punkt rutyny „zajęty” (Fix 1776): port patrzy, czy ktoś na nim stoi, gra – czy ma użytkownika (`PSInteraction::GetUser`, `UserCount` kotwicy, `IsFreeDestination` 0x100a9d00). Przechodzień na punkcie wstrzymuje u nas właściciela.
