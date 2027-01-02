@@ -102,5 +102,15 @@ void main() {
   outVeg      = float(bits & 1u);
   outLights   = bits >> 1;
   outTint     = vec3(1.0);   // (Fix 1253) only the instanced plants carry a colour
+  // (Fix 1815, ours) bit 17: a tile of the thick snow (src/snowfield.cpp): inBlend its height over the ground, the length of the
+  // normal 1 + how far it is trodden down. In the distance it sinks into the ground, so none of its borders is seen
+  if((bits & 131072u) != 0u) {
+    float down = (max(inBlend, 0.0) + 3.0) * smoothstep(1700.0, 2300.0, distance(world.xz, scene.camera.xz));
+    outWorld.y  -= down;
+    gl_Position -= scene.viewProj * vec4(0.0, down, 0.0, 0.0);
+    outLights   &= 0xFFFFu;
+    outBlend     = 0.0;
+    outTint      = mix(vec3(1.0), vec3(0.66, 0.72, 0.84), clamp(length(inNormal) - 1.0, 0.0, 1.0));   // less sky down in it
+    }
   outLm       = vec4(0.0);   // (Fix 1392) the lightmaps only in mesh_inst.vert (each placed object its own)
   }

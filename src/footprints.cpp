@@ -128,6 +128,15 @@ bool World::layPrint(int sole, const Float3& mid0, float feetY, const Float3& di
   if(ground==0) return false;
   float wy = 0;
   if(waterHeight(mid.x,mid.z,mid.y+200.f,wy) && wy>mid.y+1.f) return false;
+  // (Fix 1816) in thick snow the foot goes down into it
+  printWasSnow = ground==2;
+  if(ground==2 && snowDeepAt(mid,mid.y)>5.f) {
+    snow::Press q;
+    q.x = mid.x; q.z = mid.z; q.dx = dir.x; q.dz = dir.z;
+    q.along = std::max(L*0.5f,5.f); q.across = std::max(W*0.5f+1.f,4.f); q.soft = 4.f+std::min(W*0.1f,4.f);
+    pressSnow(q,false);
+    return true;
+    }
   // the same foot counted twice (the gait changed in the middle of a step)
   for(size_t i=0; i<prints.size() && i<16; ++i) {
     const auto& q = prints[prints.size()-1-i];
@@ -195,7 +204,7 @@ void World::footPrint(bool right, const Float3& feet, float yaw, float scale, co
       }
     }
   if(!layPrint(Boot,mid,feet.y,dir,L,W,right)) return;
-  const bool snow = prints.back().snow;
+  const bool snow = printWasSnow;
   if(onLog && printsLogged[snow]<6) {
     ++printsLogged[snow];
     onLog("footprint (ours, Fix 1658): " + std::string(right ? "right" : "left") + " foot of " + who + (snow ? " in the snow at " : " in the sand at ") +
@@ -354,8 +363,8 @@ void World::creaturePrints(Npc& n, NpcChar& c, float now) {
     if(l<1e-4f) continue;
     dir = dir*(1.f/l);
     if(!layPrint(cf.sole,at,n.pos.y,dir,f.longs*scale,f.wide*scale,f.right)) continue;
-    if(onLog && creaturePrintLogged.insert(n.e.kind + (prints.back().snow ? "/snow" : "/sand")).second)
-      onLog("footprint (ours, Fix 1660): " + n.e.name + " (" + n.e.kind + ") in the " + (prints.back().snow ? "snow" : "sand") + " at " +
+    if(onLog && creaturePrintLogged.insert(n.e.kind + (printWasSnow ? "/snow" : "/sand")).second)
+      onLog("footprint (ours, Fix 1660): " + n.e.name + " (" + n.e.kind + ") in the " + (printWasSnow ? "snow" : "sand") + " at " +
             std::to_string(int(at.x)) + " " + std::to_string(int(n.pos.y)) + " " + std::to_string(int(at.z)) + ", " +
             std::to_string(int(f.longs*scale)) + " x " + std::to_string(int(f.wide*scale)) + " cm");
     }

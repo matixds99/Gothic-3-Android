@@ -168,6 +168,7 @@ Scratchpad bywa czyszczony. Wtedy poprosić o DLL ponownie i dekompilować od no
   - `src/ardea_exits.cpp` (`src/exitfield.h`) – mapa dróg pieszych do bram Ardei dla uciekających orków (Fix 1754);
   - `src/npc_follow.cpp` – drużyna, prowadzenie, miejsca wskazane przez fabułę, przyjaciele bohatera;
   - `src/creatures.cpp` – stworzenia i stada ptaków;
+  - `src/snow_ground.cpp` (`src/snowfield.cpp`) – gruby śnieg wokół bohatera i wydeptane ścieżki (Fix 1815);
   - `src/chests.cpp` – skrzynie, zamki, łupy, kieszenie, towary handlarzy;
   - `src/battles.cpp` – bitwy miast i Ardei; `src/enclaves.cpp` – miasta (PSEnclave), strefy z właścicielem;
   - `src/world_local.h` – stałe wspólne dla tych plików.

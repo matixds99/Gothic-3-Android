@@ -10,6 +10,7 @@ Zasady:
 ## Zgłoszenia z gry (otwarte)
 
 - Ulepszenia grafiki (życzenie użytkownika „jak na 2027”; śnieg i przejścia podłoży gotowe: Fix 1808–1813). Dalej: mapa detali podłoży (`G3_Misc_Detailmap_01`, gra ją ma, port nie rysuje), druga mapa wypukłości gór Nordmaru, ukrycie powtórzeń tekstur na dużych polach, ładniejsza trawa, skały i mury, śnieg leżący na dachach i drzewach w czasie opadów.
+- Gruby śnieg (Fix 1815–1816): powyżej 23 m zostaje płaski obrazek; ścieżki nie są w zapisie gry i nie zasypuje ich padający śnieg; nogi i broń bohatera nie zostawiają bruzdy między krokami; lądowanie po skoku i przewrót nie wgniatają śniegu.
 - Połysk świateł punktowych i statycznych: wzór odczytany (Fix 1810), brakuje `SpecularColor` świateł.
 - Log 5b59e882, linia `inventory:`: 17 GUID-ów w torbach postaci, których port nie zna jako przedmiotów.
 - `RefreshWeaponry` (0x100ab9b0): człowiek albo ork pokonany przez bohatera wraca z losową gorszą bronią; jakość „zużyta” (0x100) broni w łupie (Fix 1804).

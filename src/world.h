@@ -45,6 +45,7 @@
 #include "exitfield.h"
 #include "g3/rules.h"
 #include "grassbend.h"
+#include "snowfield.h"
 
 // Per frame data of shader/mesh.frag (binding 2)
 // the nearest lights given to the shaders (16: a street of Reddock has more torches than the 8 of before)
@@ -127,6 +128,8 @@ struct SpecMat {
   const Tempest::Texture2d*         map2 = nullptr;
   const Tempest::Texture2d*         normal1 = nullptr;
   const Tempest::Texture2d*         normal2 = nullptr;
+  int                               layers = 0;          // (Fix 1815) of the ground, and how much snow each is (SpecUbo lay)
+  float                             snow[2] = {0,0};
   Tempest::UniformBuffer<SpecUbo>   ubo;
   Tempest::UniformBuffer<SpecUbo>   uboPlain;   // (Fix 1387) the same without the gloss (the option off)
   Tempest::UniformBuffer<SpecUbo>   uboLow;     // (Fix 1760) people at the low detail: no gloss, no rim of the skin, coarser pictures
@@ -1638,6 +1641,8 @@ class World {
       uint32_t countAt(uint8_t lod) const { return lod>0 && lod<3 && lodCount[lod]>0 ? lodCount[lod] : count; }
       };
     struct PrintRange { uint32_t from = 0, to = 0; uint8_t kind = 0; };   // (Fix 1658) of solidIdx; kind: rules::printGround
+    // (Fix 1815) what the thick snow over the ground takes from a vertex of it: the smooth normal, how much snow, the light
+    struct SnowVert { int8_t n[3] = {0,127,0}; uint8_t weight = 0, ao = 255; float uv[2] = {0,0}; };
     struct GpuMesh {
       Tempest::VertexBuffer<g3::Vertex> vbo;
       Tempest::IndexBuffer<uint32_t>    ibo;
@@ -1649,6 +1654,7 @@ class World {
       std::vector<Float3>               cpuPos;    // collision: positions and the indices of the solid parts
       std::vector<uint32_t>             solidIdx;
       std::vector<PrintRange>           sandIdx;    // (Fix 1658) its ground of sand and snow
+      std::vector<SnowVert>             snowV;      // (Fix 1815) a piece of the ground with snow: per vertex, else empty
       // the alpha-tested parts (not plants, water or blended): solid only when the entity has a collision shape
       // (eCCollisionShape_PS) - the wooden walls of Ardea are masked and the people walked through them
       std::vector<uint32_t>             maskedIdx;
@@ -1681,6 +1687,7 @@ class World {
       bool           noRelief = false;
       int8_t         material = 0;  // eEShapeMaterial of its entity's collision shape (0 None)
       bool           shaped = false; // its entity has an eCCollisionShape_PS: its masked parts are solid too
+      bool           thickSnow = false;   // (Fix 1815) a tile of the thick snow: sinks away with the distance (mesh.vert)
       float          ghost = -1.f;   // >= 0: seen through a screen pattern with that alpha (the ghost of a soul travel)
       uint32_t       vegIndex = 0;   // (Fix 1056) a plant of eCVegetation_PS: its number in its cell (the density)
       bool           smallCull = false;  // (Fix 1071) a static object of a cell: culled when small on the screen (CullSmallObjects)
@@ -3039,6 +3046,9 @@ class World {
       std::vector<Float3>                tris;           // 3 points per triangle, world space
       std::vector<uint8_t>               surf;           // per triangle: Surface
       std::vector<uint8_t>               sand;           // (Fix 1658) per triangle: 1 ground of sand, 2 of snow, else 0
+      // (Fix 1815) per triangle: 1 + its place in snowTris, 0 no ground with snow (all empty: none in the square)
+      std::vector<uint32_t>              snowRec;
+      std::vector<std::array<SnowVert,3>> snowTris;
       std::vector<uint16_t>              dmg;            // (Fix 1400) per triangle: 1 + its entity's gCDamage_PS in envDamages, 0 none
       std::vector<std::vector<uint32_t>> buckets;        // triangles touching each square
       std::vector<Float3>                waterTris;      // the water surfaces, 3 points per triangle
@@ -3060,6 +3070,7 @@ class World {
       const std::vector<uint32_t>* masked = nullptr;
       const std::vector<uint32_t>* water = nullptr;
       const std::vector<PrintRange>* sand = nullptr;   // (Fix 1658) GpuMesh::sandIdx
+      const std::vector<SnowVert>* snow = nullptr;     // (Fix 1815) GpuMesh::snowV
       Mat4                         model;
       uint8_t                      material = 0;
       uint16_t                     envDamage = 0;      // (Fix 1400) Instance::envDamage
@@ -3257,6 +3268,38 @@ class World {
     void                              footPrint(bool right, const Float3& feet, float yaw, float scale, const g3::Skeleton* sk,
                                                 const std::vector<g3::Affine>* mats, const Mat4& model, const std::string& who);
     void                              updatePrints(float dt);
+    bool                              printWasSnow = false;     // the ground of the last print laid
+    // (Fix 1815-1816, ours) the snow some cm thick round the hero and the trails in it (src/snow_ground.cpp)
+    struct SnowTile {
+      snow::TileShape          shape;
+      std::unique_ptr<GpuMesh> mesh;
+      double                   readAt = 0;
+      float                    atY = 0;
+      uint32_t                 gen = 0;
+      bool                     read = false, dirty = false;
+      bool                     holes = false;      // read where the square of the collision had no ground (yet)
+      };
+    std::unordered_map<int64_t,SnowTile> snowTiles[2];          // fine, coarse
+    std::deque<std::pair<uint64_t,std::unique_ptr<GpuMesh>>> snowOld;
+    std::deque<snow::Press>           snowPresses;
+    std::unordered_map<int64_t,snow::Press> snowHeld;           // items and fires: as long as they are near
+    std::vector<const GpuMesh*>       snowDraw;
+    Part                              snowLook;                 // the picture of the snow of the ground (spec nullptr: none met yet)
+    bool                              snowLookPure = false;
+    uint64_t                          snowFrame = 0;
+    double                            snowClock = 0, snowSaid = -1;
+    float                             snowThingsIn = 0;
+    int                               snowLogged = 0;
+    snow::Column                      snowColumn(float x, float z, float yMax) const;
+    float                             snowDeepAt(const Float3& at, float feetY) const;
+    void                              pressSnow(snow::Press p, bool once);
+    void                              snowDirty(const snow::Press& p);
+    void                              retireSnow(SnowTile& t);
+    void                              readSnowTile(SnowTile& t, int ix, int iz, bool fine);
+    void                              buildSnowTile(SnowTile& t);
+    void                              snowThings();
+    void                              clearSnowTrails();
+    void                              updateSnow(float dt);
     void                              appendPrints(const Float3& eye, std::vector<g3::Vertex>& out, std::vector<fx::Particles::Batch>& batches) const;
     void                              appendDecals(std::vector<g3::Vertex>& out, std::vector<fx::Particles::Batch>& batches) const;
     void                              loadEffectMap();

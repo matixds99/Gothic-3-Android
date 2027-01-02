@@ -181,7 +181,8 @@ odwołują się do siatek, których nie ma w danych gry (pozostałość po edyto
 `CalcPhongSpecular`: P = `SpecularPower` × 128 (bez źródła 0,5 × 128), R = odbicie kierunku do oka,
 saturate((0,1591549 P + 0,3183098) × max(1e-5, L·R)^P × N·L / max(1e-5, N·E)); cień własny saturate(4 N·L) z normalną
 wypukłości. Kolor = `Diffuse` × światło + połysk × `Specular` + `SelfIllumination`, potem mgła. Światło punktowe ma ten
-sam połysk z `colSpecular`, światło statyczne: kolor × (połysk × 2) – obu port jeszcze nie rysuje.
+sam połysk z `colSpecular`. Rekord światła kierunkowego (`eCLightSet::UpdateIllumination` 0x100e7c70): `colDiffuse` = `Color` ×
+`Intensity`, `colSpecular` = `SpecularColor` × `Intensity` (pola +0x24, +0x34, +0x44). Światło statyczne: kolor × (połysk × 2) – obu port jeszcze nie rysuje.
 
 ## `.xshmat` – materiał
 

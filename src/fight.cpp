@@ -2325,6 +2325,7 @@ void World::fightReset() {
   heroKillPending = heroKnockPending = false;
   heroWet = Wet{};      // (Fix 1656)
   prints.clear();       // (Fix 1658)
+  clearSnowTrails();    // (Fix 1816)
   rangedReset();
   for(auto& n:npcs) {
     n.wet = Wet{};

@@ -1124,13 +1124,16 @@ Spis sekcji: Walka: śmierć, ogłuszenie, ciosy, wartości · Statusy i ochrony
   Do sprawdzenia, który strumień koloru siatki to `vCol1`.
 - **[brak]** Połysk od świateł punktowych (mają `colSpecular`) nierysowany – tylko od słońca.
 - ~~**[zgad]** Połysk (Fix 1159): wzór i wykładnik~~ – Fix 1810: z `ge_default.fx` (`CalcPhongSpecular`, `docs/formats.md`).
-  **[zgad]** zostaje: kolor odbić słońca `LightSpecularColor` × `Intensity` × zanik (czy stała `colSpecular` jest mnożona przez
-  `Intensity` – nieodczytane); współrzędne mapy połysku = współrzędne mapy koloru poza podłożami (Fix 1809 czyta je osobno);
+  Kolor odbić słońca `LightSpecularColor` × `Intensity` – odczytane (Fix 1814, 0x100e7c70). **[nasze]** połysk ziemi przytłumiony
+  (× 0,40, śnieg × 0,12), bo z krzywą obrazu portu dawał białe plamy. **[zgad]** zostaje: współrzędne mapy połysku = współrzędne mapy koloru poza podłożami (Fix 1809 czyta je osobno);
   materiał z `EnableSpecular` ze źródłem innym niż próbnik, stała, ich iloczyn albo warstwy podłoża – bez połysku.
   Rozmiar `bCGuid` w strumieniu (16 albo 20 B) rozpoznawany z pliku. Opcja „Połysk powierzchni” – nasza.
 - **[nasze]** Wygląd śniegu i przejść podłoży (Fix 1811, życzenie użytkownika – nie usuwać bez prośby): `snowLook`, `snowHeight`
   i postrzępiona granica w `shader/mesh.frag`; śnieg rozpoznawany po nazwie obrazu (`rules::snowPicture`). Wypukłości
   podłoży ×1,6 jak reszta świata w porcie (gra: 1).
+- **[nasze]** Gruby śnieg wokół bohatera i wydeptane ścieżki (Fix 1815–1816, życzenie użytkownika – nie usuwać bez prośby):
+  `src/snowfield.cpp`, `src/snow_ground.cpp`, bit 17 w `shader/mesh.vert`. Wszystkie liczby nasze: 16 cm ± 20%, zasięg 23 m, ścieżka
+  15 min, ogniska 95 cm, dach = coś ponad 250 cm nad ziemią. Gra ma tylko obrazek śniegu. Ścieżki nie trafiają do zapisu.
 - **[nasze]** Padający śnieg (Fix 1812–1813, życzenie użytkownika): daleki śnieg do 30 m, rozmiary płatków ± 45%, prószenie
   w Nordmarze między opadami gry.
 - ~~**[brak]** Z `WeatherStates.g3ws` nieużywane: chmury (grubość, kolor), Glow.~~ – Fix 1620: `CloudColor` i

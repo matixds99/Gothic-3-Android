@@ -12,6 +12,20 @@
 9. Ogień i światła nocą, dźwięki świata, kroki bohatera
 
 ## Historia
+- Fix 1816: wydeptany śnieg [nasze, życzenie użytkownika]: każdy krok ludzi, orków i stworzeń wciska grubą warstwę śniegu aż po ziemię
+  (kształt i wielkość stopy jak przy śladach z Fix 1658-1660), zostaje ścieżka (15 min, do 2400 miejsc). Ciała leżące na śniegu też go
+  wgniatają, przy ogniskach jest stopiony (95 cm), a wokół leżących przedmiotów i ziół zostaje dołek, żeby nie ginęły pod śniegiem.
+  Na cienkim i udeptanym śniegu zostają dotychczasowe ślady. Log: `snow (ours, Fix 1816): pressed down by …`.
+- Fix 1815: śnieg ma grubość [nasze, życzenie użytkownika: „dodaj ileś cm śniegu, aby było widać”]. Gra ma tylko obrazek śniegu na
+  ziemi. Wokół bohatera (do 23 m od kamery) leży teraz na nim osobna powierzchnia, 13-19 cm nad ziemią: tam, gdzie obrazek terenu to śnieg
+  (z wagą obu warstw z Fix 1809), z nierównym brzegiem przy trawie i skałach. Nie ma jej pod dachami, na niskich podłogach i skórach, w wodzie
+  i na stromych zboczach. Kolizja, pozycje postaci i zapis bez zmian: postacie stoją na ziemi, a śnieg sięga im po kostki. Kształt:
+  `src/snowfield.cpp` (test w `material_check`), świat: `src/snow_ground.cpp`. Log: `snow (ours, Fix 1815): … tiles …`.
+- Fix 1814: prześwietlone białe plamy na skałach i zaśnieżonych zboczach (po Fix 1810). Z `Engine.dll` odczytane, że gra liczy kolor
+  połysku jako SpecularColor × Intensity (`eCLightSet::UpdateIllumination` 0x100e7c70), więc dotychczasowe założenie było dobre. Wzór gry
+  dochodzi jednak do granicy na dużej części zbocza i krzywa obrazu robiła z tego białą plamę, dlatego połysk ziemi jest u nas
+  przytłumiony: × 0,40, na śniegu × 0,12 i dalej miękko ograniczony [nasze]. Biała plama na dole ekranu na tych samych zdjęciach to
+  ognik lecący tuż przed kamerą – bez zmian.
 - Fix 1813: **[nasze, życzenie użytkownika]** w Nordmarze drobny śnieg prószy też między opadami z gry: do 15% jej stanu „Snowy”, na przemian ok. 4 godziny gry z i bez, bez dźwięku i zmiany światła. Opady z gry (`Snowy(Nordmar)`, `Snowstorm(Nordmar)`) losują się jak dotąd. Nowe polecenie konsoli `weather` pokazuje pogodę krainy i jej stany, a `weather snowy` (`snowstorm`, `rainy`, `sunny`) włącza wybrany od razu.
 - Fix 1812: **[nasze, życzenie użytkownika]** padający śnieg sięga dalej i wygląda naturalniej. Gra sypie go tylko w kostce ± 10 m wokół kamery; port dodaje rzadszy śnieg do 30 m, który na brzegu zanika, a płatki mają różne rozmiary (± 45%). Prędkość, kołysanie, obraz płatka i liczba bliskich płatków są z plików gry. Deszcz bez zmian. Log: `weather: precipitation starts: … far snow … (ours, Fix 1812)`.
 - Fix 1811: **[nasze, życzenie użytkownika]** śnieg na ziemi nie jest białą plamą: zaspy i zmarszczki od wiatru, błękitny cień, miękkie światło na krawędzi cienia i iskrzące kryształki w słońcu. Granica śniegu i trawy (także piasku, żwiru, skał) jest postrzępiona według rysunku obu tekstur zamiast prostego przejścia, a śnieg ma na brzegu grubość. Obrazy, skale i wagi są z plików gry.

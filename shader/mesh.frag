@@ -432,7 +432,11 @@ void main() {
     vec3  sc = layerGloss(spec.gloss1, map1, colour1);
     if(spec.lay.x > 1.5)
       sc = mix(sc, layerGloss(spec.gloss2, map2, colour2), gw);
-    color += sc * scene.sunSpec.rgb * (phongSpecular(sunDir, reflect(-e, n), nl, ne, spec.layUv2.z) * lit * (1.0 - farK));
+    // (Fix 1814, ours) the game's term as it is stood at its limit (1) over a third of a slope and the curve of the picture made
+    // blank white patches of the snow and the rocks: held back, most in the snow, which has its own crystals
+    vec3  gl = sc * scene.sunSpec.rgb * (phongSpecular(sunDir, reflect(-e, n), nl, ne, spec.layUv2.z) * lit * (1.0 - farK));
+    gl *= mix(0.40, 0.12, snow);
+    color += gl / (1.0 + 1.5 * max(gl.r, max(gl.g, gl.b)));
     }
   if(snow > 0.01)
     color = snowLook(color, n, nl, lit, snow, camDist, drift);

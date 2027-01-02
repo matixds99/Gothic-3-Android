@@ -1,3 +1,5 @@
+#include "snowfield.h"
+#include <cmath>
 #include "g3/assets.h"
 #include "g3/actor.h"
 #include "g3/mesh.h"
@@ -239,6 +241,54 @@ bool groundRead() {
   }
 }
 
+// (Fix 1815-1816) the thick snow: its height, where it ends, a foot in it, the seam of two tiles
+static bool snowRead() {
+  auto tile = [](int ix, auto&& column) {
+    snow::TileShape t;
+    t.ix = ix;
+    for(int z=0; z<t.side(); ++z)
+      for(int x=0; x<t.side(); ++x) {
+        snow::Column c;
+        c.has = c.open = true; c.weight = 1.f;
+        column(t.x0()+float(x-t.border)*t.cell,c);
+        t.cols.push_back(c);
+        }
+    return t;
+    };
+  std::vector<g3::Vertex> v, w;
+  std::vector<uint32_t>   i, j;
+  auto bad = [](const char* what, float h) { std::fprintf(stderr,"thick snow: %s (%f)\n",what,double(h)); return false; };
+  constexpr int N = snow::kCells+1, M = snow::kCells/2;
+  auto flat = [](float, snow::Column&) {};
+  // everywhere some 16 cm, all of its cells drawn
+  if(!snow::build(tile(0,flat),{},v,i) || i.size()!=size_t(snow::kCells*snow::kCells*6)) return bad("no flat field",float(i.size()));
+  for(auto& p:v) if(p.pos[1]<snow::kDepth*0.79f || p.pos[1]>snow::kDepth*1.21f) return bad("the height",p.pos[1]);
+  // a boot in the middle: nearly to the ground, the normal longer there, untouched farther off
+  snow::Press foot;
+  foot.x = foot.z = snow::kFine*float(M);
+  if(!snow::build(tile(0,flat),{foot},w,j)) return bad("no field with a foot",0);
+  const size_t mid = size_t(M*N+M);
+  const auto& n = w[mid].nrm;
+  if(w[mid].pos[1]>3.f || n[0]*n[0]+n[1]*n[1]+n[2]*n[2]<3.5f) return bad("the foot",w[mid].pos[1]);
+  if(w[0].pos[1]!=v[0].pos[1]) return bad("the corner moved by a foot",w[0].pos[1]);
+  // no snow under a roof from x = 80 on: under the ground there, lower and lower before it, nothing of it in the next tile
+  auto roof = [](float x, snow::Column& c) { c.open = x<80.f; };
+  if(!snow::build(tile(0,roof),{},v,i)) return bad("no field beside a roof",0);
+  const float a = v[size_t(M*N+4)].pos[1], b = v[size_t(M*N+M-3)].pos[1], c = v[size_t(M*N+M+1)].pos[1];
+  if(!(a>12.f && b<a && b>0.f && c<0.f)) return bad("the end at a roof",b);
+  if(snow::build(tile(1,roof),{},v,i)) return bad("snow under the roof",0);
+  // the same at the seam of two tiles, with an end of the snow close to it
+  auto near = [](float x, snow::Column& c) { c.open = x<175.f; };
+  if(!snow::build(tile(0,near),{},v,i) || !snow::build(tile(1,near),{},w,j)) return bad("no tiles at the seam",0);
+  for(int z=0; z<N; ++z)
+    if(std::fabs(v[size_t(z*N+N-1)].pos[1]-w[size_t(z*N)].pos[1])>0.001f) return bad("a step at the seam",w[size_t(z*N)].pos[1]);
+  // none on a steep slope, no curtain over a step of the ground
+  if(snow::build(tile(0,[](float, snow::Column& q) { q.n[0] = 0.85f; q.n[1] = 0.52f; }),{},v,i)) return bad("snow on a steep slope",0);
+  if(!snow::build(tile(0,[](float x, snow::Column& q) { q.y = x<81.f ? 0.f : 300.f; }),{},v,i) ||
+     i.size()!=size_t(snow::kCells*(snow::kCells-1)*6)) return bad("a curtain over a step",float(i.size()));
+  return true;
+  }
+
 int main() {
   if(!groundRead()) return 1;
   if(!skinRead(2) || !skinRead(0)) return 1;      // (Fix 1758, 1759)
@@ -337,5 +387,6 @@ int main() {
      !meshRead("mesh with an unknown header",meshFile(0x22,0x1d,{},true)) ||
      // (Fix 1703) the object header 0x51 with a GUID (the magic barrier, the gallows), read without a search
      !meshRead("mesh of the object header 0x51",meshFile(0x23,0x1e,{},false,0x51),true)) return 1;
+  if(!snowRead()) return 1;
   return 0;
   }

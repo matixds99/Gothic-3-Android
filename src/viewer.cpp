@@ -659,8 +659,8 @@ Viewer::Light Viewer::lighting() const {
       const float ld = w.lightDiffuse[i]*sunI;
       L.sunColor[i]  = ld*E;
       // (Fix 1159) eCWeatherAdmin::Process (0x1028d070): the light's SpecularColor = LightSpecularColor of the state, as
-      // it is (its Intensity = LightIntensity x E apart). Whether the shader constant colSpecular is x Intensity is
-      // not read: taken like the diffuse colour (a guess)
+      // it is (its Intensity = LightIntensity x E apart). (Fix 1814) The record of the shader: colSpecular = SpecularColor x
+      // Intensity, as the diffuse colour (eCLightSet::UpdateIllumination 0x100e7c70: both scaled by +0x44)
       L.sunSpec[i]   = w.lightSpecular[i]*sunI*E;
       L.ambient[i]   = w.ambientGeneral[i]*w.ambientIntensity*k;
       L.backLight[i] = (w.ambientBackLight[i]*A + ld*(1.f-E)*(1.f-A))*w.ambientIntensity*k;

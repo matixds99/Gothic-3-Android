@@ -5106,6 +5106,7 @@ const SpecMat* World::specularOf(const std::string& key, const g3::MaterialInfo&
     sm->ubo      = device.ubo(u);
     sm->uboPlain = device.ubo(plain);
     sm->graph = true; sm->gloss = glossy;
+    sm->layers = g.layers; sm->snow[0] = u.lay[2]; sm->snow[1] = u.lay[3];
     ++specStats["on: layers of the ground (Fix 1809)"];
     if(onLog && groundLogged<60) {
       ++groundLogged;
@@ -9563,6 +9564,7 @@ void World::updateNpcs(const Float3& hero, float dt, uint8_t frame) {
   if(dt>0 && particles.emitterCount()>0)
     particles.update(dt,[this](float x, float z, float from, float& y) { return groundHeight(x,z,from,y); });
   updatePrints(dt);                                  // (Fix 1658)
+  updateSnow(dt);                                    // (Fix 1815)
   updateDecals(dt);                                  // (Fix 1633)
   ardeaExitsUpdate(hero,dt);                         // (Fix 1754)
   int built = 0;
@@ -10691,6 +10693,7 @@ std::unique_ptr<World::ColBuild> World::collisionSnapshot(const Float3& p, float
       if(kept.count(in.mesh)) {
         s.pos = &in.mesh->cpuPos; s.solid = &in.mesh->solidIdx; s.masked = &in.mesh->maskedIdx; s.water = &in.mesh->waterIdx;
         s.sand = &in.mesh->sandIdx;
+        s.snow = in.mesh->snowV.empty() ? nullptr : &in.mesh->snowV;
         } else {
         const ColMeshCopy* cp = nullptr;
         if(auto it = copied.find(in.mesh); it!=copied.end()) cp = it->second;
@@ -10797,6 +10800,18 @@ void World::collisionFill(ColBuild& b) {
             for(auto& r:*s.sand) if(i>=r.from && i<r.to) { sand = r.kind; break; }
           if(sand==0) sand = s.material==20 ? 1 : s.material==11 ? 2 : 0;       // (Fix 1659) eEShapeMaterial Sand, Snow
           col.sand.push_back(sand);
+          if(list==0 && s.snow!=nullptr && s.snow->size()==world.size()) {       // (Fix 1815)
+            std::array<SnowVert,3> r{(*s.snow)[idx[i]],(*s.snow)[idx[i+1]],(*s.snow)[idx[i+2]]};
+            if(r[0].weight+r[1].weight+r[2].weight>0) {
+              for(auto& v:r) {
+                const Float3 d = normalize(s.model.transformPoint(Float3{float(v.n[0]),float(v.n[1]),float(v.n[2])})-s.model.transformPoint(Float3{0,0,0}));
+                v.n[0] = int8_t(d.x*127.f); v.n[1] = int8_t(d.y*127.f); v.n[2] = int8_t(d.z*127.f);
+                }
+              col.snowRec.resize(size_t(t)+1,0);
+              col.snowTris.push_back(r);
+              col.snowRec[t] = uint32_t(col.snowTris.size());
+              }
+            }
           col.dmg.push_back(s.envDamage);
           col.triBox.push_back({mnx,mxx,mnz,mxz});
           }
@@ -10806,6 +10821,7 @@ void World::collisionFill(ColBuild& b) {
         }
       }
     }
+  if(!col.snowRec.empty()) col.snowRec.resize(col.tris.size()/3,0);
   col.valid = true;
   }
 
@@ -12678,6 +12694,32 @@ const World::GpuMesh* World::mesh(const std::string& name) {
         for(size_t i=0; i<vbo.size(); ++i)
           gm->cpuPos[i] = Float3{vbo[i].pos[0],vbo[i].pos[1],vbo[i].pos[2]};
         }
+      // (Fix 1815) the ground with snow: what the thick snow over it takes from it (as mesh.frag mixes the two layers)
+      if(landscape && gm->cpuPos.size()==vbo.size()) {
+        size_t at = 0;
+        for(size_t p=0; p<gm->parts.size() && p<gm->subVerts.size(); at+=gm->subVerts[p], ++p) {
+          const auto& part = gm->parts[p];
+          if(part.water || part.spec==nullptr || (part.spec->snow[0]<=0.f && part.spec->snow[1]<=0.f)) continue;
+          if(gm->snowV.empty()) gm->snowV.resize(vbo.size());
+          const bool two = part.spec->layers>1;
+          for(size_t i=at; i<at+gm->subVerts[p]; ++i) {
+            auto& s = gm->snowV[i];
+            const auto& v = vbo[i];
+            const float t = std::clamp((v.blend-0.24f)/0.52f,0.f,1.f), w = two ? t*t*(3.f-2.f*t) : 0.f;
+            const Float3 n = normalize(Float3{v.nrm[0],v.nrm[1],v.nrm[2]});
+            s.n[0] = int8_t(n.x*127.f); s.n[1] = int8_t(n.y*127.f); s.n[2] = int8_t(n.z*127.f);
+            s.weight = uint8_t(std::clamp(part.spec->snow[0]*(1.f-w)+part.spec->snow[1]*w,0.f,1.f)*255.f+0.5f);
+            s.ao = uint8_t(std::clamp(v.ao,0.f,1.f)*255.f+0.5f);
+            s.uv[0] = v.uv[0]; s.uv[1] = v.uv[1];
+            }
+          // the picture of the thick snow: a ground of snow alone, until one is met the first layer of a mixed one
+          if(part.spec->snow[0]>=1.f && !snowLookPure && (!two || snowLook.spec==nullptr)) {
+            snowLook = part;
+            snowLookPure = !two;
+            if(onLog) onLog("snow (ours, Fix 1815): the look of the thick snow from " + m.subMeshes[p].material + (two ? " (its first layer)" : "") + ", a picture x" + std::to_string(part.uvScale));
+            }
+          }
+        }
       // (Fix 1339) the torches modelled into the buildings (the parts of material g3_architecture_prop_torch*: no entity,
       // no gCEffect_PS of their own): each torch a group of touching triangles; its tip (the top of the group) where the
       // flame of eff_item_torch_01 burns at night (World::addEntityExtras)
@@ -14451,7 +14493,7 @@ void World::draw(Encoder<CommandBuffer>& enc, const RenderPipeline& pso, const R
     // (Fix 1245) bits 1..16: the point lights that reach it (lightMaskOf), as its eCLightSet in the game
     {
       const uint32_t lm = lightMaskOf(in.center,in.radius);
-      push.model[7] = (in.maxDist>0.f && vegRange>0.f ? 1.f : 0.f) + 2.f*float(lm);
+      push.model[7] = (in.maxDist>0.f && vegRange>0.f ? 1.f : 0.f) + 2.f*float(lm) + (in.thickSnow ? 131072.f : 0.f);      // (Fix 1815) bit 17
       if(solidStep!=2) { ++lightMaskedObjects; lightMaskedBits += uint64_t(__builtin_popcount(lm)); }
     }
     if(in.mesh->skinBones!=nullptr) {      // (Fix 1063) skinned on the graphics card (the skin pipeline is set)
@@ -14787,6 +14829,13 @@ void World::draw(Encoder<CommandBuffer>& enc, const RenderPipeline& pso, const R
       if(Instance tc; heroTorchInstance(tc))   // (Fix 1453)
         drawList({tc},false);
       }
+    // (Fix 1815) the thick snow before the ground it covers
+    if(!waterPass && step!=2)
+      for(const GpuMesh* gm:snowDraw) {
+        Instance t;
+        t.mesh = gm; t.model = Mat4(); t.center = gm->center; t.radius = gm->radius; t.thickSnow = true;
+        if(seen(t.center,t.radius)) drawOne(t,false);
+        }
     drawCells(waterPass ? waterPso : basePso);
     drawList(horizon,true);
     if(waterPass && barrierInView(planes,camPos,drawDistance)) {      // (Fix 1704) after the water
