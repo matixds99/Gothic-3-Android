@@ -14,7 +14,7 @@
 ## Historia
 - Fix 1819: ulepszona ziemia i skały [nasze, życzenie użytkownika]: naturalne podłoża i skały są kładzione w dwóch przesuniętych miejscach
   naraz, więc nie widać powtarzającego się kafla, a pod nogami (do 15 m) dochodzi drobne ziarno z tej samej tekstury i jej mapy
-  wypukłości. Mury i kora bez zmian, bruk i ścieżki tylko z ziarnem. Ustawienie „Ziemia i skały” w grafice: „jak w grze” albo
+  wypukłości. Mury, bruk miast i kora bez zmian, leśne ścieżki i luźne kamienie tylko z ziarnem. Ustawienie „Ziemia i skały” w grafice: „jak w grze” albo
   „ulepszone” (domyślnie ulepszone, w profilu „niska” jak w grze); działa od razu i jest osobnym krokiem w teście wydajności.
 - Fix 1818: druga mapa wypukłości podłoża (`eCColorSrcBlend` dwóch map według stałej), np. gór Nordmaru: gra miesza dwie po połowie,
   port brał tylko pierwszą.
