@@ -49,6 +49,7 @@ void World::resolvePlaces(const std::string& city) {
     }
   std::sort(guids.begin(),guids.end());
   guids.erase(std::unique(guids.begin(),guids.end()),guids.end());
+  std::erase_if(guids,nullGuid);
   std::unordered_map<std::string,g3::GuidEntity> found;
   size_t seats0 = seats.size();
   const size_t ipoints0 = ipoints.size();
@@ -65,7 +66,7 @@ void World::resolvePlaces(const std::string& city) {
     if((!node && !dyn) || f.find("navzone")!=std::string::npos) continue;
     if(dyn && (f.find("_lights_")!=std::string::npos || f.find("_vfx")!=std::string::npos || f.find("levelmesh")!=std::string::npos)) continue;
     const auto data = vfs.read(f);
-    for(auto& [g,e]:g3::findEntities(data,guids))
+    for(auto& [g,e]:g3::findOwnEntities(data,guids))
       if(found.emplace(g,e).second && dyn) ++dynFound;
     // the places to sit of the town (for those standing about: World::idleLife)
     for(auto& e:g3::findUsables(data,{83,84,88,89,90})) {
@@ -121,7 +122,7 @@ void World::resolvePlaces(const std::string& city) {
     for(auto& g:guids) if(!found.count(g)) rest.push_back(g);
     for(auto& f:vfs.find("sysdyn_")) {
       if(!f.ends_with(".lrentdat")) continue;
-      for(auto& [g,e]:g3::findEntities(vfs.read(f),rest))
+      for(auto& [g,e]:g3::findOwnEntities(vfs.read(f),rest))
         if(found.emplace(g,e).second) ++dynFound;
       }
     }
@@ -216,7 +217,11 @@ void World::resolvePlaces(const std::string& city) {
     for(size_t i=z0; i<ownerZones.size(); ++i)
       if(ownerZones[i].owner.empty() && std::find(want.begin(),want.end(),ownerZones[i].ownerGuid)==want.end())
         want.push_back(ownerZones[i].ownerGuid);
+    // (Fix 1787) the owner of a town's zones is the town itself (gCEnclave_PS, the same ID as gCNPC_PS Enclave of its people), an entity
+    // of the story's sysdyn. Before, the first one of its people who only names that ID (Varek, Orc_Warrior_01) was taken for it: no
+    // PSEnclave, so GetZoneAttitudeToPlayer (0x1000f410) gave 1 in every house of every town and nobody minded the hero
     std::map<std::string,std::string> names;
+    for(auto& g:want) if(auto t = enclaveByGuid_.find(g); t!=enclaveByGuid_.end()) names[g] = t->second;
     // pass 0: its people, 1: its other entities, 2: the dynamic entities of the story (sysdyn)
     for(int pass=0; pass<3 && names.size()<want.size(); ++pass)
       for(auto& f:vfs.find(pass==2 ? std::string("sysdyn_") : "_"+city+"_")) {
@@ -224,7 +229,7 @@ void World::resolvePlaces(const std::string& city) {
         std::vector<std::string> rest;
         for(auto& g:want) if(!names.count(g)) rest.push_back(g);
         if(rest.empty()) break;
-        for(auto& [g,e]:g3::findEntities(vfs.read(f),rest)) names[g] = e.name;
+        for(auto& [g,e]:g3::findOwnEntities(vfs.read(f),rest)) names[g] = e.name;
         }
     size_t named = 0, people = 0;
     std::map<int,int> bySecurity, byType;
@@ -247,6 +252,18 @@ void World::resolvePlaces(const std::string& city) {
       for(auto& [k,v]:bySecurity) sec += " " + std::to_string(k) + ":" + std::to_string(v);
       sec += ", Type";
       for(auto& [k,v]:byType) sec += " " + std::to_string(k) + ":" + std::to_string(v);
+      // (Fix 1787) one line for each town: what the fame is asked for in it
+      float own = 0; int l2in = 0, l3in = 0, l2out = 0, l3out = 0;
+      for(size_t i=z0; i<ownerZones.size(); ++i) {
+        const auto& z = ownerZones[i];
+        if(z.security==2) ++(z.type==0 ? l2out : l2in);
+        if(z.security==3) ++(z.type==0 ? l3out : l3in);
+        if(z.type==0 && z.security>=2) own = std::max(own,z.area);
+        }
+      onLog("town zones: " + city + ": " + (townHasOwnZone(city) ? "a guarded zone of its own, " + std::to_string(int(own/10000.f)) + " m2" :
+            l2in+l3in+l2out+l3out>0 ? std::string("only houses and yards guarded") : std::string("nothing guarded (no fame asked for)")) +
+            "; SecurityLevel 2 (fame of the town): " + std::to_string(l2in) + " rooms, " + std::to_string(l2out) + " outdoor; 3 (fame of its side): " +
+            std::to_string(l3in) + " rooms, " + std::to_string(l3out) + " outdoor (Fix 1787)");
       std::string ex;
       for(size_t i=z0; i<ownerZones.size() && i<z0+6; ++i) ex += " " + (ownerZones[i].owner.empty() ? "?" + ownerZones[i].ownerGuid.substr(0,8) : ownerZones[i].owner);
       onLog("owned rooms of " + city + " (gCAIZone_PS, GetIndoorOwnerZone): " + std::to_string(ownerZones.size()-z0) +
@@ -256,10 +273,11 @@ void World::resolvePlaces(const std::string& city) {
   size_t placed = 0;
   for(auto* n:who) {
     for(int k=0; k<3; ++k) {
-      // the point of its routine (RoutineNames: the same index), else the first one found as before
+      // the point of its routine (RoutineNames: the same index), without a routine the first one found. (Fix 1784) not that of
+      // another routine when its own exists nowhere: the game takes the working point then (Script_Game.dll 0x10008600)
       std::vector<std::string> order;
       if(n->routine>=0 && size_t(n->routine)<n->e.points[k].size()) order.push_back(n->e.points[k][size_t(n->routine)]);
-      for(auto& g:n->e.points[k]) order.push_back(g);
+      else for(auto& g:n->e.points[k]) order.push_back(g);
       for(auto& g:order) {
         auto it = found.find(g);
         if(it==found.end()) continue;
@@ -288,7 +306,7 @@ void World::resolvePlaces(const std::string& city) {
     }
   size_t walkers = 0;
   for(auto* n:who)
-    if(int(n->place[0].ok)+int(n->place[1].ok)+int(n->place[2].ok)>=2) ++walkers;
+    if(routinePoints(*n)>=2) ++walkers;
   if(onLog)
     onLog("places of " + city + ": " + std::to_string(found.size()) + " of " + std::to_string(guids.size()) +
           " found, " + std::to_string(placed) + " given to " + std::to_string(who.size()) + " people, " +
@@ -431,7 +449,7 @@ void World::planDay(Npc& n, float dt, bool near) {
   const bool raidFriend = n.ally && n.e.kind.empty() && n.town.empty() && raidGoesOn();
   if(n.dayHeld && !raidFriend) n.phase = -1;
   n.dayHeld = raidFriend;
-  const int points = raidFriend ? 0 : int(n.place[0].ok)+int(n.place[1].ok)+int(n.place[2].ok);
+  const int points = raidFriend ? 0 : routinePoints(n);
   // Fix 912: such an orc has no plan of the day, but it still walks when something sent it somewhere (walk 1: back
   // to its home after a fight, World::routineAfterFight)
   const bool noPlan = n.e.kind=="orc" && points<2;
@@ -454,7 +472,11 @@ void World::planDay(Npc& n, float dt, bool near) {
     for(int k=0; k<3; ++k) {
       const auto& p = n.place[k];
       t += std::string(k==0 ? " " : "; ") + part[k] + " ";
-      if(!p.ok) { t += "none (" + std::to_string(n.e.points[k].size()) + " in the file)"; continue; }
+      if(!p.ok) {
+        const size_t ri = size_t(std::max(n.routine,0));
+        t += ri>=n.e.points[k].size() || nullGuid(n.e.points[k][ri]) ? "none" : "nowhere in the world files (" + n.e.points[k][ri].substr(0,8) + ", Fix 1784)";
+        continue;
+        }
       const char* act = nullptr;
       std::string sub;
       const std::string state = routineTask(n.e.kind,p.use,sub,act);
@@ -1019,7 +1041,7 @@ bool World::setRoutine(size_t i, const std::string& name, std::string& why, bool
     if(size_t(idx)<n.e.points[k].size()) {
       // one place may serve for work, rest and sleep (Braga_Diego): each GUID once, or the search never ends
       const auto& g = n.e.points[k][size_t(idx)];
-      if(std::find(guids.begin(),guids.end(),g)==guids.end()) guids.push_back(g);
+      if(!nullGuid(g) && std::find(guids.begin(),guids.end(),g)==guids.end()) guids.push_back(g);
       }
   std::vector<std::string> towns;
   {
@@ -1048,7 +1070,7 @@ bool World::setRoutine(size_t i, const std::string& name, std::string& why, bool
       const bool node = f.ends_with("_shyb.node"), dyn = f.ends_with(".lrentdat");
       if((!node && !dyn) || f.find("navzone")!=std::string::npos) continue;
       if(node) any = true;
-      for(auto& [g,e]:g3::findEntities(vfs.read(f),guids))
+      for(auto& [g,e]:g3::findOwnEntities(vfs.read(f),guids))
         if(found.emplace(g,e).second && dyn && onLog) onLog("routine: point " + e.name + " of " + n.e.name + " in " + f + " at " + std::to_string(int(e.m[12])) + "," + std::to_string(int(e.m[13])) + "," + std::to_string(int(e.m[14])));
       }
     if(any && !placesDone.count(t)) resolvePlaces(t);
@@ -1061,7 +1083,7 @@ bool World::setRoutine(size_t i, const std::string& name, std::string& why, bool
       if(!f.ends_with(".lrentdat")) continue;
       std::vector<std::string> rest;
       for(auto& g:guids) if(!found.count(g)) rest.push_back(g);
-      for(auto& [g,e]:g3::findEntities(vfs.read(f),rest))
+      for(auto& [g,e]:g3::findOwnEntities(vfs.read(f),rest))
         if(found.emplace(g,e).second && onLog) onLog("routine: point " + e.name + " of " + n.e.name + " in " + f + " at " + std::to_string(int(e.m[12])) + "," + std::to_string(int(e.m[13])) + "," + std::to_string(int(e.m[14])));
       if(found.size()>=guids.size()) break;
       }
@@ -1072,7 +1094,7 @@ bool World::setRoutine(size_t i, const std::string& name, std::string& why, bool
     for(auto& g:guids) if(!found.count(g)) rest.push_back(g);
     for(auto& f:vfs.find("_shyb.node")) {
       if(f.find("navzone")!=std::string::npos || f.find("_nav")!=std::string::npos) continue;
-      for(auto& [g,e]:g3::findEntities(vfs.read(f),rest)) {
+      for(auto& [g,e]:g3::findOwnEntities(vfs.read(f),rest)) {
         if(found.emplace(g,e).second && onLog) onLog("routine: point " + e.name + " of " + n.e.name + " in " + f + " at " + std::to_string(int(e.m[12])) + "," + std::to_string(int(e.m[13])) + "," + std::to_string(int(e.m[14])));
         }
       if(found.size()>=guids.size()) break;
@@ -1088,7 +1110,7 @@ bool World::setRoutine(size_t i, const std::string& name, std::string& why, bool
         for(const char* w:{"_lights_","_vfx","levelmesh","_border_","_map","maps"}) if(f.find(w)!=std::string::npos) skip = true;
         if(skip) continue;
         ++dynFiles;
-        for(auto& [g,e]:g3::findEntities(vfs.read(f),rest))
+        for(auto& [g,e]:g3::findOwnEntities(vfs.read(f),rest))
           if(found.emplace(g,e).second && onLog) onLog("routine: point " + e.name + " of " + n.e.name + " in " + f + " at " + std::to_string(int(e.m[12])) + "," + std::to_string(int(e.m[13])) + "," + std::to_string(int(e.m[14])));
         if(found.size()>=guids.size()) break;
         }

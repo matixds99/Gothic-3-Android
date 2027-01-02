@@ -3664,8 +3664,10 @@ void World::fightUpdate(float dt, Float3& heroPos, float& heroYaw, HeroFight& hf
       // (Fix 1610) the foe a perception gave (AssessTarget): its AttackReason is the one of that foe
       if(n.spellFoe>=0 && n.foeReason!=0x11 && n.foeReason>0) b.attackReason = n.foeReason;
       b.gatePursuit = n.hostile && gateFightLethal && gateFightLethal(s.npc);
-      // (Fix 1450) [nasze] also the hero 5 m or more outside the owned zones (the town's intruder of the port lasts to its gate)
-      b.intruderGone = b.attackReason==11 && cs.target(s.id)==F.hero && (!heroTownIntruder || heroOutsideOwnedZones(2)>=500.f);
+      // (Fix 1450) [nasze] the hero 5 m or more outside the owned zones (the town's intruder of the port lasts to its gate).
+      // (Fix 1786) no intruder of a town: the zone he stands in, as OnAttack asks (before always "gone": whoever drove him out of a
+      // house gave up the fight at once, with the hero still in it)
+      b.intruderGone = b.attackReason==11 && cs.target(s.id)==F.hero && (heroTownIntruder ? heroOutsideOwnedZones(2)>=500.f : heroSecuredZone(2)<0);
       b.canFinishDownedTarget = g3::rules::confirmedFinishingAttackReason(b.attackReason);
       b.chaseLimit = g3::rules::chaseGiveUp(std::max(0,n.species),heroSprinting && cs.target(s.id)==F.hero,aiModeCP);
       b.foeSwimming = heroSwimming && cs.target(s.id)==F.hero;

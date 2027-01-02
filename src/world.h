@@ -369,6 +369,7 @@ class World {
     const std::vector<g3::SkillTemplate>& skillListAll() const { loadSkills(true); return skillTemplates; }
     // where an entity of that name stands (FP_Reddock: the destination of a guide), looked for in the files of a town
     bool           entityPos(const std::string& name, const std::string& town, Float3& out) const;
+    bool           entityZone(const std::string& name, std::vector<Float3>& poly, g3::rules::ZoneBand& band, std::string& from) const;   // after entityPos
     // the name of a template (its .tple file without the folder part) by its GUID: first among the files whose name
     // has the hint in it, then among all; empty when not found
     std::string    templateNameByGuid(const std::string& guid, const std::string& hint) const;
@@ -384,6 +385,9 @@ class World {
     mutable std::unordered_map<std::string,std::string> tmplNameGuid;   // the choice made (GUID -> file)
     std::string    templateFileOf(const std::string& guid, std::string* why = nullptr) const;
     mutable std::unordered_map<std::string,std::pair<bool,Float3>> entityPosCache;
+    mutable std::unordered_map<std::string,std::vector<g3::NavShape>> entityShapes;  // (Fix 1785) the zones in those files
+    void           arenaReport();
+    mutable std::unordered_map<std::string,std::string>            entityPosFile;    // (Fix 1785) the file each was found in
     static bool                                                    isHeroEntity(const std::string& name);   // (Fix 1691)
     std::set<std::string>                                          heroNearLogged;
     mutable std::vector<g3::SkillTemplate>                         skillTemplates;
@@ -540,6 +544,8 @@ class World {
     bool           heroSleeping = false;      // the hero in a bed (UseType 74 / 75): ZS_ObserveSuspect watches that
     // the owned room the hero stands in with an owner and a security level of at least min (-1: none)
     long           heroSecuredZone(int min) const;
+    bool           townHasOwnZone(const std::string& city) const;         // (Fix 1786) a guarded zone heroTownZone can find
+    bool           heroInSecuredZoneOf(const std::string& town) const;    // (Fix 1786) in an owned zone of SecurityLevel 2+ of that town
     float          heroOutsideOwnedZones(int min) const;   // (Fix 1450) cm outside the owned zones (0 inside)
     std::string    heroTownZone(long* zone = nullptr) const;     // Fix 917: the city whose own (outdoor) zone the hero stands in (zone: its index)
     // (Fix 1414) whether the town has an AI zone the intruder rule can hold for: GetZoneAttitudeToPlayer (Script_Game.dll
@@ -622,13 +628,6 @@ class World {
       if(i>=npcs.size() || !npcs[i].hostile || npcs[i].giveUpT>0.f) return false;
       npcs[i].heroCall = kHeroCall;
       return true;
-      }
-    void           npcPursueGateIntruder(size_t i) {
-      npcAttackHero(i);
-      auto& n = npcs[i]; // caller has checked that this defender is alive and on its feet
-      leaveSeat(n);
-      n.zone = 0; n.chatWith = -1; n.action = 0; n.path.clear();
-      n.giveUpT = 0.f; n.giveUpFoe = combat::kNone;
       }
     // The fight (src/combat, Fix 403): what the viewer gives of the hero each frame and gets back (hp, stamina)
     bool heroWeaponPoisoned = false;   // from HeroFight: the blows of the hero poison (AssessHit -> CanBePoisoned)
@@ -3512,6 +3511,7 @@ class World {
     // the points of the routines of the creatures (gCNavigation_PS of their world file), read once behind the
     // loading screen (World::warmUp): the towns' resolvePlaces looked up only the people of the towns
     void                              readCreaturePlaces();
+    int                               routinePoints(const Npc& n) const;   // (Fix 1784) the points of its routine the game counts (0: none found)
     int                               placesFromKnown(Npc& n);   // (Fix 1783) place[] of its routine from pointsKnown
     void                              controlledReturnHome(Npc& n, const char* where);
     // the parties of the people of the world file (PartyLeaderEntity -> Npc::leader), and their states

@@ -3910,6 +3910,52 @@ bool World::entityPos(const std::string& name, const std::string& town, Float3& 
   return ok;
   }
 
+// (Fix 1787) the arenas of all towns (the DestinationEntity of the quests of the types 5 and 12) with the zone the port will use, in
+// one log: what each fight of an arena will take for "left the arena"
+void World::arenaReport() {
+  if(!onLog) return;
+  std::map<std::string,std::string> by;                // the arena -> its quests
+  for(auto& q:talks.questNames())
+    if(const auto* d = talks.quest(q); d!=nullptr && (d->type==5 || d->type==12) && !d->destination.empty())
+      by[d->destination] += (by[d->destination].empty() ? "" : " ") + q;
+  onLog("arenas: " + std::to_string(by.size()) + " of the arena quests (Fix 1787)");
+  for(auto& [a,quests]:by) {
+    std::string l = "arenas: " + a + ": ";
+    if(const long z = navZoneNamed(a); z>=0) l += "a zone of the navigation files";
+    else if(!entityPosCache.count(g3::lowerName(a)))  l += "not in sysdyn, looked for in the world files when a fight begins";
+    else {
+      std::vector<Float3> poly; g3::rules::ZoneBand band; std::string from;
+      const auto& at = entityPosCache[g3::lowerName(a)].second;
+      const bool own = entityZone(a,poly,band,from);
+      float area = 0;
+      for(size_t k=0; k<poly.size(); ++k) { const auto& p = poly[k]; const auto& q = poly[(k+1)%poly.size()]; area += p.x*q.z-q.x*p.z; }
+      l += own ? "its own zone, " + std::to_string(poly.size()) + " points, " + std::to_string(int(std::fabs(area)/20000.f)) + " m2" : std::string("NO ZONE OF ITS OWN");
+      l += " at " + std::to_string(int(at.x)) + "," + std::to_string(int(at.y)) + "," + std::to_string(int(at.z)) + " in " + from;
+      }
+    onLog(l + "; quests " + quests);
+    }
+  }
+
+// (Fix 1785) The zone of an entity of the world that is a zone itself: an arena (gCNavZone_PS and gCArena_PS) lies among the dynamic
+// entities of the story, not in the navigation files loadRoads reads. Its own Point polygon, from the file entityPos found it in
+bool World::entityZone(const std::string& name, std::vector<Float3>& poly, g3::rules::ZoneBand& band, std::string& from) const {
+  const std::string lo = g3::lowerName(name);
+  const auto f = entityPosFile.find(lo);
+  if(f==entityPosFile.end()) { from = "its file not known"; return false; }
+  from = f->second;
+  // (each file read once: the arenas of all towns lie in the same one)
+  auto shapes = entityShapes.find(f->second);
+  if(shapes==entityShapes.end()) shapes = entityShapes.emplace(f->second,g3::loadNavigation(vfs.read(f->second),true)).first;
+  for(auto& sh:shapes->second) {
+    if(sh.path || sh.pts.size()<3 || g3::lowerName(sh.name)!=lo) continue;
+    poly.clear();
+    for(auto& p:sh.pts) poly.push_back(Float3{p[0],p[1],p[2]});
+    band = g3::rules::zoneBand(sh,400.f);
+    return true;
+    }
+  return false;
+  }
+
 bool World::isHeroEntity(const std::string& name) { return g3::lowerName(name)=="pc_hero"; }
 
 void World::findTalkObjects() {
@@ -3945,7 +3991,7 @@ void World::findTalkObjects() {
       const std::string lo = g3::lowerName(e.name);
       if(!found.insert(lo).second) continue;
       const Float3 at{e.m[12],e.m[13],e.m[14]};
-      if(places.count(lo)) { entityPosCache[lo] = {true,at}; ++placesFound; }
+      if(places.count(lo)) { entityPosCache[lo] = {true,at}; entityPosFile[lo] = f; ++placesFound; }
       if(owners.count(lo)) talkObjects.push_back({e.name,at});
       }
     }
@@ -3971,6 +4017,7 @@ bool World::entityPosFind(const std::string& name, const std::string& town, Floa
     auto found = g3::findNamed(vfs.read(f),name);
     if(found.empty()) continue;
     out = Float3{found[0].m[12],found[0].m[13],found[0].m[14]};
+    entityPosFile[g3::lowerName(name)] = f;
     if(onLog) onLog("entity " + name + " at " + std::to_string(int(out.x)) + "," + std::to_string(int(out.y)) + "," +
                     std::to_string(int(out.z)) + " (" + f + (found.size()>1 ? ", " + std::to_string(found.size()) + " of that name" : "") +
                     ", UseType " + std::to_string(found[0].use) + ")");
@@ -3985,6 +4032,7 @@ bool World::entityPosFind(const std::string& name, const std::string& town, Floa
     auto found = g3::findNamed(vfs.read(f),name);
     if(found.empty()) continue;
     out = Float3{found[0].m[12],found[0].m[13],found[0].m[14]};
+    entityPosFile[g3::lowerName(name)] = f;
     if(onLog) onLog("entity " + name + " at " + std::to_string(int(out.x)) + "," + std::to_string(int(out.y)) + "," +
                     std::to_string(int(out.z)) + " (" + f + ", looked through " + std::to_string(more) + " more files, " +
                     std::to_string(std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now()-t0).count()) + " ms, UseType " +
@@ -4004,6 +4052,7 @@ bool World::entityPosFind(const std::string& name, const std::string& town, Floa
       auto found = g3::findNamed(vfs.read(f),name);
       if(found.empty()) continue;
       out = Float3{found[0].m[12],found[0].m[13],found[0].m[14]};
+      entityPosFile[g3::lowerName(name)] = f;
       if(onLog) onLog("entity " + name + " at " + std::to_string(int(out.x)) + "," + std::to_string(int(out.y)) + "," +
                       std::to_string(int(out.z)) + " (" + f + ", a dynamic entity, UseType " + std::to_string(found[0].use) + ")");
       return true;
@@ -7035,13 +7084,14 @@ void World::ownerZonesOutside() {
   for(size_t i=z0; i<ownerZones.size(); ++i)
     if(std::find(want.begin(),want.end(),ownerZones[i].ownerGuid)==want.end()) want.push_back(ownerZones[i].ownerGuid);
   std::map<std::string,std::string> names;
+  for(auto& g:want) if(auto t = enclaveByGuid_.find(g); t!=enclaveByGuid_.end()) names[g] = t->second;
   for(int pass=0; pass<2 && names.size()<want.size(); ++pass)
     for(auto& f:vfs.find(pass==0 ? std::string("_npc_") : std::string("sysdyn_"))) {
       if(!f.ends_with(".lrentdat")) continue;
       std::vector<std::string> rest;
       for(auto& g:want) if(!names.count(g)) rest.push_back(g);
       if(rest.empty()) break;
-      for(auto& [g,e]:g3::findEntities(vfs.read(f),rest)) names[g] = e.name;
+      for(auto& [g,e]:g3::findOwnEntities(vfs.read(f),rest)) names[g] = e.name;      // (Fix 1787: the owner itself)
       }
   size_t named = 0;
   std::map<int,int> byType;
@@ -13186,6 +13236,7 @@ void World::init() {
   const std::string tBefore = ms();
   loadRoads();          initStage = 5;
   readEnclaveGuids();   initStage = 6;
+  arenaReport();
   readCreaturePlaces(); initStage = 7;
   fleePointsWorld();    initStage = 8;
   if(onLog) onLog("init: the roads, the enclaves, the creature places and the flee points read behind the menu (Fix 1276), all " +

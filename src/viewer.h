@@ -611,7 +611,7 @@ class Viewer final : public Tempest::Window {
     std::set<std::string>    guardOuter;                 // (Fix 1781) gate guards the hero was last seen before (not past) from 5 m and more
     std::string              townTitle(const std::string& town) const;   // (Fix 1775) the town's name as the game shows it
     int                      guardStatusOf(size_t npc) const;
-    void                     rallyGateRaid(const std::string& town, int side);
+    void                     endGateRaids();
     void                     guardsUpdate();
     // Fix 611: the hero in an owned room: the decision of AssessActivePerception (Script_Game.dll 0x1002fca0) for the
     // people near him, ZS_ObserveSuspect / ZS_ReactToZone carried out by the world
@@ -797,7 +797,10 @@ class Viewer final : public Tempest::Window {
       std::string quest, arena;
       size_t      npc = 0;
       Float3      pos;
-      long        zone = -1;      // the navigation zone of the arena (-1: none known, a radius instead)
+      long        zone = -1;      // the navigation zone of the arena (-1: none of that name)
+      std::vector<Float3>   poly;       // (Fix 1785) the arena's own zone, when it stands outside the navigation files
+      g3::rules::ZoneBand   band;
+      float       radius = 1000.f;      // neither: that far round its entity [guess]
       int         phase = 0;      // 0 going there, 1 waiting (ZS_Arena_Loop), 2 fighting, 3 over, 4 ZS_Attack_Arena_End
       uint64_t    endAt = 0;      // when ZS_Attack_Arena_End stops it (700 ms)
       bool        heroBeaten = false;   // (Fix 1604) it beat the hero: the watchers applaud it when the fight ends

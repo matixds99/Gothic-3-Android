@@ -9,6 +9,12 @@ namespace {
 [[maybe_unused]] constexpr float hamlarPostYaw = -1.621737f;
 }
 
+// an entity's ID that is not set (all zeros: bCPropertyID::IsValid false)
+[[maybe_unused]] static inline bool nullGuid(const std::string& g) {
+  for(char c:g) if(c!='0' && c!='-' && c!='{' && c!='}') return false;
+  return true;
+  }
+
 // (Fix 1500, ours) the fall of the dying played this many times longer than its motion (a body toppling)
 constexpr float kFallSlow = 1.8f;
 // (Fix 1503, ours - asked for) the killed thrown as a ragdoll at once, its muscles pulling the body to the pose of its

@@ -379,6 +379,20 @@ void World::npcEatBody(size_t i, size_t body) {
                   std::to_string(int(std::hypot(npcs[body].pos.x-n.pos.x,npcs[body].pos.z-n.pos.z))) + " cm");
   }
 
+// (Fix 1784) the points of its routine as gCNavigationAdmin::CallTheNextOnProcessRoutine (Game.dll 0x101205a0) counts them: the IDs
+// that are set (bCPropertyID::IsValid), not the entities found - a point that exists nowhere still counts, and the helper of
+// SelectRoutineDestination (Script_Game.dll 0x10008600) takes the working point in its place. 0 when none of them was found: the
+// port has nowhere to send it (ours)
+int World::routinePoints(const Npc& n) const {
+  const size_t idx = size_t(std::max(n.routine,0));
+  int got = 0, ids = 0;
+  for(int k=0; k<3; ++k) {
+    got += n.place[k].ok ? 1 : 0;
+    ids += idx<n.e.points[k].size() && !nullGuid(n.e.points[k][idx]) ? 1 : 0;
+    }
+  return got==0 ? 0 : std::max(got,ids);
+  }
+
 // The three places of the day of one person or creature, of its present routine, from the points found before (pointsKnown);
 // how many of them it has
 int World::placesFromKnown(Npc& n) {
@@ -423,9 +437,11 @@ void World::readCreaturePlaces() {
     }
   std::sort(guids.begin(),guids.end());
   guids.erase(std::unique(guids.begin(),guids.end()),guids.end());
+  std::erase_if(guids,nullGuid);
   // (Fix 1285) the places found at an earlier start (cache-miejsca.txt): a GUID kept there is not looked for again;
   // one not in it (another routine, other files) is still looked for in the files as before
-  const std::string ck = cacheKey("creature places");
+  // (Fix 1784) "own": the lists kept before held entities that only name the GUID (findEntities' references) as places
+  const std::string ck = cacheKey("creature places own");
   bool fromCache = false;
   {
     std::vector<std::string> lines;
@@ -465,7 +481,7 @@ void World::readCreaturePlaces() {
         std::vector<std::string> left;
         for(auto& g:rest) if(!found.count(g)) left.push_back(g);
         if(left.empty()) break;
-        for(auto& [g,e]:g3::findEntities(vfs.read(f),left)) found.emplace(g,e);
+        for(auto& [g,e]:g3::findOwnEntities(vfs.read(f),left)) found.emplace(g,e);
         }
       }
     for(auto& g:rest) if(!found.count(g)) pointsNowhere.insert(g);
@@ -490,7 +506,7 @@ void World::readCreaturePlaces() {
     if(person && !n.town.empty()) continue;
     const int got = placesFromKnown(n);
     for(auto& p:n.place) if(p.ok) ++(person ? storyUses : uses)[p.use];
-    if(got>=2) ++(person ? storyTwo : two);
+    if(got>0 && routinePoints(n)>=2) ++(person ? storyTwo : two);
     if(person && !n.e.guardPoint.empty())
       if(auto it = pointsKnown.find(n.e.guardPoint); it!=pointsKnown.end()) {
         n.guardPos = Float3{it->second.m[12],it->second.m[13],it->second.m[14]};
@@ -579,7 +595,7 @@ void World::creatureStep(Npc& n, float dt, const Float3& hero, bool near) {
   // World::planDay of the people) or after ContinueRoutine (lifeRt -1); not while it eats a body
   {
     const int rt = routineTime(sp,hourNow);
-    const int pts = int(n.place[0].ok)+int(n.place[1].ok)+int(n.place[2].ok);
+    const int pts = routinePoints(n);
     if(pts>=2 && n.life!=5 && n.life!=6 && (n.life==0 || rt!=n.lifeRt)) {
       n.lifeRt = rt;
       int k = rt==0 ? 2 : (rt==2 ? 1 : 0);

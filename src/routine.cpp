@@ -682,7 +682,7 @@ void World::routineAfterFight(size_t i, const char* why) {
   n.phase = -1;
   // Fix 912: a person without a plan of the day (an orc with fewer than two points: OnProcessRoutine does not run for it,
   // it stays at its task where the world file put it) goes back to that place: its home, with its yaw
-  const int points = int(n.place[0].ok)+int(n.place[1].ok)+int(n.place[2].ok);
+  const int points = routinePoints(n);
   const bool noPlan = n.e.kind=="orc" && points<2;
   if(noPlan) {
     n.target = n.home; n.targetYaw = n.homeYaw;
@@ -713,7 +713,7 @@ void World::routineAfterTalk(size_t i) {
   const int rt = routineTime(n.species<0 ? (n.e.kind=="orc" ? 5 : 0) : n.species,hourNow);
   const int ph = rt==0 ? 2 : rt==2 ? 1 : 0;
   auto dist = [&](const Float3& p) { return std::hypot(p.x-n.pos.x,p.z-n.pos.z); };
-  const int points = int(n.place[0].ok)+int(n.place[1].ok)+int(n.place[2].ok);
+  const int points = routinePoints(n);
   const bool free = n.follow==0 && !n.stayed && !n.followHold && !n.partyWaiting && !n.defender && !n.hostile && n.fight==0 && n.flee==0 &&
                     n.zone==0 && !n.down() && !n.knocked && !n.puppet && !n.off && !n.ally && !n.militia && !n.raider && n.chatWith<0;
   const Npc::Place* p = n.place[ph].ok ? &n.place[ph] : n.place[0].ok ? &n.place[0] : nullptr;

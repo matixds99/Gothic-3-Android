@@ -349,11 +349,6 @@ void World::npcRevolutionAttack(size_t i, int attitude) {
 // The current destination point: the point of its routine of the hour (GetRoutineTime: work 6-20, rest 20-24, sleep
 // 0-6; the working point when it has none of that) - read from the entity's WorkingPoints/RelaxingPoints/SleepingPoints
 // as planDay does (the choice of the hour for a raider: as for every person, not seen in a PC log)
-static bool nullGuid(const std::string& g) {
-  for(char c:g) if(c!='0' && c!='-' && c!='{' && c!='}') return false;
-  return true;
-  }
-
 void World::revolutionAttackPoint(size_t i) {
   if(i>=npcs.size()) return;
   auto& n = npcs[i];
@@ -378,7 +373,7 @@ void World::revolutionAttackPoint(size_t i) {
       for(auto& g:want) if(!pointsKnown.count(g)) left.push_back(g);
       if(left.empty()) return false;
       ++files;
-      for(auto& [g,e]:g3::findEntities(vfs.read(f),left))
+      for(auto& [g,e]:g3::findOwnEntities(vfs.read(f),left))
         if(pointsKnown.emplace(g,e).second) ++got;
       return true;
       };
@@ -694,6 +689,14 @@ std::string World::heroZoneText() const { return zoneTextAt(heroAt); }
 bool World::townHasGuardedZone(const std::string& city) const {
   for(const auto& r:ownerZones)
     if(r.security>=2 && r.city==city) return true;
+  return false;
+  }
+
+// (Fix 1786) a town guarded as a whole or by districts (Montera, Geldern, Silden, Faring, Bakaresh, Ben Erai, Ishtar) - the same 200 m2
+// as heroTownZone; else only houses and yards of it (Kap Dun, Trelis, Mora Sul, Braga, Lago)
+bool World::townHasOwnZone(const std::string& city) const {
+  for(const auto& r:ownerZones)
+    if(r.type==0 && r.security>=2 && r.area>=2.0e6f && r.city==city) return true;
   return false;
   }
 

@@ -598,6 +598,17 @@ int main() {
     std::fprintf(stderr,"routine or interaction AnchorPoint GUID was not preserved\n");
     return 1;
     }
+  // Fix 1784: a place of the day is the entity with that ID, not another one that only names it in a property
+  {
+    const auto own  = g3::findOwnEntities(anchoredEntity(),{expectedAnchor,std::string(32,'0')});
+    const auto refs = g3::findEntities(interaction(false,0,false,true),{expectedAnchor});
+    const auto none = g3::findOwnEntities(interaction(false,0,false,true),{expectedAnchor});
+    if(own.size()!=1 || own[0].second.name!=anchoredRoutine[0].second.name || own[0].second.anchorPoint!=expectedAnchor ||
+       own[0].second.m[12]!=1000.f || refs.size()!=1 || refs[0].second.own || !none.empty()) {
+      std::fprintf(stderr,"an entity was found by a reference to another one (Fix 1784)\n");
+      return 1;
+      }
+  }
   // Fix 1658, 1659: the ground that takes a footprint, by the names of the game's materials
   for(auto& [m,kind]:std::initializer_list<std::pair<const char*,int>>{
         {"g3_nature_dunes_plainsand_02_d.xshmat",1},{"g3_nature_dunes_wavesand_01_a.xshmat",1},{"g3_desert_plainsand_to_wetsand_01_a.xshmat",1},

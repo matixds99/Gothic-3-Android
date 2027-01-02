@@ -338,6 +338,11 @@ struct GuidEntity { float m[16]; std::string name, anchorPoint; int use = -1; bo
                     uint16_t pre[2] = {0,0}; int nextGap = -1; };   // the u16 before the GUID, bytes to the next matrices
 std::vector<std::pair<std::string,GuidEntity>> findEntities(const std::vector<uint8_t>& data,
                                                             const std::vector<std::string>& guids);
+// (Fix 1784) the same, but only entities found by their own ID: the points of the routines, the guard points. A GUID that only
+// stands in a property of another entity (a person naming its place, a template's default) gives nothing - findEntities gives
+// that other entity then, and the people went to bed at a goblin's camp at the other end of the world
+std::vector<std::pair<std::string,GuidEntity>> findOwnEntities(const std::vector<uint8_t>& data,
+                                                               const std::vector<std::string>& guids);
 // all entities of a file whose interaction (gCInteraction_PS UseType) is one of uses: benches, stools, places to
 // sit by a fire ... (where they stand, their name, the use)
 std::vector<GuidEntity> findUsables(const std::vector<uint8_t>& data, const std::vector<int>& uses);

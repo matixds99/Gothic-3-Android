@@ -52,6 +52,11 @@ long World::heroSecuredZone(int min) const {
   return !o.owner.empty() && o.security>=min ? z : -1;
   }
 
+bool World::heroInSecuredZoneOf(const std::string& town) const {
+  const long z = heroSecuredZone(2);
+  return z>=0 && ownerZones[size_t(z)].city==town;
+  }
+
 // (Fix 1450) how far the hero stands outside the owned zones of SecurityLevel >= min (cm along the ground; 0: inside one;
 // a big number: none near). The owned zones of a town are its Nav zones with an owner (gCAIZone_PS)
 float World::heroOutsideOwnedZones(int min) const {

@@ -6949,3 +6949,29 @@ leżący w wyborze celu jak dotąd (dobijanie ma własny cel); ciosy NPC – dot
 `kap_dun`, `lago`. `rules::fameKey` usuwa wielkość liter, `_`, spacje i początkowe `Enclave`. Komunikat odmowy
 (`IS_Running_NoEnclaveReputation` 0x100b6420): `GO_RequiredEnclaveReputation` z `$(value)` 75 i `$(name)` = `PSEnclave::GetDisplayName`, potem
 `HUD_MissingPoints` z 75 − sława.
+
+## Punkty rutyn, arena i Kap Dun (Fix 1784–1786)
+
+- Punkt rutyny to encja o własnym identyfikatorze z listy `WorkingPoints` / `RelaxingPoints` / `SleepingPoints`. `CallTheNextOnProcessRoutine`
+  (`Game.dll` 0x101205a0) liczy ustawione identyfikatory (`bCPropertyID::IsValid`, co najmniej 2), nie znalezione encje; pomocnik
+  `SelectRoutineDestination` (0x10008600) bierze punkt pory dnia, a gdy encji nie ma – `WorkingPoint`. Port: `g3::findOwnEntities`,
+  `World::routinePoints`. Część identyfikatorów w plikach nie ma encji nigdzie (Kap Dun: 21 z 82).
+- Arena: `OnArena` (0x10011e60) – strefa gracza jest areną celu → atak z powodem 18; `OnLeaveArea` (0x100ad9a0) i `OnEnterArea`
+  (0x100ab310) → `gCQuest_PS::OnLeave` (`Game.dll` 0x10158e90): zadanie Lost. Strefa i `gCArena_PS` są na jednej encji, poza plikami nawigacji.
+  Port: `World::entityZone` czyta jej `Point` (macierz świata – pierwsza z dwóch), `Viewer::inArena`.
+- Kap Dun ma tylko strzeżone domy (`gCAIZone_PS` typ 1, `SecurityLevel` 2), bez strefy całego miasta. Nastawienie 3 (0x1000f410) obowiązuje
+  w domu, więc port uznaje bohatera za intruza dopiero w nim; koniec 5 m za strefą [nasze]. `OnAttack` (0x100147c0): powód 11 i strefa
+  gracza o nastawieniu ≠ 3 → `ZS_Attack_WaitForFlee`.
+- Właściciel strefy miasta (`gCAIZone_PS` Owner) to encja miasta z `gCEnclave_PS` (próbki Kap Dun: ten sam identyfikator co `Enclave` 60 osób).
+  0x1000f410 pyta właśnie ją: poziom 3 – `GetPoliticalFame` strony miasta, 2 – `PlayerFame`, obie poniżej 75 → 3; poziom 1 → 2; inaczej 1.
+
+Strefy miast (z logów, Fix 1787; poziom 2 = reputacja miasta, 3 = reputacja u jego strony):
+
+| Miasto | Układ |
+| --- | --- |
+| Montera, Geldern, Silden, Bakaresh, Ben Erai | własna strefa poziomu 2 (1299, 481, 424, 1285, 852 m²) |
+| Faring | dzielnica poziomu 2 (790 m²) i zamek poziomu 3 (956 m²) |
+| Ishtar | całość poziomu 3 (do 1297 m²) |
+| Kap Dun, Trelis, Mora Sul, Lago | tylko domy i małe podwórza poziomu 2 |
+| Braga | dwa podwórza poziomu 2 (113 i 70 m²), bez strażnika bramy |
+| Ardea, Reddock, Okara, Nemora, Gotha, Ben Sala, Vengard | tylko poziom 1: mieszkańcy patrzą, nikt nie wyprasza |

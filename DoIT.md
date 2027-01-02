@@ -638,7 +638,10 @@ Spis sekcji: Walka: śmierć, ogłuszenie, ciosy, wartości · Statusy i ochrony
 - **[zgad]** Członkowie drużyny dołączeni przez historię portu (bez `partytype`) są traktowani jak typ 1 Party
   (limit jednego w `CanJoinPlayerParty`, czekanie po teleporcie).
 - **[zgad]** Wiadomość `WaitPlayerParty` to `GO_SlaveDismiss` – taki klucz podaje DLL, choć nazwa sugeruje niewolnika.
-- Fix 1010 `[zgad]`: koniec stanu intruza 15 m od minionego stanowiska strażnika (po zewnętrznej stronie); wyjątek Kap Dun (stary atak strażnika) wg opisu użytkownika. W `AssessActivePerception` (0x100295f0) strażnik każdego miasta atakuje (powód 10) dopiero po drugim ostrzeżeniu, gdy bohater jest o 80 cm bliżej punktu straży; kto obejdzie go bokiem, tego zatrzymują dopiero ludzie strefy (`ZS_ReactToZone`).
+- Fix 1010 `[zgad]`: koniec stanu intruza 15 m od minionego stanowiska strażnika (po zewnętrznej stronie); wyjątek Kap Dun usunięty (Fix 1786). W `AssessActivePerception` (0x100295f0) strażnik każdego miasta atakuje (powód 10) dopiero po drugim ostrzeżeniu, gdy bohater jest o 80 cm bliżej punktu straży; kto obejdzie go bokiem, tego zatrzymują dopiero ludzie strefy (`ZS_ReactToZone`).
+- **[nasze]** (Fix 1786, życzenie użytkownika) Strażnik bramy sam nie atakuje także w Kap Dun; po wejściu do strzeżonego domu reaguje strona strażników w 30 m (`ZS_ReactToZone`, atak po 8 s), puszcza 5 m za strefą. DLL: strażnik atakuje z powodem 10 (0x100295f0).
+- **[nasze]** (Fix 1787) Podwórza strzeżone pod gołym niebem: `ZS_ReactToZone` ze skryptów działa tylko w miastach bez własnej strefy (Braga, Trelis); w pozostałych robi to łańcuch intruza (Fix 915).
+- **[nasze]** (Fix 1784) Punkt rutyny, którego nie ma w plikach świata: gdy nie znaleziono żadnego z trzech, postać stoi u siebie (gra liczy same ustawione identyfikatory i próbuje iść do `None`).
 - Fix 1042 `[zgad]`: intruz, który stał już w strefie miasta, przestaje nim być po wyjściu ze strefy którąkolwiek stroną i 15 m od stanowiska (bez warunku „zewnętrznej strony”). Dobicie intruza (powód 11): `GetZoneAttitudeToPlayer` liczone z miasta właściciela strefy, gdy właścicielem jest osoba (szef miasta, np. Varek) – w DLL osoba bez `PSEnclave` daje 1 i oszczędza bohatera; `Entity::GetAIZoneOwner` z `Script.dll` nieodczytane (do sprawdzenia po dekompilacji `Script.dll`).
 - Fix 1009 `[zgad]`: strażnik bramy uznaje bohatera za wychodzącego (Behind), gdy jest bliżej środka miasta (średnie miejsce jego mieszkańców) niż punkt strażnika.
 - Fix 915 `[zgad]`: miasto uznajemy za strefę intruza dopiero po minięciu strażnika (Behind), promień miasta 60 m wokół środka i zasięg reakcji 30 m to nasze; na PC strefą jest miasto jako strefa `PSEnclave` (wejście bohatera, `AssessPlayerEnterZone`), jej wielokąta port nie czyta. Zabicie przy powodzie 11 bez ruchu `FinishingAttack` (animacji dobicia).
@@ -702,8 +705,8 @@ Spis sekcji: Walka: śmierć, ogłuszenie, ciosy, wartości · Statusy i ochrony
   nieodczytany); tylko czary bohatera z celem-postacią. Log `quest: gCQuestManager_PS::OnSpellCast`.
 - **[zgad]** Fix 1135: `PERM_NEWS` ustawiany przy każdej rozmowie (w grze w `ZS_Talk` gracza – czy ten stan biegnie też,
   gdy rozmowę zaczyna postać, nieodczytane).
-- **[zgadywane, Fix 624]** Arena: obszar areny = strefa nawigacji o nazwie `DestinationEntity` albo strefa, w której
-  stoi encja o tej nazwie; bez strefy 1000 cm wokół (zgadnięte). Porażka bohatera (`OnNPCDefeated` → Lost) i śmierć
+- **[zgadywane, Fix 624]** Arena: obszar areny = strefa nawigacji o nazwie `DestinationEntity` albo (Fix 1785) własny
+  wielokąt tej encji; bez niego okrąg miejsc widzów wokół niej, a bez nich 1000 cm (zgadnięte). Porażka bohatera (`OnNPCDefeated` → Lost) i śmierć
   przeciwnika (`OnNPCKilled` → Failed) od Fix 689. Stan areny po wczytaniu zapisu – jeszcze nie. `gCArena_PS::Status`
   (ustawiany przez silnik) port zastępuje własnym sprawdzaniem obszaru.
 - **[zgad]** Nazwy w nagrodach: `PoliticalSuccess` / `EnclaveSuccess` jako klucze reputacji portu (te same co

@@ -11356,7 +11356,9 @@ std::string Viewer::questTitle(const std::string& quest) const {
 // fight. ZS_Arena_Loop (0x10011f40): the arena's Status (gCArena_PS) back to 0 while it fights - YouLeftTheArena,
 // GO_ArenaWarning (message type 13), ZS_Attack_Arena_End. gCQuest_PS::OnLeave (Game 0x10158e90): the hero leaves the
 // arena during the fight -> Lost. The arena: a navigation zone of that name, else the entity of that name and the
-// zone it stands in; none: 1000 cm around it (GUESSED)
+// entity's own zone (Fix 1785: gCNavZone_PS and gCArena_PS are on the same entity, and OnArena, OnLeaveArea compare that entity
+// with the zone the hero is in). Before, the zone the entity stands in: in Kap Dun the whole hill of the town (1463 m2), so
+// the hero could not leave it. Without a polygon: the ring of the spectators' places round it, else 1000 cm [guess]
 void Viewer::sendToArena(const std::string& quest, const std::string& fighter, const std::string& arena, const std::string& folder) {
   if(world==nullptr) return;
   auto log = [this](const std::string& s) { if(world->onLog) world->onLog(s); };
@@ -11379,8 +11381,26 @@ void Viewer::sendToArena(const std::string& quest, const std::string& fighter, c
       log("arena: SendToArena " + fighter + " to " + arena + ": the arena not found (town " + town + "), it stays");
       return;
       }
-    a.zone = world->navZoneAt(a.pos);
-    how = "entity " + arena + (a.zone>=0 ? ", its zone " + world->navZoneName(a.zone) : ", no zone: 1000 cm around it (GUESSED)");
+    std::string from;
+    if(world->entityZone(arena,a.poly,a.band,from)) {
+      float area = 0;
+      for(size_t k=0; k<a.poly.size(); ++k) {
+        const auto& p = a.poly[k]; const auto& q = a.poly[(k+1)%a.poly.size()];
+        area += p.x*q.z-q.x*p.z;
+        }
+      how = "entity " + arena + ", its own zone: " + std::to_string(a.poly.size()) + " points, " + std::to_string(int(std::fabs(area)/20000.f)) +
+            " m2, height " + std::to_string(int(a.band.lo)) + ".." + std::to_string(int(a.band.hi)) + " (" + from + ", Fix 1785)";
+      }
+    else {
+      float sum = 0; int ring = 0;
+      for(auto& s:world->spectatorSpots) {
+        const float d = std::hypot(s.pos.x-a.pos.x,s.pos.z-a.pos.z);
+        if(d<1500.f && std::fabs(s.pos.y-a.pos.y)<400.f) { sum += d; ++ring; }
+        }
+      if(ring>=3) a.radius = sum/float(ring);
+      how = "entity " + arena + ", no zone of its own (" + from + "): " + std::to_string(int(a.radius)) + " cm round it, " +
+            (ring>=3 ? "the ring of its " + std::to_string(ring) + " places of spectators" : std::string("the port's number")) + " (GUESSED, Fix 1785)";
+      }
     }
   arenas.erase(std::remove_if(arenas.begin(),arenas.end(),[&](const ArenaFight& x) { return x.npc==a.npc; }),arenas.end());
   arenas.push_back(a);
@@ -11394,8 +11414,17 @@ void Viewer::sendToArena(const std::string& quest, const std::string& fighter, c
 
 bool Viewer::inArena(const ArenaFight& a, const Float3& p) {
   if(a.zone>=0) return world->navZoneAt(p)==a.zone;
+  if(!a.poly.empty()) {
+    if(!a.band.inside(p.y)) return false;
+    bool in = false;
+    for(size_t k=0, j=a.poly.size()-1; k<a.poly.size(); j=k++) {
+      const auto& A = a.poly[k]; const auto& B = a.poly[j];
+      if((A.z>p.z)!=(B.z>p.z) && p.x<(B.x-A.x)*(p.z-A.z)/(B.z-A.z)+A.x) in = !in;
+      }
+    return in;
+    }
   const float dx = p.x-a.pos.x, dz = p.z-a.pos.z;
-  return dx*dx+dz*dz<1000.f*1000.f && std::fabs(p.y-a.pos.y)<400.f;
+  return dx*dx+dz*dz<a.radius*a.radius && std::fabs(p.y-a.pos.y)<400.f;
   }
 
 void Viewer::arenaUpdate() {
@@ -12707,7 +12736,15 @@ void Viewer::scriptSelfTest() {
     // port's limit kept the people of Reddock and the camps silent ("not in a private house", Topork, the rebels)
     else if(task=="ZS_ObserveSuspect" || task=="ZS_ReactToZone") {
       const long house = world->heroPrivateHouse();
-      const bool ok = house>=0 && (task=="ZS_ReactToZone" || world->npcInHouse(n,house));
+      // (Fix 1787) also in the guarded yards of a town without a guarded zone of its own (Braga, Trelis): in the others the chain of
+      // the town's intruder does it (Fix 915)
+      bool yard = false;
+      if(house<0 && task=="ZS_ReactToZone")
+        if(const long z = world->heroSecuredZone(2); z>=0) {
+          const auto& city = world->ownerZone(size_t(z))->city;
+          yard = !city.empty() && !world->townHasOwnZone(city);
+          }
+      const bool ok = yard || (house>=0 && (task=="ZS_ReactToZone" || world->npcInHouse(n,house)));
       if(!ok) {
         const std::string key = world->npcEntity(n) + "/" + task + "/" + (house<0 ? "out" : "other");
         if(houseRefused.insert(key).second)
@@ -13161,22 +13198,19 @@ void Viewer::scriptSelfTest() {
     // (Fix 1042, Fix 1626 for GateGuard 10 too) GateGuard (10) and Intruder (11): HasAttackReasonToKill asks, when its target is
     // the player, GetZoneAttitudeToPlayer (0x1000f410) of the hero's zone - the
     // PSEnclave of the zone's owner: security 3 the political fame of its side, 2 the PlayerFame of the town, below 75
-    // (0x4b) -> 3; security 1 -> 2; no owner with an enclave -> 1 (and only 1 spares him). The owners of the towns'
-    // outdoor zones in the files are their bosses (Montera: Varek, Faring: Orc_Warrior_01): a person, no PSEnclave of
-    // its own, so the script gave 1 and the intruder was only knocked down. [zgad] the owner stands for its town (its
-    // enclave) - Entity::GetAIZoneOwner of Script.dll is not decompiled; the user (PC): the intruders are killed
+    // (0x4b) -> 3; security 1 -> 2; no owner with an enclave -> 1 (and only 1 spares him). The owner of the towns' zones is the
+    // town (Fix 1787; before it seemed a person, the boss, whose town stood for him)
     if(auto r = attackReasons.find(n); r!=attackReasons.end() && (r->second==10 || r->second==11)) {
       const char* why = r->second==10 ? "GateGuard (10)" : "Intruder (11)";
       const long z = world->ownerZoneAt(heroPos);
       const auto* oz = z>=0 ? world->ownerZone(size_t(z)) : nullptr;
-      if(oz==nullptr || oz->owner.empty() || world->npcByEntity(oz->owner)<0 || world->npcEnclave(size_t(world->npcByEntity(oz->owner))).empty()) {
+      if(oz==nullptr || oz->owner.empty() || world->enclaveData(oz->owner)==nullptr) {
         if(world->onLog)
           world->onLog("fight: " + world->npcEntity(n) + ": " + why + ", the hero in no zone of a town's owner: GetZoneAttitudeToPlayer 1 - "
                        "HasAttackReasonToKill spares him (0x1000f410, Fix 1626)");
         return false;
         }
-      const long boss = world->npcByEntity(oz->owner);
-      const std::string town = world->npcEnclave(size_t(boss));
+      const std::string town = oz->owner;
       const int attitude = zoneAttitude(oz->security,town);
       if(world->onLog)
         world->onLog("fight: " + world->npcEntity(n) + ": " + why + ", the zone " + oz->name + " of " + oz->owner + " (" + town +

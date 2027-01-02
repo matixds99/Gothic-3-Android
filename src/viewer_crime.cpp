@@ -465,7 +465,7 @@ bool Viewer::lockpickPerception(const std::string& chest, const Float3& at) {
       }
     const int owner = world->npcByEntity(z->owner);
     if(owner<0 || !world->npcAlive(size_t(owner)) || !world->npcPerson(size_t(owner))) {
-      log("theft: chest " + chest + ": owned zone " + z->name + " owner " + z->owner + " is not a nearby NPC");
+      log("theft: chest " + chest + ": owned zone " + z->name + " owner " + z->owner + " is no person (a town)");
       return false;
       }
     const Float3 p = world->npcPos(size_t(owner));
@@ -821,18 +821,31 @@ void Viewer::callHelp(size_t victim) {
   sayAttackReasons();
   }
 
-void Viewer::rallyGateRaid(const std::string& town, int side) {
-  size_t joined = 0;
-  for(size_t n=0; n<world->npcCount(); ++n) {
-    if(gateFightReinforcements.count(n) || !world->npcAlive(n) || world->npcDefeated(n) ||
-       !world->npcPerson(n) || world->npcPartyMember(n) || world->npcAlignment(n)!=side || gateTown(n)!=town) continue;
-    gateFightReinforcements.insert(n);
-    setAttackReason(n,10,"gate breached, Fix 915");   // Fix 915: the defenders of a breached gate fight with GateGuard (they knock the hero down)
-    world->npcPursueGateIntruder(n);
-    ++joined;
+// (Fix 1786) the raid of a town on the hero who passed its gate guard (Kap Dun till then: the whole side of the guard after him
+// with reason 10 until he was dead, out of the town too) is gone: he is an intruder there as in every town. A saved game may
+// still have one going: it ends, its people back to their day, the town's Status as it was
+void Viewer::endGateRaids() {
+  const std::string prefix = "gateraid.";
+  for(auto it = talkState.nums.lower_bound(prefix); it!=talkState.nums.end() && it->first.starts_with(prefix); ) {
+    const std::string town = it->first.substr(prefix.size());
+    talkState.nums.erase(it);
+    if(const auto st = talkState.nums.find("enclavestatus."+town); st!=talkState.nums.end() && st->second==1) talkState.nums.erase(st);
+    world->enclaveStatusChanged(town,0);
+    size_t calmed = 0;
+    for(size_t i=0; i<world->npcCount(); ++i) {
+      if(gateTown(i)!=town || !world->npcHostile(i)) continue;
+      world->npcCalm(i);
+      attackReasons.erase(i);
+      gateFightReinforcements.erase(i);
+      const std::string lo = g3::lowerName(world->npcEntity(i));
+      if(guardStatusOf(i)!=3) talkState.nums.erase("guard."+lo);
+      talkState.nums.erase("guardlast."+lo);
+      ++calmed;
+      }
+    if(world->onLog) world->onLog("guard raid: " + town + ": the raid of an older saved game ends, " + std::to_string(calmed) +
+                                  " people back to their day (Fix 1786)");
+    it = talkState.nums.lower_bound(prefix);
     }
-  if(joined>0 && world->onLog)
-    world->onLog("guard raid: " + town + " pursues the hero with " + std::to_string(joined) + " new defenders");
   }
 
 static constexpr float kGuardWatch = 400.f;   // (Fix 1452) [nasze] a gate guard turns to the hero this near (was 20 m)
@@ -857,14 +870,7 @@ void Viewer::guardsUpdate() {
     } prof{this};
   auto usNow = []() { return uint64_t(std::chrono::duration_cast<std::chrono::microseconds>(std::chrono::steady_clock::now().time_since_epoch()).count()); };
   std::erase_if(gateFightReinforcements,[this](size_t n) { return !world->npcAlive(n) || !world->npcHostile(n); });
-  // The raid is stored with the enclave state, so defenders encountered after loading also join it.
-  const std::string raidPrefix = "gateraid.";
-  for(auto it = talkState.nums.lower_bound(raidPrefix); it!=talkState.nums.end() && it->first.starts_with(raidPrefix); ++it) {
-    const std::string town = it->first.substr(raidPrefix.size());
-    const auto state = talkState.nums.find("enclavestatus."+town);
-    if(state!=talkState.nums.end() && state->second==1)
-      rallyGateRaid(town,it->second);
-    }
+  endGateRaids();
   intruderUpdate();   // Fix 920: first, a guard's talk below returns early (the zone's end came seconds late)
   auto items = [this](const std::string& n) { return itemCount(n); };
   const auto& D = world->dialogs();
@@ -908,8 +914,9 @@ void Viewer::guardsUpdate() {
         // Fix 1010 (the user, PC: Faring as Montera): past the warnings the guard does not attack and the town does not
         // rise; the hero is past it (Behind) and an intruder - the orcs inside call him one and attack (ZS_ReactToZone,
         // AttackReason 11, intruderUpdate) and leave him alone some metres away from the guard post
-        // the user: so in every town but Kap Dun, where the guards keep a house - there the guard still attacks (the old way below)
-        if(town!="kap_dun") {
+        // (Fix 1786) Kap Dun too, where the guard keeps a house (the user: they should watch and wait for him to go out, attack only
+        // then and let go once he has left): before, the guard and his whole side attacked him at once and did not stop.
+        // In the DLL the guard himself attacks here (AssessActivePerception 0x100295f0, reason 10) - ours, the user's wish
         st = talkState.nums["guard."+lo] = 4;
         talkState.nums.erase("guardlast."+lo);
         if(!town.empty() && world->townHasGuardedZone(town)) { intruderTowns.insert(town); intruderGate[town] = gp; intruderGateD[town] = dGP; }   // Fix 1414 / 1417
@@ -917,23 +924,15 @@ void Viewer::guardsUpdate() {
                                       std::to_string(gl->second) + ") - an intruder in " + town + ", no attack of the guard (Fix 1010)");
         continue;
         }
-        setAttackReason(i,10,"gate breached");   // record the breach even without a loaded script or when a shout is on cooldown
-        world->npcAttackHero(i);
-        // Use the enclave's Attack state without NotifyEnclave(1), which records a known murder.
-        const int side = world->npcAlignment(i);
-        if(!town.empty() && side>0 && !talkState.known.count("G3A_Freed_"+town)) {
-          talkState.nums["enclavestatus."+town] = 1;
-          talkState.nums["gateraid."+town] = side;
-          world->enclaveStatusChanged(town,1);
-          rallyGateRaid(town,side);
-          }
-        if(world->attackStarted) world->attackStarted(i,-1,10);
-        if(world->onLog) world->onLog("guard " + who + ": attacks (past the second warning, " + std::to_string(int(dGP)) + " cm from the guard point, warned at " +
-                                      std::to_string(gl->second) + ")");
-        continue;
-        }
       }
     const float dHero = dist(np,heroPos);
+    // (Fix 1786) a town without an outdoor zone of its own (Kap Dun, Trelis, Mora Sul: only its houses are guarded): past the guard the hero is an
+    // intruder once he stands in such a house - GetZoneAttitudeToPlayer (0x1000f410) asks for the zone he is in
+    const bool houseOnly = !town.empty() && !world->townHasOwnZone(town);
+    if(st==4 && !admitted && houseOnly && !intruderTowns.count(town) && world->heroInSecuredZoneOf(town)) {
+      intruderTowns.insert(town); intruderGate[town] = gp; intruderGateD[town] = dGP;
+      if(world->onLog) world->onLog("guard " + who + ": the hero past it is in " + world->heroZoneText() + " - an intruder in " + town + " (Fix 1786)");
+      }
     // (Fix 1451-1452) [nasze] the gate guard watches the hero coming (the user, 22.12): within 4 m it turns to him (20 m
     // was too far, the user); it speaks to him at 2 m, not at the 500 cm of AssessActivePerception (0x100295f0,
     // DAT_10107420) - the user's wish. Behind / Active stay at 500 cm as the DLL
@@ -989,7 +988,7 @@ void Viewer::guardsUpdate() {
         }
       if(st==0 && !slipsPast && (dist(np,gp)>dGP || fromInside)) {
         st = talkState.nums["guard."+lo] = 4;
-        if(!town.empty() && !admitted && town!="kap_dun") {
+        if(!town.empty() && !admitted && !(houseOnly && world->townHasGuardedZone(town))) {      // (houseOnly: once in the house, above)
           if(world->townHasGuardedZone(town)) { intruderTowns.insert(town); intruderGate[town] = gp; intruderGateD[town] = dGP; }   // Fix 1010 / 1417
           else if(world->onLog && noIntruderLogged.insert(town).second)
             world->onLog("intruder: " + town + ": no AI zone of SecurityLevel 2 or 3 - GetZoneAttitudeToPlayer (0x1000f410) never 3, "
@@ -1118,15 +1117,19 @@ void Viewer::intruderUpdate() {
     // (Fix 1042) once he has stood in the town's zone, leaving it anywhere is leaving (out of the zone and kLeaveGate
     // from the post he passed): before, the outer side of the post was asked for too - by the distance to the town's
     // middle, so the way out through another side of Montera never counted and the orcs kept on after him
-    if(inTown==town) intruderWasIn.insert(town);
+    // (Fix 1786) a town with guarded houses only (Kap Dun, Trelis, Mora Sul): its zone is the house. Out of it again - 5 m from it, as for letting go
+    // (Fix 1450) - he has left; never in it - 15 m from the guard post, as below
+    const bool houseOnly = !world->townHasOwnZone(town);
+    if(inTown==town || (houseOnly && world->heroInSecuredZoneOf(town))) intruderWasIn.insert(town);
     bool left = inTown!=town;
-    if(left) {
+    if(left && houseOnly && intruderWasIn.count(town)) left = world->heroOutsideOwnedZones(2)>=500.f;
+    else if(left) {
       if(const auto g = intruderGate.find(town); g!=intruderGate.end()) {
         constexpr float kLeaveGate = 1500.f;
         const Float3 gp = g->second;
         const float dx = heroPos.x-gp.x, dz = heroPos.z-gp.z;
         bool inside = false;
-        if(!intruderWasIn.count(town)) {
+        if(!houseOnly && !intruderWasIn.count(town)) {
           if(Float3 c; (!world->inTownGuardedZone(town,gp) && world->townZoneCentre(town,c)) || world->townCentre(town,c)) {   // Fix 1415
             const float hx = heroPos.x-c.x, hz = heroPos.z-c.z, gx = gp.x-c.x, gz = gp.z-c.z;
             inside = hx*hx+hz*hz < gx*gx+gz*gz;

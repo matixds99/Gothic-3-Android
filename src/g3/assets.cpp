@@ -2110,6 +2110,93 @@ std::vector<g3::NpcEntry> g3::loadNpcEntities(const std::vector<uint8_t>& d, boo
   return out;
   }
 
+namespace {
+// the name (its index right before the matrices), the world matrix and the UseType of the entity whose matrices stand at `at`
+// (Fix 1294) the first of the two matrices: eCEntity::ReadV63 (Engine.dll 0x10225a76) reads it into +0x40, the world
+// matrix; the second goes to +0x80, the local one (GetLocalMatrix 0x80, GetLocalPosition 0xb0). In the files of the
+// world (children of the root) both are the same; in sysdyn_*.lrentdat the points of the routines hang under other
+// entities and their local matrix is near 0,0,0 (Marik's Boss at 60,92 instead of the gate of Montera)
+void guidEntityAt(const std::vector<uint8_t>& d, const std::vector<std::string>& S, size_t at, size_t nx, g3::GuidEntity& ge) {
+  std::memcpy(ge.m,d.data()+at,64);
+  uint16_t x = 0;
+  if(at>=2) std::memcpy(&x,d.data()+at-2,2);
+  if(x<S.size()) ge.name = S[x];
+  const auto ut = std::find(S.begin(),S.end(),std::string("UseType"));
+  if(ut==S.end()) return;
+  const uint16_t id = uint16_t(ut-S.begin());
+  for(size_t q=at; q+16<=nx; ++q) {
+    uint16_t n = 0, t = 0;
+    uint32_t sz = 0;
+    std::memcpy(&n,d.data()+q,2);
+    if(n!=id) continue;
+    std::memcpy(&t,d.data()+q+2,2);
+    std::memcpy(&sz,d.data()+q+6,4);
+    if(sz!=6 || t>=S.size() || S[t].find("gEUseType")==std::string::npos) continue;
+    uint32_t v = 0;
+    std::memcpy(&v,d.data()+q+12,4);
+    ge.use = int(v);
+    break;
+    }
+  }
+}
+
+// (Fix 1784) by the entity's own ID only, the places looked at the other way round: the 16 bytes before each entity's matrices
+// where its ID stands (as findEntities, Fix 869: u16 version 0x1f..0x53, u16 1, the GUID 24..56 bytes before the matrices)
+std::vector<std::pair<std::string,g3::GuidEntity>> g3::findOwnEntities(const std::vector<uint8_t>& d,
+                                                                       const std::vector<std::string>& guids) {
+  std::vector<std::pair<std::string,GuidEntity>> out;
+  std::unordered_map<std::string,const std::string*> want;
+  for(auto& g:guids) {
+    if(g.size()!=32 || g==std::string(32,'0')) continue;
+    std::string raw(16,'\0');
+    for(size_t i=0; i<16; ++i) {
+      auto v = [](char c) { return c<='9' ? c-'0' : c-'a'+10; };
+      raw[i] = char(uint8_t(v(g[i*2])*16+v(g[i*2+1])));
+      }
+    want.emplace(raw,&g);
+    }
+  std::vector<std::string> S;
+  size_t end = 0;
+  if(want.empty() || !readStringTable(d,S,end))
+    return out;
+  std::vector<size_t> ents;
+  float a[16], b[16];
+  for(size_t p=14; p+128<=end; ) {
+    std::memcpy(a,d.data()+p,64);
+    if(isMatrix(a)) {
+      std::memcpy(b,d.data()+p+64,64);
+      if(isMatrix(b)) { ents.push_back(p); p += 128; continue; }
+      }
+    ++p;
+    }
+  std::vector<size_t> at;
+  for(size_t i=0; i<ents.size() && !want.empty(); ++i) {
+    const size_t from = std::max(i>0 ? ents[i-1] : size_t(4),ents[i]>60 ? ents[i]-56 : size_t(4));
+    for(size_t o=from; o+24<=ents[i]; ++o) {
+      uint16_t nv = 0, ev = 0;
+      std::memcpy(&nv,d.data()+o-2,2);
+      std::memcpy(&ev,d.data()+o-4,2);
+      if(nv!=1 || ev<0x1f || ev>0x53) continue;
+      auto w = want.find(std::string(reinterpret_cast<const char*>(d.data()+o),16));
+      if(w==want.end()) continue;
+      GuidEntity ge;
+      ge.own = true; ge.hits = 1; ge.ownGap = ge.nextGap = int(ents[i]-o);
+      ge.pre[0] = ev; ge.pre[1] = nv;
+      guidEntityAt(d,S,ents[i],i+1<ents.size() ? ents[i+1] : end,ge);
+      out.emplace_back(*w->second,std::move(ge));
+      at.push_back(ents[i]);
+      want.erase(w);
+      break;
+      }
+    }
+  if(!out.empty()) {
+    const auto anchors = entityAnchors(d,S,end,ents);
+    for(size_t i=0; i<out.size(); ++i)
+      if(auto an = anchors.find(at[i]); an!=anchors.end()) out[i].second.anchorPoint = an->second;
+    }
+  return out;
+  }
+
 std::vector<std::pair<std::string,g3::GuidEntity>> g3::findEntities(const std::vector<uint8_t>& d,
                                                                     const std::vector<std::string>& guids) {
   std::vector<std::pair<std::string,GuidEntity>> out;
@@ -2129,7 +2216,6 @@ std::vector<std::pair<std::string,g3::GuidEntity>> g3::findEntities(const std::v
     ++p;
     }
   const auto anchors = entityAnchors(d,S,end,ents);
-  const auto ut = std::find(S.begin(),S.end(),std::string("UseType"));
   auto unhex = [](const std::string& g, uint8_t* o) {
     for(int i=0; i<16; ++i) {
       auto v = [](char c) { return c<='9' ? c-'0' : c-'a'+10; };
@@ -2217,33 +2303,10 @@ std::vector<std::pair<std::string,g3::GuidEntity>> g3::findEntities(const std::v
     ge.ownSkip = ownSkip;
     ge.pre[0] = pre[0]; ge.pre[1] = pre[1];
     ge.nextGap = nextM!=ents.end() ? int(*nextM-off) : -1;
-    // (Fix 1294) the first of the two matrices: eCEntity::ReadV63 (Engine.dll 0x10225a76) reads it into +0x40, the world
-    // matrix; the second goes to +0x80, the local one (GetLocalMatrix 0x80, GetLocalPosition 0xb0). In the files of the
-    // world (children of the root) both are the same; in sysdyn_*.lrentdat the points of the routines hang under other
-    // entities and their local matrix is near 0,0,0 (Marik's Boss at 60,92 instead of the gate of Montera)
-    std::memcpy(ge.m,d.data()+at,64);
+    guidEntityAt(d,S,at,nx,ge);
     if(own) {
       auto anchor = anchors.find(at);
       if(anchor!=anchors.end()) ge.anchorPoint = anchor->second;
-      }
-    uint16_t x = 0;
-    if(at>=2) std::memcpy(&x,d.data()+at-2,2);
-    if(x<S.size()) ge.name = S[x];
-    if(ut!=S.end()) {
-      const uint16_t id = uint16_t(ut-S.begin());
-      for(size_t q=at; q+16<=nx; ++q) {
-        uint16_t n = 0, t = 0;
-        uint32_t sz = 0;
-        std::memcpy(&n,d.data()+q,2);
-        if(n!=id) continue;
-        std::memcpy(&t,d.data()+q+2,2);
-        std::memcpy(&sz,d.data()+q+6,4);
-        if(sz!=6 || t>=S.size() || S[t].find("gEUseType")==std::string::npos) continue;
-        uint32_t v = 0;
-        std::memcpy(&v,d.data()+q+12,4);
-        ge.use = int(v);
-        break;
-        }
       }
     out.emplace_back(g,std::move(ge));
     }
@@ -2410,8 +2473,10 @@ std::vector<g3::NavShape> g3::loadNavigation(const std::vector<uint8_t>& d, bool
     const std::string name = x<S.size() ? S[x] : std::string();
     const bool path = name.find("Nav_Path")!=std::string::npos;
     const bool byName = path || anyName || name.find("NavZone")!=std::string::npos;
+    // (Fix 1785) the world matrix, the first of the two (guidEntityAt): the arenas lie in sysdyn_*.lrentdat, under other entities;
+    // in the navigation files both are the same
     float m[16];
-    std::memcpy(m,d.data()+at+64,64);
+    std::memcpy(m,d.data()+at,64);
     // Point: bTValArray<class bCVector> = u8 1, u32 n, n x float3 (relative to the entity)
     for(size_t q=at+128; q+15<=nx; ++q) {
       uint16_t n = 0, t = 0;

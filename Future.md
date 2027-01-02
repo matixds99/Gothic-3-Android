@@ -17,6 +17,9 @@ Zasady:
 - Stopy na stopniach (Fix 1731): na schodach ciało idzie po pochylni, więc stopa bywa do ok. 20–25 cm nad stopniem albo w nim. Brakuje stawiania stóp (kolano i kostka do wysokości stopnia).
 - ~~Urkrass w magazynie Kap Dun: przyczyna nieznana (czeka na log z Fix 1782 albo próbki `kap_dun`).~~ Fix 1783 (próbki: nie ma go w plikach miasta).
 - Postać, której `Routine` w pliku świata nie jest pierwszą z `RoutineNames` (kilka na całą grę: Braga, MoraSul_Revolution, PreStart), zaczyna u nas od pierwszej.
+- Strefy poziomu 3 pod gołym niebem (Faring – zamek, Ishtar; Fix 1787): w grze pytają tylko o reputację u strony miasta, u nas intruzem jest dopiero ten, komu brakuje i jej, i reputacji miasta (Fix 1780).
+- Strefa własna całego miasta (Montera, Geldern, Silden, Faring, Bakaresh, Ben Erai, Ishtar): reaguje strona strażników w 30 m (Fix 915), w grze każdy, kto bohatera widzi (`AssessPlayerZone` 0x1002fca0). Po Fix 1787 można przejść na regułę gry.
+- Arena po wczytaniu zapisu w trakcie walki: stan walki nie jest zapisywany.
 - Siadanie i pogawędki stojących bez zajęcia (`idleLife`) tylko dla postaci z plików miast.
 - Strażnik bramy a strefa (Fix 1781): w grze także on reaguje na bohatera w strefie poziomu 2/3 (`AssessPlayerZone` 0x1002fca0 przed gałęzią strażnika w 0x100295f0), u nas tylko pilnuje bramy.
 - NegZony stref przy drogach prowadzących i uciekających (`roadRoute`): strefę przecina się prosto, przeszkody omija dopiero szukanie drogi z bliska.
