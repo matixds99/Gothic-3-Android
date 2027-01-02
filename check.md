@@ -38,7 +38,13 @@ Zasady:
   (`caught` przy zwykłej grze to błąd do zgłoszenia, z miejscem).
 - Wyłączenia gry 1.01.2027 o 22:16 i 22:19: w logu z 22:19+ system podaje dwa razy `SIGNALED (2), status 11` (błąd pamięci), a strażnik awarii `between frames`. Miejsce nieznane. Potrzebny
   `Gothic3Android/Gothic3-log-poprzedni.txt` wysłany zaraz po takim wyłączeniu, przed następnym uruchomieniem więcej niż raz.
-- Fix 1814–1816 (kompiluje się; kształt i shader obejrzane w podglądzie na siatkach z próbek SNIEG, w grze nie sprawdzone): (1) w
+- Fix 1817–1819 (kompiluje się; shader obejrzany w podglądzie, ale tekstury skał i mapa plam były zastępcze, w grze nie sprawdzone):
+  (1) trawa i ziemia mają z daleka duże, łagodne plamy i nie widać kafli; (2) skały i góry Myrtany – wyraźniejsze i zwykle ciemniejsze niż
+  dotąd (druga skała z gry), czy nie za ciemne; (3) ostrość pod nogami; (4) mury i domy z mapą brudu – czy nic nie wygląda źle; (5) przełącznik
+  „Ziemia i skały” i jego koszt w teście wydajności. Log: `ground … second picture drawn`, `second relief drawn`, `grain x…`,
+  `its colour not understood …` (te materiały do odczytania), `second pictures of the colour drawn: N`.
+- ~~Grubość śniegu, brzeg z trawą, brak białych plam, ślady, 45 klatek~~ – działa (nagranie 358331, „według mnie okej”); zostają podłogi domów,
+  namiotów i mostów oraz ogniska. Fix 1814–1816 (kompiluje się; kształt i shader obejrzane w podglądzie na siatkach z próbek SNIEG, w grze nie sprawdzone): (1) w
   Nordmarze śnieg sięga postaciom po kostki, przy trawie i skałach kończy się nierównym brzegiem; (2) za bohaterem, ludźmi i zwierzętami
   zostają dziury po stopach; (3) w domach, namiotach i na mostach śnieg nie przebija przez podłogę, nie leży pod dachem; (4) przy
   ogniskach stopiony, zioła i przedmioty na ziemi widać; (5) na skałach i zboczach nie ma białych plam; (6) płynność przed i po, czy nie

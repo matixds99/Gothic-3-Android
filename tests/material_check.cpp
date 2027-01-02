@@ -3,6 +3,7 @@
 #include "g3/assets.h"
 #include "g3/actor.h"
 #include "g3/mesh.h"
+#include "g3/rules.h"
 
 #include <cstdio>
 #include <cstring>
@@ -239,6 +240,35 @@ bool groundRead() {
   if(!ok) std::fprintf(stderr,"the ground of two layers: on %d, %s\n",int(g.on),g3::describeGround(m).c_str());
   return ok;
   }
+
+// (Fix 1817, 1818) a rock: the colour ( Stone_02 * second ), each with its own scale, the relief lerp( A, B, 0.25 ). uvSet: the
+// set of texture coordinates the second picture is laid by (the proxy of its scale without a source of its own)
+bool rockRead(const char* second, uint32_t uvSet, bool twoReliefs) {
+  std::vector<uint8_t> d(4,uint8_t(0));
+  auto picture = [&](uint8_t id, uint32_t comp, uint8_t scale, const char* name) {
+    std::vector<uint8_t> p;
+    text(p,std::string("Data/Materials/Images/") + name);
+    element(d,"eCColorSrcSampler",id,{{"ImageFilePath","bCImageResourceString",p}},1,{{comp,scale}});
+    };
+  auto type = [](uint16_t t) { return bytes<uint16_t>({1,t,0}); };
+  element(d,"eCShaderDefault",20,{{"EnableSpecular","bool",{0}}},2,{{0,10},{0,0},{0,0},{0,0},{0,0},{0,uint8_t(twoReliefs ? 13 : 5)},{0,0}});
+  picture(2,0,8,"G3_Nature_Wall_Stone_02_Diffuse_01.tga"); picture(3,1,9,second);      // (the 1 of the sampler means nothing)
+  picture(5,0,8,"Stone_Normal_01.tga"); picture(6,0,9,"Stone_Normal_02.tga");
+  element(d,"eCTexCoordSrcScale",8,{{"Scale","bCVector2",bytes<float>({0.25f,0.25f})}},1,{{0,0}});
+  element(d,"eCTexCoordSrcScale",9,{{"Scale","bCVector2",bytes<float>({0.5f,0.5f})}},1,{{uvSet,0}});
+  element(d,"eCColorSrcConstant",7,{{"Color","bCFloatColor",bytes<float>({0.f,1.f,1.f,1.f})},{"Alpha","float",bytes<float>({0.25f})}},1,{});
+  element(d,"eCColorSrcCombiner",10,{{"CombinerType","bTPropertyContainer<enum eEColorSrcCombinerType>",type(2)}},1,{{0,2},{0,3}});
+  element(d,"eCColorSrcBlend",13,{},1,{{0,5},{0,6},{5,7}});
+  const auto  m = g3::loadMaterial(d);
+  const auto& g = m.ground;
+  const auto& L = g.lay[0];
+  bool ok = (twoReliefs ? g.on : !g.on && g.detailOnly) && g.layers==1 && m.diffuse=="G3_Nature_Wall_Stone_02_Diffuse_01" && m.uvScale==0.25f &&
+            L.normal=="Stone_Normal_01" && (uvSet==0 ? L.detail==std::string(second).substr(0,std::strlen(second)-4) && L.detailUv==0.5f && L.detailChan==-1 : L.detail.empty()) &&
+            (!twoReliefs || (L.normalB=="Stone_Normal_02" && L.normalBUv==0.5f && L.normalBMix==0.25f));
+  if(!ok) std::fprintf(stderr,"the rock with %s (set %u, %d reliefs): on %d, plain %d, %s %s\n",second,unsigned(uvSet),twoReliefs ? 2 : 1,int(g.on),int(g.detailOnly),
+                       g3::describeGround(m).c_str(),g.why.c_str());
+  return ok;
+  }
 }
 
 // (Fix 1815-1816) the thick snow: its height, where it ends, a foot in it, the seam of two tiles
@@ -291,6 +321,15 @@ static bool snowRead() {
 
 int main() {
   if(!groundRead()) return 1;
+  // (Fix 1817, 1818) two rocks, a detail map, the second set of coordinates
+  if(!rockRead("G3_Nature_Wall_Stone_03_Diffuse_01.tga",0,true) || !rockRead("G3_Misc_Detailmap_01_Diffuse_01.tga",0,false) ||
+     !rockRead("G3_Architecture_DirtMap_02_Diffuse_02.tga",1,false)) return 1;
+  // (Fix 1819) which pictures get a grain, which are laid at shifted places
+  if(g3::rules::groundGrain("g3_nature_wall_stone_02_diffuse_01")!=2 || g3::rules::groundGrain("g3_nature_ground_path_02_diffuse_01")!=1 ||
+     g3::rules::groundGrain("g3_architecture_bricks_01_diffuse_04")!=0 || g3::rules::groundGrain("g3_nature_tree_bark_03_diffuse_01")!=0) {
+    std::fprintf(stderr,"the grain of a picture by its name\n");
+    return 1;
+    }
   if(!skinRead(2) || !skinRead(0)) return 1;      // (Fix 1758, 1759)
   g3::ActorMesh mesh;
   mesh.material = "G3_Head_Hero_Special_Diego_01_B";

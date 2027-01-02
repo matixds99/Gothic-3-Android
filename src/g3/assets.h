@@ -128,10 +128,19 @@ struct MaterialInfo {
   // colour x 0.05, relief and gloss x 0.143, the gloss map also the SelfIllumination. One scale and one relief for all before
   struct Ground {
     bool        on = false;
+    bool        detailOnly = false;        // (Fix 1817) not on, but lay[0] has the detail picture of the plain material
     int         layers = 0;                // 1 or 2
     struct Lay {
       std::string image, normal, gloss;    // the colour, its relief, its gloss map (empty: none)
       float       uv = 1, normalUv = 1, glossUv = 1;
+      // (Fix 1817) a second picture the colour is multiplied by (eCColorSrcCombiner type 2, "( a * b )"): the detail map - for the
+      // grass G3_Misc_Detailmap_01 once in 40 m -, a dirt map, for the rocks of Myrtana another rock; its channel (-1 rgb)
+      std::string detail;
+      float       detailUv = 1;
+      int         detailChan = -1;
+      // (Fix 1818) a second relief mixed with the first by a constant (eCColorSrcBlend of two pictures: the mountains)
+      std::string normalB;
+      float       normalBUv = 1, normalBMix = 0;
       // its Specular: glossSrc 0 the constant alone, 1 the gloss map, 2 the colour of the layer; that + or x the constant
       int         glossSrc = 0, glossChan = -1;
       bool        glossAdd = false;
@@ -142,6 +151,7 @@ struct MaterialInfo {
     int         illum = 0;                 // SelfIllumination: 0 none, 1 or 2 the gloss map of that layer
     bool        illumVertex = false;       // x the alpha of the vertex colour
     std::string note;                      // what of it is not drawn (log)
+    std::string why;                       // (Fix 1817) a colour made of several sources that was not understood: what it is (log)
     };
   Ground      ground;
   };

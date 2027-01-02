@@ -1,6 +1,7 @@
 #include <functional>
 #include "assets.h"
 #include "genome.h"
+#include "rules.h"
 
 #include <algorithm>
 #include <cctype>
@@ -783,20 +784,37 @@ void readGround(const std::vector<uint8_t>& d, const std::vector<std::string>& S
     image = imageStem(e->image); uv = sc[0];
     return true;
     };
-  // the colour of a layer: a picture, or ( picture * detail map ) - the detail map is not drawn
-  auto colour = [&](const GraphElem* e, std::string& image, float& uv) {
-    if(picture(e,image,uv)) return !isAuxiliaryTexture(image);
+  // the second set of texture coordinates (eCTexCoordSrcProxy 0x1025f110, 0x1025f170: only the proxy without a source of its
+  // own names the set - the last one on the way; the component of the others means nothing)
+  auto secondSet = [&](const GraphElem* e) {
+    for(int k=0; k<8 && e!=nullptr && !e->proxies.empty(); ++k) {
+      if(!e->proxies[0].valid) return e->proxies[0].comp==1;
+      e = graphFind(G,e->proxies[0]);
+      }
+    return false;                            // (an eCTexCoordSrcBumpOffset, the depth of the walls: not followed)
+    };
+  // the colour of a layer: a picture, or ( picture * picture ). (Fix 1817) the second one is drawn too: a detail or dirt map, or
+  // a second colour (the rocks of Myrtana: Wall_Stone_02 x Wall_Stone_03)
+  auto colour = [&](const GraphElem* e, MaterialInfo::Ground::Lay& L) {
+    if(picture(e,L.image,L.uv)) return !isAuxiliaryTexture(L.image);
     if(e==nullptr || e->cls!="eCColorSrcCombiner" || e->combiner!=2 || e->proxies.size()!=2) return false;
-    std::string other; float ouv = 1;
-    if(!picture(graphFind(G,e->proxies[0]),image,uv) || !picture(graphFind(G,e->proxies[1]),other,ouv)) return false;
-    if(isAuxiliaryTexture(image)) { std::swap(image,other); std::swap(uv,ouv); }
-    return !isAuxiliaryTexture(image) && isAuxiliaryTexture(other);
+    const GraphElem* a = graphFind(G,e->proxies[0]);
+    const GraphElem* b = graphFind(G,e->proxies[1]);
+    uint32_t cb = e->proxies[1].comp;
+    if(a!=nullptr && a->cls=="eCColorSrcSampler" && isAuxiliaryTexture(a->image)) { std::swap(a,b); cb = e->proxies[0].comp; }
+    if(!picture(a,L.image,L.uv) || isAuxiliaryTexture(L.image) || !picture(b,L.detail,L.detailUv)) return false;
+    L.detailChan = chan(cb);
+    if(secondSet(b)) { g.note += " " + L.detail + " by the second texture coordinates: not drawn;"; L.detail.clear(); }
+    return true;
     };
   const Proxy* part[2];
   mixed    = sides(shader->proxies[0],part);
   g.layers = mixed ? 2 : 1;
   for(int k=0; k<g.layers; ++k)
-    if(!colour(graphFind(G,*part[k]),g.lay[k].image,g.lay[k].uv)) return;
+    if(const GraphElem* e = graphFind(G,*part[k]); !colour(e,g.lay[k])) {
+      if(e!=nullptr && e->cls!="eCColorSrcSampler") ret.ground.why = (mixed ? "layer " + std::to_string(k+1) + " " : std::string()) + graphText(G,e,0);
+      return;
+      }
   // (one picture with one scale: the scale of the colour itself, not the largest of all the nodes)
   if(!mixed && lower(g.lay[0].image)==lower(ret.diffuse)) ret.uvScale = g.lay[0].uv;
   // the relief (Normal, 5): of a blend by a constant its first picture
@@ -804,7 +822,16 @@ void readGround(const std::vector<uint8_t>& d, const std::vector<std::string>& S
     sides(shader->proxies[5],part);
     for(int k=0; k<g.layers; ++k) {
       const GraphElem* e = graphFind(G,*part[k]);
-      if(e!=nullptr && e->cls=="eCColorSrcBlend" && !e->proxies.empty()) { g.note += " relief " + std::to_string(k+1) + " of two pictures: the first;"; e = graphFind(G,e->proxies[0]); }
+      if(e!=nullptr && e->cls=="eCColorSrcBlend" && e->proxies.size()==3) {
+        // (Fix 1818) lerp( relief, second relief, constant )
+        auto& L = g.lay[k];
+        const GraphElem* w = graphFind(G,e->proxies[2]);
+        const int c = chan(e->proxies[2].comp);
+        if(w!=nullptr && w->cls=="eCColorSrcConstant" && picture(graphFind(G,e->proxies[1]),L.normalB,L.normalBUv))
+          L.normalBMix = std::clamp(c==3 ? w->alpha : w->color[std::max(0,c)],0.f,1.f);
+        else { L.normalB.clear(); g.note += " relief " + std::to_string(k+1) + " of two pictures: the first;"; }
+        e = graphFind(G,e->proxies[0]);
+        }
       if(!picture(e,g.lay[k].normal,g.lay[k].normalUv)) g.note += " relief " + std::to_string(k+1) + " not read: " + graphText(G,e,1) + ";";
       }
     }
@@ -816,7 +843,7 @@ void readGround(const std::vector<uint8_t>& d, const std::vector<std::string>& S
       auto source = [&](const Proxy& p) {
         const GraphElem* e = graphFind(G,p);
         std::string im; float uv = 1;
-        if(colour(e,im,uv) && lower(im)==lower(L.image)) { L.glossSrc = 2; return true; }
+        if(MaterialInfo::Ground::Lay same; colour(e,same) && lower(same.image)==lower(L.image)) { L.glossSrc = 2; return true; }
         if(!picture(e,im,uv)) return false;
         L.gloss = im; L.glossUv = uv; L.glossSrc = 1; L.glossChan = chan(p.comp);
         return true;
@@ -871,7 +898,11 @@ void readGround(const std::vector<uint8_t>& d, const std::vector<std::string>& S
   if(!mixed && g.illum==0) {
     const auto& L = g.lay[0];
     const bool same = (L.normal.empty() || std::fabs(L.normalUv-L.uv)<1e-4f) && (L.gloss.empty() || std::fabs(L.glossUv-L.uv)<1e-4f);
-    if(same && ret.specular.kind<3) return;    // (the gloss of the grass, its colour x a constant, only this way draws)
+    if(same && ret.specular.kind<3 && L.normalB.empty()) {   // (the gloss of the grass, its colour x a constant, only this way draws)
+      // (Fix 1817) the plain way, but with the second picture of the colour
+      if((!L.detail.empty() || rules::groundGrain(lower(L.image))>0) && lower(L.image)==lower(ret.diffuse)) { ret.ground = g; ret.ground.detailOnly = true; }
+      return;
+      }
     }
   g.on = true;
   ret.ground   = g;
@@ -892,6 +923,8 @@ std::string g3::describeGround(const MaterialInfo& m) {
                   L.glossSrc==1 ? L.gloss.c_str() : L.glossSrc==2 ? "its colour" : "-",L.glossSrc==0 ? " " : L.glossAdd ? " + " : " x ",
                   double(L.glossConst[0]),double(L.glossConst[1]),double(L.glossConst[2]));
     t += b;
+    if(!L.detail.empty())  { std::snprintf(b,sizeof(b),", x %s%s x%.3f",L.detail.c_str(),L.detailChan<0 ? "" : " (one channel)",double(L.detailUv)); t += b; }
+    if(!L.normalB.empty()) { std::snprintf(b,sizeof(b),", second relief %s x%.3f by %.2f",L.normalB.c_str(),double(L.normalBUv),double(L.normalBMix)); t += b; }
     }
   std::snprintf(b,sizeof(b),"; power %.2f",double(m.ground.power));
   t += b;

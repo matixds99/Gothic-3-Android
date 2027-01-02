@@ -1916,6 +1916,7 @@ void Viewer::drawShadows(Encoder<CommandBuffer>& enc, SceneUbo& s) {
     s.rim[2] = world!=nullptr ? world->rimIntensity : 1.f;
     s.rim[3] = 1.f;
     s.feedback[0] = feedbackGrayNow();   // (Fix 1410) IP_Feedback.fx: the grey at low life
+    s.feedback[1] = settings.ground==1 ? 1.f : 0.f;   // (Fix 1819) the grounds and rocks better than the game's (shader/mesh.frag)
     fogNow[0] = fs; fogNow[1] = fe;
   }
   // (Fix 1648, ours) the grass presses aside under the hero and those near him
@@ -3861,6 +3862,7 @@ void Viewer::setSettingsFile(const std::string& file) {
     if(k=="textures") settings.textures = std::clamp(v,0,2);
     if(k=="texfilter") settings.texFilter = std::clamp(v,0,1);
     if(k=="people")  settings.people  = std::clamp(v,-1,2);   // (Fix 1760)
+    if(k=="ground")  settings.ground  = std::clamp(v,-1,1);   // (Fix 1819)
     if(k=="day")     settings.day     = std::clamp(v,0,2);
     if(k=="fps")     settings.fps     = std::clamp(v,0,1);
     if(k=="fpslimit") settings.fpsLimit = std::clamp(v,0,3);
@@ -3978,6 +3980,7 @@ void Viewer::saveSettings() const {
       << "textures=" << settings.textures << "\n"
       << "texfilter=" << settings.texFilter << "\n"
       << "people=" << settings.people << "\n"
+      << "ground=" << settings.ground << "\n"
       << "day="     << settings.day     << "\n"
       << "fps="     << settings.fps     << "\n"
       << "fpslimit=" << settings.fpsLimit << "\n"
@@ -4094,6 +4097,7 @@ void Viewer::applySettings() {
     // (Fix 1760, ours - asked for) the detail of the NPCs: with the profile of quality (Low 0, Medium 1, High and up 2); own
     // settings of a file from before: by the view distance
     if(settings.people<0) settings.people = settings.quality>=0 ? std::min(settings.quality,2) : std::min(settings.distance,2);
+    if(settings.ground<0) settings.ground = settings.quality==0 ? 0 : 1;      // (Fix 1819)
     world->setPeopleDetail(settings.people);
     world->animDetail = std::min(settings.distance,2);   // (Fix 1046) the view distance also sets how often far people are posed
     world->setFarZone(settings.farZone);
@@ -4270,7 +4274,7 @@ namespace {
 enum MenuAction {
   ActNew=1, ActContinue, ActOptions, ActAbout, ActExit, ActResume, ActMainMenu, ActBack, ActSaveMenu, ActLoadMenu,
   ActGrass, ActTexFilter, ActPeople, ActShadows, ActDay, ActFps, ActFpsLimit, ActLook, ActMusic, ActTts, ActTtsSpeed, ActVolMaster, ActVolVoice, ActVolMusic, ActVolEffects, ActVolAmbient, ActUi, ActSpeed, ActTest, ActVideos, ActWait, ActAltBalance, ActDifficulty,
-  ActDistance, ActRelief, ActSpecular, ActFarZone, ActTextures, ActHints, ActConsole, ActQuality, ActBright, ActContrast, ActEffects, ActDof, ActEdgeBlur, ActNoise, ActColorGrading, ActUiScale, ActGrassBend, ActScriptReport, ActPartyTeleport, ActFocusLock, ActBackground, ActWisp, ActLogMode, ActQuickBar, ActPotionButtons, ActThreads, ActRenderScale, ActWorldOnly, ActGpuSkin, ActCharButton, ActQuickSaveButtons, ActScenarios, ActStory, ActDialogs, ActRain, ActFog, ActQuickLoot, ActSunLight, ActOcclusion, ActBench, ActRTest,
+  ActDistance, ActRelief, ActGround, ActSpecular, ActFarZone, ActTextures, ActHints, ActConsole, ActQuality, ActBright, ActContrast, ActEffects, ActDof, ActEdgeBlur, ActNoise, ActColorGrading, ActUiScale, ActGrassBend, ActScriptReport, ActPartyTeleport, ActFocusLock, ActBackground, ActWisp, ActLogMode, ActQuickBar, ActPotionButtons, ActThreads, ActRenderScale, ActWorldOnly, ActGpuSkin, ActCharButton, ActQuickSaveButtons, ActScenarios, ActStory, ActDialogs, ActRain, ActFog, ActQuickLoot, ActSunLight, ActOcclusion, ActBench, ActRTest,
   ActOptGroup = 100,     // + the group (7 of them)
   ActWispTake = 120      // (Fix 1020) + the option of what the wisp takes (10)      // + the group (6 of them): before, the next action after it was taken for a group
   };
@@ -4800,6 +4804,9 @@ void Viewer::menuAction(int a) {
     case ActGrass:    settings.grass   = (settings.grass+1)%5; settings.quality = -1;   applySettings(); saveSettings(); break;
     case ActTexFilter: settings.texFilter = 1-settings.texFilter; settings.quality = -1; applySettings(); saveSettings(); break;
     case ActPeople:   settings.people  = (std::max(settings.people,0)+1)%3; settings.quality = -1; applySettings(); saveSettings(); break;   // (Fix 1760)
+    case ActGround:   settings.ground  = settings.ground==1 ? 0 : 1; settings.quality = -1; applySettings(); saveSettings();          // (Fix 1819)
+      if(world && world->onLog) world->onLog(std::string("option Ziemia i skały: ") + (settings.ground==1 ? "better (ours: shifted repeats, grain under the feet)" : "as the game") + " (Fix 1819)");
+      break;
     case ActShadows:  settings.shadows = 1-settings.shadows; settings.quality = -1; applySettings(); saveSettings(); break;
     case ActDistance: settings.distance = (settings.distance+1)%5; settings.quality = -1; applySettings(); saveSettings(); break;
     case ActRelief:   settings.relief  = 1-settings.relief; settings.quality = -1; applySettings(); saveSettings(); break;
@@ -4844,7 +4851,7 @@ void Viewer::menuAction(int a) {
                      std::to_string(gDOF[q]) + ") -> ours: distance " + std::to_string(settings.distance) + ", textures " + std::to_string(settings.textures) +
                      ", grass " + std::to_string(settings.grass) + ", shadows " + std::to_string(settings.shadows) + ", effects " + std::to_string(settings.effects) +
                      ", texture filter " + std::to_string(settings.texFilter) + ", relief " + std::to_string(settings.relief) + ", people " + std::to_string(settings.people) +
-                     ", specular " + std::to_string(settings.specular));
+                     ", specular " + std::to_string(settings.specular) + ", ground " + std::to_string(settings.ground));
         }
       device.waitIdle(); resizeBuffers();
       applySettings(); saveSettings(); break;
@@ -16832,6 +16839,7 @@ void Viewer::paintOptions(Painter& p) {
       add("Cienie",{"wyłączone","włączone"},&st.shadows,ActShadows);   // (Fix 1269) on/off: "Cienie", not the game's "Jakość cieni"
       add("Odległość widzenia",{"mała","średnia","duża","1 km","2 km"},&st.distance,ActDistance);
       add("Relief tekstur",onoff,&st.relief,ActRelief,true);
+      add("Ziemia i skały",{"jak w grze","ulepszone"},&st.ground,ActGround);   // (Fix 1819) ours
       add(text("HUD_Performance_TextureQuality","Jakość tekstur"),{"niska (po restarcie)","średnia (po restarcie)","wysoka (po restarcie)"},
           &st.textures,ActTextures,true);
       add(text("HUD_Performance_TextureFiltering","Filtrowanie tekstur"),{"liniowe","anizotropowe"},&st.texFilter,ActTexFilter);
@@ -18614,6 +18622,7 @@ std::vector<std::pair<std::string,std::function<void(Viewer::Opts&)>>> Viewer::b
   for(int i=0; i<3; ++i) v.push_back({std::string("Efekty: ")+ef[i],[i](Opts& o){ o.effects = i; }});
   for(int i=0; i<2; ++i) v.push_back({std::string("Relief tekstur: ")+(i ? "wł." : "wył."),[i](Opts& o){ o.relief = i; }});
   for(int i=0; i<2; ++i) v.push_back({std::string("Filtrowanie: ")+(i ? "anizotropowe" : "liniowe"),[i](Opts& o){ o.texFilter = i; }});
+  for(int i=0; i<2; ++i) v.push_back({std::string("Ziemia i skały: ")+(i ? "ulepszone" : "jak w grze"),[i](Opts& o){ o.ground = i; }});   // (Fix 1819)
   static const char* pe[] = {"niskie","średnie","wysokie"};
   for(int i=0; i<3; ++i) v.push_back({std::string("Szczegóły postaci: ")+pe[i],[i](Opts& o){ o.people = i; }});
   return v;
@@ -18639,6 +18648,7 @@ void Viewer::applyQualityProfile(Opts& o, int q) {
   static const int rscale[] = {3,2,2,1,0};    // 55%, 70%, 70%, 85%, 100%
   o.distance = dist[q]; o.textures = tex[q]; o.grass = grass[q]; o.shadows = shad[q]; o.relief = rel[q];
   o.people = std::min(q,2);                   // (Fix 1760) the NPCs: low, medium, high from "wysoka" up
+  o.ground = q>0 ? 1 : 0;                     // (Fix 1819) [ours] the better grounds from Medium up
   o.effects = fx[q]; o.texFilter = tf[q]; o.renderScale = rscale[q];
   // (Fix 1621) the post effects as the game's preset (ge3.ini [Options.*] DepthOfField, Antialiasing, Noise, ColorGrading)
   // of the player's file; without it the values of the game's own ge3.ini (DOF 0/0/1/1; Antialiasing and Noise 0 at Low,

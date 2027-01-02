@@ -11,6 +11,10 @@ layout(binding = 11) uniform sampler2D envMap;
 // (Fix 1809) the second layer of the ground: its relief and its gloss map
 layout(binding = 12) uniform sampler2D normalMap2;
 layout(binding = 13) uniform sampler2D specMap2;
+// (Fix 1817) the second picture of the colour of each layer (( a * b ) of the material), (Fix 1818) its second relief
+layout(binding = 14) uniform sampler2D detailMap1;
+layout(binding = 15) uniform sampler2D detailMap2;
+layout(binding = 16) uniform sampler2D normalMapB;
 layout(binding = 9, std140) uniform Spec {
   vec4 color;   // rgb: constant colour (1 with a map), w: 1 on
   vec4 power;   // x: exponent, y: channel of the map for the colour (-1 rgb, 0..3, -2 no map), z: channel for the
@@ -19,13 +23,16 @@ layout(binding = 9, std140) uniform Spec {
   vec4 layer;   // x: layers of the diffuse (0: the picture as is), z: 1 with a SelfIllumination
   vec4 illum;   // rgb: the constant of the SelfIllumination, w: the weight of the vertex alpha in it
   vec4 rim;     // (Fix 1759) the rim light of a skin: RimColor, RimPower (0: the rim light of the options)
-  vec4 look;    // (Fix 1758) x: the gloss map a second time (0 none, 1 rgb, 2..5 a channel); (Fix 1760) y: mip bias of a person
+  vec4 look;    // (Fix 1758) x: the gloss map a second time (0 none, 1 rgb, 2..5 a channel); (Fix 1760) y: mip bias of a person;
+                // (Fix 1819) z, w: 1 = layer 1, 2 of the ground laid at shifted places
   // (Fix 1809) the ground (src/world.h SpecUbo)
   vec4 lay;     // x: layers, y: SelfIllumination 1 / 2 (+ 2: x the vertex alpha), z, w: how much snow each layer is
   vec4 layUv;   // scales against that of colour 1 (in inUV): -, colour 2, relief 1, relief 2
   vec4 layUv2;  // scales: gloss 1, gloss 2; z: the exponent, w: 1 = the gloss on
   vec4 gloss1;  // rgb the constant, w: source (0 constant, 1 map, 2 the colour) + 4 added + 8 x (channel + 1)
   vec4 gloss2;
+  vec4 det;     // (Fix 1817) scales of the second picture of each colour (0: none), z of the second relief, w how much of it (-: layer 2)
+  vec4 near;    // their channels (-1 rgb); (Fix 1819) z, w: the scales of the grain under the feet of each layer (0: none)
   } spec;
 
 layout(location = 0) in vec3  inNormal;
@@ -113,6 +120,52 @@ float snowHeight(vec2 p) {
   return a * a * 3.5 + vnoise(q * 0.0045) * 30.0;
   }
 
+#if !defined(G3_GRASS) && !defined(G3_GRASS_DEPTH)
+// (Fix 1819, ours: the option "Ziemia i skały") a repeated picture read at two shifted places; the patches of each place are
+// uneven and go over where the pictures differ least, so the repeat of 2..20 m is not seen from afar (after I. Quilez, "texture
+// repetition"). w: 0 the first place alone, 1 the second one alone. Where both are mixed their contrast is kept: the mean of two
+// pictures is duller than either by sqrt( w^2 + (1 - w)^2 )
+struct Spot { vec2 a; vec2 b; float w; };
+Spot spotOf(vec2 uv, float on) {
+  if(on < 0.5)
+    return Spot(vec2(0.0), vec2(0.0), 0.0);
+  float k = vnoise(uv * 0.6) * 7.0, i = floor(k);
+  return Spot(sin(vec2(3.0, 7.0) * i), sin(vec2(3.0, 7.0) * (i + 1.0)), k - i);
+  }
+vec4 spotted(sampler2D pic, vec2 uv, vec2 dx, vec2 dy, inout Spot s) {
+  vec4 a = vec4(0.0), b = vec4(0.0);
+  if(s.w < 0.75) a = textureGrad(pic, uv + s.a, dx, dy);
+  if(s.w > 0.25) b = textureGrad(pic, uv + s.b, dx, dy);
+  if(s.w <= 0.25) { s.w = 0.0; return a; }
+  if(s.w >= 0.75) { s.w = 1.0; return b; }
+  float edge = 4.0 * (s.w - 0.25) * (0.75 - s.w) * 4.0;
+  s.w = smoothstep(0.25, 0.75, s.w - 0.12 * edge * dot(a.rgb - b.rgb, vec3(1.0)));
+  vec4 mean = textureLod(pic, uv, 16.0);
+  return clamp(mean + (mix(a, b, s.w) - mean) / length(vec2(s.w, 1.0 - s.w)), 0.0, 1.0);
+  }
+// the normal in the plane of the picture; DXT5 normal maps keep x in the alpha
+vec2 normalXY(vec4 t) { return (t.a < 0.98 ? vec2(t.a, t.g) : t.rg) * 2.0 - 1.0; }
+vec2 spottedXY(sampler2D pic, vec2 uv, vec2 dx, vec2 dy, Spot s, float k) {
+  vec2 r = vec2(0.0);
+  if(s.w < 0.999) r += normalXY(textureGrad(pic, uv + s.a * k, dx, dy)) * (1.0 - s.w);
+  if(s.w > 0.001) r += normalXY(textureGrad(pic, uv + s.b * k, dx, dy)) * s.w;
+  return r / length(vec2(s.w, 1.0 - s.w));
+  }
+// (Fix 1817) "( a * b )": the second picture, all of it or one channel
+vec3 detailOf(vec3 d, float chan) { return chan < -0.5 ? d : vec3(d[min(int(chan + 0.5), 2)]); }
+// (Fix 1819, ours) the grain: the same picture small and turned, its light and dark against its own mean
+const mat2 kGrainTurn = mat2(0.8, 0.6, -0.6, 0.8);
+float grainOf(sampler2D pic, vec2 uv, vec2 dx, vec2 dy, float f, float mean) {
+  vec3 g = textureGrad(pic, kGrainTurn * uv * f, kGrainTurn * dx * f, kGrainTurn * dy * f).rgb;
+  return clamp(dot(g, vec3(0.212, 0.715, 0.072)) / mean, 0.5, 1.7);
+  }
+vec2 grainXY(sampler2D pic, vec2 uv, vec2 dx, vec2 dy, float f) {
+  vec2 n = normalXY(textureGrad(pic, kGrainTurn * uv * f, kGrainTurn * dx * f, kGrainTurn * dy * f));
+  n = vec2(n.x, -n.y) * kGrainTurn;      // (turned back with the picture; y points down in it)
+  return vec2(n.x, -n.y);
+  }
+#endif
+
 void main() {
 #ifndef G3_OPAQUE
   if(inGhost >= 0.0) {
@@ -133,7 +186,22 @@ void main() {
   float diffuseBias = inCutoff < 0.0 ? -3.0 : (inCutoff > 2.0 && inCutoff <= 3.0) ? min(-0.75 + max(spec.look.y, 0.0), 0.5) :
                       farBias + ((inCutoff > 1.0 && inCutoff <= 2.0) ? 0.0 : spec.look.y);   // (Fix 1760) not the strands of hair
   bool ground = spec.lay.x > 0.5;
+#if !defined(G3_GRASS) && !defined(G3_GRASS_DEPTH)
+  // (Fix 1819) scene.feedback.y: the option, 1 = better than the game's
+  bool  better = scene.feedback.y > 0.5;
+  vec2  uvx = dFdx(inUV), uvy = dFdy(inUV);
+  float coarse = exp2(farBias);
+  Spot  spot1 = spotOf(inUV, ground && better ? spec.look.z : 0.0), spot2 = Spot(vec2(0.0), vec2(0.0), 0.0);
+  float grain = better && max(spec.near.z, spec.near.w) > 0.0 ? 1.0 - smoothstep(450.0, 1500.0, camDist) : 0.0;
+  if(grain > 0.0)
+    grain *= 0.55 + 0.45 * vnoise(inWorld.xz * 0.011 + inWorld.y * 0.017);   // not the same everywhere
+  vec4 tex = ground && better ? spotted(diffuse, inUV, uvx * coarse, uvy * coarse, spot1) : texture(diffuse, inUV, diffuseBias);
+  // (Fix 1817) ge_default.fx with a Diffuse "( a * b )" of the material (eCColorSrcCombiner 0x102650c0, type 2)
+  if(spec.det.x > 0.0)
+    tex.rgb *= detailOf(texture(detailMap1, inUV * spec.det.x, farBias).rgb, spec.near.x);
+#else
   vec4 tex = texture(diffuse, inUV, diffuseBias);
+#endif
   // (Fix 1387) the colour graph of the material (Engine.dll): a sampler fed by eCTexCoordSrcScroller reads at
   // "( uv + offset )", offset = Direction x Rate x t (t in seconds, frac of the repeat); eCColorSrcBlend "lerp( Color1,
   // Color2, Blend )" of two such layers by the alpha of the vertex colour (the lava of the ore furnace of Nordmar)
@@ -160,7 +228,14 @@ void main() {
     snow = spec.lay.z;
     if(spec.lay.x > 1.5) {
       vec2 uv2 = inUV * spec.layUv.y;
-      colour2  = texture(diffuse2, uv2, farBias).rgb;
+      if(better) {
+        spot2   = spotOf(uv2 + 3.7, spec.look.w);
+        colour2 = spotted(diffuse2, uv2, uvx * (coarse * spec.layUv.y), uvy * (coarse * spec.layUv.y), spot2).rgb;
+        }
+      else
+        colour2 = texture(diffuse2, uv2, farBias).rgb;
+      if(spec.det.y > 0.0)
+        colour2 *= detailOf(texture(detailMap2, inUV * spec.det.y, farBias).rgb, spec.near.y);
       gw       = clamp(inBlend, 0.0, 1.0);
       // (Fix 1811, ours: the game mixes them evenly, a grey haze as wide as a triangle) the one that stands higher comes
       // out of the other: the bright grains and blades of a picture over its mean, the line between them uneven
@@ -179,8 +254,19 @@ void main() {
     }
   else
 #endif
-  if(inWater > 1.5 && inWater < 2.5)   // terrain transition: the second texture by the weight of the vertex
+  if(inWater > 1.5 && inWater < 2.5 && !ground)   // terrain transition: the second texture by the weight of the vertex
     tex.rgb = mix(tex.rgb, texture(diffuse2, inUV, farBias).rgb, clamp(inBlend, 0.0, 1.0));
+#if !defined(G3_GRASS) && !defined(G3_GRASS_DEPTH)
+  // (Fix 1819, ours) near the eye a texel of the old pictures is some centimetres of the screen: their own grain once more
+  if(grain > 0.0) {
+    float k1 = 1.0, k2 = 1.0;
+    if(spec.near.z > 0.0 && gw < 0.97)
+      k1 = grainOf(diffuse, inUV, uvx, uvy, spec.near.z, max(dot(textureLod(diffuse, inUV, 16.0).rgb, vec3(0.212, 0.715, 0.072)), 0.02));
+    if(spec.near.w > 0.0 && gw > 0.03)
+      k2 = grainOf(diffuse2, inUV, uvx, uvy, spec.near.w, max(dot(textureLod(diffuse2, inUV, 16.0).rgb, vec3(0.212, 0.715, 0.072)), 0.02));
+    tex.rgb *= mix(1.0, mix(k1, k2, gw), 0.55 * grain);
+    }
+#endif
   if(inWater > 5.2 && inWater < 5.4) {
     // (Fix 1674) the waterfall: BlendMode 7 = the picture in its light x the Opacity, added (SetShaderRenderStates
     // 0x1023d0e0: source SRCALPHA, destination ONE). The game adds it before the curves of IP_HDRI.fx, the port draws on
@@ -296,11 +382,32 @@ void main() {
       vec4  nm = textureGrad(normalMap, ground ? inUV * spec.layUv.z : inUV, du1 * nk, du2 * nk);
       // Explicit DXT5 actor maps carry X in alpha even where that channel is close to 1.
       vec2  xy = (inWater < -0.5 || nm.a < 0.98 ? vec2(nm.a, nm.g) : nm.rg) * 2.0 - 1.0;
-      // (Fix 1809) the relief of both layers, mixed as their colours (eCColorSrcBlend of Normal)
-      if(ground && spec.lay.x > 1.5) {
-        vec4 n2 = textureGrad(normalMap2, inUV * spec.layUv.w, du1 * spec.layUv.w, du2 * spec.layUv.w);
-        xy = mix(xy, (n2.a < 0.98 ? vec2(n2.a, n2.g) : n2.rg) * 2.0 - 1.0, gw);
+#ifndef G3_GRASS_DEPTH
+      if(ground) {
+        if(better && spec.look.z > 0.5)
+          xy = spottedXY(normalMap, inUV * spec.layUv.z, du1 * spec.layUv.z, du2 * spec.layUv.z, spot1, spec.layUv.z);
+        // (Fix 1818) lerp( relief, second relief, constant ) of a layer
+        vec2 xyB = spec.det.z > 0.0 ? normalXY(textureGrad(normalMapB, inUV * spec.det.z, du1 * spec.det.z, du2 * spec.det.z)) : vec2(0.0);
+        if(spec.det.z > 0.0 && spec.det.w > 0.0)
+          xy = mix(xy, xyB, spec.det.w);
+        // (Fix 1809) the relief of both layers, mixed as their colours (eCColorSrcBlend of Normal)
+        if(spec.lay.x > 1.5) {
+          float k2 = spec.layUv.w;
+          vec2  n2 = better ? spottedXY(normalMap2, inUV * k2, du1 * k2, du2 * k2, spot2, k2 / spec.layUv.y) :
+                              normalXY(textureGrad(normalMap2, inUV * k2, du1 * k2, du2 * k2));
+          if(spec.det.z > 0.0 && spec.det.w < 0.0)
+            n2 = mix(n2, xyB, -spec.det.w);
+          xy = mix(xy, n2, gw);
+          }
         }
+      if(grain > 0.0) {                 // (Fix 1819, ours) the relief of the grain
+        vec2 gr = vec2(0.0);
+        if(spec.near.z > 0.0 && gw < 0.97) gr += grainXY(normalMap, inUV, du1, du2, spec.near.z) * (1.0 - gw);
+        if(spec.near.w > 0.0 && gw > 0.03) gr += grainXY(normalMap2, inUV, du1, du2, spec.near.w) * gw;
+        xy += gr * (0.45 * grain * (1.0 - 0.6 * min(length(xy), 1.0)));
+        xy *= min(1.0, 0.9 / max(length(xy), 1e-4));
+        }
+#endif
       xy.y = -xy.y;
       vec3  tn = vec3(xy * 1.6, sqrt(max(0.0, 1.0 - dot(xy, xy))));
       vec3  p2  = cross(dp2, n), p1 = cross(n, dp1);

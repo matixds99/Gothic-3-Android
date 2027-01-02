@@ -12,6 +12,15 @@
 9. Ogień i światła nocą, dźwięki świata, kroki bohatera
 
 ## Historia
+- Fix 1819: ulepszona ziemia i skały [nasze, życzenie użytkownika]: naturalne podłoża i skały są kładzione w dwóch przesuniętych miejscach
+  naraz, więc nie widać powtarzającego się kafla, a pod nogami (do 15 m) dochodzi drobne ziarno z tej samej tekstury i jej mapy
+  wypukłości. Mury i kora bez zmian, bruk i ścieżki tylko z ziarnem. Ustawienie „Ziemia i skały” w grafice: „jak w grze” albo
+  „ulepszone” (domyślnie ulepszone, w profilu „niska” jak w grze); działa od razu i jest osobnym krokiem w teście wydajności.
+- Fix 1818: druga mapa wypukłości podłoża (`eCColorSrcBlend` dwóch map według stałej), np. gór Nordmaru: gra miesza dwie po połowie,
+  port brał tylko pierwszą.
+- Fix 1817: druga tekstura koloru, przez którą gra mnoży pierwszą (`eCColorSrcCombiner` typ 2), a port ją pomijał: mapa plam
+  `G3_Misc_Detailmap_01` na trawie i ziemi (raz na 40 m), mapy brudu murów i druga skała w górach Myrtany (`Wall_Stone_02` ×
+  `Wall_Stone_03`, wcześniej rysowana jedną teksturą). Materiał, którego koloru port dalej nie rozumie, jest wypisany w logu z powodem.
 - Fix 1816: wydeptany śnieg [nasze, życzenie użytkownika]: każdy krok ludzi, orków i stworzeń wciska grubą warstwę śniegu aż po ziemię
   (kształt i wielkość stopy jak przy śladach z Fix 1658-1660), zostaje ścieżka (15 min, do 2400 miejsc). Ciała leżące na śniegu też go
   wgniatają, przy ogniskach jest stopiony (95 cm), a wokół leżących przedmiotów i ziół zostaje dołek, żeby nie ginęły pod śniegiem.

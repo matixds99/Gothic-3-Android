@@ -24,7 +24,8 @@ layout(binding = 2, std140) uniform Scene {
   vec4 fog;
   vec4 fogColor;     // rgb: weather fog colour; a: graphics option (0 off, 1 on)
   vec4 rim;          // (Fix 1391) colRimLight: x RimLightStart, y RimLightEnd, z RimLightIntensity, w 1 = on
-  vec4 feedback;     // (Fix 1410) x: how grey the picture is (IP_Feedback.fx, Render.FeedbackGrayIntensity at low life)
+  vec4 feedback;     // (Fix 1410) x: how grey the picture is (IP_Feedback.fx, Render.FeedbackGrayIntensity at low life);
+                     // (Fix 1819) y: 1 = the grounds and rocks better than the game's (shader/mesh.frag)
   // (Fix 1648) the plants bent by the bodies near the hero (shader/grassbend.glsl): the middle of them, w how far they reach;
   // x how many; feet and radius; xy the way they go, z the strength
   vec4 bendAt;

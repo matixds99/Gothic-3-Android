@@ -86,7 +86,7 @@ struct SceneUbo {
   float rim[4];
   // (Fix 1410) IP_Feedback.fx of the post effects (eCPostProcessingEffectMain): x how grey the picture is (low life:
   // Render.FeedbackGrayIntensity x how far under Render.FeedbackHPThreshold), yzw unused
-  float feedback[4];
+  float feedback[4];   // x: the grey at low life; (Fix 1819) y: 1 = the option "Ziemia i skały" better than the game
   // (Fix 1648, ours) the plants bent by the bodies near the hero (src/grassbend.h, shader/grassbend.glsl): the middle of them
   // and how far they reach; x how many; feet and radius; x, y the way they go, z the strength
   float bendAt[4];
@@ -121,6 +121,12 @@ struct SpecUbo {
   float layUv2[4] = {1,1,0,0};   // gloss map 1, gloss map 2; z: the exponent of the gloss; w: 1 = the gloss on
   float gloss1[4] = {0,0,0,0};   // rgb its constant, w: source (0 the constant, 1 the map, 2 the colour) + 4 added to it + 8 x (channel + 1)
   float gloss2[4] = {0,0,0,0};
+  // (Fix 1817) the second picture of the colour of each layer, its scale against that of colour 1 (x, y; 0: none); (Fix 1818) z the
+  // scale of the second relief (0: none), w how much of it (below 0: of layer 2)
+  float det[4]    = {0,0,0,0};
+  // the channel of those second pictures (x, y; -1 rgb); (Fix 1819, ours) z, w: the scale of the grain under the feet of each layer
+  // (0: none) - look z, w: 1 = the layer laid at shifted places
+  float near[4]   = {-1,-1,0,0};
   };
 struct SpecMat {
   const Tempest::Texture2d*         map = nullptr;
@@ -128,6 +134,9 @@ struct SpecMat {
   const Tempest::Texture2d*         map2 = nullptr;
   const Tempest::Texture2d*         normal1 = nullptr;
   const Tempest::Texture2d*         normal2 = nullptr;
+  const Tempest::Texture2d*         detail1 = nullptr;   // (Fix 1817) the second picture of the colour of each layer
+  const Tempest::Texture2d*         detail2 = nullptr;
+  const Tempest::Texture2d*         normalB = nullptr;   // (Fix 1818) the second relief
   int                               layers = 0;          // (Fix 1815) of the ground, and how much snow each is (SpecUbo lay)
   float                             snow[2] = {0,0};
   Tempest::UniformBuffer<SpecUbo>   ubo;
@@ -3343,7 +3352,7 @@ class World {
     std::unique_ptr<SpecMat>                                 noSpec;
     bool                                                     specularOn = true;
     std::map<std::string,int>                                specStats;    // log: materials by what their gloss is
-    int                                                      specLogged = 0, specMaterials = 0, groundLogged = 0;
+    int                                                      specLogged = 0, specMaterials = 0, groundLogged = 0, groundWhyLogged = 0, detailMats = 0;
     int                                                      peopleMatLogged = 0;       // (Fix 1758)
     bool                                                     peopleDetailSet = false;   // (Fix 1760)
     const SpecMat*                                           specularOf(const std::string& key, const g3::MaterialInfo& info, bool people = false, int matSwitch = -1);

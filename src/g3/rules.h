@@ -62,6 +62,18 @@ inline float snowPicture(std::string_view picture) {
   return has("ground_snow") ? 1.f : 0.6f;
   }
 
+// (Fix 1819, ours) the natural grounds and rocks by the name of their picture (small letters): 1 - its own grain once more, small,
+// under the feet; 2 - also laid at shifted places, so the repeat is not seen (not what has a pattern: ripples, paths, pictures
+// made for one place); 0 - neither (walls, bricks, paving, bark)
+inline int groundGrain(std::string_view picture) {
+  auto has = [&](const char* w) { return picture.find(w)!=std::string_view::npos; };
+  if(has("tree") || has("bark") || has("plant") || has("zero")) return 0;
+  const bool natural = has("nature_ground") || has("nature_wall_stone") || has("nature_stone") || has("nature_dunes") || has("earthground") ||
+                       has("earthlayer") || has("misc_stone") || has("object_stone") || has("surface_rock") || has("nature_rock") || has("snowground");
+  if(!natural) return 0;
+  return has("wavesand") || has("path") || has("transition") || has("object_stone") ? 1 : 2;
+  }
+
 // (Fix 1657) the height of a swimmer: gCCharacterMovement_PS::PutToGround (Game.dll 0x100e94f0), as of anyone's feet, with
 // the surface of the water less SwimDepth for the floor (0x100e97e9): e = difference^2 / 100000,
 // f = (4e + 1) / (e + 1) * dt / (k * 0.025), k = 2 + 8 * (1 - speed / ForwardSpeedMax) within 2..10; y = (y + f * floor) / (1 + f)

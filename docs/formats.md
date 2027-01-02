@@ -172,7 +172,13 @@ waga = alpha strumienia typu 4 (0 = pierwsza tekstura, 255 = druga, np. trawa na
 każdy próbnik ma własną skalę: śnieg kolor × 0,05, wypukłości i połysk × 0,143 (w `Trans_Grass_Snow` kolor śniegu × 0,5).
 `SelfIllumination` śniegu to jego mapa połysku (w przejściu × alfa wierzchołka), dodawana do światła; połysk śniegu =
 mapa + stała, trawy = stała × kolor.
-Tekstura `G3_Misc_Detailmap_01` to mapa detali, nie kolor. Punkt zaczepienia kafelka bywa
+**Druga tekstura koloru (Fix 1817):** `Diffuse` bywa iloczynem dwóch próbników (`eCColorSrcCombiner`, `CombinerType` 2 „( a * b )”),
+każdy ze swoją skalą: trawa × 0,1428 razy `G3_Misc_Detailmap_01` × 0,025 (raz na 40 m – duże plamy, nie drobne szczegóły), mury × mapa
+brudu (`DirtMap`), góry Myrtany `Wall_Stone_02` × `Wall_Stone_03`. Zestaw współrzędnych wskazuje składnik tylko tego węzła drogi, który
+nie ma już własnego źródła (`eCTexCoordSrcProxy` 0x1025f110, 0x1025f170); składnik pozostałych nic nie znaczy.
+**Druga wypukłość (Fix 1818):** `Normal` warstwy bywa `eCColorSrcBlend` dwóch map według stałej (góry Nordmaru: `Misc_Stone_02` × 0,05
+i `Nature_Wall_Stone_12` × 0,1428 po 0,5).
+Tekstura `G3_Misc_Detailmap_01` nie jest kolorem podłoża (samodzielnie). Punkt zaczepienia kafelka bywa
 daleko od jego geometrii, więc o wczytaniu decyduje bryła otaczająca. Pliki `G3_Myrtana_Landscape_0x_SpG.node`
 odwołują się do siatek, których nie ma w danych gry (pozostałość po edytorze).
 

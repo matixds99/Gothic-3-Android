@@ -5072,6 +5072,34 @@ const SpecMat* World::specularOf(const std::string& key, const g3::MaterialInfo&
     if(level>0) std::copy(info.skinRim,info.skinRim+4,u.rim);
     u.look[1] = level>1 ? -0.5f : level==1 ? 0.5f : 1.25f;       // [ours: the numbers]
     };
+  // (Fix 1817-1819) what the grounds, the rocks and the plain materials with a second picture have besides
+  auto detailOf = [&](SpecUbo& u, SpecMat& sm) {
+    const auto& g = info.ground;
+    if(people || (!g.on && !g.detailOnly)) return;
+    const float uv0 = g.lay[0].uv;
+    for(int k=0; k<g.layers; ++k) {
+      const auto& L = g.lay[k];
+      if(!L.detail.empty())
+        if(const Texture2d* t = texture(L.detail); t!=&white) {
+          (k==0 ? sm.detail1 : sm.detail2) = t;
+          u.det[k] = L.detailUv/uv0; u.near[k] = float(L.detailChan);
+          ++detailMats;
+          }
+      if(!L.normalB.empty() && L.normalBMix>0.f && sm.normalB==nullptr)
+        if(const Texture2d* t = texture(L.normalB); t!=&white) {
+          sm.normalB = t;
+          u.det[2] = L.normalBUv/uv0; u.det[3] = k==0 ? L.normalBMix : -L.normalBMix;
+          }
+      // [ours: the sizes] the small grain about 1.3 m a picture where the coordinates are metres, else 4.3 times smaller
+      const int grain = g3::rules::groundGrain(g3::lowerName(L.image));
+      if(grain>0) u.near[2+k] = (L.uv<0.6f ? std::max(0.78f/L.uv,3.3f) : 4.3f)*L.uv/uv0;
+      if(grain>1 && L.uv<0.6f) u.look[2+k] = 1.f;
+      }
+    };
+  if(!info.ground.why.empty() && onLog && groundWhyLogged<40) {
+    ++groundWhyLogged;
+    onLog("ground " + key + ": its colour not understood, drawn as " + info.diffuse + ": " + info.ground.why + " (Fix 1817)");
+    }
   // (Fix 1809) the ground: one or two layers, every picture with its own scale
   if(info.ground.on && !people) {
     SpecUbo u = {};
@@ -5101,6 +5129,7 @@ const SpecMat* World::specularOf(const std::string& key, const g3::MaterialInfo&
       }
     u.layUv2[2] = (g.power>=0.f ? g.power : kSpecPowerNone)*kSpecScale;
     u.layUv2[3] = glossy ? 1.f : 0.f;
+    detailOf(u,*sm);
     SpecUbo plain = u;
     plain.layUv2[3] = 0.f;
     sm->ubo      = device.ubo(u);
@@ -5112,7 +5141,10 @@ const SpecMat* World::specularOf(const std::string& key, const g3::MaterialInfo&
       ++groundLogged;
       onLog("ground " + key + ": " + g3::describeGround(info) + "; snow " + std::to_string(u.lay[2]).substr(0,3) + "/" + std::to_string(u.lay[3]).substr(0,3) +
             (sm->normal1==nullptr ? ", no relief 1" : "") + (g.layers>1 && sm->normal2==nullptr ? ", no relief 2" : "") + (glossy ? "" : ", no gloss") +
-            (g.illum>0 && u.lay[1]<0.5f ? ", its SelfIllumination map not found" : "") + " (Fix 1809)");
+            (g.illum>0 && u.lay[1]<0.5f ? ", its SelfIllumination map not found" : "") +
+            (sm->detail1 || sm->detail2 ? ", second picture drawn" : "") + (sm->normalB ? ", second relief drawn" : "") +
+            (u.near[2]>0 || u.near[3]>0 ? ", grain x" + std::to_string(u.near[2]).substr(0,4) + "/" + std::to_string(u.near[3]).substr(0,4) +
+             " shifted " + std::to_string(int(u.look[2])) + "/" + std::to_string(int(u.look[3])) : std::string()) + " (Fix 1809, 1817-1819)");
       }
     const SpecMat* out = sm.get();
     specMats[key]       = std::move(sm);
@@ -5184,6 +5216,7 @@ const SpecMat* World::specularOf(const std::string& key, const g3::MaterialInfo&
     sm->map = mapName.empty() ? &white : texture(mapName);
     if(!mapName.empty() && sm->map==&white) why = "its map " + mapName + " not found";
     else {
+      detailOf(u,*sm);
       SpecUbo plain = u;
       plain.color[3] = 0;
       SpecUbo low = plain;
@@ -5191,7 +5224,7 @@ const SpecMat* World::specularOf(const std::string& key, const g3::MaterialInfo&
       sm->ubo = device.ubo(u);
       sm->uboPlain = device.ubo(plain);
       if(people) sm->uboLow = device.ubo(low);
-      sm->graph = info.layers>0;
+      sm->graph = info.layers>0 || sm->detail1!=nullptr;       // (Fix 1817: its buffer also with the gloss off)
       sm->gloss = true;
       if(info.envIllum) { sm->envKey = key; sm->envMode = u.layer[3]; }
       ret = sm.get();
@@ -5206,19 +5239,20 @@ const SpecMat* World::specularOf(const std::string& key, const g3::MaterialInfo&
         }
       }
     }
-  if(ret==nullptr && (info.layers>0 || people)) {
+  if(ret==nullptr && (info.layers>0 || people || info.ground.detailOnly)) {
     // (Fix 1387) no gloss, but a colour graph: its own buffer, the gloss off
     SpecUbo u = {};
     graphOf(u);
     auto sm = std::make_unique<SpecMat>();
     sm->map = info.envIllum ? texture(info.envImage) : &white;   // (Fix 1429) the mask of the reflection
     if(sm->map==nullptr) sm->map = &white;
+    detailOf(u,*sm);
     SpecUbo plain = u, low = u;
     peopleLook(u,2); peopleLook(plain,1); peopleLook(low,0);
     sm->ubo = device.ubo(u);
     sm->uboPlain = device.ubo(plain);
     if(people) sm->uboLow = device.ubo(low);
-    sm->graph = info.layers>0;
+    sm->graph = info.layers>0 || sm->detail1!=nullptr;
     if(info.envIllum) { sm->envKey = key; sm->envMode = u.layer[3]; }
     ret = sm.get();
     specMats[key] = std::move(sm);
@@ -5246,6 +5280,7 @@ const SpecMat* World::specularOf(const std::string& key, const g3::MaterialInfo&
   if(onLog && (specMaterials==100 || specMaterials==1000 || specMaterials==3000)) {
     std::string l = "specular (Fix 1159): " + std::to_string(specMaterials) + " materials, " + std::to_string(specMats.size()) + " with gloss;";
     for(auto& [k,n]:specStats) l += " [" + k + ": " + std::to_string(n) + "]";
+    l += "; second pictures of the colour drawn: " + std::to_string(detailMats) + " (Fix 1817)";
     onLog(l);
     }
   return ret;
@@ -14468,6 +14503,10 @@ void World::draw(Encoder<CommandBuffer>& enc, const RenderPipeline& pso, const R
     // (Fix 1809) the second layer of the ground
     enc.setBinding(12,sm->normal2!=nullptr && reliefOn && !noRelief ? *sm->normal2 : flatNormal,texSampler);
     enc.setBinding(13,sm->map2!=nullptr ? *sm->map2 : white,texSampler);
+    // (Fix 1817, 1818) the second pictures of the colours, the second relief
+    enc.setBinding(14,sm->detail1!=nullptr ? *sm->detail1 : white,texSampler);
+    enc.setBinding(15,sm->detail2!=nullptr ? *sm->detail2 : white,texSampler);
+    enc.setBinding(16,sm->normalB!=nullptr && reliefOn && !noRelief ? *sm->normalB : flatNormal,texSampler);
     bound9 = ubo;
     };
   size_t bindsSkipped = 0, bindsSet = 0;

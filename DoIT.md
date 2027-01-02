@@ -1131,6 +1131,9 @@ Spis sekcji: Walka: śmierć, ogłuszenie, ciosy, wartości · Statusy i ochrony
 - **[nasze]** Wygląd śniegu i przejść podłoży (Fix 1811, życzenie użytkownika – nie usuwać bez prośby): `snowLook`, `snowHeight`
   i postrzępiona granica w `shader/mesh.frag`; śnieg rozpoznawany po nazwie obrazu (`rules::snowPicture`). Wypukłości
   podłoży ×1,6 jak reszta świata w porcie (gra: 1).
+- **[nasze]** Ziemia i skały „ulepszone” (Fix 1819, życzenie użytkownika – nie usuwać bez prośby): kafle w dwóch przesuniętych
+  miejscach (`spotted`, pomysł I. Quileza), ziarno pod nogami (`grainOf`, `grainXY`: ok. 1,3 m na kafel, siła 0,55 i 0,45, zanik
+  4,5–15 m); które tekstury, mówi `rules.h` `groundGrain` po nazwie. Z gry (Fix 1817–1818, zawsze): druga tekstura koloru i druga wypukłość.
 - **[nasze]** Gruby śnieg wokół bohatera i wydeptane ścieżki (Fix 1815–1816, życzenie użytkownika – nie usuwać bez prośby):
   `src/snowfield.cpp`, `src/snow_ground.cpp`, bit 17 w `shader/mesh.vert`. Wszystkie liczby nasze: 16 cm ± 20%, zasięg 23 m, ścieżka
   15 min, ogniska 95 cm, dach = coś ponad 250 cm nad ziemią. Gra ma tylko obrazek śniegu. Ścieżki nie trafiają do zapisu.

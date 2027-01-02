@@ -9,7 +9,9 @@ Zasady:
 
 ## Zgłoszenia z gry (otwarte)
 
-- Ulepszenia grafiki (życzenie użytkownika „jak na 2027”; śnieg i przejścia podłoży gotowe: Fix 1808–1813). Dalej: mapa detali podłoży (`G3_Misc_Detailmap_01`, gra ją ma, port nie rysuje), druga mapa wypukłości gór Nordmaru, ukrycie powtórzeń tekstur na dużych polach, ładniejsza trawa, skały i mury, śnieg leżący na dachach i drzewach w czasie opadów.
+- Ulepszenia grafiki (życzenie użytkownika „jak na 2027”; śnieg i przejścia podłoży gotowe: Fix 1808–1813). ~~Mapa detali podłoży, druga mapa wypukłości gór Nordmaru, ukrycie powtórzeń tekstur na dużych polach, skały~~ (Fix 1817–1819). Dalej: ładniejsza trawa i drzewa, mury (głębia `eCTexCoordSrcBumpOffset`, niżej), śnieg leżący na dachach i drzewach w czasie opadów.
+- Mury: gra przesuwa teksturę według wysokości i kierunku patrzenia (`eCTexCoordSrcBumpOffset`, `Engine.dll` 0x1025b090; właściwość `OffsetAmount` s: stałe s, 0x1048849c − s i obie × 0x10488550; wysokość z kanału źródła koloru, `XFX_TANGENTSPACE_EYE`), np. `G3_Architecture_Wall_Stone_09_B`. Port rysuje je płasko.
+- Druga tekstura koloru kładziona po drugim zestawie współrzędnych siatki (Fix 1817): port ma w wierzchołku jeden zestaw, więc jej nie rysuje (log: `by the second texture coordinates`).
 - Gruby śnieg (Fix 1815–1816): powyżej 23 m zostaje płaski obrazek; ścieżki nie są w zapisie gry i nie zasypuje ich padający śnieg; nogi i broń bohatera nie zostawiają bruzdy między krokami; lądowanie po skoku i przewrót nie wgniatają śniegu.
 - Połysk świateł punktowych i statycznych: wzór odczytany (Fix 1810), brakuje `SpecularColor` świateł.
 - Log 5b59e882, linia `inventory:`: 17 GUID-ów w torbach postaci, których port nie zna jako przedmiotów.

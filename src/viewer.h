@@ -959,6 +959,7 @@ class Viewer final : public Tempest::Window {
       int textures = 2;    // texture quality 0 low, 1 medium, 2 high: imagequality.ini of the game, from the next start
       int texFilter = 1;   // (Fix 1057) TextureFilter of the game's options: 0 Linear (Low), 1 anisotropic (Medium and up)
       int people   = -1;   // (Fix 1760, ours) the detail of the NPCs 0 low, 1 medium, 2 high; -1: not in the file yet, by the profile
+      int ground   = -1;   // (Fix 1819, ours) the grounds and rocks 0 as the game, 1 better; -1: not in the file yet, by the profile
       int hints    = 1;    // the hints of the game (its tutorial windows, TUT_*); off with "Nie pokazuj wskazówek"
       // as the options of the game (ge3.ini [Options.Low..VeryHigh], [Options.Gamma]): the profile of quality that
       // sets the others at once (-1: own choice), brightness and contrast (BrightnessScaling, ContrastScaling)
